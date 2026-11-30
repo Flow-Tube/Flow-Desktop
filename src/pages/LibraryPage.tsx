@@ -1,6 +1,6 @@
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Clock, Disc3, Download, FolderOpen, History, ListVideo, Music2, ThumbsUp } from "lucide-react";
+import { Bookmark, Clock, Disc3, Download, FolderOpen, History, ListVideo, Music2, ThumbsUp } from "lucide-react";
 import type { VideoSummary } from "../types/video";
 import { getString } from "../lib/i18n/index";
 import { hiddenOnLibraryPage, useHiddenLibrarySections } from "../lib/librarySections";
@@ -8,7 +8,10 @@ import { useMusicEnabled, withMusic } from "../lib/useMusicContent";
 import { useShortsEnabled, videosWithShorts } from "../lib/useShortsContent";
 import { useLibrary, type LibraryPlaylist } from "../lib/useLibrary";
 import { historyVideoToSong, type HistoryVideo } from "../lib/useHistory";
+import { progressPercent } from "../lib/titles/continueCard";
+import { useTitlesEnabled } from "../lib/titles/useTitlesEnabled";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
+import { useTitlesStore } from "../store/useTitlesStore";
 import {
   albumDetailPath,
   storedAlbumToItem,
@@ -22,6 +25,7 @@ import { VideoCard } from "../components/video/VideoCard";
 import { PlaylistCard } from "../components/video/PlaylistCard";
 import { MusicItemCard } from "../components/music/MusicItemCard";
 import { ShortCard } from "../components/shorts/ShortCard";
+import { TitlePosterCard } from "../components/titles/TitlePosterCard";
 import { NotesShelf } from "../components/note/NotesShelf";
 import { ShortsIcon } from "../components/ui/ShortsIcon";
 import type { ShortVideoSummary } from "../types/video";
@@ -152,6 +156,39 @@ function AlbumShelfRow({
   );
 }
 
+/** The Movies & TV watchlist, newest first, while Movies & TV is on. */
+function TitlesWatchlistShelf() {
+  const library = useTitlesStore((s) => s.library);
+  const loaded = useTitlesStore((s) => s.libraryLoaded);
+  const loadLibrary = useTitlesStore((s) => s.loadLibrary);
+  const continueItems = useTitlesStore((s) => s.continueItems);
+  const loadContinue = useTitlesStore((s) => s.loadContinue);
+  useEffect(() => {
+    void loadLibrary();
+    void loadContinue();
+  }, [loadLibrary, loadContinue]);
+  // Titles left part way show how far along they are.
+  const progress = useMemo(
+    () => new Map((continueItems ?? []).filter((c) => !c.upNext).map((c) => [c.title.id, progressPercent(c)])),
+    [continueItems],
+  );
+  return (
+    <LibraryShelf
+      title={getString("library_titles_watchlist_label")}
+      icon={Bookmark}
+      viewAllTo="/library/titles"
+      isEmpty={loaded && library.length === 0}
+      emptyLabel={getString("titles_watchlist_empty_body")}
+    >
+      {library.map((entry) => (
+        <div key={entry.id} className="w-[150px] shrink-0 md:w-[176px]">
+          <TitlePosterCard item={entry} progress={progress.get(entry.id)} />
+        </div>
+      ))}
+    </LibraryShelf>
+  );
+}
+
 function libraryStats(playlists: number, albums: number, shorts: number, shortsEnabled: boolean, musicEnabled: boolean) {
   if (musicEnabled) {
     return shortsEnabled
@@ -195,7 +232,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({ onPlay, onAddToQueue }
 
   const shortsEnabled = useShortsEnabled();
   const musicEnabled = useMusicEnabled();
-  const hidden = hiddenOnLibraryPage(useHiddenLibrarySections(), shortsEnabled, musicEnabled);
+  const titlesEnabled = useTitlesEnabled();
+  const hidden = hiddenOnLibraryPage(useHiddenLibrarySections(), shortsEnabled, musicEnabled, titlesEnabled);
 
   const isEmpty = (length: number) => !loading && length === 0;
 
@@ -235,6 +273,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({ onPlay, onAddToQueue }
           <HistoryShelfRow items={historyShown} onPlay={onPlay} onAddToQueue={onAddToQueue} />
         </LibraryShelf>
       )}
+
+      {!hidden.has("TITLES_WATCHLIST") && <TitlesWatchlistShelf />}
 
       {!hidden.has("PLAYLISTS") && (
         <LibraryShelf

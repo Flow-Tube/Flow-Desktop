@@ -119,7 +119,12 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const prefetched = useRef(false);
   const lastSubtitle = useRef<string | null>(null);
   const { kind, tmdb } = playback;
-  const reloadProgress = useCallback(() => void useTitlesStore.getState().loadProgress(kind, tmdb), [kind, tmdb]);
+  const reloadProgress = useCallback(() => {
+    const titles = useTitlesStore.getState();
+    void titles.loadProgress(kind, tmdb);
+    // The shelf may have read before the last save landed.
+    if (titles.continueItems) void titles.loadContinue();
+  }, [kind, tmdb]);
   useTitleProgressSink(video, playback.mediaId, position, reloadProgress);
 
   const close = useCallback(() => {

@@ -3,10 +3,10 @@ import { SearchX } from "lucide-react";
 
 import { TitleGrid } from "../components/titles/TitleGrid";
 import { AnimeRows } from "../components/titles/AnimeRows";
+import { ContinueWatchingShelf } from "../components/titles/ContinueWatchingShelf";
 import { BrowseSection, ForYouSection } from "../components/titles/BrowseSection";
 import { SourceRows } from "../components/titles/SourceRows";
-import { TitleShelf } from "../components/titles/TitleShelf";
-import { TitlesError, TitlesLoading, TmdbAttribution, WatchlistEmpty } from "../components/titles/TitleStates";
+import { TitlesError, TitlesLoading, TmdbAttribution } from "../components/titles/TitleStates";
 import { posterId } from "../components/titles/TitlePosterCard";
 import { Chip } from "../components/ui/Chip";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -112,7 +112,6 @@ function SearchResults({ typed, savedIds }: { typed: string; savedIds: ReadonlyS
 export default function Titles() {
   const [typed, setTyped] = useState("");
   const library = useTitlesStore((s) => s.library);
-  const libraryLoaded = useTitlesStore((s) => s.libraryLoaded);
   const loadLibrary = useTitlesStore((s) => s.loadLibrary);
 
   const loadSources = useMediaSourcesStore((s) => s.load);
@@ -147,11 +146,7 @@ export default function Titles() {
           <SearchResults typed={typed} savedIds={savedIds} />
         ) : (
           <>
-            {libraryLoaded && library.length === 0 ? (
-              <WatchlistEmpty />
-            ) : (
-              <TitleShelf title={getString("titles_watchlist")} items={library} savedIds={savedIds} idOf={posterId} />
-            )}
+            <ContinueWatchingShelf />
             <BrowseSections savedIds={savedIds} />
           </>
         )}

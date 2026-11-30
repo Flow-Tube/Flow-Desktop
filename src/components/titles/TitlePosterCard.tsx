@@ -24,6 +24,8 @@ export const posterId = (item: PosterItem) => `${item.kind}:${item.tmdb}`;
 interface TitlePosterCardProps {
   item: PosterItem;
   saved?: boolean;
+  /** How far into it the viewer got, 0 to 100, as a line along the poster's foot. */
+  progress?: number;
 }
 
 export function TitlePoster({ src, alt, className = "" }: { src: string | null; alt: string; className?: string }) {
@@ -42,7 +44,7 @@ export function TitlePoster({ src, alt, className = "" }: { src: string | null; 
 }
 
 /** A movie or show poster that opens its page. */
-export function TitlePosterCard({ item, saved = false }: TitlePosterCardProps) {
+export function TitlePosterCard({ item, saved = false, progress = 0 }: TitlePosterCardProps) {
   const meta = joinIsolated([item.year ? String(item.year) : null, getString(item.kind === "movie" ? "titles_kind_movie" : "titles_kind_tv")]);
   return (
     <Link
@@ -54,6 +56,11 @@ export function TitlePosterCard({ item, saved = false }: TitlePosterCardProps) {
         {item.badge ? (
           <span className="absolute start-2 top-2 max-w-[calc(100%-3rem)] truncate rounded-full bg-chrome-black/75 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-chrome-white">
             {item.badge}
+          </span>
+        ) : null}
+        {progress > 0 ? (
+          <span className="absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-b-xl bg-chrome-white/30" aria-hidden="true">
+            <span className="block h-full bg-primary" style={{ width: `${progress}%` }} />
           </span>
         ) : null}
         {saved && (

@@ -1,10 +1,13 @@
 import { create } from "zustand";
 
 import {
+  dismissContinueWatching,
+  getContinueWatching,
   getTitleLibrary,
   getTitleProgress,
   setTitleSaved,
   setTitlesWatched,
+  type ContinueItem,
   type LibraryEntry,
   type TitleKind,
   type TitleProgress,
@@ -24,6 +27,11 @@ interface TitlesState {
   loadProgress: (kind: TitleKind, tmdb: number) => Promise<void>;
   /** Marks a movie or episodes of one show watched or not, at once; goes back if the save fails. */
   setWatched: (kind: TitleKind, tmdb: number, ids: string[], watched: boolean) => Promise<void>;
+  /** The continue watching shelf; `null` until first read. */
+  continueItems: ContinueItem[] | null;
+  loadContinue: () => Promise<void>;
+  /** Takes a title off the shelf at once; puts it back if the save fails. */
+  dismissContinue: (item: ContinueItem) => Promise<void>;
 }
 
 function failed(error: unknown, what: string) {
@@ -47,6 +55,25 @@ export const useTitlesStore = create<TitlesState>((set, get) => ({
   library: [],
   libraryLoaded: false,
   progress: {},
+  continueItems: null,
+  loadContinue: async () => {
+    try {
+      set({ continueItems: await getContinueWatching() });
+    } catch (error) {
+      console.warn("Failed to read continue watching", error);
+      set({ continueItems: get().continueItems ?? [] });
+    }
+  },
+  dismissContinue: async (item) => {
+    const previous = get().continueItems ?? [];
+    set({ continueItems: previous.filter((other) => other.title.id !== item.title.id) });
+    try {
+      await dismissContinueWatching(item.title.kind, item.title.tmdb);
+    } catch (error) {
+      set({ continueItems: previous });
+      failed(error, "Failed to remove from continue watching");
+    }
+  },
   loadLibrary: async () => {
     try {
       set({ library: await getTitleLibrary(), libraryLoaded: true });

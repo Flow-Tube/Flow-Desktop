@@ -53,6 +53,7 @@ import LocalMedia from "./pages/LocalMedia";
 import Titles from "./pages/Titles";
 import TitleDetails from "./pages/TitleDetails";
 import TitlesBrowse from "./pages/TitlesBrowse";
+import TitlesLibrary from "./pages/TitlesLibrary";
 import { TitlesOnly } from "./components/titles/TitlesOnly";
 import { TitlePlayerHost } from "./components/titles/player/TitlePlayerHost";
 import { MediaSourcesUpdater } from "./components/titles/sources/MediaSourcesUpdater";
@@ -368,6 +369,7 @@ function App() {
             <Route path="titles" element={<Titles />} />
             <Route path="titles/:kind/:tmdb" element={<TitleDetails />} />
             <Route path="titles/browse/:key" element={<TitlesBrowse />} />
+            <Route path="library/titles" element={<TitlesLibrary />} />
           </Route>
           <Route path="liked" element={
             <Likes onPlay={handlePlayVideo} />

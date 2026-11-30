@@ -19,7 +19,7 @@ export function titlePlay(title: Playable, item: ContinueItem | undefined): { re
     const episode = episodeLabel(item);
     const started = !item.upNext && item.positionMs > 0;
     const label = episode
-      ? getString(started ? "titles_resume_episode" : "titles_play_episode", episode)
+      ? getString(started ? "titles_resume_episode" : "titles_play_named", episode)
       : getString(started ? "titles_resume" : "titles_play");
     return {
       label,
@@ -42,7 +42,7 @@ export function titlePlay(title: Playable, item: ContinueItem | undefined): { re
   if (title.firstSeason === null) return null;
   const episode = getString("titles_episode_short", title.firstSeason, 1);
   return {
-    label: getString("titles_play_episode", episode),
+    label: getString("titles_play_named", episode),
     request: {
       mediaId: episodeId(title.tmdb, title.firstSeason, 1),
       kind: "tv",

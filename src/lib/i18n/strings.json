@@ -4208,7 +4208,7 @@
   "titles_episode_short": "S%1$d E%2$d",
   "titles_resume": "Resume",
   "titles_resume_episode": "Resume %s",
-  "titles_play_episode": "Play %s",
+  "titles_play_named": "Play %s",
   "titles_more_info": "More info",
   "titles_trailer": "Trailer",
   "titles_hero_label": "Featured",

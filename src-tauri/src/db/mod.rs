@@ -10,6 +10,8 @@ pub mod downloads;
 pub mod known_shorts;
 pub mod library;
 pub mod local_media;
+#[cfg(feature = "media-ext")]
+pub mod media_ext;
 pub mod music_content;
 pub mod music_home;
 pub mod music_queue;
@@ -19,6 +21,9 @@ pub mod notifications;
 pub mod recommendations;
 pub mod seen_videos;
 pub mod settings;
+#[cfg(feature = "media-ext")]
+pub mod stremio;
+pub mod titles;
 pub mod unplayable_videos;
 pub mod video_kind_checks;
 pub mod watch_history;

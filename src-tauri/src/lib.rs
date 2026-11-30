@@ -31,6 +31,8 @@ mod local_media;
 mod macos_dock;
 #[cfg(target_os = "macos")]
 mod macos_window;
+#[cfg(feature = "media-ext")]
+pub mod media_ext;
 pub mod models;
 mod music_brain;
 pub mod profiles;
@@ -42,6 +44,7 @@ mod services;
 mod streaming;
 pub mod sync;
 pub mod sync2;
+pub mod titles;
 mod update_support;
 #[cfg(any(target_os = "linux", test))]
 mod web_process;
@@ -542,6 +545,8 @@ pub fn run() {
             // Manage database pool
             app.manage(pool.clone());
             app.manage(ai_list::AiListService::new(&app_data_dir));
+            #[cfg(feature = "media-ext")]
+            app.manage(media_ext::repo::MediaSources::new(&app_data_dir));
             let scrobbler = Arc::new(scrobble::scrobbler::Scrobbler::new(
                 pool.clone(),
                 Arc::new(scrobble::credentials::ProfileScoped::new(
@@ -834,6 +839,62 @@ pub fn run() {
             retag_older_downloads,
             get_downloaded_video_ids,
             get_offline_stream,
+            commands::titles::titles_status,
+            commands::titles::titles_browse,
+            commands::titles::titles_for_you,
+            commands::titles::titles_browse_page,
+            commands::titles::titles_search,
+            commands::titles::titles_movie,
+            commands::titles::titles_show,
+            commands::titles::titles_season,
+            commands::titles::titles_library,
+            commands::titles::titles_library_set,
+            commands::titles::titles_progress,
+            commands::titles::titles_set_watched,
+            commands::titles::titles_save_progress,
+            commands::titles::titles_anime_rows,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_close_stream,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_repo_preview,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_repo_add,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_repo_remove,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_repos,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_extensions,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_set_enabled,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_set_order,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_update,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_resolve,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_resolve_cancel,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_open,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_report_failed,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stremio_preview,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stremio_add,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stremio_addons,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stremio_remove,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stremio_set_enabled,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_external_players,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_open_external,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_sections,
             commands::local_media::local_media_library,
             commands::local_media::local_media_add_folder,
             commands::local_media::local_media_remove_folder,

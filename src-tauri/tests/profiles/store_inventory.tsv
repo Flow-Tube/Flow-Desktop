@@ -128,6 +128,7 @@ setting	download_poster_sidecar	DEVICE	-	Downloads
 setting	download_lyrics_file	DEVICE	-	Downloads
 file	flow-desktop.sqlite	PROFILE	library	Default at the app data root, others under profiles/<id>/
 file	visitor_identity.json	PROFILE	identity	One YouTube visitor identity per profile
+file	media-ext	DEVICE	-	Verified extension scripts, named by their SHA-256
 file	logs	DEVICE	-	Diagnostics and logs are device-wide
 file	lyrics	CACHE	-	Shared content cache keyed by video id
 file	download_covers	DEVICE	-	Belongs to download rows
@@ -164,3 +165,10 @@ dir_site	src/commands/cache.rs	CACHE	-	Reports and clears the disposable caches
 file	profiles_local.json	DEVICE	-	Desktop-only profile state: keychain deletes to retry
 file	profile_avatars	DEVICE	-	Profile photos, <id>.webp
 dir_site	src/commands/app_font.rs	DEVICE	-	fonts/custom.ttf or .otf, the custom app font, never backed up
+table	title_library	PROFILE	library	The profile's Movies & TV watchlist; never synced or backed up
+table	title_progress	PROFILE	library	Movies and episodes this profile watched, kept out of the shared watch history
+table	ext_repo	DEVICE	-	Movies & TV source lists and their pinned signing keys; one set per install
+table	ext_stats	DEVICE	-	How often each extension found something, for ranking sources
+table	ext_installed	DEVICE	-	Extensions installed from those lists, with their on/off state and order
+table	stremio_addon	DEVICE	-	Stremio add-ons added as Movies & TV sources; their links can hold the user's own keys
+table	titles_cache	CACHE	-	Public TMDB responses; kept in each profile's file

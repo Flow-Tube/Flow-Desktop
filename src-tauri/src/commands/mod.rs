@@ -15,6 +15,8 @@ pub mod linked;
 pub mod live;
 pub mod local_media;
 pub mod lyrics;
+#[cfg(feature = "media-ext")]
+pub mod media_ext;
 pub mod media_keys;
 pub mod music;
 pub mod music_brain;
@@ -32,6 +34,7 @@ pub mod subscription_posts;
 pub mod subtitle_file;
 pub mod sync;
 pub mod theme;
+pub mod titles;
 pub mod tray;
 pub mod window;
 pub mod youtube;

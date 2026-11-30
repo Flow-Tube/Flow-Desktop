@@ -889,6 +889,8 @@ pub fn run() {
             commands::media_ext::media_ext_open,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_report_failed,
+            commands::media_ext::media_ext_subtitles,
+            commands::media_ext::media_ext_open_subtitle,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_stremio_preview,
             #[cfg(feature = "media-ext")]

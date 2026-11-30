@@ -328,6 +328,38 @@ pub async fn media_ext_open(
 }
 
 /// A stream that failed to play counts against the extension that returned it.
+/// The subtitle files `OpenSubtitles` has for a movie or episode; empty when it has none or can't
+/// be reached.
+#[tauri::command]
+pub async fn media_ext_subtitles(
+    id: String,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<crate::media_ext::opensubtitles::SubtitleChoice>> {
+    let title =
+        TitleId::parse(&id).ok_or_else(|| AppError::Validation("Invalid title ID".into()))?;
+    let (media, _) =
+        crate::titles::media::media_for(&crate::titles::tmdb::Tmdb::from_settings(), &pool, title)
+            .await?;
+    let media = serde_json::to_string(&media).map_err(AppError::from)?;
+    Ok(crate::media_ext::opensubtitles::list(&media).await)
+}
+
+/// Opens a subtitle file a listing offered, as `WebVTT` for the player.
+#[tauri::command]
+pub async fn media_ext_open_subtitle(
+    id: String,
+    streaming: State<'_, StreamingManager>,
+) -> CommandResult<crate::media_ext::playback::OpenedSubtitle> {
+    if id.len() > 64 {
+        return Err(AppError::Validation("Invalid subtitle".into()).into());
+    }
+    Ok(
+        crate::media_ext::opensubtitles::open(&id, streaming.get_port())
+            .await
+            .ok_or_else(|| AppError::Network("That subtitle file couldn't be read".into()))?,
+    )
+}
+
 #[tauri::command]
 pub async fn media_ext_report_failed(
     resolve_id: String,

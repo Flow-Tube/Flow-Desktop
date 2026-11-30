@@ -7,6 +7,7 @@ import { SettingsGroup } from "../../settings/SettingsGroup";
 import { ExtensionLists } from "./ExtensionLists";
 import { AddRepoRow, RepoList } from "./RepoList";
 import { StremioAddons } from "./StremioAddons";
+import { TitlesExtrasSettings } from "./TitlesExtrasSettings";
 
 /** Extensions > Movies & TV sources, shown while Movies & TV is on. */
 export function MediaSourcesSettings() {
@@ -27,6 +28,7 @@ export function MediaSourcesSettings() {
       </SettingsGroup>
       <ExtensionLists />
       <StremioAddons />
+      <TitlesExtrasSettings />
     </>
   );
 }

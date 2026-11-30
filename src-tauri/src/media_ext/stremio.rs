@@ -202,7 +202,7 @@ impl Addon {
     }
 }
 
-async fn fetch(url: &Url, timeout: Duration) -> Result<Vec<u8>, AddonError> {
+pub(super) async fn fetch(url: &Url, timeout: Duration) -> Result<Vec<u8>, AddonError> {
     let client = super::live::client().map_err(AddonError::Network)?;
     let mut url = url.clone();
     for _ in 0..=MAX_REDIRECTS {
@@ -318,9 +318,9 @@ struct RawStreamHints {
 }
 
 #[derive(Deserialize)]
-struct RawSubtitle {
-    url: String,
-    lang: Option<String>,
+pub(super) struct RawSubtitle {
+    pub url: String,
+    pub lang: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -433,7 +433,7 @@ fn magnet(hash: &str, name: &str, sources: &[String]) -> Option<String> {
     Some(link)
 }
 
-fn subtitle(raw: RawSubtitle) -> Option<Subtitle> {
+pub(super) fn subtitle(raw: RawSubtitle) -> Option<Subtitle> {
     let url = Url::parse(&raw.url)
         .ok()
         .filter(|u| u.scheme() == "https" || u.scheme() == "http")?;
@@ -546,7 +546,7 @@ fn sort(bytes: &[u8]) -> Result<Found, AddonError> {
 }
 
 /// The Stremio type and id for a title's `Media` JSON: `movie/tt…` or `series/tt…:season:episode`.
-fn stremio_id(media: &serde_json::Value) -> Option<(&'static str, String)> {
+pub(super) fn stremio_id(media: &serde_json::Value) -> Option<(&'static str, String)> {
     let imdb = media.get("imdb")?.as_str()?;
     if !imdb.starts_with("tt") || !imdb[2..].bytes().all(|b| b.is_ascii_digit()) {
         return None;

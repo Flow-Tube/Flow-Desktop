@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, Gauge, Monitor } from "lucide-react";
 
+import type { SubtitleChoice } from "../../../lib/api/mediaExt";
 import { interfaceDir } from "../../../lib/direction";
+import { languageLabel } from "../../../lib/titles/searchFilters";
 import { getString, type StringKey } from "../../../lib/i18n/index";
 import { MOTION_EASE, motionMs } from "../../../lib/motion";
 import type { QualityList, QualityOption, TitleTracks, TrackOption } from "../../../lib/titles/useTitlePlayback";
@@ -57,6 +59,9 @@ interface TitleSettingsMenuProps {
   tracks: TitleTracks;
   onAudio: (id: string) => void;
   onSubtitle: (id: string | null) => void;
+  /** OpenSubtitles files by language, fetched when picked. */
+  external: Array<{ lang: string; files: SubtitleChoice[] }>;
+  onExternal: (choice: SubtitleChoice) => void;
   speed: number;
   onSpeed: (speed: number) => void;
 }
@@ -72,6 +77,8 @@ export function TitleSettingsMenu({
   tracks,
   onAudio,
   onSubtitle,
+  external,
+  onExternal,
   speed,
   onSpeed,
 }: TitleSettingsMenuProps) {
@@ -223,6 +230,16 @@ export function TitleSettingsMenu({
                 {check(tracks.subtitleId === option.id)}
               </button>
             ))}
+            {external.length > 0 ? (
+              <p className="px-3 pb-1 pt-2 text-xs font-semibold text-chrome-zinc-400">{getString("titles_player_opensubtitles")}</p>
+            ) : null}
+            {external.flatMap((group) =>
+              group.files.map((file, index) => (
+                <button key={file.id} type="button" onClick={() => pick(() => onExternal(file))} className={cx(ROW, "hover:bg-chrome-white/10")}>
+                  <bdi className="min-w-0 truncate">{group.files.length > 1 ? `${languageLabel(group.lang)} ${index + 1}` : languageLabel(group.lang)}</bdi>
+                </button>
+              )),
+            )}
           </div>
         )}
 

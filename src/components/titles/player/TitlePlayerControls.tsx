@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { SubtitleChoice } from "../../../lib/api/mediaExt";
 import { Captions, ListVideo, Maximize2, Minimize2, Pause, PictureInPicture2, Play, Settings as SettingsIcon, SkipForward, Volume1, Volume2, VolumeX } from "lucide-react";
 
 import { getString } from "../../../lib/i18n/index";
@@ -39,6 +40,8 @@ export interface TitlePlayerControlsProps {
   tracks: TitleTracks;
   onAudio: (id: string) => void;
   onSubtitle: (id: string | null) => void;
+  external: Array<{ lang: string; files: SubtitleChoice[] }>;
+  onExternal: (choice: SubtitleChoice) => void;
   speed: number;
   onSpeed: (speed: number) => void;
   menu: { open: boolean; pane: TitleSettingsPane };
@@ -211,6 +214,8 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
         tracks={props.tracks}
         onAudio={props.onAudio}
         onSubtitle={props.onSubtitle}
+        external={props.external}
+        onExternal={props.onExternal}
         speed={props.speed}
         onSpeed={props.onSpeed}
       />

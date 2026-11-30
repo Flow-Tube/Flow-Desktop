@@ -256,3 +256,18 @@ export function openResolvedStream(resolveId: string, streamId: number): Promise
 export function reportStreamFailed(resolveId: string, streamId: number, reason: string): Promise<void> {
   return invokeBackend("media_ext_report_failed", { resolveId, streamId, reason });
 }
+
+/** A subtitle file OpenSubtitles has for a title, opened with `openExternalSubtitle`. */
+export interface SubtitleChoice {
+  id: string;
+  /** A primary language subtag, or empty when unknown. */
+  lang: string;
+}
+
+export function listExternalSubtitles(mediaId: string): Promise<SubtitleChoice[]> {
+  return invokeBackend<SubtitleChoice[]>("media_ext_subtitles", { id: mediaId });
+}
+
+export function openExternalSubtitle(id: string): Promise<OpenedSubtitle> {
+  return invokeBackend<OpenedSubtitle>("media_ext_open_subtitle", { id });
+}

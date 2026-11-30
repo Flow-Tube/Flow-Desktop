@@ -19,6 +19,7 @@ pub mod io;
 pub mod language;
 pub mod live;
 pub mod manifest;
+pub mod opensubtitles;
 pub mod permissions;
 pub mod playback;
 pub mod repo;

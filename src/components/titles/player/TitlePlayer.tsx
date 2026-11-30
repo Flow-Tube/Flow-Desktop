@@ -10,6 +10,10 @@ import { useControlsAutoHide } from "../../../lib/titles/useControlsAutoHide";
 import { useTitleFullscreen } from "../../../lib/titles/useTitleFullscreen";
 import { useTitlePlayback, type TitlePlaybackError } from "../../../lib/titles/useTitlePlayback";
 import { useTitleProgressSink } from "../../../lib/titles/useTitleProgressSink";
+import { autoChoice, choicesByLanguage, useExternalSubtitles } from "../../../lib/titles/useExternalSubtitles";
+import { languageLabel } from "../../../lib/titles/searchFilters";
+import type { SubtitleChoice } from "../../../lib/api/mediaExt";
+import { useUiStore } from "../../../store/useUiStore";
 import { useTitleVideoState } from "../../../lib/titles/useTitleVideoState";
 import { parseEpisodeId } from "../../../lib/titleId";
 import { useBoolPref } from "../../../lib/usePreference";
@@ -19,6 +23,10 @@ import { useTitlePlayerStore, type TitlePlayback } from "../../../store/useTitle
 import { useTitlesStore } from "../../../store/useTitlesStore";
 import { useTitleWatchStore } from "../../../store/useTitleWatchStore";
 import { Button } from "../../ui/Button";
+import { AmbientGlow } from "../../player/AmbientGlow";
+import { useAmbientSettings } from "../../../lib/ambient/useAmbientSettings";
+import { cueCss } from "../../../lib/titles/cueStyle";
+import { usePlayerStore } from "../../../store/usePlayerStore";
 import { EpisodePanel } from "./EpisodePanel";
 import { TitlePlayerControls } from "./TitlePlayerControls";
 import { TITLE_SPEEDS, type TitleSettingsPane } from "./TitleSettingsMenu";
@@ -102,6 +110,11 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const [autoplay] = useBoolPref(SETTINGS.TITLES_AUTOPLAY_BEST, true);
   const seekStep = Math.min(30, Math.max(5, Number(useAppSettingsStore((s) => s.values[SETTINGS.DOUBLE_TAP_SEEK_SECONDS]) || 10)));
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  videoRef.current = video;
+  // The YouTube player's look: ambient light in the bars around the picture, and its caption style.
+  const ambient = useAmbientSettings();
+  const captionStyle = usePlayerStore((s) => s.subtitleStyle);
   const { error, retry, tracks, setAudio, setSubtitle, qualities, setQuality, position } = useTitlePlayback(video, playback.stream, playback.startAtSec, {
     audio: playback.audioLang,
     subtitles: playback.subtitleLang,
@@ -176,6 +189,36 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => undefined);
     else void video.requestPictureInPicture().catch(() => undefined);
   }, [video]);
+
+  const [openSubtitles] = useBoolPref(SETTINGS.TITLES_OPENSUBTITLES, true);
+  const external = useExternalSubtitles(playback.mediaId, openSubtitles);
+  // A fetched file becomes a track on the next render; it is picked once its element exists.
+  const [pendingSide, setPendingSide] = useState<number | null>(null);
+  const autoTried = useRef(false);
+  const chooseExternal = useCallback(
+    async (choice: SubtitleChoice) => {
+      const index = await external.open(choice);
+      if (index < 0) {
+        useUiStore.getState().showToast({ variant: "error", message: getString("titles_player_subtitle_failed") });
+        return;
+      }
+      setPendingSide(playback.stream.subtitles.length + index);
+    },
+    [external, playback.stream.subtitles.length],
+  );
+  useEffect(() => {
+    if (pendingSide === null || !video || video.querySelectorAll("track").length <= pendingSide) return;
+    setPendingSide(null);
+    setSubtitle(`x${pendingSide}`);
+  }, [pendingSide, video, external.opened, setSubtitle]);
+  // Under foreign audio with nothing in the viewer's language, the best match turns on by itself.
+  useEffect(() => {
+    if (autoTried.current || !state.playing || external.choices.length === 0) return;
+    autoTried.current = true;
+    const audio = tracks.audio.find((t) => t.id === tracks.audioId)?.lang ?? playback.stream.audioLangs[0] ?? null;
+    const pick = autoChoice(external.choices, playback.subtitleLang, audio, tracks.subtitles.map((t) => t.lang), tracks.subtitleId !== null);
+    if (pick) void chooseExternal(pick);
+  }, [state.playing, external.choices, tracks, playback.subtitleLang, playback.stream.audioLangs, chooseExternal]);
 
   useEffect(() => {
     if (tracks.subtitleId) lastSubtitle.current = tracks.subtitleId;
@@ -334,6 +377,8 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
       onPointerLeave={controls.hide}
       className={cx("fixed inset-0 z-[70] overflow-hidden bg-chrome-black", !controls.shown && "cursor-none")}
     >
+      <style>{cueCss(".title-player-video", captionStyle)}</style>
+      {ambient.enabled ? <AmbientGlow videoRef={videoRef} intensity={ambient.intensity} spread={false} /> : null}
       {/* Player chrome stays left to right in every language, like the main player. */}
       <video
         ref={setVideo}
@@ -343,7 +388,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         crossOrigin="anonymous"
         onClick={togglePlay}
         onDoubleClick={toggleFullscreen}
-        className="absolute inset-0 h-full w-full bg-chrome-black"
+        className={cx("title-player-video absolute inset-0 h-full w-full", ambient.enabled ? "bg-transparent" : "bg-chrome-black")}
       >
         {playback.stream.subtitles.map((subtitle, index) => (
           <track
@@ -353,6 +398,15 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
             srcLang={subtitle.lang ?? undefined}
             label={subtitle.label ?? subtitle.lang ?? getString("titles_player_subtitle_number", index + 1)}
             data-forced={subtitle.forced}
+          />
+        ))}
+        {external.opened.map((subtitle) => (
+          <track
+            key={subtitle.url}
+            kind="subtitles"
+            src={subtitle.url}
+            srcLang={subtitle.lang ?? undefined}
+            label={getString("titles_player_opensubtitles_track", subtitle.lang ? languageLabel(subtitle.lang) : "?")}
           />
         ))}
       </video>
@@ -405,6 +459,8 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         tracks={tracks}
         onAudio={setAudio}
         onSubtitle={setSubtitle}
+        external={choicesByLanguage(external.choices, playback.subtitleLang)}
+        onExternal={(choice) => void chooseExternal(choice)}
         speed={speed}
         onSpeed={(value) => useTitlePlayerStore.getState().setSpeed(value)}
         menu={menu}

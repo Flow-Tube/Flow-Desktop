@@ -184,8 +184,52 @@ export function getBrowsePage(key: string, page: number): Promise<BrowsePage> {
   return invokeBackend("titles_browse_page", { key, page });
 }
 
-export function searchTitles(query: string, page: number): Promise<SearchPage> {
-  return invokeBackend("titles_search", { query, page });
+export type TitleSearchKind = "all" | "movie" | "tv" | "anime" | "people";
+
+export interface TitleSearchFilters {
+  kind: TitleSearchKind;
+  /** TMDB genre ids; any of them matches. */
+  genres: number[];
+  yearFrom: number | null;
+  yearTo: number | null;
+  /** 0 to 10. */
+  minRating: number | null;
+  /** ISO 639-1 original language. */
+  language: string | null;
+}
+
+export interface PersonSummary {
+  id: number;
+  name: string;
+  department: string;
+  profile: string | null;
+  knownFor: string[];
+}
+
+/** A page of Movies & TV search results, shaped like the other paged lists. */
+export interface TitleSearchPage extends SearchPage {
+  people: PersonSummary[];
+}
+
+interface RawSearchResults {
+  titles: TitleSummary[];
+  people: PersonSummary[];
+  page: number;
+  totalPages: number;
+}
+
+export async function searchTitles(query: string, filters: TitleSearchFilters, page: number): Promise<TitleSearchPage> {
+  const found = await invokeBackend<RawSearchResults>("titles_search", { query, filters, page });
+  return { items: found.titles, people: found.people, page: found.page, totalPages: found.totalPages };
+}
+
+/** Titles and people while typing. */
+export async function suggestTitles(query: string): Promise<{ titles: TitleSummary[]; people: PersonSummary[] }> {
+  return invokeBackend<RawSearchResults>("titles_search_suggest", { query });
+}
+
+export function getTitleGenres(): Promise<Array<{ id: number; name: string }>> {
+  return invokeBackend<Array<{ id: number; name: string }>>("titles_genres");
 }
 
 export function getMovie(tmdb: number): Promise<MovieDetails> {

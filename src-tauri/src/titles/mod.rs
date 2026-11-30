@@ -16,4 +16,5 @@ pub mod id;
 pub mod media;
 pub mod model;
 pub mod person;
+pub mod search;
 pub mod tmdb;

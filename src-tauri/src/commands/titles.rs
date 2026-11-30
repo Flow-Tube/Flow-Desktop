@@ -14,10 +14,9 @@ use crate::titles::collection::{self, CollectionPage};
 use crate::titles::continue_watching::{self, ContinueItem};
 use crate::titles::hero::{self, HeroSlide};
 use crate::titles::id::TitleId;
-use crate::titles::model::{
-    MovieDetails, SearchPage, Season, ShowDetails, TitleKind, TitleSummary,
-};
+use crate::titles::model::{MovieDetails, Season, ShowDetails, TitleKind, TitleSummary};
 use crate::titles::person::{self, PersonPage};
+use crate::titles::search::{self as title_search, Genre, SearchFilters, SearchResults};
 use crate::titles::tmdb::{self, Tmdb};
 
 type CommandResult<T> = Result<T, ErrorResponse>;
@@ -93,16 +92,43 @@ pub async fn titles_browse_page(
     Ok(browse::page(&Tmdb::from_settings(), &pool, &key, page.unwrap_or(1)).await?)
 }
 
+/// Titles and people while typing in the top bar's Movies & TV scope.
+#[tauri::command]
+pub async fn titles_search_suggest(
+    query: String,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<SearchResults> {
+    let query = search_query(&query, MAX_QUERY_CHARS)?;
+    Ok(title_search::suggest(&Tmdb::from_settings(), &pool, &query).await?)
+}
+
+/// Genres for the Search page's filter.
+#[tauri::command]
+pub async fn titles_genres(pool: State<'_, SqlitePool>) -> CommandResult<Vec<Genre>> {
+    Ok(title_search::genres(&Tmdb::from_settings(), &pool).await?)
+}
+
+/// A page of the Search page's Movies & TV results.
 #[tauri::command]
 pub async fn titles_search(
     query: String,
+    filters: Option<SearchFilters>,
     page: Option<u32>,
     pool: State<'_, SqlitePool>,
-) -> CommandResult<SearchPage> {
+) -> CommandResult<SearchResults> {
     let query = search_query(&query, MAX_QUERY_CHARS)?;
-    Ok(Tmdb::from_settings()
-        .search(&pool, &query, page.unwrap_or(1))
-        .await?)
+    let filters = filters.unwrap_or_default();
+    if filters.genres.len() > 32 || filters.language.as_ref().is_some_and(|l| l.len() > 8) {
+        return Err(AppError::Validation("Too many search filters".into()).into());
+    }
+    Ok(title_search::search(
+        &Tmdb::from_settings(),
+        &pool,
+        &query,
+        &filters,
+        page.unwrap_or(1),
+    )
+    .await?)
 }
 
 #[tauri::command]

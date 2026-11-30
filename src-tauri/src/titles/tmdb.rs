@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use sqlx::SqlitePool;
 
-use super::model::{MovieDetails, SearchPage, Season, ShowDetails, TitleKind, TitleSummary, raw};
+use super::model::{MovieDetails, Season, ShowDetails, TitleKind, TitleSummary, raw};
 use crate::api::innertube::core::locale;
 use crate::db::titles as store;
 use crate::errors::{AppError, AppResult};
@@ -202,22 +202,6 @@ impl Tmdb {
         &self.region
     }
 
-    pub async fn search(&self, pool: &SqlitePool, query: &str, page: u32) -> AppResult<SearchPage> {
-        let params = [
-            ("query", query.trim().to_string()),
-            ("page", page.clamp(1, 500).to_string()),
-            ("include_adult", "false".into()),
-        ];
-        let (items, page, total_pages) = self
-            .list(pool, "/search/multi", &params, None, SEARCH_TTL)
-            .await?;
-        Ok(SearchPage {
-            items,
-            page,
-            total_pages,
-        })
-    }
-
     /// A title by its id in another catalog (`source` is `imdb_id` or `tvdb_id`).
     pub async fn find(
         &self,
@@ -312,6 +296,16 @@ impl Tmdb {
         .ok_or_else(|| AppError::ContentNotAvailable("TMDB returned no show".into()))
     }
 
+    /// A search answer, kept an hour, for callers that read their own shape.
+    pub(super) async fn search_json(
+        &self,
+        pool: &SqlitePool,
+        path: &str,
+        params: &[(&str, String)],
+    ) -> AppResult<String> {
+        self.get(pool, path, params, SEARCH_TTL).await
+    }
+
     /// A TMDB answer kept as long as details are, for callers that read their own shape.
     pub(super) async fn details_json(&self, pool: &SqlitePool, path: &str) -> AppResult<String> {
         self.get(pool, path, &[], DETAILS_TTL).await
@@ -397,12 +391,12 @@ mod tests {
             .await;
         let pool = pool().await;
         let none = Tmdb::for_tests(server.uri(), None)
-            .search(&pool, "x", 1)
+            .search_json(&pool, "/search/multi", &[("query", "x".into())])
             .await
             .unwrap_err();
         assert_eq!(none.kind(), "titlesKeyMissing");
         let bad = Tmdb::for_tests(server.uri(), Some("nope"))
-            .search(&pool, "x", 1)
+            .search_json(&pool, "/search/multi", &[("query", "x".into())])
             .await
             .unwrap_err();
         assert_eq!(bad.kind(), "titlesKeyRejected");

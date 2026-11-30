@@ -847,6 +847,8 @@ pub fn run() {
             commands::titles::titles_dismiss_continue,
             commands::titles::titles_browse_page,
             commands::titles::titles_search,
+            commands::titles::titles_search_suggest,
+            commands::titles::titles_genres,
             commands::titles::titles_movie,
             commands::titles::titles_show,
             commands::titles::titles_season,

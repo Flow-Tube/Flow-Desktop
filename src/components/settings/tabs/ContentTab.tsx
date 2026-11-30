@@ -12,7 +12,6 @@ import { BlockedKeywordsPanel } from '../BlockedKeywordsPanel';
 import { LibrarySectionsGroup } from '../LibrarySectionsGroup';
 import { YouTubeLinksGroup } from '../YouTubeLinksGroup';
 import { TitlesSettingsGroup } from '../TitlesSettingsGroup';
-import { MediaSourcesSettings } from '../../titles/sources/MediaSourcesSettings';
 import { startPageChoices, startPagePath, START_PAGES } from '../../../lib/startPage';
 import { HOVER_PREVIEW_MODES, HOVER_PREVIEW_MODE_LABELS, useHoverPreviewMode } from '../../../lib/hoverPreviewMode';
 
@@ -130,7 +129,6 @@ export function ContentTab() {
       </SettingsGroup>
 
       <TitlesSettingsGroup />
-      <MediaSourcesSettings />
 
       <SettingsGroup title={getString('settings_group_watched_videos')}>
         <SettingItem title={getString('settings_show_watch_progress')} description={getString('settings_show_watch_progress_desc')}><ToggleSwitch checked={showWatchProgress} onChange={setShowWatchProgress} /></SettingItem>

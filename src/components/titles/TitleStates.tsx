@@ -28,7 +28,8 @@ interface ErrorCopy {
   icon: typeof Film;
   title: StringKey;
   body?: StringKey;
-  settings?: boolean;
+  /** Where the fix is: the Content settings (TMDB key) or the Extensions page (sources). */
+  settings?: "content" | "extensions";
   /** Retrying can't help; only the user changing something can. */
   final?: boolean;
 }
@@ -36,9 +37,9 @@ interface ErrorCopy {
 function copyFor(kind: string): ErrorCopy {
   switch (kind) {
     case "titlesKeyMissing":
-      return { icon: KeyRound, title: "titles_error_key_missing_title", body: "titles_error_key_missing_body", settings: true };
+      return { icon: KeyRound, title: "titles_error_key_missing_title", body: "titles_error_key_missing_body", settings: "content" };
     case "titlesKeyRejected":
-      return { icon: KeyRound, title: "titles_error_key_rejected_title", body: "titles_error_key_rejected_body", settings: true };
+      return { icon: KeyRound, title: "titles_error_key_rejected_title", body: "titles_error_key_rejected_body", settings: "content" };
     case "network":
       return { icon: CloudOff, title: "titles_error_offline_title", body: "titles_error_offline_body" };
     case "rateLimited":
@@ -50,9 +51,9 @@ function copyFor(kind: string): ErrorCopy {
     case "extensionFailed":
       return { icon: Bug, title: "titles_error_source_failed_title", body: "titles_error_source_failed_body" };
     case "noSourcesFound":
-      return { icon: SearchX, title: "titles_error_no_sources_title", body: "titles_error_no_sources_body", settings: true };
+      return { icon: SearchX, title: "titles_error_no_sources_title", body: "titles_error_no_sources_body", settings: "extensions" };
     case "extensionRepoUntrusted":
-      return { icon: ShieldX, title: "titles_error_repo_untrusted_title", body: "titles_error_repo_untrusted_body", settings: true, final: true };
+      return { icon: ShieldX, title: "titles_error_repo_untrusted_title", body: "titles_error_repo_untrusted_body", settings: "extensions", final: true };
     case "extensionIncompatible":
       return { icon: PackageX, title: "titles_error_incompatible_title", body: "titles_error_incompatible_body", final: true };
     default:
@@ -68,8 +69,11 @@ export function TitlesError({ error, onRetry }: { error: BackendApiError; onRetr
     <EmptyState icon={copy.icon} title={getString(copy.title)} body={copy.body ? getString(copy.body) : undefined}>
       <div className="flex flex-wrap justify-center gap-2">
         {copy.settings ? (
-          <Button type="button" onClick={() => navigate("/settings", { state: { settingsCategory: "content" } })}>
-            {getString("titles_open_settings")}
+          <Button
+            type="button"
+            onClick={() => (copy.settings === "extensions" ? navigate("/sponsorblock") : navigate("/settings", { state: { settingsCategory: "content" } }))}
+          >
+            {getString(copy.settings === "extensions" ? "titles_open_extensions" : "titles_open_settings")}
           </Button>
         ) : null}
         {error.kind !== "contentNotAvailable" && !copy.final && (

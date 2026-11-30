@@ -8,7 +8,7 @@ import { ExtensionLists } from "./ExtensionLists";
 import { AddRepoRow, RepoList } from "./RepoList";
 import { StremioAddons } from "./StremioAddons";
 
-/** Settings > Content > Media sources, shown while Movies & TV is on. */
+/** Extensions > Movies & TV sources, shown while Movies & TV is on. */
 export function MediaSourcesSettings() {
   const enabled = useTitlesEnabled();
   const load = useMediaSourcesStore((s) => s.load);

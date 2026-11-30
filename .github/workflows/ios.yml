@@ -41,6 +41,9 @@ jobs:
 
       - name: Land the mini player in its corner when minimized
         run: python3 ios-mini-player-size.py
+
+      - name: Simplify the mini player controls
+        run: python3 ios-mini-controls.py
       
       - name: Fade the Watch page when the player is dragged to the mini player
         run: python3 ios-sheet-fade.py

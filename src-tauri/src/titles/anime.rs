@@ -35,6 +35,16 @@ pub fn tvdb_for_anilist(anilist: u64) -> Option<u64> {
     BY_ANILIST.get(&anilist).copied()
 }
 
+/// The `AniList` entry a show starts with (its first regular season's first cour), which stands
+/// for the whole show on its page.
+pub fn first_anilist(tvdb: u64) -> Option<u64> {
+    MAP.get(&tvdb)?
+        .iter()
+        .filter(|(season, ..)| *season > 0)
+        .min_by_key(|(season, offset, _)| (*season, *offset))
+        .map(|(.., anilist)| *anilist)
+}
+
 /// The `AniList` entry and the episode's number inside it, or `None` when the snapshot doesn't
 /// know the season or can't tell its entries apart (several specials starting at 0).
 pub fn anilist_episode(tvdb: u64, season: u32, episode: u32) -> Option<(u64, u32)> {
@@ -54,7 +64,7 @@ pub fn anilist_episode(tvdb: u64, season: u32, episode: u32) -> Option<(u64, u32
 
 #[cfg(test)]
 mod tests {
-    use super::{anilist_episode, tvdb_for_anilist};
+    use super::{anilist_episode, first_anilist, tvdb_for_anilist};
 
     #[test]
     fn episodes_land_in_their_cour() {
@@ -67,5 +77,8 @@ mod tests {
         assert_eq!(anilist_episode(1, 1, 1), None);
         assert_eq!(tvdb_for_anilist(104_578), Some(267_440));
         assert_eq!(tvdb_for_anilist(999_999_999), None);
+        // Season 1's entry stands for the show, never a special.
+        assert_eq!(first_anilist(267_440), Some(16_498));
+        assert_eq!(first_anilist(1), None);
     }
 }

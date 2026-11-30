@@ -235,3 +235,75 @@ export async function getAnimeRows(onUpdate: (update: AnimeRowsUpdate) => void):
   channel.onmessage = onUpdate;
   return invokeBackend("titles_anime_rows", { onUpdate: channel });
 }
+
+/** A character and their Japanese voice, from AniList. */
+export interface AnimeCharacter {
+  name: string;
+  image: string | null;
+  role: "MAIN" | "SUPPORTING" | "BACKGROUND" | string;
+  voice: { id: number; name: string; native: string | null; image: string | null } | null;
+}
+
+/** What AniList adds to an anime's page. */
+export interface AnimeDetails {
+  anilist: number;
+  mal: number | null;
+  format: string | null;
+  status: string | null;
+  episodes: number | null;
+  durationMin: number | null;
+  season: string | null;
+  seasonYear: number | null;
+  source: string | null;
+  /** 0 to 100. */
+  score: number | null;
+  popularity: number | null;
+  studios: string[];
+  tags: string[];
+  characters: AnimeCharacter[];
+  related: Array<{ relation: string; title: TitleSummary }>;
+  url: string | null;
+}
+
+export interface VoiceRole {
+  anilist: number;
+  title: string;
+  cover: string | null;
+  year: number | null;
+  format: string | null;
+  character: string;
+  characterImage: string | null;
+  role: string;
+}
+
+/** A voice actor's page, from AniList. */
+export interface AnilistStaff {
+  id: number;
+  name: string;
+  native: string | null;
+  alsoKnownAs: string[];
+  image: string | null;
+  biography: string;
+  occupations: string[];
+  born: string | null;
+  died: string | null;
+  age: number | null;
+  homeTown: string | null;
+  yearsActive: number[];
+  roles: VoiceRole[];
+  url: string | null;
+}
+
+/** `null` when the title isn't anime or AniList doesn't have it. */
+export function getAnimeDetails(kind: TitleKind, tmdb: number): Promise<AnimeDetails | null> {
+  return invokeBackend<AnimeDetails | null>("titles_anime_details", { kind, tmdb });
+}
+
+export function getAnilistStaff(id: number): Promise<AnilistStaff> {
+  return invokeBackend<AnilistStaff>("titles_anilist_staff", { id });
+}
+
+/** The TMDB title of an AniList entry, or `null` when TMDB doesn't have it. */
+export function matchAnilistEntry(id: number): Promise<TitleSummary | null> {
+  return invokeBackend<TitleSummary | null>("titles_match_anilist", { id });
+}

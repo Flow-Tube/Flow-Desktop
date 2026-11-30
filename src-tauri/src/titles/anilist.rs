@@ -16,7 +16,7 @@ use super::tmdb::Tmdb;
 use crate::db::titles as store;
 use crate::errors::{AppError, AppResult};
 
-const ENDPOINT: &str = "https://graphql.anilist.co";
+pub(super) const ENDPOINT: &str = "https://graphql.anilist.co";
 const CACHE_FOR_SECS: i64 = 6 * 3_600;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const PER_ROW: u32 = 20;
@@ -36,27 +36,28 @@ const QUERY: &str = r"query ($season: MediaSeason, $year: Int, $nextSeason: Medi
 fragment entry on Media { id format seasonYear startDate { year } title { romaji english native } synonyms }";
 
 #[derive(Deserialize)]
-struct Title {
-    romaji: Option<String>,
-    english: Option<String>,
-    native: Option<String>,
+pub(super) struct Title {
+    pub romaji: Option<String>,
+    pub english: Option<String>,
+    pub native: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct StartDate {
-    year: Option<u16>,
+pub(super) struct StartDate {
+    pub year: Option<u16>,
 }
 
+/// The fields every `AniList` entry query asks for (`fragment entry`), enough to match it to TMDB.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Media {
-    id: u64,
-    format: Option<String>,
-    season_year: Option<u16>,
-    start_date: Option<StartDate>,
-    title: Title,
+pub(super) struct Media {
+    pub id: u64,
+    pub format: Option<String>,
+    pub season_year: Option<u16>,
+    pub start_date: Option<StartDate>,
+    pub title: Title,
     #[serde(default)]
-    synonyms: Vec<String>,
+    pub synonyms: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -112,7 +113,7 @@ pub fn next_season(season: &str, year: u16) -> (&'static str, u16) {
     }
 }
 
-fn reference(media: &Media) -> Reference {
+pub(super) fn reference(media: &Media) -> Reference {
     let mut names: Vec<String> = [
         &media.title.english,
         &media.title.romaji,
@@ -153,24 +154,22 @@ fn now() -> (i64, u32, u16) {
     )
 }
 
-/// The five rows' entries, from the cache while it is fresh and from `AniList` otherwise.
-async fn pages(pool: &SqlitePool) -> AppResult<Pages> {
-    let (now, month, year) = now();
-    let (season, season_year) = season_of(month, year);
-    let (next, next_year) = next_season(season, season_year);
-    let key = format!("{ENDPOINT}#rows/{season}-{season_year}");
-    let cached = store::cache_get(pool, &key).await?;
+/// `AniList`'s answer to `body`, from the cache under `key` while younger than `fresh_secs` and
+/// from `AniList` otherwise; a stale copy answers while `AniList` is down or busy.
+pub(super) async fn graphql(
+    pool: &SqlitePool,
+    key: &str,
+    fresh_secs: i64,
+    body: &serde_json::Value,
+) -> AppResult<String> {
+    let (now, ..) = now();
+    let cached = store::cache_get(pool, key).await?;
     if let Some(hit) = cached
         .as_ref()
-        .filter(|hit| now - hit.fetched_at < CACHE_FOR_SECS)
-        && let Ok(Reply { data: Some(pages) }) = serde_json::from_str(&hit.body)
+        .filter(|hit| now - hit.fetched_at < fresh_secs)
     {
-        return Ok(pages);
+        return Ok(hit.body.clone());
     }
-    let body = serde_json::json!({
-        "query": QUERY,
-        "variables": { "season": season, "year": season_year, "nextSeason": next, "nextYear": next_year, "perPage": PER_ROW },
-    });
     let fetched = async {
         let response = crate::api::http::shared_client()
             .post(ENDPOINT)
@@ -192,27 +191,43 @@ async fn pages(pool: &SqlitePool) -> AppResult<Pages> {
                 response.status().as_u16()
             )));
         }
-        response
+        let text = response
             .text()
             .await
-            .map_err(|e| AppError::Network(format!("AniList: {}", e.without_url())))
+            .map_err(|e| AppError::Network(format!("AniList: {}", e.without_url())))?;
+        // GraphQL errors come back as 200 without data; they mustn't be cached as an answer.
+        let has_data = serde_json::from_str::<serde_json::Value>(&text)
+            .is_ok_and(|v| v.get("data").is_some_and(|d| !d.is_null()));
+        if has_data {
+            Ok(text)
+        } else {
+            Err(AppError::Network("AniList sent no data".into()))
+        }
     }
     .await;
     match fetched {
         Ok(text) => {
-            let reply: Reply = serde_json::from_str(&text)?;
-            let pages = reply
-                .data
-                .ok_or_else(|| AppError::Network("AniList sent no data".into()))?;
-            store::cache_put(pool, &key, &text, None, now).await?;
-            Ok(pages)
+            store::cache_put(pool, key, &text, None, now).await?;
+            Ok(text)
         }
-        // A stale copy beats nothing while `AniList` is down or busy.
-        Err(error) => cached
-            .and_then(|hit| serde_json::from_str::<Reply>(&hit.body).ok())
-            .and_then(|reply| reply.data)
-            .ok_or(error),
+        Err(error) => cached.map(|hit| hit.body).ok_or(error),
     }
+}
+
+/// The five rows' entries.
+async fn pages(pool: &SqlitePool) -> AppResult<Pages> {
+    let (_, month, year) = now();
+    let (season, season_year) = season_of(month, year);
+    let (next, next_year) = next_season(season, season_year);
+    let body = serde_json::json!({
+        "query": QUERY,
+        "variables": { "season": season, "year": season_year, "nextSeason": next, "nextYear": next_year, "perPage": PER_ROW },
+    });
+    let key = format!("{ENDPOINT}#rows/{season}-{season_year}");
+    let text = graphql(pool, &key, CACHE_FOR_SECS, &body).await?;
+    serde_json::from_str::<Reply>(&text)?
+        .data
+        .ok_or_else(|| AppError::Network("AniList sent no data".into()))
 }
 
 async fn row(tmdb: &Tmdb, pool: &SqlitePool, key: &'static str, page: Option<Page>) -> AnimeRow {

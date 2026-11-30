@@ -4,6 +4,7 @@
 #![allow(clippy::must_use_candidate)]
 
 pub mod anilist;
+pub mod anilist_details;
 pub mod anime;
 pub mod browse;
 pub mod catalog;

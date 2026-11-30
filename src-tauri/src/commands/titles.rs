@@ -8,9 +8,12 @@ use tauri::State;
 use crate::db::titles::{self as store, LibraryEntry, Progress};
 use crate::errors::{AppError, ErrorResponse};
 use crate::security::validation::search_query;
+use crate::titles::anilist_details::{self, AnimeDetails, StaffPage};
 use crate::titles::browse::{self, BrowsePage, Group, TitleRow};
 use crate::titles::id::TitleId;
-use crate::titles::model::{MovieDetails, SearchPage, Season, ShowDetails, TitleKind};
+use crate::titles::model::{
+    MovieDetails, SearchPage, Season, ShowDetails, TitleKind, TitleSummary,
+};
 use crate::titles::tmdb::{self, Tmdb};
 
 type CommandResult<T> = Result<T, ErrorResponse>;
@@ -93,6 +96,62 @@ pub async fn titles_season(
     pool: State<'_, SqlitePool>,
 ) -> CommandResult<Season> {
     Ok(Tmdb::from_settings().season(&pool, tmdb, season).await?)
+}
+
+/// What `AniList` adds to an anime's page, or nothing for a title that isn't anime or isn't
+/// found there. A show goes through the bundled map; a movie is searched by name and year.
+#[tauri::command]
+pub async fn titles_anime_details(
+    kind: TitleKind,
+    tmdb: u64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Option<AnimeDetails>> {
+    let client = Tmdb::from_settings();
+    let (anilist, own) = match kind {
+        TitleKind::Tv => {
+            let show = client.show(&pool, tmdb).await?;
+            let anilist = show
+                .tvdb
+                .filter(|_| show.anime)
+                .and_then(crate::titles::anime::first_anilist);
+            (anilist, show.summary.id)
+        }
+        TitleKind::Movie => {
+            let movie = client.movie(&pool, tmdb).await?;
+            let anilist = if movie.original_language == "ja" {
+                let names = [
+                    movie.summary.original_title.as_str(),
+                    movie.summary.title.as_str(),
+                ];
+                anilist_details::movie_entry(&pool, &names, movie.summary.year).await?
+            } else {
+                None
+            };
+            (anilist, movie.summary.id)
+        }
+    };
+    let Some(anilist) = anilist else {
+        return Ok(None);
+    };
+    Ok(anilist_details::details(&client, &pool, anilist, &own).await?)
+}
+
+/// A voice actor's page from `AniList`.
+#[tauri::command]
+pub async fn titles_anilist_staff(
+    id: u64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<StaffPage> {
+    Ok(anilist_details::staff(&pool, id).await?)
+}
+
+/// The TMDB title of an `AniList` entry, or nothing when TMDB doesn't have it.
+#[tauri::command]
+pub async fn titles_match_anilist(
+    id: u64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Option<TitleSummary>> {
+    Ok(anilist_details::match_entry(&Tmdb::from_settings(), &pool, id).await?)
 }
 
 #[tauri::command]

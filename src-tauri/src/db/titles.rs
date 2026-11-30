@@ -199,16 +199,14 @@ pub async fn progress_for(
 pub struct RecentTitle {
     pub kind: TitleKind,
     pub tmdb: u64,
-    /// The last movie or episode played stopped before the end.
-    pub unfinished: bool,
 }
 
 const RECENT_ROWS: i64 = 500;
 
-/// The titles played lately, newest first, each judged by its last played movie or episode.
+/// The titles played lately, newest first.
 pub async fn recent_titles(pool: &SqlitePool) -> AppResult<Vec<RecentTitle>> {
-    let rows: Vec<(String, i64, i64, bool)> = sqlx::query_as(
-        "SELECT kind, tmdb_id, position_ms, watched FROM title_progress \
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT kind, tmdb_id FROM title_progress \
          ORDER BY updated_at DESC, media_id LIMIT ?",
     )
     .bind(RECENT_ROWS)
@@ -217,20 +215,88 @@ pub async fn recent_titles(pool: &SqlitePool) -> AppResult<Vec<RecentTitle>> {
     let mut seen = std::collections::HashSet::new();
     Ok(rows
         .into_iter()
-        .filter_map(|(kind, tmdb, position_ms, watched)| {
+        .filter_map(|(kind, tmdb)| {
             let kind = match kind.as_str() {
                 "movie" => TitleKind::Movie,
                 "episode" => TitleKind::Tv,
                 _ => return None,
             };
             let tmdb = u64::try_from(tmdb).ok()?;
-            seen.insert((kind, tmdb)).then_some(RecentTitle {
-                kind,
-                tmdb,
-                unfinished: !watched && position_ms > 0,
-            })
+            seen.insert((kind, tmdb))
+                .then_some(RecentTitle { kind, tmdb })
         })
         .collect())
+}
+
+/// The newest movie or episode row of a title on the continue watching shelf.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContinueRow {
+    pub kind: TitleKind,
+    pub tmdb: u64,
+    pub season: Option<u32>,
+    pub episode: Option<u32>,
+    pub position_ms: i64,
+    pub duration_ms: i64,
+    pub watched: bool,
+    pub updated_at: i64,
+}
+
+type ContinueSql = (String, i64, Option<i64>, Option<i64>, i64, i64, bool, i64);
+
+/// Each title's newest row, newest title first, leaving out titles removed from the shelf and not
+/// played since. Rows marked watched together share a time, so the highest episode wins.
+pub async fn continue_rows(pool: &SqlitePool, limit: i64) -> AppResult<Vec<ContinueRow>> {
+    let rows: Vec<ContinueSql> = sqlx::query_as(
+        "SELECT kind, tmdb_id, season, episode, position_ms, duration_ms, watched, updated_at FROM ( \
+           SELECT *, ROW_NUMBER() OVER (PARTITION BY kind, tmdb_id ORDER BY updated_at DESC, season DESC, episode DESC) AS n, \
+                  MAX(dismissed_at) OVER (PARTITION BY kind, tmdb_id) AS dismissed \
+           FROM title_progress) \
+         WHERE n = 1 AND (dismissed IS NULL OR updated_at > dismissed) \
+         ORDER BY updated_at DESC LIMIT ?",
+    )
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(
+            |(kind, tmdb, season, episode, position_ms, duration_ms, watched, updated_at)| {
+                Some(ContinueRow {
+                    kind: match kind.as_str() {
+                        "movie" => TitleKind::Movie,
+                        "episode" => TitleKind::Tv,
+                        _ => return None,
+                    },
+                    tmdb: u64::try_from(tmdb).ok()?,
+                    season: season.and_then(|s| u32::try_from(s).ok()),
+                    episode: episode.and_then(|e| u32::try_from(e).ok()),
+                    position_ms,
+                    duration_ms,
+                    watched,
+                    updated_at,
+                })
+            },
+        )
+        .collect())
+}
+
+/// Takes a title off the continue watching shelf until something of it is played again.
+pub async fn dismiss_continue(
+    pool: &SqlitePool,
+    kind: TitleKind,
+    tmdb: u64,
+    now: i64,
+) -> AppResult<()> {
+    sqlx::query("UPDATE title_progress SET dismissed_at = ? WHERE kind = ? AND tmdb_id = ?")
+        .bind(now)
+        .bind(match kind {
+            TitleKind::Movie => "movie",
+            TitleKind::Tv => "episode",
+        })
+        .bind(i64::try_from(tmdb).unwrap_or(i64::MAX))
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// The row columns for a movie or episode id: kind, TMDB number, season, episode.
@@ -343,6 +409,45 @@ mod tests {
             poster: None,
             added_at: 0,
         }
+    }
+
+    #[tokio::test]
+    async fn continue_rows_are_each_titles_newest_until_dismissed() {
+        let pool = pool().await;
+        let episode = |season, episode| TitleId::Episode {
+            show: 127_529,
+            season,
+            episode,
+        };
+        save_progress(&pool, episode(1, 8), 3_000_000, 3_100_000, 10)
+            .await
+            .unwrap();
+        save_progress(&pool, episode(2, 1), 1_948_124, 3_797_719, 20)
+            .await
+            .unwrap();
+        save_progress(&pool, TitleId::Movie(603), 60_000, 8_000_000, 15)
+            .await
+            .unwrap();
+        let rows = continue_rows(&pool, 10).await.unwrap();
+        assert_eq!(
+            rows.iter()
+                .map(|r| (r.kind, r.tmdb, r.season, r.episode, r.watched))
+                .collect::<Vec<_>>(),
+            [
+                (TitleKind::Tv, 127_529, Some(2), Some(1), false),
+                (TitleKind::Movie, 603, None, None, false)
+            ]
+        );
+
+        dismiss_continue(&pool, TitleKind::Tv, 127_529, 30)
+            .await
+            .unwrap();
+        assert_eq!(continue_rows(&pool, 10).await.unwrap().len(), 1);
+        // Playing any episode again brings the show back.
+        save_progress(&pool, episode(2, 1), 2_000_000, 3_797_719, 40)
+            .await
+            .unwrap();
+        assert_eq!(continue_rows(&pool, 10).await.unwrap()[0].tmdb, 127_529);
     }
 
     #[tokio::test]
@@ -466,16 +571,13 @@ mod tests {
             .await
             .unwrap();
         let recent = recent_titles(&pool).await.unwrap();
-        let seen: Vec<(TitleKind, u64, bool)> = recent
-            .iter()
-            .map(|t| (t.kind, t.tmdb, t.unfinished))
-            .collect();
+        let seen: Vec<(TitleKind, u64)> = recent.iter().map(|t| (t.kind, t.tmdb)).collect();
         assert_eq!(
             seen,
             [
-                (TitleKind::Movie, 27205, false),
-                (TitleKind::Tv, 1399, true),
-                (TitleKind::Movie, 603, true)
+                (TitleKind::Movie, 27205),
+                (TitleKind::Tv, 1399),
+                (TitleKind::Movie, 603)
             ]
         );
     }

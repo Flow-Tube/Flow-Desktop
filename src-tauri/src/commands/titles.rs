@@ -10,6 +10,7 @@ use crate::errors::{AppError, ErrorResponse};
 use crate::security::validation::search_query;
 use crate::titles::anilist_details::{self, AnimeDetails, StaffPage};
 use crate::titles::browse::{self, BrowsePage, Group, TitleRow};
+use crate::titles::continue_watching::{self, ContinueItem};
 use crate::titles::id::TitleId;
 use crate::titles::model::{
     MovieDetails, SearchPage, Season, ShowDetails, TitleKind, TitleSummary,
@@ -48,10 +49,26 @@ pub async fn titles_browse(
     Ok(browse::group(&Tmdb::from_settings(), &pool, group).await?)
 }
 
-/// Continue watching and the rows like what was watched or saved lately.
+/// The rows like what was watched or saved lately.
 #[tauri::command]
 pub async fn titles_for_you(pool: State<'_, SqlitePool>) -> CommandResult<Vec<TitleRow>> {
     Ok(browse::for_you(&Tmdb::from_settings(), &pool).await?)
+}
+
+/// The continue watching shelf: the episode or movie each title was left on, or the next episode.
+#[tauri::command]
+pub async fn titles_continue(pool: State<'_, SqlitePool>) -> CommandResult<Vec<ContinueItem>> {
+    Ok(continue_watching::items(&Tmdb::from_settings(), &pool).await?)
+}
+
+/// Takes a title off the continue watching shelf until it is played again.
+#[tauri::command]
+pub async fn titles_dismiss_continue(
+    kind: TitleKind,
+    tmdb: u64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<()> {
+    Ok(store::dismiss_continue(&pool, kind, tmdb, now_ms()).await?)
 }
 
 /// A page of the full list behind a row's See all.

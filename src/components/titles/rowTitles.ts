@@ -10,7 +10,6 @@ const LABELLED: Record<string, StringKey> = {
 const STREAMING = new Set(["netflix", "primeVideo", "disneyPlus", "hboMax", "appleTv", "hulu", "peacock", "crunchyroll"]);
 
 const TITLES: Record<string, StringKey> = {
-  continueWatching: "titles_row_continue",
   trendingDay: "titles_row_trending_day",
   trending: "titles_row_trending",
   nowPlaying: "titles_row_now_playing",

@@ -307,3 +307,31 @@ export function getAnilistStaff(id: number): Promise<AnilistStaff> {
 export function matchAnilistEntry(id: number): Promise<TitleSummary | null> {
   return invokeBackend<TitleSummary | null>("titles_match_anilist", { id });
 }
+
+/** A card on the continue watching shelf. */
+export interface ContinueItem {
+  /** The movie or episode to play. */
+  mediaId: string;
+  /** The movie, or the episode's show. */
+  title: TitleSummary;
+  season: number | null;
+  episode: number | null;
+  episodeName: string | null;
+  still: string | null;
+  runtimeMin: number | null;
+  /** 0 for an episode not started yet. */
+  positionMs: number;
+  durationMs: number;
+  /** The episode after the one last finished. */
+  upNext: boolean;
+  updatedAt: number;
+}
+
+export function getContinueWatching(): Promise<ContinueItem[]> {
+  return invokeBackend<ContinueItem[]>("titles_continue");
+}
+
+/** Takes a title off the shelf until something of it is played again. */
+export function dismissContinueWatching(kind: TitleKind, tmdb: number): Promise<void> {
+  return invokeBackend<void>("titles_dismiss_continue", { kind, tmdb });
+}

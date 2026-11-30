@@ -16,7 +16,6 @@ const MAX_PAGE: u32 = 500;
 const ROWS_AT_ONCE: usize = 6;
 /// Titles a row shows on the page; See all has the rest.
 const ROW_ITEMS: usize = 20;
-const MAX_CONTINUE: usize = 20;
 /// How many recently watched titles get a "Because you watched" row.
 const BECAUSE_WATCHED: usize = 2;
 /// Kept out of shows browsed by language or country: they would crowd out the series.
@@ -475,37 +474,11 @@ async fn similar(
     })
 }
 
-/// The rows built from what the viewer did: titles to pick up again, and titles like the ones
-/// last watched or saved. Empty for a new profile.
+/// The rows like the titles last watched or saved. Empty for a new profile. Titles to pick up
+/// again are the continue watching shelf (`continue_watching`).
 pub async fn for_you(tmdb: &Tmdb, pool: &SqlitePool) -> AppResult<Vec<TitleRow>> {
     let recent = store::recent_titles(pool).await?;
     let mut rows = Vec::new();
-
-    let unfinished: Vec<(TitleKind, u64)> = recent
-        .iter()
-        .filter(|title| title.unfinished)
-        .take(MAX_CONTINUE)
-        .map(|title| (title.kind, title.tmdb))
-        .collect();
-    let continuing: Vec<TitleSummary> = futures_util::stream::iter(
-        unfinished
-            .into_iter()
-            .map(|(kind, id)| summary(tmdb, pool, kind, id)),
-    )
-    .buffered(ROWS_AT_ONCE)
-    .collect::<Vec<_>>()
-    .await
-    .into_iter()
-    .filter_map(Result::ok)
-    .collect();
-    if !continuing.is_empty() {
-        rows.push(TitleRow {
-            key: "continueWatching",
-            label: None,
-            more: None,
-            items: continuing,
-        });
-    }
 
     let mut seeds: Vec<(&'static str, TitleKind, u64)> = recent
         .iter()

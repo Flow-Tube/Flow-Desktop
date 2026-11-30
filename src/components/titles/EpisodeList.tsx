@@ -6,10 +6,10 @@ import { getString } from "../../lib/i18n/index";
 import { formatAirDate } from "../../lib/titles/format";
 import { useImageFallback } from "../../lib/useImageFallback";
 
-function Still({ src }: { src: string | null }) {
+function Still({ src, percent }: { src: string | null; percent: number }) {
   const { src: displaySrc, onError } = useImageFallback([src]);
   return (
-    <div className="aspect-video w-32 shrink-0 overflow-hidden rounded-xl bg-surface-container-high sm:w-44">
+    <div className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-xl bg-surface-container-high sm:w-44">
       {displaySrc ? (
         <img src={displaySrc} alt="" loading="lazy" decoding="async" onError={onError} className="h-full w-full object-cover" />
       ) : (
@@ -17,6 +17,11 @@ function Still({ src }: { src: string | null }) {
           <Tv className="h-6 w-6" />
         </div>
       )}
+      {percent > 0 ? (
+        <span className="absolute inset-x-0 bottom-0 h-1 bg-chrome-white/30" aria-hidden="true">
+          <span className="block h-full bg-primary" style={{ width: `${Math.min(100, percent)}%` }} />
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -24,11 +29,13 @@ function Still({ src }: { src: string | null }) {
 interface EpisodeListProps {
   episodes: Episode[];
   watched: ReadonlySet<string>;
+  /** How far into each started episode, 0 to 100, by id. */
+  progress: ReadonlyMap<string, number>;
   onToggle: (episode: Episode) => void;
   onPlay: (episode: Episode) => void;
 }
 
-export function EpisodeList({ episodes, watched, onToggle, onPlay }: EpisodeListProps) {
+export function EpisodeList({ episodes, watched, progress, onToggle, onPlay }: EpisodeListProps) {
   return (
     <ol className="flex flex-col gap-2">
       {episodes.map((episode) => {
@@ -39,7 +46,7 @@ export function EpisodeList({ episodes, watched, onToggle, onPlay }: EpisodeList
         ]);
         return (
           <li key={episode.id} className="surface-panel flex items-start gap-4 rounded-2xl p-3">
-            <Still src={episode.still} />
+            <Still src={episode.still} percent={progress.get(episode.id) ?? 0} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-chrome-neutral-100">
                 <span className="tabular-nums text-chrome-neutral-400">{episode.number}. </span>

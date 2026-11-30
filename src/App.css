@@ -1161,12 +1161,12 @@
 .title-hero-scrim {
   background-image:
     linear-gradient(to right, color-mix(in srgb, var(--color-chrome-black) 88%, transparent) 0%, color-mix(in srgb, var(--color-chrome-black) 55%, transparent) 38%, transparent 70%),
-    linear-gradient(to top, var(--color-background) 0%, transparent 32%);
+    linear-gradient(to top, var(--color-background) 0%, transparent 10%);
 }
 [dir="rtl"] .title-hero-scrim {
   background-image:
     linear-gradient(to left, color-mix(in srgb, var(--color-chrome-black) 88%, transparent) 0%, color-mix(in srgb, var(--color-chrome-black) 55%, transparent) 38%, transparent 70%),
-    linear-gradient(to top, var(--color-background) 0%, transparent 32%);
+    linear-gradient(to top, var(--color-background) 0%, transparent 10%);
 }
 
 /* The current slide's segment fills while it shows; the animation's end moves to the next slide. */

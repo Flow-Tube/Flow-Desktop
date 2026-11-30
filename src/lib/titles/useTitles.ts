@@ -1,4 +1,15 @@
-import { getBrowseRows, getForYouRows, getHeroSlides, getMovie, getSeason, getShow, type BrowseGroup } from "../api/titles";
+import {
+  getAnimeDetails,
+  getBrowseRows,
+  getCollection,
+  getForYouRows,
+  getHeroSlides,
+  getMovie,
+  getSeason,
+  getShow,
+  type BrowseGroup,
+  type TitleKind,
+} from "../api/titles";
 import { useTitleQuery } from "./useTitleQuery";
 
 /** A section's rows; nothing is asked while `enabled` is false. */
@@ -24,4 +35,13 @@ export function useSeason(tmdb: number | null, season: number | null) {
 
 export function useHeroSlides() {
   return useTitleQuery("browse:hero", getHeroSlides);
+}
+
+export function useCollection(id: number | null) {
+  return useTitleQuery(id ? `collection:${id}` : null, () => getCollection(id ?? 0));
+}
+
+/** AniList's extras for an anime; asks nothing for other titles. */
+export function useAnimeDetails(kind: TitleKind, tmdb: number, anime: boolean) {
+  return useTitleQuery(anime ? `anime:${kind}:${tmdb}` : null, () => getAnimeDetails(kind, tmdb));
 }

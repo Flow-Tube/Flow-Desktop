@@ -10,6 +10,7 @@ use crate::errors::{AppError, ErrorResponse};
 use crate::security::validation::search_query;
 use crate::titles::anilist_details::{self, AnimeDetails, StaffPage};
 use crate::titles::browse::{self, BrowsePage, Group, TitleRow};
+use crate::titles::collection::{self, CollectionPage};
 use crate::titles::continue_watching::{self, ContinueItem};
 use crate::titles::hero::{self, HeroSlide};
 use crate::titles::id::TitleId;
@@ -111,6 +112,15 @@ pub async fn titles_movie(tmdb: u64, pool: State<'_, SqlitePool>) -> CommandResu
 #[tauri::command]
 pub async fn titles_show(tmdb: u64, pool: State<'_, SqlitePool>) -> CommandResult<ShowDetails> {
     Ok(Tmdb::from_settings().show(&pool, tmdb).await?)
+}
+
+/// A movie collection's parts in release order.
+#[tauri::command]
+pub async fn titles_collection(
+    id: u64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<CollectionPage> {
+    Ok(collection::collection(&Tmdb::from_settings(), &pool, id).await?)
 }
 
 #[tauri::command]

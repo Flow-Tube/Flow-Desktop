@@ -312,6 +312,11 @@ impl Tmdb {
         .ok_or_else(|| AppError::ContentNotAvailable("TMDB returned no show".into()))
     }
 
+    /// A TMDB answer kept as long as details are, for callers that read their own shape.
+    pub(super) async fn details_json(&self, pool: &SqlitePool, path: &str) -> AppResult<String> {
+        self.get(pool, path, &[], DETAILS_TTL).await
+    }
+
     pub async fn season(&self, pool: &SqlitePool, tmdb: u64, season: u32) -> AppResult<Season> {
         let body = self
             .get(

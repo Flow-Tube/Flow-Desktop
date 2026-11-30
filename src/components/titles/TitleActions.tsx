@@ -1,25 +1,9 @@
-import { Bookmark, BookmarkCheck, Check, CircleCheck, Play } from "lucide-react";
+import { Bookmark, BookmarkCheck, Check, CircleCheck } from "lucide-react";
 
 import type { TitleSummary } from "../../lib/api/titles";
 import { getString } from "../../lib/i18n/index";
 import { useTitlesStore } from "../../store/useTitlesStore";
-import { useTitleWatchStore } from "../../store/useTitleWatchStore";
 import { Button } from "../ui/Button";
-
-/** Looks for a movie's streams in the enabled sources and plays the best one. */
-export function PlayMovieButton({ movie }: { movie: TitleSummary }) {
-  const watch = useTitleWatchStore((s) => s.watch);
-  return (
-    <Button
-      type="button"
-      onClick={() => watch({ mediaId: movie.id, kind: "movie", tmdb: movie.tmdb, title: movie.title, detail: movie.year ? String(movie.year) : null, episode: null })}
-      className="focus-visible:ring-2 focus-visible:ring-primary"
-    >
-      <Play size={16} />
-      {getString("titles_play")}
-    </Button>
-  );
-}
 
 export function WatchlistButton({ title }: { title: TitleSummary }) {
   const saved = useTitlesStore((s) => s.library.some((entry) => entry.id === title.id));
@@ -27,7 +11,7 @@ export function WatchlistButton({ title }: { title: TitleSummary }) {
   return (
     <Button
       type="button"
-      variant={saved ? "tonal" : "primary"}
+      variant="tonal"
       aria-pressed={saved}
       onClick={() => void toggleSaved(title)}
       className="focus-visible:ring-2 focus-visible:ring-primary"

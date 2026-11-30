@@ -512,8 +512,37 @@ pub async fn for_you(tmdb: &Tmdb, pool: &SqlitePool) -> AppResult<Vec<TitleRow>>
     Ok(rows)
 }
 
+/// The key of the list of titles tagged with a TMDB keyword.
+fn parse_keyword(key: &str) -> Option<u64> {
+    key.strip_prefix("keyword:")?.parse().ok()
+}
+
+/// Shows and movies tagged with a keyword, most popular first.
+fn keyword_spec(id: u64) -> Spec {
+    Spec {
+        key: "keyword",
+        label: None,
+        lists: vec![
+            ("/discover/tv", Some(TitleKind::Tv)),
+            ("/discover/movie", Some(TitleKind::Movie)),
+        ],
+        params: vec![
+            ("sort_by", "popularity.desc".to_string()),
+            ("include_adult", "false".to_string()),
+            ("with_keywords", id.to_string()),
+        ],
+    }
+}
+
 /// Page `page` of the list behind a row's See all.
 pub async fn page(tmdb: &Tmdb, pool: &SqlitePool, key: &str, page: u32) -> AppResult<BrowsePage> {
+    if let Some(id) = parse_keyword(key) {
+        let label = super::collection::keyword_name(tmdb, pool, id).await.ok();
+        return Ok(BrowsePage {
+            page: read(tmdb, pool, &keyword_spec(id), page).await?,
+            label: label.filter(|l| !l.is_empty()),
+        });
+    }
     if let Some((kind, id)) = parse_similar(key) {
         let label = summary(tmdb, pool, kind, id).await?.title;
         return Ok(BrowsePage {
@@ -553,6 +582,13 @@ mod tests {
         assert_eq!(keys.len(), unique.len());
         assert!(spec_for("netflix", "US").is_some());
         assert!(spec_for("nothing", "US").is_none());
+    }
+
+    #[test]
+    fn keyword_keys_name_a_number() {
+        assert_eq!(parse_keyword("keyword:4565"), Some(4565));
+        assert_eq!(parse_keyword("keyword:x"), None);
+        assert_eq!(parse_keyword("trending"), None);
     }
 
     #[test]

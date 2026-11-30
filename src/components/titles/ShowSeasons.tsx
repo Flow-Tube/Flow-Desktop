@@ -17,13 +17,18 @@ function firstSeason(show: ShowDetails): number | null {
   return regular?.number ?? show.seasons[0]?.number ?? null;
 }
 
-export function ShowSeasons({ show }: { show: ShowDetails }) {
+/** `startSeason` is the season Play would start, shown first. */
+export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; startSeason?: number | null }) {
   const [picked, setPicked] = useState<number | null>(null);
-  const seasonNumber = picked ?? firstSeason(show);
+  const seasonNumber = picked ?? startSeason ?? firstSeason(show);
   const season = useSeason(show.tmdb, seasonNumber);
   const rows = useTitlesStore((s) => s.progress[titleKey("tv", show.tmdb)]);
   const setWatched = useTitlesStore((s) => s.setWatched);
   const watched = useMemo(() => watchedIds(rows), [rows]);
+  const progress = useMemo(
+    () => new Map((rows ?? []).filter((row) => !row.watched && row.durationMs > 0).map((row) => [row.mediaId, (row.positionMs / row.durationMs) * 100])),
+    [rows],
+  );
 
   if (seasonNumber === null) return null;
 
@@ -79,7 +84,7 @@ export function ShowSeasons({ show }: { show: ShowDetails }) {
       ) : episodes.length === 0 ? (
         <p className="text-sm text-chrome-neutral-400">{getString("titles_no_episodes")}</p>
       ) : (
-        <EpisodeList episodes={episodes} watched={watched} onToggle={toggle} onPlay={play} />
+        <EpisodeList episodes={episodes} watched={watched} progress={progress} onToggle={toggle} onPlay={play} />
       )}
     </section>
   );

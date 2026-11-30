@@ -850,6 +850,7 @@ pub fn run() {
             commands::titles::titles_movie,
             commands::titles::titles_show,
             commands::titles::titles_season,
+            commands::titles::titles_collection,
             commands::titles::titles_library,
             commands::titles::titles_library_set,
             commands::titles::titles_progress,

@@ -1,32 +1,70 @@
 import { useEffect, useMemo } from "react";
 import { Navigate, useParams } from "react-router-dom";
+import { Clapperboard, ExternalLink, Play } from "lucide-react";
 
 import { ShowSeasons } from "../components/titles/ShowSeasons";
 import { posterId } from "../components/titles/TitlePosterCard";
 import { TitleShelf } from "../components/titles/TitleShelf";
-import { TitleHero } from "../components/titles/TitleHero";
-import { PlayMovieButton, WatchedButton, WatchlistButton } from "../components/titles/TitleActions";
+import { WatchedButton, WatchlistButton } from "../components/titles/TitleActions";
 import { TitlesError, TitlesLoading, TmdbAttribution } from "../components/titles/TitleStates";
-import type { MovieDetails, ShowDetails, TitleSummary } from "../lib/api/titles";
+import { CastShelf } from "../components/titles/details/CastShelf";
+import { CharactersShelf } from "../components/titles/details/CharactersShelf";
+import { CollectionRow } from "../components/titles/details/CollectionRow";
+import { DetailsHero } from "../components/titles/details/DetailsHero";
+import { KeywordChips } from "../components/titles/details/KeywordChips";
+import { SectionNav, type DetailsSection } from "../components/titles/details/SectionNav";
+import { Button } from "../components/ui/Button";
+import { DetailRows } from "../components/ui/DetailRows";
+import type { AnimeDetails, MovieDetails, ShowDetails, TitleSummary } from "../lib/api/titles";
+import { joinIsolated } from "../lib/direction";
 import { getPlural, getString } from "../lib/i18n/index";
+import { openExternalOrOfferCopy } from "../lib/openExternal";
 import { formatAirDate } from "../lib/titles/format";
-import { useMovie, useShow } from "../lib/titles/useTitles";
+import { titleFacts } from "../lib/titles/titleFacts";
+import { moviePlay, showPlay } from "../lib/titles/titlePlay";
+import { useOpenTrailer } from "../lib/titles/useOpenTrailer";
+import { useAnimeDetails, useMovie, useShow } from "../lib/titles/useTitles";
 import { titleKey, useTitlesStore, watchedIds } from "../store/useTitlesStore";
+import { useTitleWatchStore } from "../store/useTitleWatchStore";
 
-function rating(value: number | null): string | null {
-  return value ? getString("titles_rating", value.toFixed(1)) : null;
+type Details = MovieDetails | ShowDetails;
+
+const SECTION = "mx-auto w-full max-w-[1600px] scroll-mt-28 px-4 sm:px-6 lg:px-8";
+
+function useSavedIds(): ReadonlySet<string> {
+  const library = useTitlesStore((s) => s.library);
+  return useMemo(() => new Set(library.map(posterId)), [library]);
 }
 
-
-function MoreLikeThis({ items }: { items: TitleSummary[] }) {
-  const library = useTitlesStore((s) => s.library);
-  const savedIds = useMemo(() => new Set(library.map(posterId)), [library]);
-  if (items.length === 0) return null;
+function PlayButton({ play }: { play: ReturnType<typeof moviePlay> | null }) {
+  const watch = useTitleWatchStore((s) => s.watch);
+  if (!play) return null;
   return (
-    <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-8">
-      <TitleShelf title={getString("titles_more_like_this")} items={items} savedIds={savedIds} idOf={posterId} />
-    </div>
+    <Button type="button" onClick={() => watch(play.request)} className="focus-visible:ring-2 focus-visible:ring-primary">
+      <Play size={16} fill="currentColor" />
+      {play.label}
+    </Button>
   );
+}
+
+function TrailerButton({ title }: { title: Details }) {
+  const openTrailer = useOpenTrailer();
+  if (!title.trailer) return null;
+  const trailer = title.trailer;
+  return (
+    <Button type="button" variant="tonal" onClick={() => openTrailer(trailer, title.title)} className="focus-visible:ring-2 focus-visible:ring-primary">
+      <Clapperboard size={16} />
+      {getString("titles_trailer")}
+    </Button>
+  );
+}
+
+/** The creators or director and where it airs, under the overview. */
+function credits(title: Details): string | null {
+  const job = title.kind === "tv" ? "Creator" : "Director";
+  const people = [...new Set(title.crew.filter((c) => c.job === job).map((c) => c.name))].slice(0, 2).join(", ");
+  const where = title.kind === "tv" ? (title as ShowDetails).networks[0]?.name : null;
+  return joinIsolated([people || null, where]) || null;
 }
 
 function nextEpisodeNote(next: ShowDetails["nextEpisode"]): string | null {
@@ -37,67 +75,147 @@ function nextEpisodeNote(next: ShowDetails["nextEpisode"]): string | null {
     : getString("titles_next_episode_undated", next.season, next.episode);
 }
 
-function MoviePage({ movie }: { movie: MovieDetails }) {
-  const rows = useTitlesStore((s) => s.progress[titleKey("movie", movie.tmdb)]);
-  const setWatched = useTitlesStore((s) => s.setWatched);
-  const watched = watchedIds(rows).has(movie.id);
+function ExternalLinks({ title, anime }: { title: Details; anime: AnimeDetails | null }) {
+  const links = [
+    title.imdb ? { label: getString("titles_open_imdb"), url: `https://www.imdb.com/title/${title.imdb}/` } : null,
+    { label: getString("titles_open_tmdb"), url: `https://www.themoviedb.org/${title.kind}/${title.tmdb}` },
+    anime?.url ? { label: getString("titles_open_anilist"), url: anime.url } : null,
+  ].filter((link): link is { label: string; url: string } => link !== null);
+  return (
+    <div className="flex flex-wrap gap-2">
+      {links.map((link) => (
+        <Button key={link.url} type="button" variant="tonal" size="sm" onClick={() => void openExternalOrOfferCopy(link.url)} className="focus-visible:ring-2 focus-visible:ring-primary">
+          <ExternalLink size={14} />
+          {link.label}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+/** Facts, keywords and links. */
+function DetailsSectionView({ id, title, anime }: { id: string; title: Details; anime: AnimeDetails | null }) {
+  const facts = titleFacts(title, anime);
+  return (
+    <section id={id} className={`${SECTION} flex flex-col gap-4`}>
+      <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_section_details")}</h2>
+      <div className="grid grid-cols-12 gap-4">
+        <div className="surface-panel col-span-12 rounded-2xl p-5 lg:col-span-7">
+          <DetailRows rows={facts} />
+        </div>
+        <div className="col-span-12 flex flex-col gap-6 lg:col-span-5">
+          <KeywordChips keywords={title.keywords} />
+          <ExternalLinks title={title} anime={anime} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Rows({ title, anime, savedIds }: { title: Details; anime: AnimeDetails | null; savedIds: ReadonlySet<string> }) {
+  const related: TitleSummary[] = anime?.related.map((r) => r.title) ?? [];
   return (
     <>
-    <TitleHero
-      title={movie.title}
-      originalTitle={movie.originalTitle}
-      tagline={movie.tagline}
-      overview={movie.overview}
-      poster={movie.poster}
-      backdrop={movie.backdrop}
-      genres={movie.genres}
-      cast={movie.cast.slice(0, 8).map((person) => person.name)}
-      meta={[
-        movie.year ? String(movie.year) : null,
-        movie.certification,
-        movie.runtimeMin ? getString("titles_runtime_minutes", movie.runtimeMin) : null,
-        rating(movie.rating),
-      ]}
-      actions={
-        <>
-          <PlayMovieButton movie={movie} />
-          <WatchlistButton title={movie} />
-          <WatchedButton watched={watched} onToggle={() => void setWatched("movie", movie.tmdb, [movie.id], !watched)} />
-        </>
-      }
-    />
-    <MoreLikeThis items={movie.recommendations} />
+      {related.length > 0 ? (
+        <div className={SECTION}>
+          <TitleShelf title={getString("titles_related_anime")} items={related} savedIds={savedIds} idOf={posterId} />
+        </div>
+      ) : null}
+      {title.kind === "movie" && (title as MovieDetails).collection ? (
+        <div className={SECTION}>
+          <CollectionRow id="title-collection" collection={(title as MovieDetails).collection!} savedIds={savedIds} />
+        </div>
+      ) : null}
+      {title.recommendations.length > 0 ? (
+        <div id="title-more" className={SECTION}>
+          <TitleShelf title={getString("titles_more_like_this")} items={title.recommendations} savedIds={savedIds} idOf={posterId} />
+        </div>
+      ) : null}
+      {title.similar.length > 0 ? (
+        <div className={SECTION}>
+          <TitleShelf title={getString("titles_similar")} items={title.similar} savedIds={savedIds} idOf={posterId} lazy />
+        </div>
+      ) : null}
     </>
   );
 }
 
-function ShowPage({ show }: { show: ShowDetails }) {
-  const regularSeasons = show.seasons.filter((season) => season.number > 0).length;
+function sections(title: Details): DetailsSection[] {
+  return [
+    title.kind === "tv" ? { id: "title-episodes", label: getString("titles_episodes") } : null,
+    title.cast.length > 0 ? { id: "title-cast", label: getString("titles_section_cast") } : null,
+    { id: "title-details", label: getString("titles_section_details") },
+    title.recommendations.length > 0 ? { id: "title-more", label: getString("titles_more_like_this") } : null,
+  ].filter((s): s is DetailsSection => s !== null);
+}
+
+function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
+  const rows = useTitlesStore((s) => s.progress[titleKey(title.kind, title.tmdb)]);
+  const setWatched = useTitlesStore((s) => s.setWatched);
+  const anime = useAnimeDetails(title.kind, title.tmdb, isAnime).data ?? null;
+  const savedIds = useSavedIds();
+  const show = title.kind === "tv" ? (title as ShowDetails) : null;
+  const movie = title.kind === "movie" ? (title as MovieDetails) : null;
+  const watched = movie ? watchedIds(rows).has(movie.id) : false;
+  const regularSeasons = show ? show.seasons.filter((season) => season.number > 0).length : 0;
+  const play = show ? showPlay(show, rows) : moviePlay(movie!, rows);
+  const rating = title.rating ? `★ ${title.rating.toFixed(1)}` : null;
+
   return (
     <>
-      <TitleHero
-        title={show.title}
-        originalTitle={show.originalTitle}
-        tagline={show.tagline}
-        overview={show.overview}
-        poster={show.poster}
-        backdrop={show.backdrop}
-        genres={show.genres}
-        cast={show.cast.slice(0, 8).map((person) => person.name)}
-        note={nextEpisodeNote(show.nextEpisode)}
-        meta={[
-          show.year ? String(show.year) : null,
-          show.certification,
-          regularSeasons > 0 ? getPlural("titles_seasons_count", regularSeasons) : null,
-          show.episodeCount ? getPlural("titles_episodes_count", show.episodeCount) : null,
-          rating(show.rating),
-        ]}
-        actions={<WatchlistButton title={show} />}
+      <DetailsHero
+        title={title.title}
+        backdrop={title.backdrop}
+        logo={title.logo}
+        genres={title.genres}
+        tagline={title.tagline}
+        overview={title.overview}
+        note={joinIsolated([credits(title), show ? nextEpisodeNote(show.nextEpisode) : null]) || null}
+        meta={
+          show
+            ? [
+                getString("titles_kind_tv"),
+                show.year ? String(show.year) : null,
+                show.certification,
+                regularSeasons > 0 ? getPlural("titles_seasons_count", regularSeasons) : null,
+                show.episodeCount ? getPlural("titles_episodes_count", show.episodeCount) : null,
+                rating,
+              ]
+            : [
+                getString("titles_kind_movie"),
+                movie!.year ? String(movie!.year) : null,
+                movie!.certification,
+                movie!.runtimeMin ? getString("titles_runtime_minutes", movie!.runtimeMin) : null,
+                rating,
+              ]
+        }
+        actions={
+          <>
+            <PlayButton play={play} />
+            <TrailerButton title={title} />
+            <WatchlistButton title={title} />
+            {movie ? <WatchedButton watched={watched} onToggle={() => void setWatched("movie", movie.tmdb, [movie.id], !watched)} /> : null}
+          </>
+        }
       />
-      <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-8">
-        <ShowSeasons show={show} />
+      <SectionNav sections={sections(title)} />
+      <div className="flex flex-col gap-10 pt-8">
+        {show ? (
+          <div id="title-episodes" className={SECTION}>
+            <ShowSeasons show={show} startSeason={play?.request.episode?.season ?? null} />
+          </div>
+        ) : null}
+        <div className={SECTION}>
+          <CastShelf id="title-cast" cast={title.cast} crew={title.crew} />
+        </div>
+        {anime ? (
+          <div className={SECTION}>
+            <CharactersShelf characters={anime.characters} />
+          </div>
+        ) : null}
+        <DetailsSectionView id="title-details" title={title} anime={anime} />
+        <Rows title={title} anime={anime} savedIds={savedIds} />
       </div>
-      <MoreLikeThis items={show.recommendations} />
     </>
   );
 }
@@ -107,6 +225,12 @@ function useTmdbParam(): { kind: "movie" | "tv" | null; tmdb: number | null } {
   const kind = params.kind === "movie" || params.kind === "tv" ? params.kind : null;
   const tmdb = Number(params.tmdb);
   return { kind, tmdb: Number.isSafeInteger(tmdb) && tmdb > 0 ? tmdb : null };
+}
+
+/** Japanese animation, which AniList knows: shows flag it, movies by language and genre. */
+function looksLikeAnime(title: Details): boolean {
+  if (title.kind === "tv") return (title as ShowDetails).anime;
+  return title.originalLanguage === "ja";
 }
 
 export default function TitleDetails() {
@@ -126,25 +250,24 @@ export default function TitleDetails() {
 
   if (!kind || !tmdb) return <Navigate to="/titles" replace />;
   const query = kind === "movie" ? movie : show;
+  const title: Details | null = movie.data ?? show.data;
 
   return (
     // Keyed on the title, so following "More like this" starts the new page at the top.
     <div key={`${kind}:${tmdb}`} className="flex-1 overflow-y-auto">
-      <div className="flex flex-col gap-8 pb-20">
+      <div className="flex flex-col pb-20">
         {query.error && !query.data ? (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-10 sm:px-6 lg:px-8">
             <TitlesError error={query.error} onRetry={query.reload} />
           </div>
-        ) : movie.data ? (
-          <MoviePage movie={movie.data} />
-        ) : show.data ? (
-          <ShowPage show={show.data} />
+        ) : title ? (
+          <TitlePage title={title} isAnime={looksLikeAnime(title)} />
         ) : (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-10 sm:px-6 lg:px-8">
             <TitlesLoading rows={1} />
           </div>
         )}
-        <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto mt-10 w-full max-w-[1600px] px-4 sm:px-6 lg:px-8">
           <TmdbAttribution />
         </div>
       </div>

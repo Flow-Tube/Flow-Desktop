@@ -1,8 +1,10 @@
-import type { ContinueItem, TitleKind } from "../api/titles";
+import type { ContinueItem, MovieDetails, ShowDetails, TitleKind, TitleProgress } from "../api/titles";
 import { getString } from "../i18n/index";
 import { episodeId } from "../titleId";
 import type { WatchRequest } from "../../store/useTitleWatchStore";
 import { continueLine, episodeLabel } from "./continueCard";
+import { playTarget } from "./playTarget";
+import { resumeAtSec } from "./resume";
 
 interface Playable {
   kind: TitleKind;
@@ -50,6 +52,34 @@ export function titlePlay(title: Playable, item: ContinueItem | undefined): { re
       title: title.title,
       detail: episode,
       episode: { season: title.firstSeason, number: 1 },
+    },
+  };
+}
+
+/** A movie's Play button on its page: resumes from its saved position. */
+export function moviePlay(movie: Pick<MovieDetails, "tmdb" | "title" | "year">, rows: TitleProgress[] | undefined): { request: WatchRequest; label: string } {
+  const mediaId = `title:m${movie.tmdb}`;
+  const resume = resumeAtSec(rows?.find((row) => row.mediaId === mediaId)) > 0;
+  return {
+    label: getString(resume ? "titles_resume" : "titles_play"),
+    request: { mediaId, kind: "movie", tmdb: movie.tmdb, title: movie.title, detail: movie.year ? String(movie.year) : null, episode: null },
+  };
+}
+
+/** A show's Play button on its page, by the play rule over what was watched. */
+export function showPlay(show: Pick<ShowDetails, "tmdb" | "title" | "seasons" | "nextEpisode">, rows: TitleProgress[] | undefined): { request: WatchRequest; label: string } | null {
+  const target = playTarget(show, rows ?? []);
+  if (!target) return null;
+  const episode = getString("titles_episode_short", target.season, target.episode);
+  return {
+    label: getString(target.resume ? "titles_resume_episode" : "titles_play_named", episode),
+    request: {
+      mediaId: target.mediaId,
+      kind: "tv",
+      tmdb: show.tmdb,
+      title: show.title,
+      detail: episode,
+      episode: { season: target.season, number: target.episode },
     },
   };
 }

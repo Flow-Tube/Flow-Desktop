@@ -55,6 +55,7 @@ const TITLES: Record<string, StringKey> = {
 /** The title a row or its See all page shows; `null` for a key this version doesn't know. */
 export function rowTitle(key: string, label: string | null): string | null {
   if (key.startsWith("similar:")) return label ? getString("titles_row_more_like", label) : null;
+  if (key.startsWith("keyword:")) return label;
   if (LABELLED[key]) return label ? getString(LABELLED[key], label) : null;
   if (STREAMING.has(key)) return label ? getString("titles_row_on_service", label) : null;
   return TITLES[key] ? getString(TITLES[key]) : null;

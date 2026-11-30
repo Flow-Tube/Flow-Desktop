@@ -353,3 +353,16 @@ export interface HeroSlide extends TitleSummary {
 export function getHeroSlides(): Promise<HeroSlide[]> {
   return invokeBackend<HeroSlide[]>("titles_hero");
 }
+
+/** A movie collection's parts, oldest first. */
+export interface CollectionPage {
+  id: number;
+  name: string;
+  overview: string;
+  backdrop: string | null;
+  parts: TitleSummary[];
+}
+
+export function getCollection(id: number): Promise<CollectionPage> {
+  return invokeBackend<CollectionPage>("titles_collection", { id });
+}

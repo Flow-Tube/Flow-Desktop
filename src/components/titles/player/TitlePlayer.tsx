@@ -1,0 +1,409 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, CircleAlert, Loader2, SkipForward } from "lucide-react";
+
+import { resolveStreams } from "../../../lib/api/mediaExt";
+import { getString, type StringKey } from "../../../lib/i18n/index";
+import { SETTINGS } from "../../../lib/settings/schema";
+import { keyBelongsToTarget } from "../../../lib/shortcuts/target";
+import { useSearchOptions } from "../../../lib/titles/useSearchOptions";
+import { useControlsAutoHide } from "../../../lib/titles/useControlsAutoHide";
+import { useTitleFullscreen } from "../../../lib/titles/useTitleFullscreen";
+import { useTitlePlayback, type TitlePlaybackError } from "../../../lib/titles/useTitlePlayback";
+import { useTitleProgressSink } from "../../../lib/titles/useTitleProgressSink";
+import { useTitleVideoState } from "../../../lib/titles/useTitleVideoState";
+import { useBoolPref } from "../../../lib/usePreference";
+import { videoPlayerKeyAction } from "../../../lib/videoPlayerKeys";
+import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
+import { useTitlePlayerStore, type TitlePlayback } from "../../../store/useTitlePlayerStore";
+import { useTitleWatchStore } from "../../../store/useTitleWatchStore";
+import { Button } from "../../ui/Button";
+import { TitlePlayerControls } from "./TitlePlayerControls";
+import { TITLE_SPEEDS, type TitleSettingsPane } from "./TitleSettingsMenu";
+
+const ERROR_COPY: Record<TitlePlaybackError, { title: StringKey; body: StringKey }> = {
+  network: { title: "titles_player_error_network_title", body: "titles_player_error_network_body" },
+  decode: { title: "titles_player_error_decode_title", body: "titles_player_error_decode_body" },
+};
+/** Past this share of the runtime the next episode's sources are asked in the background. */
+const PREFETCH_SHARE = 0.9;
+const NEXT_COUNTDOWN_SEC = 10;
+const SWITCHED_NOTICE_MS = 4_000;
+const VOLUME_STEP = 0.05;
+
+function cx(...classes: Array<string | false | null | undefined>) {
+  return classes.filter(Boolean).join(" ");
+}
+
+function PlaybackError({ kind, onRetry, onClose }: { kind: TitlePlaybackError; onRetry: () => void; onClose: () => void }) {
+  const copy = ERROR_COPY[kind];
+  return (
+    <div role="alert" className="absolute inset-0 z-30 grid place-items-center bg-chrome-black/80 p-6">
+      <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+        <CircleAlert className="h-10 w-10 text-chrome-white/70" />
+        <p className="font-bold text-chrome-white">{getString(copy.title)}</p>
+        <p className="text-sm text-chrome-white/70">{getString(copy.body)}</p>
+        <div className="mt-2 flex gap-2">
+          {kind === "network" ? <Button type="button" onClick={onRetry}>{getString("retry")}</Button> : null}
+          <Button type="button" variant="tonal" onClick={onClose}>{getString("titles_player_close")}</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function NextEpisodeCard({ detail, countdown, onPlay, onCancel }: { detail: string | null; countdown: number | null; onPlay: () => void; onCancel: () => void }) {
+  return (
+    <div className="absolute bottom-24 end-6 z-30 flex max-w-xs flex-col gap-3 rounded-2xl bg-chrome-black/85 p-4">
+      <div className="min-w-0">
+        <p className="text-xs text-chrome-white/60">{getString("titles_player_next_episode")}</p>
+        {detail ? <p dir="auto" className="truncate text-sm font-medium text-chrome-white">{detail}</p> : null}
+      </div>
+      <div className="flex gap-2">
+        <Button type="button" size="sm" onClick={onPlay}>
+          <SkipForward size={14} />
+          {countdown !== null ? getString("titles_player_next_in", countdown) : getString("titles_player_play_next")}
+        </Button>
+        <Button type="button" size="sm" variant="tonal" onClick={onCancel}>{getString("cancel")}</Button>
+      </div>
+    </div>
+  );
+}
+
+/** The YouTube player's buffering spinner. */
+function BufferingSpinner() {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-chrome-black/15">
+      <svg className="h-12 w-12 animate-spin text-chrome-white" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle className="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
+        <path className="opacity-80" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+      </svg>
+    </div>
+  );
+}
+
+/**
+ * The Movies & TV player (host-changes Y14): its own element, store, retry policy and progress
+ * sink, with controls laid out like the YouTube player's. A stream that fails falls back to the next
+ * ranked one before any error is shown.
+ */
+export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
+  const closePlayer = useTitlePlayerStore((s) => s.close);
+  const fallback = useTitlePlayerStore((s) => s.fallback);
+  const fellBack = useTitlePlayerStore((s) => s.fellBack);
+  const volume = useTitlePlayerStore((s) => s.volume);
+  const muted = useTitlePlayerStore((s) => s.muted);
+  const speed = useTitlePlayerStore((s) => s.speed);
+  const dismiss = useTitleWatchStore((s) => s.dismiss);
+  const watch = useTitleWatchStore((s) => s.watch);
+  const search = useSearchOptions();
+  const [autoplay] = useBoolPref(SETTINGS.TITLES_AUTOPLAY_BEST, true);
+  const seekStep = Math.min(30, Math.max(5, Number(useAppSettingsStore((s) => s.values[SETTINGS.DOUBLE_TAP_SEEK_SECONDS]) || 10)));
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
+  const { error, retry, tracks, setAudio, setSubtitle, qualities, setQuality } = useTitlePlayback(video, playback.stream, playback.startAtSec, {
+    audio: playback.audioLang,
+    subtitles: playback.subtitleLang,
+    maxHeight: search.maxHeight,
+  });
+  const state = useTitleVideoState(video);
+  const { fullscreen, toggle: toggleFullscreen } = useTitleFullscreen();
+  const [menu, setMenu] = useState<{ open: boolean; pane: TitleSettingsPane }>({ open: false, pane: "root" });
+  const [scrubbing, setScrubbing] = useState(false);
+  const controls = useControlsAutoHide(!state.playing || menu.open || scrubbing);
+  const revealControls = controls.reveal;
+  const [switching, setSwitching] = useState(false);
+  const [exhausted, setExhausted] = useState(false);
+  const [showSwitched, setShowSwitched] = useState(fellBack > 0);
+  const [ended, setEnded] = useState(false);
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const prefetched = useRef(false);
+  const lastSubtitle = useRef<string | null>(null);
+  useTitleProgressSink(video, playback.mediaId);
+
+  const close = useCallback(() => {
+    closePlayer();
+    dismiss();
+  }, [closePlayer, dismiss]);
+
+  const playNext = useCallback(() => {
+    const next = playback.next;
+    if (!next) return;
+    closePlayer();
+    watch(next);
+  }, [playback.next, closePlayer, watch]);
+
+  const togglePlay = useCallback(() => {
+    if (!video) return;
+    if (video.paused || video.ended) void video.play().catch(() => undefined);
+    else video.pause();
+  }, [video]);
+
+  const seek = useCallback(
+    (time: number) => {
+      if (video) video.currentTime = Math.min(Math.max(0, time), Number.isFinite(video.duration) ? video.duration : time);
+    },
+    [video],
+  );
+
+  const togglePip = useCallback(() => {
+    if (!video) return;
+    if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => undefined);
+    else void video.requestPictureInPicture().catch(() => undefined);
+  }, [video]);
+
+  useEffect(() => {
+    if (tracks.subtitleId) lastSubtitle.current = tracks.subtitleId;
+  }, [tracks.subtitleId]);
+  const toggleSubtitles = useCallback(() => {
+    setSubtitle(tracks.subtitleId ? null : (lastSubtitle.current ?? tracks.subtitles[0]?.id ?? null));
+  }, [setSubtitle, tracks.subtitleId, tracks.subtitles]);
+
+  useEffect(() => {
+    if (!video) return;
+    video.volume = volume;
+    video.muted = muted;
+    video.playbackRate = speed;
+  }, [video, volume, muted, speed]);
+
+  // The YouTube player's keys and the viewer's own bindings, taken before the YouTube player sees
+  // them: it may still be loaded behind this one.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (keyBelongsToTarget(event.target, event.key)) return;
+      const store = useTitlePlayerStore.getState();
+      const action = videoPlayerKeyAction(event);
+      if (!action) return;
+      switch (action.kind) {
+        case "toggle-play":
+          togglePlay();
+          break;
+        case "seek-back":
+          seek((video?.currentTime ?? 0) - seekStep);
+          break;
+        case "seek-forward":
+          seek((video?.currentTime ?? 0) + seekStep);
+          break;
+        case "seek-start":
+          seek(0);
+          break;
+        case "seek-end":
+          seek(video?.duration ?? 0);
+          break;
+        case "seek-to-fraction":
+          seek((video?.duration ?? 0) * action.fraction);
+          break;
+        case "volume-up":
+          store.setVolume(store.volume + VOLUME_STEP);
+          store.setMuted(false);
+          break;
+        case "volume-down":
+          store.setVolume(store.volume - VOLUME_STEP);
+          break;
+        case "toggle-mute":
+          store.setMuted(!store.muted);
+          break;
+        case "toggle-fullscreen":
+          toggleFullscreen();
+          break;
+        case "exit-fullscreen":
+          if (menu.open) setMenu({ open: false, pane: "root" });
+          else if (fullscreen) toggleFullscreen();
+          else close();
+          break;
+        case "toggle-captions":
+          toggleSubtitles();
+          break;
+        case "toggle-pip":
+          togglePip();
+          break;
+        case "next":
+          playNext();
+          break;
+        case "slower":
+        case "faster": {
+          const at = TITLE_SPEEDS.indexOf(store.speed as (typeof TITLE_SPEEDS)[number]);
+          const next = TITLE_SPEEDS[Math.min(TITLE_SPEEDS.length - 1, Math.max(0, (at < 0 ? 3 : at) + (action.kind === "faster" ? 1 : -1)))];
+          store.setSpeed(next ?? 1);
+          break;
+        }
+        case "normal-speed":
+          store.setSpeed(1);
+          break;
+        default:
+          // The YouTube player's other keys mean nothing here, and mustn't reach it either.
+          break;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      revealControls();
+    };
+    window.addEventListener("keydown", onKey, { capture: true });
+    return () => window.removeEventListener("keydown", onKey, { capture: true });
+  }, [video, seek, seekStep, togglePlay, toggleFullscreen, fullscreen, close, toggleSubtitles, togglePip, playNext, menu.open, revealControls]);
+
+  // A failed stream gives way to the next ranked one; the player remounts on the new stream.
+  useEffect(() => {
+    if (!error || switching || exhausted) return;
+    setSwitching(true);
+    void fallback(video?.currentTime ?? playback.startAtSec, error.detail).then((switched) => {
+      if (!switched) {
+        setExhausted(true);
+        setSwitching(false);
+      }
+    });
+  }, [error, switching, exhausted, fallback, video, playback.startAtSec]);
+
+  useEffect(() => {
+    if (!showSwitched) return;
+    const timer = window.setTimeout(() => setShowSwitched(false), SWITCHED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [showSwitched]);
+
+  useEffect(() => {
+    if (!video || !playback.next) return;
+    const next = playback.next;
+    const onTime = () => {
+      if (prefetched.current || !Number.isFinite(video.duration) || video.currentTime < video.duration * PREFETCH_SHARE) return;
+      prefetched.current = true;
+      // Fills the sources' cache, so the next episode's picker answers at once.
+      void resolveStreams(next.mediaId, search, () => undefined).catch(() => undefined);
+    };
+    const onEnded = () => {
+      setEnded(true);
+      if (autoplay) setCountdown(NEXT_COUNTDOWN_SEC);
+    };
+    video.addEventListener("timeupdate", onTime);
+    video.addEventListener("ended", onEnded);
+    return () => {
+      video.removeEventListener("timeupdate", onTime);
+      video.removeEventListener("ended", onEnded);
+    };
+  }, [video, playback.next, search, autoplay]);
+
+  useEffect(() => {
+    if (countdown === null) return;
+    if (countdown <= 0) {
+      playNext();
+      return;
+    }
+    const timer = window.setTimeout(() => setCountdown(countdown - 1), 1_000);
+    return () => window.clearTimeout(timer);
+  }, [countdown, playNext]);
+
+  const fade = cx("transition-opacity duration-200", controls.shown ? "opacity-100" : "opacity-0");
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={playback.title}
+      onPointerMove={controls.reveal}
+      onPointerLeave={controls.hide}
+      className={cx("fixed inset-0 z-[70] overflow-hidden bg-chrome-black", !controls.shown && "cursor-none")}
+    >
+      {/* Player chrome stays left to right in every language, like the main player. */}
+      <video
+        ref={setVideo}
+        dir="ltr"
+        autoPlay
+        playsInline
+        crossOrigin="anonymous"
+        onClick={togglePlay}
+        onDoubleClick={toggleFullscreen}
+        className="absolute inset-0 h-full w-full bg-chrome-black"
+      >
+        {playback.stream.subtitles.map((subtitle, index) => (
+          <track
+            key={subtitle.url}
+            kind="subtitles"
+            src={subtitle.url}
+            srcLang={subtitle.lang ?? undefined}
+            label={subtitle.label ?? subtitle.lang ?? getString("titles_player_subtitle_number", index + 1)}
+            data-forced={subtitle.forced}
+          />
+        ))}
+      </video>
+
+      <div className={cx("pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-chrome-black/60 to-transparent px-3 pb-10 pt-3 sm:px-5", fade)}>
+        <div className={cx("flex items-center gap-3", controls.shown && "pointer-events-auto")}>
+          <button
+            type="button"
+            onClick={close}
+            aria-label={getString("titles_player_close")}
+            title={getString("titles_player_close")}
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-white transition-colors duration-200 ease-out hover:bg-chrome-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <ChevronLeft className="h-6 w-6 rtl:-scale-x-100" />
+          </button>
+          <div className="min-w-0">
+            <p dir="auto" className="truncate text-base font-bold text-chrome-white">{playback.title}</p>
+            {playback.detail ? <p dir="auto" className="truncate text-xs text-chrome-white/70">{playback.detail}</p> : null}
+          </div>
+        </div>
+      </div>
+
+      {state.waiting && !error && !switching ? <BufferingSpinner /> : null}
+      {showSwitched ? (
+        <p role="status" className="absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-full bg-chrome-black/80 px-3.5 py-1 text-xs font-medium text-chrome-white">
+          {getString("titles_player_switched")}
+        </p>
+      ) : null}
+
+      <TitlePlayerControls
+        shown={controls.shown}
+        state={state}
+        onTogglePlay={togglePlay}
+        onSeek={seek}
+        onScrubbing={setScrubbing}
+        volume={volume}
+        muted={muted}
+        onVolume={(value) => {
+          useTitlePlayerStore.getState().setVolume(value);
+        }}
+        onToggleMute={() => useTitlePlayerStore.getState().setMuted(!muted)}
+        onNext={playback.next ? playNext : null}
+        fullscreen={fullscreen}
+        onToggleFullscreen={toggleFullscreen}
+        onTogglePip={typeof document !== "undefined" && document.pictureInPictureEnabled ? togglePip : null}
+        qualities={qualities}
+        onQuality={setQuality}
+        tracks={tracks}
+        onAudio={setAudio}
+        onSubtitle={setSubtitle}
+        speed={speed}
+        onSpeed={(value) => useTitlePlayerStore.getState().setSpeed(value)}
+        menu={menu}
+        onMenu={setMenu}
+      />
+
+      {switching && !exhausted ? (
+        <div role="status" className="absolute inset-0 z-30 grid place-items-center bg-chrome-black/60">
+          <p className="flex items-center gap-2 text-sm text-chrome-white">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            {getString("titles_player_switching")}
+          </p>
+        </div>
+      ) : null}
+      {error && exhausted ? (
+        <PlaybackError
+          kind={error.kind}
+          onRetry={() => {
+            setExhausted(false);
+            setSwitching(false);
+            retry();
+          }}
+          onClose={close}
+        />
+      ) : null}
+      {ended && playback.next ? (
+        <NextEpisodeCard
+          detail={playback.next.detail}
+          countdown={countdown}
+          onPlay={playNext}
+          onCancel={() => {
+            setCountdown(null);
+            setEnded(false);
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}

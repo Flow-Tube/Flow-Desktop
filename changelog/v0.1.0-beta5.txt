@@ -172,6 +172,12 @@ DOWNLOADS
 - The Downloads page no longer redraws every saved video and song four times a second while something is downloading.
 - The download cards in the corner no longer re-measure the page on every progress update.
 
+MOVIES AND TV
+- New Movies & TV section, off until you turn it on in Settings > Content & UI: browse trending, genre, world, streaming service and AniList anime rows from TMDB, open See all pages, keep a watchlist and pick up where you stopped.
+- Streams come from signed source lists you add and from Stremio add-ons. Flow ranks them by quality and language and moves to the next one when a stream fails.
+- The Movies & TV player has quality, audio and subtitle menus, starts at a quality your connection carries and plays MKV files by converting them on the fly. Torrents and other files open in another app.
+- Source lists, add-ons and their keys stay on this computer and are never synced to Android.
+
 FIXES
 - Keyboard shortcuts now work with an Arabic, Persian, Urdu, Russian, Greek or other non-Latin keyboard layout. K, J, L, M, F, the tab keys and Ctrl or Cmd+K are read by where they sit on the keyboard, as on YouTube.
 - Fixed hidden helper windows staying open until Flow quit when a video took too long to resolve, which made Flow use more memory the longer it ran.

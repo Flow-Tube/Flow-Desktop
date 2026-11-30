@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const api = vi.hoisted(() => ({ closeStream: vi.fn(), openResolvedStream: vi.fn(), reportStreamFailed: vi.fn() }));
 vi.mock("../lib/api/mediaExt", () => api);
-const titles = vi.hoisted(() => ({ loadProgress: vi.fn() }));
-vi.mock("./useTitlesStore", () => ({ useTitlesStore: { getState: () => titles } }));
 const player = vi.hoisted(() => ({ setIsPlaying: vi.fn() }));
 vi.mock("./usePlayerStore", () => ({ usePlayerStore: { getState: () => player } }));
 
@@ -53,11 +51,10 @@ describe("useTitlePlayerStore", () => {
     expect(useTitlePlayerStore.getState().playing?.stream.token).toBe("b");
   });
 
-  it("closing ends the session and reloads the title's progress", () => {
+  it("closing ends the session", () => {
     useTitlePlayerStore.getState().open(playback("a"));
     useTitlePlayerStore.getState().close();
     expect(api.closeStream).toHaveBeenCalledWith("a");
-    expect(titles.loadProgress).toHaveBeenCalledWith("movie", 603);
     expect(useTitlePlayerStore.getState().playing).toBeNull();
   });
 

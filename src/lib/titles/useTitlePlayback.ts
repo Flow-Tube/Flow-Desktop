@@ -12,6 +12,7 @@ import {
   type TitlePlaybackError,
   type TrackOption,
 } from "./titleEngines";
+import { followPosition, startPosition, type PlaybackPosition } from "./playbackPosition";
 import { pickSubtitle } from "./titleTracks";
 
 export type { QualityList, QualityOption, TitlePlaybackError, TrackOption } from "./titleEngines";
@@ -77,6 +78,7 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
   const [tracks, setTracks] = useState<TitleTracks>(NO_TRACKS);
   const [qualities, setQualities] = useState<QualityList>(NO_QUALITIES);
   const engineRef = useRef<Engine | null>(null);
+  const position = useRef<PlaybackPosition>(startPosition(startAtSec));
 
   const setSubtitle = useCallback(
     (id: string | null) => {
@@ -105,8 +107,10 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
     setError(null);
     setTracks(NO_TRACKS);
     setQualities(NO_QUALITIES);
-    // A retry resumes where playback stopped rather than at the original start.
-    const startAt = attempt > 0 ? video.currentTime : startAtSec;
+    // A retry resumes where the viewer was, which is the start until playback got there.
+    const startAt = attempt > 0 ? position.current.sec : startAtSec;
+    const followed = followPosition(video, startAt);
+    position.current = followed.position;
     let failed = false;
     const fail: Fail = (kind, detail) => {
       if (failed) return;
@@ -147,6 +151,7 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
     if (stream.kind === "mp4") video.addEventListener("error", onMediaError);
     return () => {
       window.clearTimeout(watchdog);
+      followed.stop();
       video.removeEventListener("loadeddata", chooseSubtitles);
       video.removeEventListener("error", onMediaError);
       engineRef.current = null;
@@ -156,5 +161,5 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
   }, [video, stream, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  return { error, retry, tracks, setAudio, setSubtitle, qualities, setQuality };
+  return { error, retry, tracks, setAudio, setSubtitle, qualities, setQuality, position };
 }

@@ -15,6 +15,7 @@ import { useBoolPref } from "../../../lib/usePreference";
 import { videoPlayerKeyAction } from "../../../lib/videoPlayerKeys";
 import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
 import { useTitlePlayerStore, type TitlePlayback } from "../../../store/useTitlePlayerStore";
+import { useTitlesStore } from "../../../store/useTitlesStore";
 import { useTitleWatchStore } from "../../../store/useTitleWatchStore";
 import { Button } from "../../ui/Button";
 import { TitlePlayerControls } from "./TitlePlayerControls";
@@ -99,7 +100,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const [autoplay] = useBoolPref(SETTINGS.TITLES_AUTOPLAY_BEST, true);
   const seekStep = Math.min(30, Math.max(5, Number(useAppSettingsStore((s) => s.values[SETTINGS.DOUBLE_TAP_SEEK_SECONDS]) || 10)));
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
-  const { error, retry, tracks, setAudio, setSubtitle, qualities, setQuality } = useTitlePlayback(video, playback.stream, playback.startAtSec, {
+  const { error, retry, tracks, setAudio, setSubtitle, qualities, setQuality, position } = useTitlePlayback(video, playback.stream, playback.startAtSec, {
     audio: playback.audioLang,
     subtitles: playback.subtitleLang,
     maxHeight: search.maxHeight,
@@ -117,7 +118,9 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const [countdown, setCountdown] = useState<number | null>(null);
   const prefetched = useRef(false);
   const lastSubtitle = useRef<string | null>(null);
-  useTitleProgressSink(video, playback.mediaId);
+  const { kind, tmdb } = playback;
+  const reloadProgress = useCallback(() => void useTitlesStore.getState().loadProgress(kind, tmdb), [kind, tmdb]);
+  useTitleProgressSink(video, playback.mediaId, position, reloadProgress);
 
   const close = useCallback(() => {
     closePlayer();
@@ -244,13 +247,14 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   useEffect(() => {
     if (!error || switching || exhausted) return;
     setSwitching(true);
-    void fallback(video?.currentTime ?? playback.startAtSec, error.detail).then((switched) => {
+    // Before the stream reached its start, the viewer's place is still that start, not 0.
+    void fallback(position.current.sec, error.detail).then((switched) => {
       if (!switched) {
         setExhausted(true);
         setSwitching(false);
       }
     });
-  }, [error, switching, exhausted, fallback, video, playback.startAtSec]);
+  }, [error, switching, exhausted, fallback, position]);
 
   useEffect(() => {
     if (!showSwitched) return;

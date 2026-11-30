@@ -3,7 +3,6 @@ import { create } from "zustand";
 import { closeStream, openResolvedStream, reportStreamFailed, type OpenedStream } from "../lib/api/mediaExt";
 import type { TitleKind } from "../lib/api/titles";
 import { usePlayerStore } from "./usePlayerStore";
-import { useTitlesStore } from "./useTitlesStore";
 import type { WatchRequest } from "./useTitleWatchStore";
 
 /** What the Movies & TV player shows. It has nothing to do with the YouTube player's queue. */
@@ -53,11 +52,10 @@ interface TitlePlayerState {
   fallback: (positionSec: number, reason: string) => Promise<boolean>;
 }
 
-function release(playback: TitlePlayback | null, reloadProgress: boolean) {
+/** The player saves its position and reloads the title's progress itself, after the last save. */
+function release(playback: TitlePlayback | null) {
   if (!playback) return;
   void closeStream(playback.stream.token).catch(() => undefined);
-  // The player saved its position; the details page shows it.
-  if (reloadProgress) void useTitlesStore.getState().loadProgress(playback.kind, playback.tmdb);
 }
 
 export const useTitlePlayerStore = create<TitlePlayerState>((set, get) => ({
@@ -70,13 +68,13 @@ export const useTitlePlayerStore = create<TitlePlayerState>((set, get) => ({
   setMuted: (muted) => set({ muted }),
   setSpeed: (speed) => set({ speed }),
   open: (playback) => {
-    release(get().playing, true);
+    release(get().playing);
     // Only one thing plays at a time.
     usePlayerStore.getState().setIsPlaying(false);
     set({ playing: playback, fellBack: 0 });
   },
   close: () => {
-    release(get().playing, true);
+    release(get().playing);
     set({ playing: null, fellBack: 0 });
   },
   setRanked: (resolveId, ranked) => {
@@ -97,7 +95,7 @@ export const useTitlePlayerStore = create<TitlePlayerState>((set, get) => ({
           void closeStream(stream.token).catch(() => undefined);
           return false;
         }
-        release(current, false);
+        release(current);
         const latest = get().playing ?? current;
         set({ playing: { ...latest, stream, streamId, tried, startAtSec: positionSec }, fellBack: get().fellBack + 1 });
         return true;

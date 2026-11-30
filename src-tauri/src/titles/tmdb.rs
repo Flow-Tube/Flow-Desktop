@@ -277,29 +277,39 @@ impl Tmdb {
         path: &str,
         append: &str,
     ) -> AppResult<raw::Details> {
-        let params = [(
-            "append_to_response",
-            format!(
-                "external_ids,alternative_titles,translations,credits,recommendations,{append}"
+        let lang = super::extras::base_language(&self.language);
+        let params = [
+            (
+                "append_to_response",
+                format!(
+                    "external_ids,alternative_titles,translations,recommendations,similar,images,videos,keywords,watch/providers,{append}"
+                ),
             ),
-        )];
+            // Appended images and videos follow `language` unless these widen them.
+            ("include_image_language", format!("{lang},en,null")),
+            ("include_video_language", format!("{lang},en")),
+        ];
         Ok(serde_json::from_str(
             &self.get(pool, path, &params, DETAILS_TTL).await?,
         )?)
     }
 
     pub async fn movie(&self, pool: &SqlitePool, tmdb: u64) -> AppResult<MovieDetails> {
-        self.details(pool, &format!("/movie/{tmdb}"), "release_dates")
+        self.details(pool, &format!("/movie/{tmdb}"), "credits,release_dates")
             .await?
-            .movie(&self.region)
+            .movie(&self.language, &self.region)
             .ok_or_else(|| AppError::ContentNotAvailable("TMDB returned no movie".into()))
     }
 
     pub async fn show(&self, pool: &SqlitePool, tmdb: u64) -> AppResult<ShowDetails> {
-        self.details(pool, &format!("/tv/{tmdb}"), "content_ratings")
-            .await?
-            .show(&self.region)
-            .ok_or_else(|| AppError::ContentNotAvailable("TMDB returned no show".into()))
+        self.details(
+            pool,
+            &format!("/tv/{tmdb}"),
+            "aggregate_credits,content_ratings",
+        )
+        .await?
+        .show(&self.language, &self.region)
+        .ok_or_else(|| AppError::ContentNotAvailable("TMDB returned no show".into()))
     }
 
     pub async fn season(&self, pool: &SqlitePool, tmdb: u64, season: u32) -> AppResult<Season> {

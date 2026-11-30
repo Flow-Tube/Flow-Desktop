@@ -129,7 +129,7 @@ mod tests {
             "external_ids": {"imdb_id": "tt2560140", "tvdb_id": 267_440}
         }))
         .unwrap()
-        .show("US")
+        .show("en", "US")
         .unwrap();
         let media = episode_media(&show, 3, 13);
         assert_eq!(media.absolute_episode, Some(25 + 12 + 13));

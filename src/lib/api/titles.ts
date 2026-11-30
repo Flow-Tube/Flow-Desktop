@@ -20,7 +20,54 @@ export interface AltTitle {
   title: string;
 }
 
-export interface MovieDetails extends TitleSummary {
+export interface CastCredit {
+  id: number;
+  name: string;
+  character: string;
+  profile: string | null;
+  /** Episodes they were in, for a show. */
+  episodes: number | null;
+}
+
+export interface CrewCredit {
+  id: number;
+  name: string;
+  job: string;
+  department: string;
+  profile: string | null;
+}
+
+export interface Company {
+  id: number;
+  name: string;
+  logo: string | null;
+}
+
+/** People, artwork and facts TMDB has for a movie or show beyond its summary. */
+export interface TitleExtras {
+  cast: CastCredit[];
+  crew: CrewCredit[];
+  /** The title's logo in the viewer's language, English, or without text. */
+  logo: string | null;
+  /** A YouTube video id, played in the YouTube player. */
+  trailer: { key: string; name: string } | null;
+  companies: Company[];
+  networks: Company[];
+  spokenLanguages: string[];
+  countries: string[];
+  budget: number | null;
+  revenue: number | null;
+  collection: { id: number; name: string; poster: string | null; backdrop: string | null } | null;
+  keywords: Array<{ id: number; name: string }>;
+  /** Subscription services in the content country (JustWatch). */
+  providers: Company[];
+  similar: TitleSummary[];
+  seasonCount: number | null;
+  lastAirDate: string | null;
+  voteCount: number | null;
+}
+
+export interface MovieDetails extends TitleSummary, TitleExtras {
   tagline: string;
   releaseDate: string | null;
   runtimeMin: number | null;
@@ -30,7 +77,6 @@ export interface MovieDetails extends TitleSummary {
   originCountries: string[];
   titles: AltTitle[];
   certification: string | null;
-  cast: string[];
   recommendations: TitleSummary[];
 }
 
@@ -42,7 +88,7 @@ export interface SeasonSummary {
   poster: string | null;
 }
 
-export interface ShowDetails extends TitleSummary {
+export interface ShowDetails extends TitleSummary, TitleExtras {
   tagline: string;
   firstAirDate: string | null;
   status: string;
@@ -53,7 +99,6 @@ export interface ShowDetails extends TitleSummary {
   seasons: SeasonSummary[];
   titles: AltTitle[];
   certification: string | null;
-  cast: string[];
   recommendations: TitleSummary[];
   episodeCount: number | null;
   nextEpisode: { season: number; episode: number; airDate: string | null } | null;

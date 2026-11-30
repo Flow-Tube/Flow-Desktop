@@ -7,6 +7,7 @@ pub mod anilist;
 pub mod anime;
 pub mod browse;
 pub mod catalog;
+pub mod extras;
 pub mod id;
 pub mod media;
 pub mod model;

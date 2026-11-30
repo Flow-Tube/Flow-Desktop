@@ -2,15 +2,15 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::extras::TitleExtras;
 use super::id::TitleId;
 
 const IMAGE_BASE: &str = "https://image.tmdb.org/t/p/";
-const CAST_SHOWN: usize = 8;
 const RECOMMENDATIONS_SHOWN: usize = 20;
 /// TMDB's genre id for Animation, the same for movies and shows.
 const ANIMATION_GENRE: u32 = 16;
 
-fn image(path: Option<&str>, size: &str) -> Option<String> {
+pub(super) fn image(path: Option<&str>, size: &str) -> Option<String> {
     path.filter(|p| p.starts_with('/'))
         .map(|p| format!("{IMAGE_BASE}{size}{p}"))
 }
@@ -72,8 +72,9 @@ pub struct MovieDetails {
     pub titles: Vec<AltTitle>,
     /// The age rating for the content country, or the US one when that country has none.
     pub certification: Option<String>,
-    pub cast: Vec<String>,
     pub recommendations: Vec<TitleSummary>,
+    #[serde(flatten)]
+    pub extras: TitleExtras,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -101,7 +102,6 @@ pub struct ShowDetails {
     pub seasons: Vec<SeasonSummary>,
     pub titles: Vec<AltTitle>,
     pub certification: Option<String>,
-    pub cast: Vec<String>,
     pub recommendations: Vec<TitleSummary>,
     pub episode_count: Option<u32>,
     pub next_episode: Option<NextEpisode>,
@@ -109,6 +109,8 @@ pub struct ShowDetails {
     pub tvdb: Option<u64>,
     /// Japanese animation, which anime sites number per cour (G17).
     pub anime: bool,
+    #[serde(flatten)]
+    pub extras: TitleExtras,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -152,12 +154,6 @@ pub struct SearchPage {
 
 pub mod raw {
     use serde::Deserialize;
-
-    #[derive(Deserialize)]
-    pub struct Named {
-        #[serde(default)]
-        pub name: String,
-    }
 
     #[derive(Deserialize)]
     pub struct ListItem {
@@ -209,12 +205,6 @@ pub mod raw {
     pub struct ExternalIds {
         pub imdb_id: Option<String>,
         pub tvdb_id: Option<u64>,
-    }
-
-    #[derive(Deserialize, Default)]
-    pub struct Credits {
-        #[serde(default)]
-        pub cast: Vec<Named>,
     }
 
     #[derive(Deserialize, Default)]
@@ -342,13 +332,13 @@ pub mod raw {
         #[serde(default)]
         pub translations: Translations,
         #[serde(default)]
-        pub credits: Credits,
-        #[serde(default)]
         pub recommendations: Recommendations,
         #[serde(default)]
         pub release_dates: ReleaseDates,
         #[serde(default)]
         pub content_ratings: ContentRatings,
+        #[serde(flatten)]
+        pub extras: crate::titles::extras::raw::Extras,
     }
 
     #[derive(Deserialize)]
@@ -471,17 +461,6 @@ impl raw::Details {
             .map(|c| c.rating.trim().to_string())
     }
 
-    fn cast(&self) -> Vec<String> {
-        self.credits
-            .cast
-            .iter()
-            .map(|c| c.name.trim())
-            .filter(|n| !n.is_empty())
-            .take(CAST_SHOWN)
-            .map(str::to_string)
-            .collect()
-    }
-
     fn recommendations(&self, kind: TitleKind) -> Vec<TitleSummary> {
         self.recommendations
             .results
@@ -491,13 +470,12 @@ impl raw::Details {
             .collect()
     }
 
-    pub fn movie(self, country: &str) -> Option<MovieDetails> {
+    pub fn movie(self, language: &str, country: &str) -> Option<MovieDetails> {
         let summary = self.item.summary(Some(TitleKind::Movie))?;
         Some(MovieDetails {
             certification: self
                 .movie_certification(country)
                 .or_else(|| self.movie_certification("US")),
-            cast: self.cast(),
             recommendations: self.recommendations(TitleKind::Movie),
             titles: self.titles(&summary),
             tagline: self.tagline,
@@ -507,11 +485,12 @@ impl raw::Details {
             imdb: self.external_ids.imdb_id.filter(|i| i.starts_with("tt")),
             original_language: self.original_language,
             origin_countries: self.origin_country,
+            extras: self.extras.build(TitleKind::Movie, language, country),
             summary,
         })
     }
 
-    pub fn show(self, country: &str) -> Option<ShowDetails> {
+    pub fn show(self, language: &str, country: &str) -> Option<ShowDetails> {
         let summary = self.item.summary(Some(TitleKind::Tv))?;
         let anime = self.genres.iter().any(|g| g.id == ANIMATION_GENRE)
             && (self.origin_country.iter().any(|c| c == "JP") || self.original_language == "ja");
@@ -519,7 +498,6 @@ impl raw::Details {
             certification: self
                 .show_certification(country)
                 .or_else(|| self.show_certification("US")),
-            cast: self.cast(),
             recommendations: self.recommendations(TitleKind::Tv),
             episode_count: self.number_of_episodes.filter(|n| *n > 0),
             next_episode: self.next_episode_to_air.as_ref().map(|e| NextEpisode {
@@ -548,6 +526,7 @@ impl raw::Details {
                     poster: image(s.poster_path.as_deref(), "w342"),
                 })
                 .collect(),
+            extras: self.extras.build(TitleKind::Tv, language, country),
             summary,
         })
     }
@@ -622,7 +601,7 @@ mod tests {
             "translations": {"translations": [{"iso_639_1": "it", "iso_3166_1": "IT", "data": {"name": "L'attacco dei giganti"}}, {"iso_639_1": "ja", "iso_3166_1": "", "data": {"name": "進撃の巨人"}}]}
         }))
         .unwrap();
-        let show = d.show("US").unwrap();
+        let show = d.show("en", "US").unwrap();
         assert_eq!(show.imdb.as_deref(), Some("tt2560140"));
         assert_eq!(
             show.titles,
@@ -655,16 +634,23 @@ mod tests {
             "next_episode_to_air": {"season_number": 4, "episode_number": 29, "air_date": "2026-12-01"},
             "external_ids": {"imdb_id": "tt2560140", "tvdb_id": 267_440},
             "content_ratings": {"results": [{"iso_3166_1": "DE", "rating": "16"}, {"iso_3166_1": "US", "rating": "TV-MA"}]},
-            "credits": {"cast": [{"name": "Yuki Kaji"}, {"name": " "}]},
+            "credits": {"cast": [{"id": 1, "name": "Yuki Kaji"}, {"id": 2, "name": " "}]},
             "recommendations": {"results": [{"id": 1, "name": "Other", "media_type": "tv"}, {"id": 2, "title": "Film", "media_type": "movie"}]}
         }))
         .unwrap()
-        .show("SA")
+        .show("ar", "SA")
         .unwrap();
         assert!(show.anime);
         assert_eq!(show.tvdb, Some(267_440));
         assert_eq!(show.certification.as_deref(), Some("TV-MA"));
-        assert_eq!(show.cast, ["Yuki Kaji"]);
+        assert_eq!(
+            show.extras
+                .cast
+                .iter()
+                .map(|c| c.name.as_str())
+                .collect::<Vec<_>>(),
+            ["Yuki Kaji"]
+        );
         assert_eq!(show.recommendations.len(), 1);
         assert_eq!(
             show.next_episode.map(|e| (e.season, e.episode)),
@@ -678,7 +664,7 @@ mod tests {
             ]}]}
         }))
         .unwrap()
-        .movie("DE")
+        .movie("de", "DE")
         .unwrap();
         assert_eq!(movie.certification.as_deref(), Some("16"));
     }

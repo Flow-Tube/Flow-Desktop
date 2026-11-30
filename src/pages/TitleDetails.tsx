@@ -51,7 +51,7 @@ function MoviePage({ movie }: { movie: MovieDetails }) {
       poster={movie.poster}
       backdrop={movie.backdrop}
       genres={movie.genres}
-      cast={movie.cast}
+      cast={movie.cast.slice(0, 8).map((person) => person.name)}
       meta={[
         movie.year ? String(movie.year) : null,
         movie.certification,
@@ -83,7 +83,7 @@ function ShowPage({ show }: { show: ShowDetails }) {
         poster={show.poster}
         backdrop={show.backdrop}
         genres={show.genres}
-        cast={show.cast}
+        cast={show.cast.slice(0, 8).map((person) => person.name)}
         note={nextEpisodeNote(show.nextEpisode)}
         meta={[
           show.year ? String(show.year) : null,

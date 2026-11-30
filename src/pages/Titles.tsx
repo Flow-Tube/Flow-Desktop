@@ -5,16 +5,20 @@ import { ContinueWatchingShelf } from "../components/titles/ContinueWatchingShel
 import { TitlesHero } from "../components/titles/hero/TitlesHero";
 import { BrowseSection, ForYouSection } from "../components/titles/BrowseSection";
 import { SourceRows } from "../components/titles/SourceRows";
-import { TmdbAttribution } from "../components/titles/TitleStates";
+import { TitlesError, TmdbAttribution } from "../components/titles/TitleStates";
+import { BackendApiError } from "../lib/api/errors";
+import { useTitlesKeyStatus } from "../lib/titles/useTitlesKeyStatus";
 import { posterId } from "../components/titles/TitlePosterCard";
 import { Chip } from "../components/ui/Chip";
 import { getString, type StringKey } from "../lib/i18n/index";
 import { SETTINGS } from "../lib/settings/schema";
 import { useForYouRows } from "../lib/titles/useTitles";
-import { useBoolPref } from "../lib/usePreference";
+import { useBoolPref, usePreference } from "../lib/usePreference";
 import { useMediaSourcesStore } from "../store/useMediaSourcesStore";
 import { useTitlesStore } from "../store/useTitlesStore";
 
+
+const KEY_MISSING = new BackendApiError("No TMDB key", "titlesKeyMissing", null);
 
 type SectionId = "for-you" | "new" | "anime" | "movies" | "shows" | "world" | "streaming" | "sources";
 
@@ -89,6 +93,20 @@ export default function Titles() {
   }, [loadLibrary, loadSources]);
 
   const savedIds = useMemo(() => new Set(library.map(posterId)), [library]);
+  const [userKey] = usePreference(SETTINGS.TITLES_TMDB_TOKEN, "");
+  const hasKey = useTitlesKeyStatus(userKey);
+
+  // Every row, the hero and the source and AniList rows (matched to TMDB) need a key: one notice
+  // says so instead of a page of empty sections.
+  if (hasKey === false) {
+    return (
+      <div className="flex-1 overflow-y-auto px-4 py-10 sm:px-6 lg:px-8">
+        <div className="mx-auto w-full max-w-[1600px]">
+          <TitlesError error={KEY_MISSING} onRetry={() => window.location.reload()} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex-1 overflow-y-auto">

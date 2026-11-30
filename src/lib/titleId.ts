@@ -17,3 +17,9 @@ export function isNonYoutubeId(id: string | null | undefined): boolean {
 export function episodeId(show: number, season: number, episode: number): string {
   return `title:e${show}:${season}:${episode}`;
 }
+
+/** The show, season and episode of an episode id; `null` for anything else. */
+export function parseEpisodeId(id: string): { show: number; season: number; episode: number } | null {
+  const match = /^title:e(\d+):(\d+):(\d+)$/.exec(id);
+  return match ? { show: Number(match[1]), season: Number(match[2]), episode: Number(match[3]) } : null;
+}

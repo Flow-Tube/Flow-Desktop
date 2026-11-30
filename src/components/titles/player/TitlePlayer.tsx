@@ -11,6 +11,7 @@ import { useTitleFullscreen } from "../../../lib/titles/useTitleFullscreen";
 import { useTitlePlayback, type TitlePlaybackError } from "../../../lib/titles/useTitlePlayback";
 import { useTitleProgressSink } from "../../../lib/titles/useTitleProgressSink";
 import { useTitleVideoState } from "../../../lib/titles/useTitleVideoState";
+import { parseEpisodeId } from "../../../lib/titleId";
 import { useBoolPref } from "../../../lib/usePreference";
 import { videoPlayerKeyAction } from "../../../lib/videoPlayerKeys";
 import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
@@ -18,6 +19,7 @@ import { useTitlePlayerStore, type TitlePlayback } from "../../../store/useTitle
 import { useTitlesStore } from "../../../store/useTitlesStore";
 import { useTitleWatchStore } from "../../../store/useTitleWatchStore";
 import { Button } from "../../ui/Button";
+import { EpisodePanel } from "./EpisodePanel";
 import { TitlePlayerControls } from "./TitlePlayerControls";
 import { TITLE_SPEEDS, type TitleSettingsPane } from "./TitleSettingsMenu";
 
@@ -109,7 +111,9 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const { fullscreen, toggle: toggleFullscreen } = useTitleFullscreen();
   const [menu, setMenu] = useState<{ open: boolean; pane: TitleSettingsPane }>({ open: false, pane: "root" });
   const [scrubbing, setScrubbing] = useState(false);
-  const controls = useControlsAutoHide(!state.playing || menu.open || scrubbing);
+  const episode = parseEpisodeId(playback.mediaId);
+  const [episodesOpen, setEpisodesOpen] = useState(false);
+  const controls = useControlsAutoHide(!state.playing || menu.open || scrubbing || episodesOpen);
   const revealControls = controls.reveal;
   const [switching, setSwitching] = useState(false);
   const [exhausted, setExhausted] = useState(false);
@@ -138,6 +142,21 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     closePlayer();
     watch(next);
   }, [playback.next, closePlayer, watch]);
+
+  const playEpisode = useCallback(
+    (season: number, picked: { id: string; number: number; name: string }) => {
+      closePlayer();
+      watch({
+        mediaId: picked.id,
+        kind: "tv",
+        tmdb: playback.tmdb,
+        title: playback.title,
+        detail: getString("titles_episode_detail", season, picked.number, picked.name || getString("titles_episode_number", picked.number)),
+        episode: { season, number: picked.number },
+      });
+    },
+    [closePlayer, watch, playback.tmdb, playback.title],
+  );
 
   const togglePlay = useCallback(() => {
     if (!video) return;
@@ -177,6 +196,12 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (keyBelongsToTarget(event.target, event.key)) return;
+      if (episode && (event.key === "e" || event.key === "E") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        setEpisodesOpen((open) => !open);
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       const store = useTitlePlayerStore.getState();
       const action = videoPlayerKeyAction(event);
       if (!action) return;
@@ -213,7 +238,8 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
           toggleFullscreen();
           break;
         case "exit-fullscreen":
-          if (menu.open) setMenu({ open: false, pane: "root" });
+          if (episodesOpen) setEpisodesOpen(false);
+          else if (menu.open) setMenu({ open: false, pane: "root" });
           else if (fullscreen) toggleFullscreen();
           else close();
           break;
@@ -246,7 +272,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [video, seek, seekStep, togglePlay, toggleFullscreen, fullscreen, close, toggleSubtitles, togglePip, playNext, menu.open, revealControls]);
+  }, [video, seek, seekStep, togglePlay, toggleFullscreen, fullscreen, close, toggleSubtitles, togglePip, playNext, menu.open, revealControls, episode, episodesOpen]);
 
   // A failed stream gives way to the next ranked one; the player remounts on the new stream.
   useEffect(() => {
@@ -369,6 +395,8 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         }}
         onToggleMute={() => useTitlePlayerStore.getState().setMuted(!muted)}
         onNext={playback.next ? playNext : null}
+        onEpisodes={episode ? () => setEpisodesOpen((open) => !open) : null}
+        episodesOpen={episodesOpen}
         fullscreen={fullscreen}
         onToggleFullscreen={toggleFullscreen}
         onTogglePip={typeof document !== "undefined" && document.pictureInPictureEnabled ? togglePip : null}
@@ -383,6 +411,9 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         onMenu={setMenu}
       />
 
+      {episode && episodesOpen ? (
+        <EpisodePanel show={episode.show} season={episode.season} episode={episode.episode} onPick={playEpisode} onClose={() => setEpisodesOpen(false)} />
+      ) : null}
       {switching && !exhausted ? (
         <div role="status" className="absolute inset-0 z-30 grid place-items-center bg-chrome-black/60">
           <p className="flex items-center gap-2 text-sm text-chrome-white">

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Captions, Maximize2, Minimize2, Pause, PictureInPicture2, Play, Settings as SettingsIcon, SkipForward, Volume1, Volume2, VolumeX } from "lucide-react";
+import { Captions, ListVideo, Maximize2, Minimize2, Pause, PictureInPicture2, Play, Settings as SettingsIcon, SkipForward, Volume1, Volume2, VolumeX } from "lucide-react";
 
 import { getString } from "../../../lib/i18n/index";
 import { controlsShade, controlsShadeClasses } from "../../../lib/player/controlsShade";
@@ -28,6 +28,9 @@ export interface TitlePlayerControlsProps {
   onToggleMute: () => void;
   /** Present when there is a next episode. */
   onNext: (() => void) | null;
+  /** Opens the episode panel; `null` for a movie. */
+  onEpisodes: (() => void) | null;
+  episodesOpen: boolean;
   fullscreen: boolean;
   onToggleFullscreen: () => void;
   onTogglePip: (() => void) | null;
@@ -131,6 +134,22 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
                   className="hidden h-7 items-center rounded-full px-2 text-xs font-bold hover:bg-chrome-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex"
                 >
                   {qualityValue(props.qualities)}
+                </button>
+              ) : null}
+              {props.onEpisodes ? (
+                <button
+                  type="button"
+                  title={getString("titles_player_episodes")}
+                  aria-label={getString("titles_player_episodes")}
+                  aria-expanded={props.episodesOpen}
+                  onClick={props.onEpisodes}
+                  className={cx(
+                    "flex h-7 items-center gap-1.5 rounded-full px-2 text-xs font-semibold hover:bg-chrome-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                    props.episodesOpen && "text-primary/90",
+                  )}
+                >
+                  <ListVideo size={18} />
+                  <span className="hidden sm:inline">{getString("titles_player_episodes")}</span>
                 </button>
               ) : null}
               <button

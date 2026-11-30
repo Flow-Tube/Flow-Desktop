@@ -80,7 +80,7 @@ export function HeroSlideView({ slide, current, large, saved, play, onToggleSave
             title={getString(saved ? "titles_in_watchlist" : "titles_add_watchlist")}
             className={`${OVER_MEDIA} w-10 justify-center px-0`}
           >
-            {saved ? <BookmarkCheck size={18} /> : <Bookmark size={18} />}
+            {saved ? <BookmarkCheck className="h-[18px] w-[18px] shrink-0" /> : <Bookmark className="h-[18px] w-[18px] shrink-0" />}
           </button>
           {onTrailer ? (
             <button type="button" onClick={onTrailer} className={OVER_MEDIA}>

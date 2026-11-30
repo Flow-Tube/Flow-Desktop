@@ -100,8 +100,9 @@ function DetailsSectionView({ id, title, anime }: { id: string; title: Details; 
     <section id={id} className={`${SECTION} flex flex-col gap-4`}>
       <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_section_details")}</h2>
       <div className="grid grid-cols-12 gap-4">
-        <div className="surface-panel col-span-12 rounded-2xl p-5 lg:col-span-7">
-          <DetailRows rows={facts} />
+        <div className="surface-panel col-span-12 grid gap-x-8 gap-y-3 rounded-2xl p-5 sm:grid-cols-2 lg:col-span-7">
+          <DetailRows rows={facts.slice(0, Math.ceil(facts.length / 2))} />
+          <DetailRows rows={facts.slice(Math.ceil(facts.length / 2))} />
         </div>
         <div className="col-span-12 flex flex-col gap-6 lg:col-span-5">
           <KeywordChips keywords={title.keywords} />

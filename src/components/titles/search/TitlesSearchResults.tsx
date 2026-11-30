@@ -119,24 +119,15 @@ export function TitlesSearchResults({ query }: { query: string }) {
   const library = useTitlesStore((s) => s.library);
   const savedIds = useMemo(() => new Set(library.map(posterId)), [library]);
   const items = useMemo(() => sortTitles(search.items, sort), [search.items, sort]);
+  // TMDB lists anyone whose name matches; the ones with a photo are nearly always the ones meant.
+  const people = useMemo(() => [...search.people].sort((a, b) => Number(!a.profile) - Number(!b.profile)), [search.people]);
   const empty = !search.loading && !search.error && items.length === 0 && search.people.length === 0 && search.last !== null;
 
   return (
     <div className="flex flex-col gap-8">
       <FilterBar filters={filters} onChange={setFilters} sort={sort} onSort={setSort} />
-      {search.people.length > 0 ? (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_search_people")}</h2>
-          <ShelfScroller className="hide-scrollbar -mx-3 flex snap-x scroll-px-3 gap-4 px-3 pb-2">
-            {search.people.map((person) => (
-              <PersonCard key={person.id} name={person.name} role={person.knownFor.join(", ") || person.department || null} image={person.profile} to={personPath(person.id)} />
-            ))}
-          </ShelfScroller>
-        </section>
-      ) : null}
       {items.length > 0 ? (
         <section className="flex flex-col gap-3">
-          {search.people.length > 0 ? <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_search_titles")}</h2> : null}
           <TitleGrid items={items} savedIds={savedIds} idOf={posterId} />
         </section>
       ) : null}
@@ -156,6 +147,16 @@ export function TitlesSearchResults({ query }: { query: string }) {
           failedText={getString("titles_error_generic_title")}
         />
       )}
+      {search.people.length > 0 ? (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_search_people")}</h2>
+          <ShelfScroller className="hide-scrollbar -mx-3 flex snap-x scroll-px-3 gap-4 px-3 pb-2">
+            {people.map((person) => (
+              <PersonCard key={person.id} name={person.name} role={person.knownFor.join(", ") || person.department || null} image={person.profile} to={personPath(person.id)} />
+            ))}
+          </ShelfScroller>
+        </section>
+      ) : null}
       <TmdbAttribution />
     </div>
   );

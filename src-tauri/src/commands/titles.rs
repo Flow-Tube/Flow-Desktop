@@ -17,6 +17,7 @@ use crate::titles::id::TitleId;
 use crate::titles::model::{
     MovieDetails, SearchPage, Season, ShowDetails, TitleKind, TitleSummary,
 };
+use crate::titles::person::{self, PersonPage};
 use crate::titles::tmdb::{self, Tmdb};
 
 type CommandResult<T> = Result<T, ErrorResponse>;
@@ -168,6 +169,12 @@ pub async fn titles_anime_details(
         return Ok(None);
     };
     Ok(anilist_details::details(&client, &pool, anilist, &own).await?)
+}
+
+/// A person's page from TMDB.
+#[tauri::command]
+pub async fn titles_person(id: u64, pool: State<'_, SqlitePool>) -> CommandResult<PersonPage> {
+    Ok(person::person(&Tmdb::from_settings(), &pool, id).await?)
 }
 
 /// A voice actor's page from `AniList`.

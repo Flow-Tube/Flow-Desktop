@@ -366,3 +366,34 @@ export interface CollectionPage {
 export function getCollection(id: number): Promise<CollectionPage> {
   return invokeBackend<CollectionPage>("titles_collection", { id });
 }
+
+export interface PersonCredit {
+  title: TitleSummary;
+  /** `Acting`, or the crew department. */
+  department: string;
+  role: string;
+  episodes: number | null;
+  date: string | null;
+}
+
+/** A person's page from TMDB. */
+export interface PersonPage {
+  id: number;
+  name: string;
+  biography: string;
+  birthday: string | null;
+  deathday: string | null;
+  placeOfBirth: string | null;
+  knownForDepartment: string;
+  alsoKnownAs: string[];
+  profile: string | null;
+  photos: string[];
+  imdb: string | null;
+  instagram: string | null;
+  knownFor: TitleSummary[];
+  credits: PersonCredit[];
+}
+
+export function getPerson(id: number): Promise<PersonPage> {
+  return invokeBackend<PersonPage>("titles_person", { id });
+}

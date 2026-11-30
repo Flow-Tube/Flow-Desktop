@@ -1,10 +1,12 @@
 import {
+  getAnilistStaff,
   getAnimeDetails,
   getBrowseRows,
   getCollection,
   getForYouRows,
   getHeroSlides,
   getMovie,
+  getPerson,
   getSeason,
   getShow,
   type BrowseGroup,
@@ -44,4 +46,12 @@ export function useCollection(id: number | null) {
 /** AniList's extras for an anime; asks nothing for other titles. */
 export function useAnimeDetails(kind: TitleKind, tmdb: number, anime: boolean) {
   return useTitleQuery(anime ? `anime:${kind}:${tmdb}` : null, () => getAnimeDetails(kind, tmdb));
+}
+
+export function usePerson(id: number | null) {
+  return useTitleQuery(id ? `person:${id}` : null, () => getPerson(id ?? 0));
+}
+
+export function useAnilistStaff(id: number | null) {
+  return useTitleQuery(id ? `staff:${id}` : null, () => getAnilistStaff(id ?? 0));
 }

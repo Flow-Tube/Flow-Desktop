@@ -859,6 +859,7 @@ pub fn run() {
             commands::titles::titles_anime_rows,
             commands::titles::titles_anime_details,
             commands::titles::titles_anilist_staff,
+            commands::titles::titles_person,
             commands::titles::titles_match_anilist,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_close_stream,

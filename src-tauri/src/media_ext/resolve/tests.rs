@@ -1,0 +1,257 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use super::*;
+use crate::media_ext::manifest::Manifest;
+use crate::media_ext::runtime::AppCaller;
+use url::Url;
+
+fn loaded(id: &str, kind: &str, handles: &[&str], source: &str) -> Loaded {
+    let manifest: Manifest = serde_json::from_value(serde_json::json!({
+        "id": id, "name": id.rsplit('.').next().unwrap(), "version": "1.0.0", "api": "0.2", "kind": kind,
+        "permissions": {"hosts": ["site.tld"]}, "handles": handles
+    }))
+    .unwrap();
+    Loaded {
+        id: id.into(),
+        kind: manifest.kind,
+        priority: 0,
+        status: None,
+        script: Arc::new(Script::new(
+            manifest,
+            source.into(),
+            &std::collections::BTreeMap::default(),
+        )),
+    }
+}
+
+fn prefs() -> Prefs {
+    Prefs {
+        max_height: 1080,
+        audio: vec!["en".into()],
+        subtitles: vec!["en".into()],
+        prefer_original: false,
+    }
+}
+
+struct Run {
+    updates: Arc<Mutex<Vec<ResolveUpdate>>>,
+    calls: Arc<AtomicUsize>,
+    resolve_id: String,
+}
+
+async fn resolve(media_id: &str, extensions: Vec<Loaded>) -> Run {
+    let updates = Arc::new(Mutex::new(Vec::new()));
+    let calls = Arc::new(AtomicUsize::new(0));
+    let sink = updates.clone();
+    let counter = calls.clone();
+    let resolve_id = start(
+        Request {
+            media_id: media_id.into(),
+            media: r#"{"kind":"movie","tmdb":603,"title":"The Matrix","titles":[]}"#.into(),
+            extensions,
+            addons: Vec::new(),
+            stats: HashMap::new(),
+            max_size_bytes: None,
+            prefs: prefs(),
+            decoders: check::Decoders::default(),
+        },
+        Arc::new(AppCaller),
+        Arc::new(move |_, _, _| {
+            counter.fetch_add(1, Ordering::Relaxed);
+        }),
+        Arc::new(move |update| sink.lock().unwrap().push(update)),
+    );
+    for _ in 0..200 {
+        if updates.lock().unwrap().last().is_some_and(|u| u.done) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    Run {
+        updates,
+        calls,
+        resolve_id,
+    }
+}
+
+const FILMS: &str = r#"export default { async resolve(media) {
+    return [
+        { url: "https://embed.host.tld/e/1", label: "Server 1", audioLangs: ["en"] },
+        { url: "https://unknown.tld/x", label: "No host" },
+        { url: "https://films.tld/direct.mp4", kind: "mp4", label: "Direct 480p", height: 480 },
+    ];
+} };"#;
+
+const HOST: &str = r#"export default { async extract(src) {
+    return [
+        { url: "https://cdn.host.tld/" + src.url.split("/").pop() + "/1080.m3u8", kind: "hls", label: "1080p", height: 1080 },
+        { url: "https://cdn.host.tld/2160.m3u8", kind: "hls", label: "4K", height: 2160 },
+    ];
+} };"#;
+
+#[tokio::test]
+async fn links_go_through_their_host_and_streams_come_back_ranked() {
+    let run = resolve(
+        "title:m603-a",
+        vec![
+            loaded("dev.t.provider.films", "provider", &[], FILMS),
+            loaded(
+                "dev.t.provider.blocked",
+                "provider",
+                &[],
+                r#"export default { async resolve() { throw flow.error.blocked("captcha"); } };"#,
+            ),
+            loaded(
+                "dev.t.provider.empty",
+                "provider",
+                &[],
+                "export default { async resolve() { throw flow.error.notFound(); } };",
+            ),
+            loaded("dev.t.extractor.host", "extractor", &["*.host.tld"], HOST),
+        ],
+    )
+    .await;
+    let updates = run.updates.lock().unwrap();
+    let last = updates.last().unwrap();
+    assert!(last.done && last.error_kind.is_none());
+    let labels: Vec<_> = last.streams.iter().map(|s| s.label.as_str()).collect();
+    assert_eq!(labels, ["1080p", "4K", "Direct 480p"]);
+    // The host's stream inherits the link's languages and names both extensions.
+    assert_eq!(last.streams[0].audio_langs, ["en"]);
+    assert_eq!(
+        (
+            last.streams[0].source.as_str(),
+            last.streams[0].host.as_deref()
+        ),
+        ("films", Some("host"))
+    );
+    assert_eq!(last.streams[2].host, None);
+    // Blocked is reported; "not found" is an ordinary empty answer.
+    let failed: Vec<_> = last
+        .failures
+        .iter()
+        .map(|f| (f.source.as_str(), f.kind.as_str()))
+        .collect();
+    assert_eq!(failed, [("blocked", "extensionBlocked")]);
+    assert_eq!(updates.len(), 4, "one update per provider, then done");
+    let best = candidate(&run.resolve_id, last.streams[0].id).unwrap();
+    assert!(best.stream.url.ends_with("/1/1080.m3u8"));
+    assert_eq!(best.producer.id, "dev.t.extractor.host");
+}
+
+#[tokio::test]
+async fn a_second_ask_for_the_same_title_comes_from_the_cache() {
+    let extensions = || {
+        vec![
+            loaded("dev.t.provider.films", "provider", &[], FILMS),
+            loaded("dev.t.extractor.host", "extractor", &["*.host.tld"], HOST),
+        ]
+    };
+    let first = resolve("title:m603-cache", extensions()).await;
+    assert!(first.calls.load(Ordering::Relaxed) > 0);
+    let second = resolve("title:m603-cache", extensions()).await;
+    assert_eq!(second.calls.load(Ordering::Relaxed), 0);
+    assert_eq!(
+        second.updates.lock().unwrap().last().unwrap().streams.len(),
+        3
+    );
+}
+
+#[tokio::test]
+async fn nothing_found_says_why() {
+    let run = resolve(
+        "title:m1-blocked",
+        vec![loaded(
+            "dev.t.provider.wall",
+            "provider",
+            &[],
+            r#"export default { async resolve() { throw flow.error.blocked("cf"); } };"#,
+        )],
+    )
+    .await;
+    assert_eq!(
+        run.updates
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .error_kind
+            .as_deref(),
+        Some("extensionBlocked")
+    );
+    let none = resolve("title:m1-none", Vec::new()).await;
+    let last = none.updates.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(
+        (last.done, last.error_kind.as_deref()),
+        (true, Some("noSourcesFound"))
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stremio_addons_add_streams_and_external_results() {
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/conf/stream/movie/tt0133093.json"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"streams":[
+                {"name":"Direct 1080p","title":"Matrix.1080p\n💾 2 GB","url":"https://cdn.tld/m.mp4"},
+                {"name":"Direct 2160p","title":"Matrix.2160p\n💾 40 GB","url":"https://cdn.tld/big.mp4"},
+                {"name":"T 720p","title":"Matrix.720p\n👤 9 💾 1 GB","infoHash":"03dd34fea0ff15a451c1723062a901aa3a0ad458"},
+                {"name":"T 1080p","title":"Matrix.1080p\n👤 50 💾 3 GB","infoHash":"8dc393c100ef0c0d010cfefdcebe572e26c4f775"}
+            ]}"#,
+        ))
+        .mount(&server)
+        .await;
+    let manifest = Url::parse(&format!("{}/conf/manifest.json", server.uri())).unwrap();
+    let addon = Addon::new(
+        "stremio:test".into(),
+        "Test add-on".into(),
+        "1".into(),
+        &manifest,
+    );
+    let updates = Arc::new(Mutex::new(Vec::new()));
+    let sink = updates.clone();
+    start(
+        Request {
+            media_id: "title:m603".into(),
+            media:
+                r#"{"kind":"movie","tmdb":603,"imdb":"tt0133093","title":"The Matrix","titles":[]}"#
+                    .into(),
+            extensions: Vec::new(),
+            addons: vec![addon],
+            stats: HashMap::new(),
+            max_size_bytes: Some(10_000_000_000),
+            prefs: prefs(),
+            decoders: check::Decoders::default(),
+        },
+        Arc::new(AppCaller),
+        Arc::new(|_, _, _| {}),
+        Arc::new(move |update| sink.lock().unwrap().push(update)),
+    );
+    for _ in 0..200 {
+        if updates.lock().unwrap().last().is_some_and(|u| u.done) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let last = updates.lock().unwrap().last().cloned().unwrap();
+    assert!(last.done && last.error_kind.is_none());
+    // The 40 GB stream is over the limit.
+    let streams: Vec<(&str, &str)> = last
+        .streams
+        .iter()
+        .map(|s| (s.label.as_str(), s.source.as_str()))
+        .collect();
+    assert_eq!(streams, [("Matrix.1080p", "Test add-on")]);
+    let external: Vec<(Option<u32>, Option<u32>)> = last
+        .external
+        .iter()
+        .map(|e| (e.result.height, e.result.seeders))
+        .collect();
+    assert_eq!(external, [(Some(1080), Some(50)), (Some(720), Some(9))]);
+}

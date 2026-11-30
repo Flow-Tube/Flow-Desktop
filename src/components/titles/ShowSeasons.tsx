@@ -1,0 +1,86 @@
+import { useMemo, useState } from "react";
+
+import type { Episode, ShowDetails } from "../../lib/api/titles";
+import { getPlural, getString } from "../../lib/i18n/index";
+import { useSeason } from "../../lib/titles/useTitles";
+import { titleKey, useTitlesStore, watchedIds } from "../../store/useTitlesStore";
+import { useTitleWatchStore } from "../../store/useTitleWatchStore";
+import { Select } from "../ui/Select";
+import { EpisodeList } from "./EpisodeList";
+import { TitlesError } from "./TitleStates";
+import { WatchedButton } from "./TitleActions";
+import { SkeletonLoader } from "../ui/SkeletonLoader";
+
+/** The first regular season, or specials when that is all there is. */
+function firstSeason(show: ShowDetails): number | null {
+  const regular = show.seasons.find((season) => season.number > 0);
+  return regular?.number ?? show.seasons[0]?.number ?? null;
+}
+
+export function ShowSeasons({ show }: { show: ShowDetails }) {
+  const [picked, setPicked] = useState<number | null>(null);
+  const seasonNumber = picked ?? firstSeason(show);
+  const season = useSeason(show.tmdb, seasonNumber);
+  const rows = useTitlesStore((s) => s.progress[titleKey("tv", show.tmdb)]);
+  const setWatched = useTitlesStore((s) => s.setWatched);
+  const watched = useMemo(() => watchedIds(rows), [rows]);
+
+  if (seasonNumber === null) return null;
+
+  const episodes = season.data?.episodes ?? [];
+  const allWatched = episodes.length > 0 && episodes.every((episode) => watched.has(episode.id));
+  const toggle = (episode: Episode) => void setWatched("tv", show.tmdb, [episode.id], !watched.has(episode.id));
+  const watch = useTitleWatchStore((s) => s.watch);
+  const play = (episode: Episode) =>
+    watch({
+      mediaId: episode.id,
+      kind: "tv",
+      tmdb: show.tmdb,
+      title: show.title,
+      detail: getString("titles_episode_detail", seasonNumber, episode.number, episode.name || getString("titles_episode_number", episode.number)),
+      episode: { season: seasonNumber, number: episode.number },
+    });
+  const toggleSeason = () => void setWatched("tv", show.tmdb, episodes.map((episode) => episode.id), !allWatched);
+  const seasonLabel = (number: number, name: string) =>
+    number === 0 ? getString("titles_specials") : name || getString("titles_season_number", number);
+
+  return (
+    <section className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_episodes")}</h2>
+          {show.seasons.length > 1 ? (
+            <Select
+              value={String(seasonNumber)}
+              onChange={(value) => setPicked(Number(value))}
+              options={show.seasons.map((s) => ({
+                value: String(s.number),
+                label: `${seasonLabel(s.number, s.name)} (${getPlural("titles_episodes_count", s.episodeCount)})`,
+              }))}
+            />
+          ) : null}
+        </div>
+        {episodes.length > 0 ? (
+          <WatchedButton
+            watched={allWatched}
+            onToggle={toggleSeason}
+            label={{ on: getString("titles_season_watched"), off: getString("titles_mark_season_watched") }}
+          />
+        ) : null}
+      </div>
+      {season.error && !season.data ? (
+        <TitlesError error={season.error} onRetry={season.reload} />
+      ) : !season.data ? (
+        <div className="flex flex-col gap-2" aria-busy="true">
+          {Array.from({ length: 4 }, (_, i) => (
+            <SkeletonLoader key={i} className="h-24 rounded-2xl" />
+          ))}
+        </div>
+      ) : episodes.length === 0 ? (
+        <p className="text-sm text-chrome-neutral-400">{getString("titles_no_episodes")}</p>
+      ) : (
+        <EpisodeList episodes={episodes} watched={watched} onToggle={toggle} onPlay={play} />
+      )}
+    </section>
+  );
+}

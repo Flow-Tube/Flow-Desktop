@@ -50,6 +50,13 @@ import Subscriptions from "./pages/Subscriptions";
 import History from "./pages/History";
 import Downloads from "./pages/Downloads";
 import LocalMedia from "./pages/LocalMedia";
+import Titles from "./pages/Titles";
+import TitleDetails from "./pages/TitleDetails";
+import TitlesBrowse from "./pages/TitlesBrowse";
+import { TitlesOnly } from "./components/titles/TitlesOnly";
+import { TitlePlayerHost } from "./components/titles/player/TitlePlayerHost";
+import { MediaSourcesUpdater } from "./components/titles/sources/MediaSourcesUpdater";
+import { WatchHost } from "./components/titles/watch/WatchHost";
 import Likes from "./pages/Likes";
 import LibraryPage from "./pages/LibraryPage";
 import AlbumsLibrary from "./pages/AlbumsLibrary";
@@ -268,6 +275,9 @@ function App() {
     <div style={titleBar.style} className="relative flex h-screen flex-col overflow-hidden bg-background text-chrome-zinc-100 font-sans">
       <ThemeController />
       <SelectionMenu />
+      <WatchHost />
+      <TitlePlayerHost />
+      <MediaSourcesUpdater />
       <TitleBar shown={titleBar.shown} />
       <div data-app-content className="relative min-h-0 flex-1">
       <Routes>
@@ -354,6 +364,11 @@ function App() {
           <Route path="local-media" element={
             <LocalMedia />
           } />
+          <Route element={<TitlesOnly />}>
+            <Route path="titles" element={<Titles />} />
+            <Route path="titles/:kind/:tmdb" element={<TitleDetails />} />
+            <Route path="titles/browse/:key" element={<TitlesBrowse />} />
+          </Route>
           <Route path="liked" element={
             <Likes onPlay={handlePlayVideo} />
           } />

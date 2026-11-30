@@ -1,0 +1,192 @@
+import { invokeBackend } from "./errors";
+
+export type TitleKind = "movie" | "tv";
+
+export interface TitleSummary {
+  id: string;
+  kind: TitleKind;
+  tmdb: number;
+  title: string;
+  originalTitle: string;
+  year: number | null;
+  overview: string;
+  poster: string | null;
+  backdrop: string | null;
+  rating: number | null;
+}
+
+export interface AltTitle {
+  lang: string;
+  title: string;
+}
+
+export interface MovieDetails extends TitleSummary {
+  tagline: string;
+  releaseDate: string | null;
+  runtimeMin: number | null;
+  genres: string[];
+  imdb: string | null;
+  originalLanguage: string;
+  originCountries: string[];
+  titles: AltTitle[];
+  certification: string | null;
+  cast: string[];
+  recommendations: TitleSummary[];
+}
+
+export interface SeasonSummary {
+  number: number;
+  name: string;
+  episodeCount: number;
+  airDate: string | null;
+  poster: string | null;
+}
+
+export interface ShowDetails extends TitleSummary {
+  tagline: string;
+  firstAirDate: string | null;
+  status: string;
+  genres: string[];
+  imdb: string | null;
+  originalLanguage: string;
+  originCountries: string[];
+  seasons: SeasonSummary[];
+  titles: AltTitle[];
+  certification: string | null;
+  cast: string[];
+  recommendations: TitleSummary[];
+  episodeCount: number | null;
+  nextEpisode: { season: number; episode: number; airDate: string | null } | null;
+  tvdb: number | null;
+  anime: boolean;
+}
+
+export interface Episode {
+  id: string;
+  number: number;
+  name: string;
+  overview: string;
+  still: string | null;
+  airDate: string | null;
+  runtimeMin: number | null;
+}
+
+export interface Season {
+  show: number;
+  number: number;
+  name: string;
+  overview: string;
+  poster: string | null;
+  episodes: Episode[];
+}
+
+/** The sections of the Movies & TV page that come from TMDB lists. */
+export type BrowseGroup = "highlights" | "movies" | "shows" | "world" | "streaming";
+
+export interface TitleRow {
+  key: string;
+  /** A streaming service, or the title the row is like. */
+  label: string | null;
+  /** The key of the full list behind See all. */
+  more: string | null;
+  items: TitleSummary[];
+}
+
+export interface SearchPage {
+  items: TitleSummary[];
+  page: number;
+  totalPages: number;
+}
+
+export interface BrowsePage extends SearchPage {
+  label: string | null;
+}
+
+export interface LibraryEntry {
+  id: string;
+  kind: TitleKind;
+  tmdb: number;
+  title: string;
+  year: number | null;
+  poster: string | null;
+  addedAt: number;
+}
+
+export interface TitleProgress {
+  mediaId: string;
+  season: number | null;
+  episode: number | null;
+  positionMs: number;
+  durationMs: number;
+  watched: boolean;
+  updatedAt: number;
+}
+
+export function getTitlesStatus(): Promise<{ hasKey: boolean }> {
+  return invokeBackend("titles_status");
+}
+
+export function getBrowseRows(group: BrowseGroup): Promise<TitleRow[]> {
+  return invokeBackend("titles_browse", { group });
+}
+
+/** Continue watching and the rows like what was watched or saved lately. */
+export function getForYouRows(): Promise<TitleRow[]> {
+  return invokeBackend("titles_for_you");
+}
+
+export function getBrowsePage(key: string, page: number): Promise<BrowsePage> {
+  return invokeBackend("titles_browse_page", { key, page });
+}
+
+export function searchTitles(query: string, page: number): Promise<SearchPage> {
+  return invokeBackend("titles_search", { query, page });
+}
+
+export function getMovie(tmdb: number): Promise<MovieDetails> {
+  return invokeBackend("titles_movie", { tmdb });
+}
+
+export function getShow(tmdb: number): Promise<ShowDetails> {
+  return invokeBackend("titles_show", { tmdb });
+}
+
+export function getSeason(tmdb: number, season: number): Promise<Season> {
+  return invokeBackend("titles_season", { tmdb, season });
+}
+
+export function getTitleLibrary(): Promise<LibraryEntry[]> {
+  return invokeBackend("titles_library");
+}
+
+export function setTitleSaved(entry: LibraryEntry, saved: boolean): Promise<void> {
+  return invokeBackend("titles_library_set", { entry, saved });
+}
+
+export function getTitleProgress(kind: TitleKind, tmdb: number): Promise<TitleProgress[]> {
+  return invokeBackend("titles_progress", { kind, tmdb });
+}
+
+export function setTitlesWatched(ids: string[], watched: boolean): Promise<void> {
+  return invokeBackend("titles_set_watched", { ids, watched });
+}
+
+/** Where the Movies & TV player got to; resolves to whether the title now counts as watched. */
+export function saveTitleProgress(id: string, positionMs: number, durationMs: number): Promise<boolean> {
+  return invokeBackend("titles_save_progress", { id, positionMs, durationMs });
+}
+
+export type AnimeRowKey = "trending" | "season" | "upcoming" | "popular" | "top";
+
+export interface AnimeRowsUpdate {
+  rows: Array<{ key: AnimeRowKey; items: TitleSummary[] }>;
+  done: boolean;
+}
+
+/** AniList's anime rows matched to TMDB titles; rows arrive one by one as they are matched. */
+export async function getAnimeRows(onUpdate: (update: AnimeRowsUpdate) => void): Promise<void> {
+  const { Channel } = await import("@tauri-apps/api/core");
+  const channel = new Channel<AnimeRowsUpdate>();
+  channel.onmessage = onUpdate;
+  return invokeBackend("titles_anime_rows", { onUpdate: channel });
+}

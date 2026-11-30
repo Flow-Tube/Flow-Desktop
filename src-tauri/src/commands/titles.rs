@@ -17,6 +17,7 @@ use crate::titles::id::TitleId;
 use crate::titles::model::{MovieDetails, Season, ShowDetails, TitleKind, TitleSummary};
 use crate::titles::person::{self, PersonPage};
 use crate::titles::search::{self as title_search, Genre, SearchFilters, SearchResults};
+use crate::titles::skips::{self, SkipMark};
 use crate::titles::tmdb::{self, Tmdb};
 
 type CommandResult<T> = Result<T, ErrorResponse>;
@@ -219,6 +220,18 @@ pub async fn titles_match_anilist(
     pool: State<'_, SqlitePool>,
 ) -> CommandResult<Option<TitleSummary>> {
     Ok(anilist_details::match_entry(&Tmdb::from_settings(), &pool, id).await?)
+}
+
+/// Where a movie's or episode's intro, recap and credits are; empty when nobody marked them.
+#[tauri::command]
+pub async fn titles_skips(
+    id: String,
+    duration_ms: Option<u64>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<SkipMark>> {
+    let title =
+        TitleId::parse(&id).ok_or_else(|| AppError::Validation("Invalid title ID".into()))?;
+    Ok(skips::marks(&Tmdb::from_settings(), &pool, title, duration_ms).await?)
 }
 
 #[tauri::command]

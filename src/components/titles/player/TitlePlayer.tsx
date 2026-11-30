@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, CircleAlert, Loader2, SkipForward } from "lucide-react";
+import type { SkipMark } from "../../../lib/api/titles";
 
 import { resolveStreams } from "../../../lib/api/mediaExt";
 import { getString, type StringKey } from "../../../lib/i18n/index";
@@ -26,6 +27,7 @@ import { Button } from "../../ui/Button";
 import { AmbientGlow } from "../../player/AmbientGlow";
 import { useAmbientSettings } from "../../../lib/ambient/useAmbientSettings";
 import { cueCss } from "../../../lib/titles/cueStyle";
+import { activeMark, useSkipMarks } from "../../../lib/titles/skipMarks";
 import { usePlayerStore } from "../../../store/usePlayerStore";
 import { EpisodePanel } from "./EpisodePanel";
 import { TitlePlayerControls } from "./TitlePlayerControls";
@@ -77,6 +79,23 @@ function NextEpisodeCard({ detail, countdown, onPlay, onCancel }: { detail: stri
         <Button type="button" size="sm" variant="tonal" onClick={onCancel}>{getString("cancel")}</Button>
       </div>
     </div>
+  );
+}
+
+const SKIP_LABEL = { intro: "titles_skip_intro", recap: "titles_skip_recap", credits: "titles_skip_credits" } as const;
+const SKIPPED_NOTICE_MS = 4_000;
+
+/** Floats over the video like the SponsorBlock skip button. */
+function SkipButton({ mark, onSkip }: { mark: SkipMark; onSkip: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onSkip}
+      className="absolute bottom-24 end-6 z-30 flex items-center gap-1.5 rounded-full border border-chrome-toast-border bg-chrome-toast/95 px-4 py-2 text-sm font-semibold text-chrome-neutral-100 shadow-2xl transition-colors duration-200 ease-out hover:bg-chrome-popover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      {getString(SKIP_LABEL[mark.kind])}
+      <SkipForward size={16} fill="currentColor" />
+    </button>
   );
 }
 
@@ -133,6 +152,13 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const [showSwitched, setShowSwitched] = useState(fellBack > 0);
   const [ended, setEnded] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [skipsOn] = useBoolPref(SETTINGS.TITLES_SKIPS, true);
+  const [autoSkip] = useBoolPref(SETTINGS.TITLES_AUTO_SKIP, false);
+  const marks = useSkipMarks(playback.mediaId, state.duration, skipsOn);
+  const mark = activeMark(marks, state.currentTime * 1000, state.duration * 1000);
+  // Marks already skipped or turned down by Undo, so they don't skip again.
+  const handled = useRef(new Set<SkipMark>());
+  const [skipped, setSkipped] = useState<{ mark: SkipMark; from: number } | null>(null);
   const prefetched = useRef(false);
   const lastSubtitle = useRef<string | null>(null);
   const { kind, tmdb } = playback;
@@ -183,6 +209,33 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     },
     [video],
   );
+
+  const skip = useCallback(
+    (target: SkipMark) => {
+      handled.current.add(target);
+      seek((target.endMs ?? state.duration * 1000) / 1000);
+    },
+    [seek, state.duration],
+  );
+  useEffect(() => {
+    if (!mark || handled.current.has(mark)) return;
+    // Credits bring the next episode's card, as the end of the episode would.
+    if (mark.kind === "credits" && playback.next) {
+      handled.current.add(mark);
+      setEnded(true);
+      return;
+    }
+    if (autoSkip && mark.kind !== "credits") {
+      const from = state.currentTime;
+      skip(mark);
+      setSkipped({ mark, from });
+    }
+  }, [mark, autoSkip, playback.next, skip, state.currentTime]);
+  useEffect(() => {
+    if (!skipped) return;
+    const timer = window.setTimeout(() => setSkipped(null), SKIPPED_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [skipped]);
 
   const togglePip = useCallback(() => {
     if (!video) return;
@@ -488,6 +541,24 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
           }}
           onClose={close}
         />
+      ) : null}
+      {mark && !handled.current.has(mark) && !(mark.kind === "credits" && playback.next) ? (
+        <SkipButton mark={mark} onSkip={() => skip(mark)} />
+      ) : null}
+      {skipped ? (
+        <div role="status" className="absolute bottom-24 end-6 z-30 flex items-center gap-3 rounded-full border border-chrome-toast-border bg-chrome-toast/95 py-1.5 pe-1.5 ps-4 text-sm text-chrome-neutral-100 shadow-2xl">
+          {getString(skipped.mark.kind === "recap" ? "titles_skipped_recap" : "titles_skipped_intro")}
+          <button
+            type="button"
+            onClick={() => {
+              seek(skipped.from);
+              setSkipped(null);
+            }}
+            className="rounded-full px-3 py-1 font-semibold text-primary transition-colors duration-200 ease-out hover:bg-chrome-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {getString("titles_skip_undo")}
+          </button>
+        </div>
       ) : null}
       {ended && playback.next ? (
         <NextEpisodeCard

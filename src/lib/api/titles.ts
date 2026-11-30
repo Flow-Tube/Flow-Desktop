@@ -441,3 +441,15 @@ export interface PersonPage {
 export function getPerson(id: number): Promise<PersonPage> {
   return invokeBackend<PersonPage>("titles_person", { id });
 }
+
+/** Where an intro, recap or credits run, in the playing movie or episode. */
+export interface SkipMark {
+  kind: "intro" | "recap" | "credits";
+  startMs: number;
+  /** `null` runs to the end. */
+  endMs: number | null;
+}
+
+export function getSkipMarks(id: string, durationMs: number | null): Promise<SkipMark[]> {
+  return invokeBackend<SkipMark[]>("titles_skips", { id, durationMs });
+}

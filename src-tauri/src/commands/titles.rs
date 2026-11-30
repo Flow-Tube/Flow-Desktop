@@ -1,0 +1,161 @@
+//! Movies & TV commands (`titles_*`). The frontend only calls them while the Movies & TV
+//! setting is on.
+
+use serde::Serialize;
+use sqlx::SqlitePool;
+use tauri::State;
+
+use crate::db::titles::{self as store, LibraryEntry, Progress};
+use crate::errors::{AppError, ErrorResponse};
+use crate::security::validation::search_query;
+use crate::titles::browse::{self, BrowsePage, Group, TitleRow};
+use crate::titles::id::TitleId;
+use crate::titles::model::{MovieDetails, SearchPage, Season, ShowDetails, TitleKind};
+use crate::titles::tmdb::{self, Tmdb};
+
+type CommandResult<T> = Result<T, ErrorResponse>;
+
+const MAX_QUERY_CHARS: usize = 200;
+const MAX_MARKED_AT_ONCE: usize = 2_000;
+
+fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TitlesStatus {
+    has_key: bool,
+}
+
+#[tauri::command]
+#[must_use]
+pub fn titles_status() -> TitlesStatus {
+    TitlesStatus {
+        has_key: tmdb::has_token(),
+    }
+}
+
+/// The rows of one section of the Movies & TV page.
+#[tauri::command]
+pub async fn titles_browse(
+    group: Group,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<TitleRow>> {
+    Ok(browse::group(&Tmdb::from_settings(), &pool, group).await?)
+}
+
+/// Continue watching and the rows like what was watched or saved lately.
+#[tauri::command]
+pub async fn titles_for_you(pool: State<'_, SqlitePool>) -> CommandResult<Vec<TitleRow>> {
+    Ok(browse::for_you(&Tmdb::from_settings(), &pool).await?)
+}
+
+/// A page of the full list behind a row's See all.
+#[tauri::command]
+pub async fn titles_browse_page(
+    key: String,
+    page: Option<u32>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<BrowsePage> {
+    if key.len() > 64 {
+        return Err(AppError::Validation("That list name is too long".into()).into());
+    }
+    Ok(browse::page(&Tmdb::from_settings(), &pool, &key, page.unwrap_or(1)).await?)
+}
+
+#[tauri::command]
+pub async fn titles_search(
+    query: String,
+    page: Option<u32>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<SearchPage> {
+    let query = search_query(&query, MAX_QUERY_CHARS)?;
+    Ok(Tmdb::from_settings()
+        .search(&pool, &query, page.unwrap_or(1))
+        .await?)
+}
+
+#[tauri::command]
+pub async fn titles_movie(tmdb: u64, pool: State<'_, SqlitePool>) -> CommandResult<MovieDetails> {
+    Ok(Tmdb::from_settings().movie(&pool, tmdb).await?)
+}
+
+#[tauri::command]
+pub async fn titles_show(tmdb: u64, pool: State<'_, SqlitePool>) -> CommandResult<ShowDetails> {
+    Ok(Tmdb::from_settings().show(&pool, tmdb).await?)
+}
+
+#[tauri::command]
+pub async fn titles_season(
+    tmdb: u64,
+    season: u32,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Season> {
+    Ok(Tmdb::from_settings().season(&pool, tmdb, season).await?)
+}
+
+#[tauri::command]
+pub async fn titles_library(pool: State<'_, SqlitePool>) -> CommandResult<Vec<LibraryEntry>> {
+    Ok(store::library(&pool).await?)
+}
+
+#[tauri::command]
+pub async fn titles_library_set(
+    entry: LibraryEntry,
+    saved: bool,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<()> {
+    Ok(store::set_saved(&pool, &entry, saved, now_ms()).await?)
+}
+
+#[tauri::command]
+pub async fn titles_progress(
+    kind: TitleKind,
+    tmdb: u64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<Progress>> {
+    Ok(store::progress_for(&pool, kind, tmdb).await?)
+}
+
+#[tauri::command]
+pub async fn titles_set_watched(
+    ids: Vec<String>,
+    watched: bool,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<()> {
+    if ids.len() > MAX_MARKED_AT_ONCE {
+        return Err(AppError::Validation("Too many titles at once".into()).into());
+    }
+    let parsed = ids
+        .iter()
+        .map(|id| TitleId::parse(id).ok_or_else(|| AppError::Validation("Invalid title ID".into())))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(store::set_watched(&pool, &parsed, watched, now_ms()).await?)
+}
+
+/// Where the Movies & TV player got to; returns whether the title now counts as watched.
+#[tauri::command]
+pub async fn titles_save_progress(
+    id: String,
+    position_ms: i64,
+    duration_ms: i64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<bool> {
+    let id = TitleId::parse(&id).ok_or_else(|| AppError::Validation("Invalid title ID".into()))?;
+    Ok(store::save_progress(&pool, id, position_ms, duration_ms, now_ms()).await?)
+}
+
+/// Anime rows from `AniList`, matched to TMDB titles; they arrive on `on_update` row by row.
+#[tauri::command]
+pub async fn titles_anime_rows(
+    on_update: tauri::ipc::Channel<crate::titles::anilist::AnimeRowsUpdate>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<()> {
+    let tmdb = Tmdb::from_settings();
+    crate::titles::anilist::rows(&tmdb, &pool, |update| {
+        let _ = on_update.send(update);
+    })
+    .await?;
+    Ok(())
+}

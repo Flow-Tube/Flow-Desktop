@@ -1,0 +1,13 @@
+//! Movies & TV without any sources: TMDB browsing, the watchlist and what has been watched.
+//! Nothing here knows about extensions (`media_ext`) or `YouTube`.
+
+#![allow(clippy::must_use_candidate)]
+
+pub mod anilist;
+pub mod anime;
+pub mod browse;
+pub mod catalog;
+pub mod id;
+pub mod media;
+pub mod model;
+pub mod tmdb;

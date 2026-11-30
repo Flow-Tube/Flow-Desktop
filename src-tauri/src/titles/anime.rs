@@ -1,0 +1,71 @@
+//! Which `AniList` entry (one cour) holds an episode of a `TheTVDB` season, from the bundled
+//! Anime-IDs snapshot (G17). Anime sites list each cour as its own entry, numbered from 1.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+/// (season, episodes before this entry in that season, `AniList` id).
+type Entries = Vec<(u32, u32, u64)>;
+
+/// Per `TheTVDB` show.
+static MAP: LazyLock<HashMap<u64, Entries>> = LazyLock::new(|| {
+    let mut map: HashMap<u64, Entries> = HashMap::new();
+    for line in include_str!("anime_map.tsv").lines() {
+        if line.starts_with('#') {
+            continue;
+        }
+        let mut fields = line.split('\t').map(str::parse::<u64>);
+        if let (Some(Ok(tvdb)), Some(Ok(season)), Some(Ok(offset)), Some(Ok(anilist))) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+            && let (Ok(season), Ok(offset)) = (u32::try_from(season), u32::try_from(offset))
+        {
+            map.entry(tvdb).or_default().push((season, offset, anilist));
+        }
+    }
+    map
+});
+
+/// The `TheTVDB` show an `AniList` entry belongs to, for matching a source's anime to TMDB.
+pub fn tvdb_for_anilist(anilist: u64) -> Option<u64> {
+    static BY_ANILIST: LazyLock<HashMap<u64, u64>> = LazyLock::new(|| {
+        MAP.iter()
+            .flat_map(|(tvdb, rows)| rows.iter().map(move |(_, _, anilist)| (*anilist, *tvdb)))
+            .collect()
+    });
+    BY_ANILIST.get(&anilist).copied()
+}
+
+/// The `AniList` entry and the episode's number inside it, or `None` when the snapshot doesn't
+/// know the season or can't tell its entries apart (several specials starting at 0).
+pub fn anilist_episode(tvdb: u64, season: u32, episode: u32) -> Option<(u64, u32)> {
+    let rows = MAP.get(&tvdb)?;
+    let offset = rows
+        .iter()
+        .filter(|(s, offset, _)| *s == season && *offset < episode)
+        .map(|(_, offset, _)| *offset)
+        .max()?;
+    let mut matches = rows.iter().filter(|(s, o, _)| *s == season && *o == offset);
+    let (_, _, anilist) = matches.next()?;
+    matches
+        .next()
+        .is_none()
+        .then_some((*anilist, episode - offset))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{anilist_episode, tvdb_for_anilist};
+
+    #[test]
+    fn episodes_land_in_their_cour() {
+        // Attack on Titan: TVDB season 3 is two AniList entries, the second starting after 12.
+        assert_eq!(anilist_episode(267_440, 3, 5), Some((99_147, 5)));
+        assert_eq!(anilist_episode(267_440, 3, 13), Some((104_578, 1)));
+        assert_eq!(anilist_episode(267_440, 4, 30), Some((146_984, 2)));
+        // Several specials all start at 0, so none can be picked.
+        assert_eq!(anilist_episode(267_440, 0, 1), None);
+        assert_eq!(anilist_episode(1, 1, 1), None);
+        assert_eq!(tvdb_for_anilist(104_578), Some(267_440));
+        assert_eq!(tvdb_for_anilist(999_999_999), None);
+    }
+}

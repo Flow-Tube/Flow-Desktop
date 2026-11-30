@@ -27,7 +27,7 @@ use crate::streaming::proxy::StreamingManager;
 mod cover;
 mod job;
 mod metadata;
-mod muxer;
+pub(crate) mod muxer;
 mod naming;
 mod progress;
 mod recovery;

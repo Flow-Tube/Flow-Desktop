@@ -1153,3 +1153,34 @@
     height: calc(160px * 1.5 + 4.25rem);
   }
 }
+
+/*
+ * The Movies & TV hero: a legibility scrim from the copy's side over the backdrop (black, as over
+ * any artwork), then a fade into the page at the foot. Both are Design.md §1.1 exceptions.
+ */
+.title-hero-scrim {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--color-chrome-black) 88%, transparent) 0%, color-mix(in srgb, var(--color-chrome-black) 55%, transparent) 38%, transparent 70%),
+    linear-gradient(to top, var(--color-background) 0%, transparent 32%);
+}
+[dir="rtl"] .title-hero-scrim {
+  background-image:
+    linear-gradient(to left, color-mix(in srgb, var(--color-chrome-black) 88%, transparent) 0%, color-mix(in srgb, var(--color-chrome-black) 55%, transparent) 38%, transparent 70%),
+    linear-gradient(to top, var(--color-background) 0%, transparent 32%);
+}
+
+/* The current slide's segment fills while it shows; the animation's end moves to the next slide. */
+@keyframes title-hero-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.title-hero-progress {
+  transform-origin: left center;
+  animation: title-hero-progress var(--title-hero-ms, 8000ms) linear forwards;
+}
+[dir="rtl"] .title-hero-progress {
+  transform-origin: right center;
+}
+.title-hero-progress[data-paused="true"] {
+  animation-play-state: paused;
+}

@@ -1,4 +1,4 @@
-import { getBrowseRows, getForYouRows, getMovie, getSeason, getShow, type BrowseGroup } from "../api/titles";
+import { getBrowseRows, getForYouRows, getHeroSlides, getMovie, getSeason, getShow, type BrowseGroup } from "../api/titles";
 import { useTitleQuery } from "./useTitleQuery";
 
 /** A section's rows; nothing is asked while `enabled` is false. */
@@ -20,4 +20,8 @@ export function useShow(tmdb: number | null) {
 
 export function useSeason(tmdb: number | null, season: number | null) {
   return useTitleQuery(tmdb && season !== null ? `season:${tmdb}:${season}` : null, () => getSeason(tmdb ?? 0, season ?? 0));
+}
+
+export function useHeroSlides() {
+  return useTitleQuery("browse:hero", getHeroSlides);
 }

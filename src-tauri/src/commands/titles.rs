@@ -11,6 +11,7 @@ use crate::security::validation::search_query;
 use crate::titles::anilist_details::{self, AnimeDetails, StaffPage};
 use crate::titles::browse::{self, BrowsePage, Group, TitleRow};
 use crate::titles::continue_watching::{self, ContinueItem};
+use crate::titles::hero::{self, HeroSlide};
 use crate::titles::id::TitleId;
 use crate::titles::model::{
     MovieDetails, SearchPage, Season, ShowDetails, TitleKind, TitleSummary,
@@ -69,6 +70,12 @@ pub async fn titles_dismiss_continue(
     pool: State<'_, SqlitePool>,
 ) -> CommandResult<()> {
     Ok(store::dismiss_continue(&pool, kind, tmdb, now_ms()).await?)
+}
+
+/// The slides at the top of the Movies & TV page.
+#[tauri::command]
+pub async fn titles_hero(pool: State<'_, SqlitePool>) -> CommandResult<Vec<HeroSlide>> {
+    Ok(hero::slides(&Tmdb::from_settings(), &pool).await?)
 }
 
 /// A page of the full list behind a row's See all.

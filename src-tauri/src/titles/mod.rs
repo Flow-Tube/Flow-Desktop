@@ -10,6 +10,7 @@ pub mod browse;
 pub mod catalog;
 pub mod continue_watching;
 pub mod extras;
+pub mod hero;
 pub mod id;
 pub mod media;
 pub mod model;

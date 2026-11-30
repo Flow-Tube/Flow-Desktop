@@ -1,19 +1,14 @@
-import { useEffect, useMemo, useState } from "react";
-import { SearchX } from "lucide-react";
+import { useEffect, useMemo } from "react";
 
-import { TitleGrid } from "../components/titles/TitleGrid";
 import { AnimeRows } from "../components/titles/AnimeRows";
 import { ContinueWatchingShelf } from "../components/titles/ContinueWatchingShelf";
+import { TitlesHero } from "../components/titles/hero/TitlesHero";
 import { BrowseSection, ForYouSection } from "../components/titles/BrowseSection";
 import { SourceRows } from "../components/titles/SourceRows";
-import { TitlesError, TitlesLoading, TmdbAttribution } from "../components/titles/TitleStates";
+import { TmdbAttribution } from "../components/titles/TitleStates";
 import { posterId } from "../components/titles/TitlePosterCard";
 import { Chip } from "../components/ui/Chip";
-import { EmptyState } from "../components/ui/EmptyState";
-import { LoadMoreRow } from "../components/ui/LoadMoreRow";
-import { SearchInput } from "../components/ui/SearchInput";
 import { getString, type StringKey } from "../lib/i18n/index";
-import { useTitleSearch } from "../lib/titles/useTitleSearch";
 import { SETTINGS } from "../lib/settings/schema";
 import { useForYouRows } from "../lib/titles/useTitles";
 import { useBoolPref } from "../lib/usePreference";
@@ -83,37 +78,9 @@ function BrowseSections({ savedIds }: { savedIds: ReadonlySet<string> }) {
   );
 }
 
-function SearchResults({ typed, savedIds }: { typed: string; savedIds: ReadonlySet<string> }) {
-  const search = useTitleSearch(typed);
-  if (!search.query) return <TitlesLoading rows={1} />;
-  if (search.error && search.items.length === 0) return <TitlesError error={search.error} onRetry={search.retry} />;
-  if (search.items.length === 0) {
-    return search.loading ? (
-      <TitlesLoading rows={1} />
-    ) : (
-      <EmptyState icon={SearchX} title={getString("titles_search_empty_title")} body={getString("titles_search_empty_body")} />
-    );
-  }
-  return (
-    <>
-      <TitleGrid items={search.items} savedIds={savedIds} idOf={posterId} />
-      <LoadMoreRow
-        hasMore={search.hasMore}
-        loading={search.loading}
-        failed={search.error !== null}
-        onLoadMore={search.loadMore}
-        loadingText={getString("loading")}
-        failedText={getString("titles_error_generic_title")}
-      />
-    </>
-  );
-}
-
 export default function Titles() {
-  const [typed, setTyped] = useState("");
   const library = useTitlesStore((s) => s.library);
   const loadLibrary = useTitlesStore((s) => s.loadLibrary);
-
   const loadSources = useMediaSourcesStore((s) => s.load);
 
   useEffect(() => {
@@ -122,35 +89,13 @@ export default function Titles() {
   }, [loadLibrary, loadSources]);
 
   const savedIds = useMemo(() => new Set(library.map(posterId)), [library]);
-  const searching = typed.trim().length > 0;
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-8 pb-20">
-        <header className="flex flex-col gap-4 border-b border-outline-soft pb-5 lg:flex-row lg:items-end lg:justify-between">
-          <div className="min-w-0">
-            <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100 lg:text-4xl">{getString("titles_nav")}</h1>
-            <p className="mt-2 text-sm text-chrome-neutral-400">{getString("titles_subtitle")}</p>
-          </div>
-          <SearchInput
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            placeholder={getString("titles_search_hint")}
-            aria-label={getString("titles_search_hint")}
-            pill
-            containerClassName="w-full lg:w-96"
-          />
-        </header>
-
-        {searching ? (
-          <SearchResults typed={typed} savedIds={savedIds} />
-        ) : (
-          <>
-            <ContinueWatchingShelf />
-            <BrowseSections savedIds={savedIds} />
-          </>
-        )}
-
+    <div className="flex-1 overflow-y-auto">
+      <TitlesHero />
+      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-8 px-4 pb-20 pt-2 sm:px-6 lg:px-8">
+        <ContinueWatchingShelf />
+        <BrowseSections savedIds={savedIds} />
         <TmdbAttribution />
       </div>
     </div>

@@ -335,3 +335,21 @@ export function getContinueWatching(): Promise<ContinueItem[]> {
 export function dismissContinueWatching(kind: TitleKind, tmdb: number): Promise<void> {
   return invokeBackend<void>("titles_dismiss_continue", { kind, tmdb });
 }
+
+/** A slide at the top of the Movies & TV page. */
+export interface HeroSlide extends TitleSummary {
+  /** The full-size backdrop, for a hero as wide as a large window. */
+  backdropLarge: string | null;
+  logo: string | null;
+  certification: string | null;
+  genres: string[];
+  runtimeMin: number | null;
+  seasonCount: number | null;
+  /** A show's first regular season, which Play starts when nothing was watched. */
+  firstSeason: number | null;
+  trailer: { key: string; name: string } | null;
+}
+
+export function getHeroSlides(): Promise<HeroSlide[]> {
+  return invokeBackend<HeroSlide[]>("titles_hero");
+}

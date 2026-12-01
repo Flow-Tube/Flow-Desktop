@@ -1,30 +1,29 @@
 //! H.264 and HEVC access units as an MP4 needs them: Annex B start codes turned into four-byte
 //! lengths, and the parameter sets turned into an `avcC` or `hvcC` record with the picture size.
 
-/// The NAL units of an Annex B access unit, without their start codes.
-pub fn units(data: &[u8]) -> Vec<&[u8]> {
-    let mut starts = Vec::new();
+/// Where each start code in `data` begins, and where the unit after it begins.
+pub fn start_codes(data: &[u8]) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
     let mut i = 0;
     while i + 3 <= data.len() {
         if data[i] == 0 && data[i + 1] == 0 && data[i + 2] == 1 {
-            starts.push((i, i + 3));
+            // A four-byte start code's leading zero belongs to the code, not the unit before.
+            let code = if i > 0 && data[i - 1] == 0 { i - 1 } else { i };
+            out.push((code, i + 3));
             i += 3;
         } else {
             i += 1;
         }
     }
-    let mut out = Vec::with_capacity(starts.len());
-    for (n, &(_, body)) in starts.iter().enumerate() {
-        let mut end = starts.get(n + 1).map_or(data.len(), |&(code, _)| code);
-        // A four-byte start code leaves its leading zero on the unit before it.
-        while end > body && data[end - 1] == 0 {
-            end -= 1;
-        }
-        if end > body {
-            out.push(&data[body..end]);
-        }
-    }
     out
+}
+
+/// A unit without the zero bytes that may pad it before the next start code.
+pub fn trim_trailing_zeros(mut unit: Vec<u8>) -> Vec<u8> {
+    while unit.last() == Some(&0) {
+        unit.pop();
+    }
+    unit
 }
 
 /// The unit with its emulation-prevention bytes (`00 00 03`) removed.
@@ -310,13 +309,13 @@ mod tests {
     const PPS: [u8; 6] = [0x68, 0xEB, 0xE3, 0xCB, 0x22, 0xC0];
 
     #[test]
-    fn splits_annex_b_with_both_start_code_lengths() {
+    fn finds_start_codes_of_both_lengths() {
         let data = [
             0, 0, 0, 1, 9, 0xF0, 0, 0, 1, 0x65, 1, 2, 0, 0, 0, 1, 0x41, 7,
         ];
-        let got = units(&data);
-        assert_eq!(got, vec![&[9, 0xF0][..], &[0x65, 1, 2], &[0x41, 7]]);
-        assert_eq!(length_prefixed(&got[1..2]), [0, 0, 0, 3, 0x65, 1, 2]);
+        assert_eq!(start_codes(&data), [(0, 4), (6, 9), (12, 16)]);
+        assert_eq!(trim_trailing_zeros(vec![0x65, 1, 0, 0]), [0x65, 1]);
+        assert_eq!(length_prefixed(&[&[0x65, 1, 2]]), [0, 0, 0, 3, 0x65, 1, 2]);
     }
 
     #[test]
@@ -368,7 +367,7 @@ mod tests {
             let junk: Vec<u8> = (0..len).map(|i| (i * 37 % 251) as u8).collect();
             let _ = avc_picture(&junk);
             let _ = hevc_sps(&junk);
-            let _ = units(&junk);
+            let _ = start_codes(&junk);
         }
     }
 }

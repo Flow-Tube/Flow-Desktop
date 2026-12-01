@@ -232,12 +232,14 @@ fn traf_samples(
         }
     });
     let mut out = Vec::new();
+    let mut next_data = base;
     for trun in children(traf, *b"trun") {
         let header = u32_at(trun, 0).ok_or("short trun")?;
         let (version, run_flags) = (header >> 24, header & 0x00FF_FFFF);
         let count = u32_at(trun, 4).ok_or("short trun")? as usize;
         let mut at = 8;
-        let mut offset = base;
+        // Data offsets count from the base; a run without one follows the run before.
+        let mut offset = next_data;
         if run_flags & 0x01 != 0 {
             let raw = u32_at(trun, at).ok_or("short trun")?;
             let relative = i64::from(i32::from_be_bytes(raw.to_be_bytes()));
@@ -285,7 +287,7 @@ fn traf_samples(
             });
             dts = at_dts.checked_add(u64::from(d));
         }
-        base = pos as u64;
+        next_data = pos as u64;
     }
     Ok(out)
 }

@@ -118,6 +118,23 @@ struct Track {
     samples: Vec<Sample>,
     /// Whether any IDR/IRAP picture was seen; streams without one mark each segment's first.
     seen_key: bool,
+    /// Video: the picture being gathered. Some muxers cut PES packets anywhere, so a picture (and
+    /// even one NAL unit) can run on into the next PES.
+    picture: Picture,
+    /// Video: the NAL unit whose end hasn't been seen yet, and the PES it started in.
+    open_unit: Option<(Vec<u8>, u64)>,
+    /// Video: PES packets seen, and the times of recent ones not yet given to a picture.
+    pes_count: u64,
+    pes_times: std::collections::VecDeque<(u64, i64, i64)>,
+}
+
+#[derive(Default)]
+struct Picture {
+    units: Vec<Vec<u8>>,
+    /// The PES the picture's first unit started in, whose header times are the picture's.
+    pes: Option<u64>,
+    has_slice: bool,
+    key: bool,
 }
 
 impl Track {
@@ -133,6 +150,10 @@ impl Track {
             format: None,
             samples: Vec::new(),
             seen_key: false,
+            picture: Picture::default(),
+            open_unit: None,
+            pes_count: 0,
+            pes_times: std::collections::VecDeque::new(),
         }
     }
 }
@@ -144,6 +165,8 @@ pub struct TsReader {
     pmt_pid: Option<u16>,
     video: Option<Track>,
     audio: Option<Track>,
+    /// Packed audio: a raw AAC/AC-3 segment with an ID3 time stamp, without MPEG-TS around it.
+    packed: Option<Track>,
 }
 
 fn read_timestamp(data: &[u8]) -> Option<i64> {
@@ -164,6 +187,44 @@ fn first_packet(data: &[u8]) -> Option<usize> {
             && data.get(at + PACKET).is_none_or(|&b| b == 0x47)
             && data.get(at + 2 * PACKET).is_none_or(|&b| b == 0x47)
     })
+}
+
+/// The time stamp an ID3 tag at the start of packed audio carries, and the audio after the tag.
+fn id3_timestamp(data: &[u8]) -> (Option<i64>, &[u8]) {
+    const OWNER: &[u8] = b"com.apple.streaming.transportStreamTimestamp\0";
+    if data.get(..3) != Some(b"ID3".as_slice()) || data.len() < 10 {
+        return (None, data);
+    }
+    let syncsafe = |b: &[u8]| {
+        b.iter()
+            .fold(0usize, |acc, &x| (acc << 7) | usize::from(x & 0x7F))
+    };
+    let end = (10 + syncsafe(&data[6..10])).min(data.len());
+    let tag = &data[10..end];
+    let stamp = tag
+        .windows(OWNER.len())
+        .position(|w| w == OWNER)
+        .and_then(|at| tag.get(at + OWNER.len()..at + OWNER.len() + 8))
+        .and_then(|b| b.try_into().ok())
+        .map(|b: [u8; 8]| i64::from_be_bytes(b) & (WRAP - 1));
+    (stamp, &data[end..])
+}
+
+fn packed_kind(body: &[u8]) -> Option<Kind> {
+    match body {
+        [0xFF, second, ..] if second & 0xF6 == 0xF0 => Some(Kind::Aac),
+        [0x0B, 0x77, _, _, _, bsid, ..] => Some(if bsid >> 3 > 10 {
+            Kind::Eac3
+        } else {
+            Kind::Ac3
+        }),
+        _ => None,
+    }
+}
+
+/// True when the bytes look like packed audio: an ID3 tag or a bare audio frame.
+pub fn looks_like_packed_audio(data: &[u8]) -> bool {
+    packed_kind(id3_timestamp(data).1).is_some()
 }
 
 /// True when the bytes look like MPEG-TS.
@@ -221,7 +282,22 @@ impl TsReader {
             pmt_pid: None,
             video: None,
             audio: None,
+            packed: None,
         }
+    }
+
+    /// Reads one packed-audio segment (HLS "packed audio": ADTS AAC, AC-3 or E-AC-3 behind an ID3
+    /// tag whose `PRIV` frame holds the 33-bit time stamp).
+    pub fn packed_audio(&mut self, data: &[u8]) -> Result<Parsed, String> {
+        let (pts, body) = id3_timestamp(data);
+        let kind = packed_kind(body).ok_or("not a packed audio segment")?;
+        let track = self.packed.get_or_insert_with(|| Track::new(0, kind));
+        let pts = pts.map(|p| track.unwrap.apply(p));
+        Self::audio_pes(track, pts, body);
+        Ok(Parsed {
+            video: None,
+            audio: Self::take_piece(track),
+        })
     }
 
     /// Reads one segment. Samples come out in the order they were sent.
@@ -240,6 +316,12 @@ impl TsReader {
         {
             if let Some(pes) = track.pending.take() {
                 Self::finish_pes(track, &pes);
+            }
+            if track.kind.is_video() {
+                if let Some((unit, pes)) = track.open_unit.take() {
+                    Self::video_unit(track, unit, pes);
+                }
+                Self::close_picture(track);
             }
         }
         let video = self.video.as_mut().and_then(Self::take_piece);
@@ -388,54 +470,139 @@ impl TsReader {
         }
     }
 
+    /// Splits a PES body into NAL units. Bytes before its first start code finish the unit the
+    /// previous PES left open; its last unit stays open until the next start code.
     fn video_pes(track: &mut Track, pts: Option<i64>, dts: Option<i64>, data: &[u8]) {
-        let (Some(pts), Some(dts)) = (pts, dts) else {
+        let index = track.pes_count;
+        track.pes_count += 1;
+        if let (Some(pts), Some(dts)) = (pts, dts) {
+            track.pes_times.push_back((index, pts, dts));
+            while track.pes_times.len() > 64 {
+                track.pes_times.pop_front();
+            }
+        }
+        let starts = nal::start_codes(data);
+        let Some(&(first_code, _)) = starts.first() else {
+            if let Some((unit, _)) = track.open_unit.as_mut() {
+                unit.extend_from_slice(data);
+            }
+            return;
+        };
+        if let Some((mut unit, pes)) = track.open_unit.take() {
+            unit.extend_from_slice(&data[..first_code]);
+            Self::video_unit(track, nal::trim_trailing_zeros(unit), pes);
+        }
+        for (n, &(_, body)) in starts.iter().enumerate() {
+            match starts.get(n + 1) {
+                Some(&(next_code, _)) => {
+                    let unit = nal::trim_trailing_zeros(data[body..next_code].to_vec());
+                    Self::video_unit(track, unit, index);
+                }
+                None => track.open_unit = Some((data[body..].to_vec(), index)),
+            }
+        }
+    }
+
+    /// Adds one whole NAL unit to the picture being gathered, closing the picture before it when
+    /// this unit starts a new one.
+    fn video_unit(track: &mut Track, unit: Vec<u8>, pes: u64) {
+        let Some(&first) = unit.first() else {
             return;
         };
         let hevc = track.kind == Kind::Hevc;
-        let mut kept: Vec<&[u8]> = Vec::new();
-        let mut key = false;
-        for unit in nal::units(data) {
-            let Some(&first) = unit.first() else {
-                continue;
-            };
-            let unit_type = if hevc {
-                (first >> 1) & 0x3F
+        let unit_type = if hevc {
+            (first >> 1) & 0x3F
+        } else {
+            first & 0x1F
+        };
+        let slice = if hevc {
+            unit_type <= 31
+        } else {
+            matches!(unit_type, 1 | 5)
+        };
+        // A slice that starts a picture: first_mb_in_slice is 0 (H.264), or
+        // first_slice_segment_in_pic_flag is set (HEVC).
+        let first_slice = slice
+            && if hevc {
+                unit.get(2).is_some_and(|b| b & 0x80 != 0)
             } else {
-                first & 0x1F
+                unit.get(1).is_some_and(|b| b & 0x80 != 0)
             };
-            match (hevc, unit_type) {
-                (false, 7) | (true, 33) => track.sets.sps = Some(unit.to_vec()),
-                (false, 8) | (true, 34) => track.sets.pps = Some(unit.to_vec()),
-                (true, 32) => track.sets.vps = Some(unit.to_vec()),
-                (false, 9) | (true, 35) => {}
-                (false, 5) | (true, 16..=21) => {
-                    key = true;
-                    kept.push(unit);
-                }
-                _ => kept.push(unit),
+        let leads = if hevc {
+            matches!(unit_type, 32..=35 | 39)
+        } else {
+            matches!(unit_type, 6..=9)
+        };
+        if track.picture.has_slice && (leads || first_slice) {
+            Self::close_picture(track);
+        }
+        if track.picture.pes.is_none() {
+            track.picture.pes = Some(pes);
+        }
+        match (hevc, unit_type) {
+            (false, 7) | (true, 33) => track.sets.sps = Some(unit),
+            (false, 8) | (true, 34) => track.sets.pps = Some(unit),
+            (true, 32) => track.sets.vps = Some(unit),
+            (false, 9) | (true, 35) => {}
+            _ => {
+                track.picture.has_slice |= slice;
+                track.picture.key |= if hevc {
+                    (16..=21).contains(&unit_type)
+                } else {
+                    unit_type == 5
+                };
+                track.picture.units.push(unit);
             }
         }
-        if kept.is_empty() {
+    }
+
+    /// Ends the picture being gathered and adds it as a sample with its PES's times.
+    fn close_picture(track: &mut Track) {
+        let picture = std::mem::take(&mut track.picture);
+        if !picture.has_slice {
             return;
         }
+        let times = picture.pes.and_then(|pes| {
+            let at = track
+                .pes_times
+                .iter()
+                .position(|(index, ..)| *index == pes)?;
+            track.pes_times.remove(at).map(|(_, pts, dts)| (pts, dts))
+        });
+        // A picture starting in a PES whose times another picture already took gets the next
+        // frame's time.
+        let (pts, dts) = match (times, track.samples.last()) {
+            (Some(times), _) => times,
+            (None, Some(previous)) => {
+                let step = track
+                    .samples
+                    .len()
+                    .checked_sub(2)
+                    .map_or(3750, |i| previous.dts - track.samples[i].dts)
+                    .max(1);
+                let dts = previous.dts + step;
+                (dts + i64::from(previous.cto), dts)
+            }
+            (None, None) => return,
+        };
         if track.format.is_none() {
             track.format = Self::video_format(track);
         }
         if track.format.is_none() {
-            // No parameter sets yet: a decoder couldn't start here, so the frame is dropped.
+            // No parameter sets yet: a decoder couldn't start here, so the picture is dropped.
             return;
         }
-        if key {
+        if picture.key {
             track.seen_key = true;
         }
         let first_of_segment = track.samples.is_empty();
+        let units: Vec<&[u8]> = picture.units.iter().map(Vec::as_slice).collect();
         track.samples.push(Sample {
             dts,
             cto: i32::try_from(pts - dts).unwrap_or(0),
             duration: None,
-            key: key || (!track.seen_key && first_of_segment),
-            data: nal::length_prefixed(&kept),
+            key: picture.key || (!track.seen_key && first_of_segment),
+            data: nal::length_prefixed(&units),
         });
     }
 
@@ -736,6 +903,27 @@ pub(crate) mod tests {
         let last = first.video.unwrap().samples.last().unwrap().dts;
         let next = second.video.unwrap().samples[0].dts;
         assert_eq!(next - last, 3600);
+    }
+
+    #[test]
+    fn reads_packed_audio_with_its_id3_time_stamp() {
+        let owner = b"com.apple.streaming.transportStreamTimestamp\0";
+        let mut frame = b"PRIV".to_vec();
+        frame.extend_from_slice(&[0, 0, 0, (owner.len() + 8) as u8, 0, 0]);
+        frame.extend_from_slice(owner);
+        frame.extend_from_slice(&900_000u64.to_be_bytes());
+        let mut segment = b"ID3\x04\0\0\0\0\0".to_vec();
+        segment.push(frame.len() as u8);
+        segment.extend(frame);
+        for _ in 0..3 {
+            segment.extend(adts(50));
+        }
+        assert!(looks_like_packed_audio(&segment));
+        let mut reader = TsReader::new(Vec::new());
+        let audio = reader.packed_audio(&segment).unwrap().audio.unwrap();
+        assert_eq!(audio.samples.len(), 3);
+        assert_eq!(audio.samples[0].dts, 480_000);
+        assert_eq!(audio.samples[2].dts, 482_048);
     }
 
     #[test]

@@ -21,7 +21,7 @@ import { useAppSettingsStore } from '../../store/useAppSettingsStore';
 import { useMusicHiddenFilter } from '../../store/useMusicActionsStore';
 import { useMusicPlayerStore } from '../../store/useMusicPlayerStore';
 import { useMusicEnabled } from '../../lib/useMusicContent';
-import { useSearchHistoryStore, useVisibleSearchHistory } from '../../store/useSearchHistoryStore';
+import { useSearchHistoryStore, useTitleSearchHistoryStore, useVisibleSearchHistory } from '../../store/useSearchHistoryStore';
 import { useSearchShortcutCaption } from '../../lib/shortcuts/useSearchShortcutCaption';
 import { useSettingsSearchStore } from '../../store/useSettingsSearchStore';
 import type { SearchFilterState } from '../../lib/searchFilterState';
@@ -39,11 +39,18 @@ export function TopbarSearch() {
   const clearSettingsQuery = useSettingsSearchStore((s) => s.clearQuery);
 
   const region = useAppSettingsStore((s) => s.values[SETTINGS.TRENDING_REGION]);
-  const history = useVisibleSearchHistory();
+  const titlesScope = useTitlesEnabled() && !isSettingsPage && isTitlesSearchPlace(location.pathname, location.search);
+  // Each scope keeps and shows only its own searches.
+  const history = useVisibleSearchHistory(titlesScope);
+  const historyStore = titlesScope ? useTitleSearchHistoryStore : useSearchHistoryStore;
   const suggestionsEnabled = useAppSettingsStore((s) => s.values[SETTINGS.SEARCH_SUGGESTIONS_ENABLED] !== 'false');
-  const recordSearch = useSearchHistoryStore((s) => s.record);
+  const recordYoutubeSearch = useSearchHistoryStore((s) => s.record);
+  const recordTitleSearch = useTitleSearchHistoryStore((s) => s.record);
+  const recordSearch = titlesScope ? recordTitleSearch : recordYoutubeSearch;
   const runSearch = useRunSearch();
-  const removeSearch = useSearchHistoryStore((s) => s.remove);
+  const removeYoutubeSearch = useSearchHistoryStore((s) => s.remove);
+  const removeTitleSearch = useTitleSearchHistoryStore((s) => s.remove);
+  const removeSearch = titlesScope ? removeTitleSearch : removeYoutubeSearch;
   const playQueue = useMusicPlayerStore((s) => s.playQueue);
   const isHiddenSong = useMusicHiddenFilter();
   const ai = useAiListMatcher();
@@ -57,7 +64,6 @@ export function TopbarSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const musicEnabled = useMusicEnabled();
-  const titlesScope = useTitlesEnabled() && !isSettingsPage && isTitlesSearchPlace(location.pathname, location.search);
   // In the Movies & TV scope nothing typed goes to YouTube, and outside it nothing goes to TMDB.
   const { suggestions, musicItems } = useSearchSuggestions(
     isSettingsPage || titlesScope ? '' : text,
@@ -122,7 +128,7 @@ export function TopbarSearch() {
   };
 
   const pick = (row: SuggestionRow) => {
-    if (row.kind === 'history') return runTextSearch(row.query, useSearchHistoryStore.getState().filtersOf(row.query));
+    if (row.kind === 'history') return runTextSearch(row.query, titlesScope ? undefined : historyStore.getState().filtersOf(row.query));
     if (row.kind === 'query') return runTextSearch(row.text);
     if (row.kind === 'more') {
       setAllHistory(true);
@@ -337,7 +343,7 @@ export function TopbarSearch() {
           onPick={pick}
           onFill={fill}
           onRemoveHistory={removeSearch}
-          onClearHistory={() => void clearSearchHistoryAfterAsking()}
+          onClearHistory={() => void clearSearchHistoryAfterAsking(titlesScope ? 'titles' : 'youtube')}
           unsupportedLink={isUnsupportedLink(text)}
         />
       ) : null}

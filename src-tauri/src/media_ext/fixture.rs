@@ -276,6 +276,7 @@ pub fn run_case(
         }),
         timeout,
         accept_language: String::new(),
+        profile: None,
     };
     let got = match sandbox.call(script, entry, case.input.get(), env) {
         Ok(text) => serde_json::from_str::<Value>(&text)

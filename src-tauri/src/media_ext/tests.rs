@@ -44,6 +44,7 @@ fn call(
         }),
         timeout,
         accept_language: String::new(),
+        profile: None,
     };
     sandbox
         .call(script, entry, case.input.get(), env)
@@ -150,6 +151,7 @@ fn runaway_scripts_hit_the_deadline_and_the_runtime_survives() {
         fixed: None,
         timeout: Duration::from_millis(200),
         accept_language: String::new(),
+        profile: None,
     };
     let spin = Arc::new(Script::new(
         manifest(&serde_json::json!({})),
@@ -429,6 +431,7 @@ fn worker_pool_runs_calls_off_thread() {
         fixed: None,
         timeout: Duration::from_secs(5),
         accept_language: "en-US,en;q=0.9".into(),
+        profile: None,
     };
     let got = rt
         .block_on(workers.call(script, Entry::Extract, c.input.get().to_string(), env))

@@ -22,6 +22,7 @@ pub mod manifest;
 pub mod opensubtitles;
 pub mod permissions;
 pub mod playback;
+pub mod profile;
 pub mod repo;
 pub mod resolve;
 pub mod runtime;

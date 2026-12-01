@@ -1,7 +1,7 @@
 //! `flow-ext`: run and test extensions on the real host runtime.
 //!
 //!   flow-ext test <dist> [--fixtures <dir>] [--timeout <secs>] [name…]
-//!   flow-ext run <dist>/<name> --input '<json>' [--timeout <secs>]
+//!   flow-ext run <dist>/<name> --input '<json>' [--timeout <secs>] [--profile]
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -11,12 +11,14 @@ use std::time::{Duration, Instant};
 
 use flow_desktop_lib::media_ext::cache::MemoryCache;
 use flow_desktop_lib::media_ext::fixture::{Case, run_case};
+use flow_desktop_lib::media_ext::io::HostIo;
 use flow_desktop_lib::media_ext::live::LiveIo;
 use flow_desktop_lib::media_ext::manifest::{API_VERSION, Kind, Manifest};
+use flow_desktop_lib::media_ext::profile::{ProfilingIo, Recorder, report};
 use flow_desktop_lib::media_ext::sandbox::{CallEnv, Entry, Sandbox, Script};
 use sha2::{Digest, Sha256};
 
-const USAGE: &str = "usage:\n  flow-ext test <dist> [--fixtures <dir>] [--timeout <secs>] [name…]\n  flow-ext run <dist>/<name> --input '<json>' [--timeout <secs>]";
+const USAGE: &str = "usage:\n  flow-ext test <dist> [--fixtures <dir>] [--timeout <secs>] [name…]\n  flow-ext run <dist>/<name> --input '<json>' [--timeout <secs>] [--profile]";
 
 struct Built {
     name: String,
@@ -165,6 +167,13 @@ fn test(mut args: Vec<String>) -> Result<bool, String> {
 
 fn run(mut args: Vec<String>) -> Result<bool, String> {
     let input = flag(&mut args, "--input").ok_or(USAGE)?;
+    let profiling = match args.iter().position(|a| a == "--profile") {
+        Some(at) => {
+            args.remove(at);
+            true
+        }
+        None => false,
+    };
     let timeout = timeout(&mut args)?;
     let dir = PathBuf::from(args.first().ok_or(USAGE)?);
     let built = load(&dir)?;
@@ -177,15 +186,34 @@ fn run(mut args: Vec<String>) -> Result<bool, String> {
         .map_err(|e| format!("--input is not JSON: {e}"))?;
     let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
     let script = Arc::new(Script::new(built.manifest, built.source, &BTreeMap::new()));
+    let live: Arc<dyn HostIo> = Arc::new(LiveIo::new(runtime.handle().clone()));
+    let recorder: Option<Recorder> = profiling.then(Recorder::default);
+    let started = Instant::now();
+    let io: Arc<dyn HostIo> = match &recorder {
+        Some(recorder) => Arc::new(ProfilingIo {
+            inner: live,
+            recorder: recorder.clone(),
+            origin: started,
+        }),
+        None => live,
+    };
     let env = CallEnv {
-        io: Arc::new(LiveIo::new(runtime.handle().clone())),
+        io,
         cache: Arc::new(MemoryCache::default()),
         fixed: None,
         timeout,
         accept_language: "en-US,en;q=0.9".into(),
+        profile: recorder.clone(),
     };
     let sandbox = Sandbox::new().map_err(|e| e.to_string())?;
-    match sandbox.call(script, entry, &input, env) {
+    let result = sandbox.call(script, entry, &input, env);
+    if let Some(recorder) = &recorder {
+        let profile = recorder
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        eprintln!("{}", report(&profile, started.elapsed()));
+    }
+    match result {
         Ok(json) => {
             let pretty = serde_json::from_str::<serde_json::Value>(&json)
                 .and_then(|v| serde_json::to_string_pretty(&v))

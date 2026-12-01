@@ -48,6 +48,7 @@ impl Runtime {
             fixed: None,
             timeout,
             accept_language: crate::api::innertube::core::locale::content_language(),
+            profile: None,
         }
     }
 

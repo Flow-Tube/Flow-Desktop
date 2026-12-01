@@ -89,6 +89,10 @@ impl<'js> Call<'js> {
         self.env.fixed
     }
 
+    pub fn profile(&self) -> Option<&super::profile::Recorder> {
+        self.env.profile.as_ref()
+    }
+
     pub fn source(&self) -> &str {
         &self.script.source
     }
@@ -329,7 +333,28 @@ pub fn install<'js>(ctx: &Ctx<'js>, call: &Rc<Call<'js>>) -> rquickjs::Result<Ob
     install_crypto(&host)?;
     install_keys_and_pow(&host, call)?;
     install_text(&host, call)?;
+    if call.profile().is_some() {
+        install_profile(&host, call)?;
+    }
     Ok(host)
+}
+
+/// `flow-ext run --profile` only: a clock and a recorder the prelude times host functions with.
+fn install_profile<'js>(host: &Object<'js>, call: &Rc<Call<'js>>) -> rquickjs::Result<()> {
+    let origin = Instant::now();
+    add(host, "profileClock", move || {
+        origin.elapsed().as_secs_f64() * 1000.0
+    })?;
+    let recorder = call.profile().cloned();
+    add(host, "profileAdd", move |name: String, ms: f64| {
+        if let Some(recorder) = &recorder {
+            super::profile::add_host(
+                recorder,
+                &name,
+                std::time::Duration::from_secs_f64(ms.max(0.0) / 1000.0),
+            );
+        }
+    })
 }
 
 /// `flow.fetch` and `flow.browser.load`.

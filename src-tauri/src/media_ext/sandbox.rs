@@ -101,6 +101,8 @@ pub struct CallEnv {
     pub fixed: Option<Fixed>,
     pub timeout: Duration,
     pub accept_language: String,
+    /// Set by `flow-ext run --profile`: where the call's time goes.
+    pub profile: Option<super::profile::Recorder>,
 }
 
 pub struct Sandbox {
@@ -179,6 +181,7 @@ fn run<'js>(
         opts.set("now", fixed.now)?;
         opts.set("seed", fixed.seed)?;
     }
+    opts.set("profile", call.profile().is_some())?;
     let prelude: Function = ctx.eval(PRELUDE).map_err(|e| host_error(ctx, e))?;
     let helpers: Object = prelude.call((host, opts)).map_err(|e| host_error(ctx, e))?;
 
@@ -261,7 +264,12 @@ fn drive<'js>(
             ));
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
-        match rx.recv_timeout(remaining) {
+        let waiting = Instant::now();
+        let received = rx.recv_timeout(remaining);
+        if let Some(recorder) = call.profile() {
+            super::profile::add_wait(recorder, waiting.elapsed());
+        }
+        match received {
             Ok(completion) => call
                 .deliver(ctx, completion)
                 .map_err(|e| script_error(ctx, e, deadline))?,

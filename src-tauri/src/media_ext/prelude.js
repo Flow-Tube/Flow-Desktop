@@ -4,6 +4,23 @@
 (function (host, opts) {
   "use strict";
   const g = globalThis;
+  // `flow-ext run --profile`: time every host function as the extension calls it.
+  if (opts.profile) {
+    const clock = host.profileClock;
+    const add = host.profileAdd;
+    for (const name of Object.keys(host)) {
+      const f = host[name];
+      if (typeof f !== "function" || name === "profileClock" || name === "profileAdd") continue;
+      host[name] = function (...args) {
+        const started = clock();
+        try {
+          return f.apply(this, args);
+        } finally {
+          add(name, clock() - started);
+        }
+      };
+    }
+  }
   // Not ECMAScript and not in flow-ext.d.ts, so extensions must not come to rely on them.
   for (const name of ["atob", "btoa", "performance", "queueMicrotask", "DOMException"]) delete g[name];
   const parse = JSON.parse;

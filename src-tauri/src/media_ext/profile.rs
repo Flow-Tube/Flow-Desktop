@@ -126,14 +126,14 @@ pub fn network_time(requests: &[Request]) -> Duration {
         match current {
             Some((from, to)) if start <= to => current = Some((from, to.max(end))),
             Some((from, to)) => {
-                total += to - from;
+                total += to.saturating_sub(from);
                 current = Some((start, end));
             }
             None => current = Some((start, end)),
         }
     }
     if let Some((from, to)) = current {
-        total += to - from;
+        total += to.saturating_sub(from);
     }
     total
 }
@@ -158,7 +158,7 @@ pub fn report(profile: &Profile, total: Duration) -> String {
     let _ = writeln!(out, "  host functions {}", ms(host));
     let _ = writeln!(out, "  JavaScript     {}", ms(js));
     let mut busiest: Vec<_> = profile.host.iter().collect();
-    busiest.sort_by(|a, b| b.1.1.cmp(&a.1.1));
+    busiest.sort_by_key(|(_, (_, took))| std::cmp::Reverse(*took));
     for (name, (calls, took)) in busiest.into_iter().take(8) {
         let _ = writeln!(out, "    {name:<18} {calls:>4}x  {}", ms(*took));
     }

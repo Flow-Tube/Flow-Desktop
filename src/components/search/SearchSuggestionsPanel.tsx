@@ -72,7 +72,10 @@ export function SearchSuggestionsPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   useExitGhost(panelRef);
   const isEmptyQuery = !query.trim();
-  const hasSide = columns.side.length > 0;
+  // Movies & TV suggestions read as one list (past searches, titles, people); only YouTube Music's
+  // results sit in a column of their own.
+  const titleRows = columns.side.length > 0 && columns.side[0]!.kind !== "music";
+  const hasSide = columns.side.length > 0 && !titleRows;
 
   const rowProps = (row: SuggestionRow) => ({
     id: suggestionOptionId(row.key),
@@ -225,11 +228,22 @@ export function SearchSuggestionsPanel({
           </div>
         ) : null}
         {columns.main.map(renderMain)}
+        {titleRows
+          ? columns.side.map((row, index) => {
+              const label = row.kind !== columns.side[index - 1]?.kind ? (row.kind === "person" ? "titles_search_people" : "titles_suggest_titles") : null;
+              return (
+                <div key={row.key}>
+                  {label ? <p className="px-3 pb-1 pt-2 text-xs font-medium text-chrome-neutral-400">{getString(label)}</p> : null}
+                  {renderSide(row)}
+                </div>
+              );
+            })
+          : null}
       </div>
       {hasSide ? (
         <div className="min-w-0 border-t border-outline-soft pt-1.5 md:border-s md:border-t-0 md:ps-1.5 md:pt-0">
           <p className="px-3 pb-1 pt-1.5 text-xs font-medium text-chrome-neutral-400">
-            {getString(columns.side[0]?.kind === "music" ? "search_music_section" : "titles_search_side")}
+            {getString("search_music_section")}
           </p>
           {columns.side.map(renderSide)}
         </div>

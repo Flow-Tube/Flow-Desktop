@@ -49,7 +49,7 @@ export function HeroSlideView({ slide, current, large, saved, play, onToggleSave
         <img src={backdrop.src} alt="" decoding="async" onError={backdrop.onError} className="absolute inset-0 h-full w-full object-cover object-top" />
       ) : null}
       <div aria-hidden="true" className="title-hero-scrim absolute inset-0" />
-      <div className="absolute inset-x-4 bottom-14 flex max-w-xl flex-col items-start gap-3 sm:inset-x-6 lg:inset-x-8 lg:bottom-20">
+      <div className="absolute inset-x-4 bottom-[30%] flex max-w-xl flex-col items-start gap-3 sm:inset-x-6 lg:inset-x-8">
         {logo.src ? (
           <img src={logo.src} alt={slide.title} onError={logo.onError} className="h-auto max-h-24 w-auto max-w-[min(26rem,85%)] lg:max-h-32" />
         ) : (

@@ -26,12 +26,12 @@ export function DetailsHero({ title, backdrop, logo, meta, genres, tagline, over
   const [expanded, setExpanded] = useState(false);
   const long = overview.length > OVERVIEW_CLAMP;
   return (
-    <header className="relative min-h-[min(72vh,620px)] w-full overflow-hidden bg-chrome-black">
+    <header className="relative min-h-[min(70vh,640px)] w-full overflow-hidden bg-background">
       {image.src ? (
         <img src={image.src} alt="" decoding="async" onError={image.onError} className="absolute inset-0 h-full w-full object-cover object-top" />
       ) : null}
       <div aria-hidden="true" className="title-hero-scrim absolute inset-0" />
-      <div className="relative mx-auto flex min-h-[min(72vh,620px)] w-full max-w-[1600px] flex-col justify-end px-4 pb-16 pt-24 sm:px-6 lg:px-8">
+      <div className="relative mx-auto flex min-h-[min(70vh,640px)] w-full max-w-[1600px] flex-col justify-end px-4 pb-[12vh] pt-24 sm:px-6 lg:px-8">
         <div className="flex max-w-2xl flex-col items-start gap-3">
           {logoImage.src ? (
             <img src={logoImage.src} alt={title} onError={logoImage.onError} className="h-auto max-h-28 w-auto max-w-[min(28rem,85%)] lg:max-h-36" />

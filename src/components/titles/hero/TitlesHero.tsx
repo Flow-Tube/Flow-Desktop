@@ -75,7 +75,7 @@ function Carousel({ slides }: { slides: HeroSlide[] }) {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
       }}
       onKeyDown={onKeyDown}
-      className="relative h-[min(68vh,640px)] min-h-[440px] w-full overflow-hidden bg-chrome-black"
+      className="relative h-[min(80vh,760px)] min-h-[520px] w-full overflow-hidden bg-background"
     >
       {slides.map((slide, index) =>
         near(index, current, count) ? (
@@ -104,7 +104,7 @@ function Carousel({ slides }: { slides: HeroSlide[] }) {
               <ChevronRight size={20} className="rtl:-scale-x-100" />
             </button>
           </div>
-          <div className="absolute bottom-6 end-4 flex items-center gap-1.5 sm:end-6 lg:bottom-10 lg:end-8">
+          <div className="absolute bottom-[30%] end-4 flex items-center gap-1.5 sm:end-6 lg:end-8">
             {slides.map((slide, index) => (
               <button
                 key={slide.id}
@@ -150,6 +150,6 @@ function Carousel({ slides }: { slides: HeroSlide[] }) {
 export function TitlesHero() {
   const hero = useHeroSlides();
   if (hero.data && hero.data.length > 0) return <Carousel slides={hero.data} />;
-  if (hero.loading) return <div aria-hidden="true" className="h-[min(68vh,640px)] min-h-[440px] w-full animate-pulse bg-surface-container-low" />;
+  if (hero.loading) return <div aria-hidden="true" className="h-[min(80vh,760px)] min-h-[520px] w-full animate-pulse bg-surface-container-low" />;
   return null;
 }

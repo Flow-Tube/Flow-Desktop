@@ -111,7 +111,8 @@ export default function Titles() {
   return (
     <div className="flex-1 overflow-y-auto">
       <TitlesHero />
-      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-8 px-4 pb-20 pt-2 sm:px-6 lg:px-8">
+      {/* The first rows start inside the hero's fade, so the two read as one surface. */}
+      <div className="relative z-10 mx-auto -mt-[18vh] flex w-full max-w-[1600px] flex-col gap-8 px-4 pb-20 sm:px-6 lg:px-8">
         <ContinueWatchingShelf />
         <BrowseSections savedIds={savedIds} />
         <TmdbAttribution />

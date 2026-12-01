@@ -38,6 +38,9 @@ pub struct WriterState {
     pub audio: Option<TrackState>,
     /// Each fragment's offset and first video time, for the `mfra` index.
     pub marks: Vec<(u64, i64)>,
+    /// Where the file's time zero sits on the stream's own clock, for its subtitles.
+    #[serde(default)]
+    pub origin_ms: i64,
 }
 
 struct Queued {
@@ -108,6 +111,8 @@ impl Writer {
                 ..TrackState::default()
             }),
             marks: Vec::new(),
+            #[allow(clippy::cast_possible_truncation)] // Media times are far inside i64.
+            origin_ms: (origin * 1000.0).round() as i64,
         };
         Ok((
             Self {
@@ -135,10 +140,13 @@ impl Writer {
         let Some(first) = samples.first() else {
             return Vec::new();
         };
-        if let Some(next) = track.next {
-            let at = first.dts + track.offset;
-            if (at - next).abs() > DISCONTINUITY_SECS * i64::from(track.timescale) {
-                track.offset += next - at;
+        if let (Some(next), Some(last)) = (track.next, samples.last()) {
+            // Only data that lies wholly before or after where the file is a jump of the clock;
+            // a segment that ends where the file is was simply fetched again on resume.
+            let limit = DISCONTINUITY_SECS * i64::from(track.timescale);
+            let (start, end) = (first.dts + track.offset, last.dts + track.offset);
+            if start > next + limit || end < next - limit {
+                track.offset += next - start;
             }
         }
         let max_gap = 10 * i64::from(track.timescale);

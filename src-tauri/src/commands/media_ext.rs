@@ -169,11 +169,11 @@ pub async fn media_ext_update(
 }
 
 /// How the viewer wants a title's streams picked.
-#[derive(serde::Deserialize)]
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 #[allow(clippy::struct_excessive_bools)] // One flag per codec the player decodes.
 pub struct ResolveOptions {
-    max_height: u32,
+    pub(crate) max_height: u32,
     /// `original` or `dubbed`.
     audio: String,
     /// What this device's player decodes beyond H.264.
@@ -230,14 +230,34 @@ pub async fn media_ext_resolve(
     pool: State<'_, SqlitePool>,
     sources: State<'_, MediaSources>,
 ) -> CommandResult<String> {
+    Ok(start_search(
+        &id,
+        &options,
+        &pool,
+        &sources.dir,
+        std::sync::Arc::new(move |update| {
+            let _ = on_update.send(update);
+        }),
+    )
+    .await?)
+}
+
+/// A stream search as the player's, for anything in the backend that needs streams (downloads).
+pub(crate) async fn start_search(
+    id: &str,
+    options: &ResolveOptions,
+    pool: &SqlitePool,
+    sources_dir: &std::path::Path,
+    send: std::sync::Arc<resolve::Sink>,
+) -> Result<String, AppError> {
     let title =
-        TitleId::parse(&id).ok_or_else(|| AppError::Validation("Invalid title ID".into()))?;
+        TitleId::parse(id).ok_or_else(|| AppError::Validation("Invalid title ID".into()))?;
     let (media, original_language) =
-        crate::titles::media::media_for(&crate::titles::tmdb::Tmdb::from_settings(), &pool, title)
+        crate::titles::media::media_for(&crate::titles::tmdb::Tmdb::from_settings(), pool, title)
             .await?;
-    let extensions = crate::media_ext::repo::catalog::enabled(&pool, &sources.dir).await?;
-    let addons = enabled_addons(&pool).await?;
-    let stats = store::stats(&pool).await?;
+    let extensions = crate::media_ext::repo::catalog::enabled(pool, sources_dir).await?;
+    let addons = enabled_addons(pool).await?;
+    let stats = store::stats(pool).await?;
     let prefs = language_prefs(
         &crate::api::innertube::core::locale::content_language(),
         &original_language,
@@ -263,7 +283,7 @@ pub async fn media_ext_resolve(
             eac3: options.eac3,
         },
     };
-    let stats_pool = pool.inner().clone();
+    let stats_pool = pool.clone();
     let record = std::sync::Arc::new(
         move |ext: &resolve::Ext,
               result: Result<usize, &crate::media_ext::error::ExtError>,
@@ -289,9 +309,7 @@ pub async fn media_ext_resolve(
         request,
         std::sync::Arc::new(crate::media_ext::runtime::AppCaller),
         record,
-        std::sync::Arc::new(move |update| {
-            let _ = on_update.send(update);
-        }),
+        send,
     ))
 }
 

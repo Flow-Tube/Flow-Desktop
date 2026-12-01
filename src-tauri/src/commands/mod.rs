@@ -34,6 +34,8 @@ pub mod subscription_posts;
 pub mod subtitle_file;
 pub mod sync;
 pub mod theme;
+#[cfg(feature = "media-ext")]
+pub mod title_downloads;
 pub mod titles;
 pub mod tray;
 pub mod window;

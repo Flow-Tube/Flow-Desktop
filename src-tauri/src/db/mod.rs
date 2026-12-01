@@ -23,6 +23,8 @@ pub mod seen_videos;
 pub mod settings;
 #[cfg(feature = "media-ext")]
 pub mod stremio;
+#[cfg(feature = "media-ext")]
+pub mod title_downloads;
 pub mod titles;
 pub mod unplayable_videos;
 pub mod video_kind_checks;

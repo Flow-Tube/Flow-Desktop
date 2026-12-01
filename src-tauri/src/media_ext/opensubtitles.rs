@@ -102,8 +102,8 @@ pub async fn list(media: &str) -> Vec<SubtitleChoice> {
     }
 }
 
-/// Fetches an offered file and serves it to the player as `WebVTT`.
-pub async fn open(id: &str, proxy_port: u16) -> Option<OpenedSubtitle> {
+/// An offered file as `WebVTT` text.
+pub async fn fetch_vtt(id: &str) -> Option<String> {
     let (url, format) = OFFERED
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -112,7 +112,12 @@ pub async fn open(id: &str, proxy_port: u16) -> Option<OpenedSubtitle> {
     let bytes = stremio::fetch(&Url::parse(&url).ok()?, FILE_TIMEOUT)
         .await
         .ok()?;
-    let vtt = to_vtt(&bytes, format)?;
+    to_vtt(&bytes, format)
+}
+
+/// Fetches an offered file and serves it to the player as `WebVTT`.
+pub async fn open(id: &str, proxy_port: u16) -> Option<OpenedSubtitle> {
+    let vtt = fetch_vtt(id).await?;
     let token = register_inline(vtt.into_bytes(), "text/vtt; charset=utf-8");
     Some(OpenedSubtitle {
         url: format!("http://127.0.0.1:{proxy_port}/mext/{token}"),

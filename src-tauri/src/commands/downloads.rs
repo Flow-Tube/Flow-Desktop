@@ -28,7 +28,7 @@ mod cover;
 mod job;
 mod metadata;
 pub(crate) mod muxer;
-mod naming;
+pub(crate) mod naming;
 mod progress;
 mod recovery;
 mod sidecars;

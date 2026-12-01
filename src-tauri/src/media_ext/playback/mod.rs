@@ -2,6 +2,7 @@
 //! Its sessions live here, never in `StreamingManager`, so none of the `YouTube` relay's link
 //! swapping, client demotion, response cache or UA rules ever see an extension stream.
 
+pub(crate) mod fetch;
 pub mod hls;
 pub mod mkv;
 pub mod relay;

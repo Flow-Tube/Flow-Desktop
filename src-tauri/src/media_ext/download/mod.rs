@@ -3,7 +3,13 @@
 //! and written as one MP4 file per title (single files are kept as they come).
 
 pub mod fmp4_in;
+pub mod hls;
+pub(crate) mod job;
+pub(crate) mod manager;
 pub mod media;
 pub mod nal;
+pub mod paths;
+pub mod request;
+pub mod subtitles;
 pub mod ts;
 pub mod writer;

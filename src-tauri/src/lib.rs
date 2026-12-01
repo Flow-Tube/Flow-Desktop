@@ -547,6 +547,8 @@ pub fn run() {
             app.manage(ai_list::AiListService::new(&app_data_dir));
             #[cfg(feature = "media-ext")]
             app.manage(media_ext::repo::MediaSources::new(&app_data_dir));
+            #[cfg(feature = "media-ext")]
+            app.manage(media_ext::download::manager::TitleDownloads::default());
             let scrobbler = Arc::new(scrobble::scrobbler::Scrobbler::new(
                 pool.clone(),
                 Arc::new(scrobble::credentials::ProfileScoped::new(
@@ -894,6 +896,24 @@ pub fn run() {
             commands::media_ext::media_ext_report_failed,
             commands::media_ext::media_ext_subtitles,
             commands::media_ext::media_ext_open_subtitle,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_start,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_pause,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_resume,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_cancel,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_progress,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_downloads,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_delete,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_reveal,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_options,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_stremio_preview,
             #[cfg(feature = "media-ext")]

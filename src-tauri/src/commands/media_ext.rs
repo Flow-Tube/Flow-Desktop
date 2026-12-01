@@ -295,6 +295,13 @@ pub async fn media_ext_resolve(
     ))
 }
 
+/// The last few stream searches, source by source, for the Diagnostics page.
+#[tauri::command]
+#[must_use]
+pub fn media_ext_recent_searches() -> Vec<resolve::report::SearchReport> {
+    resolve::report::searches()
+}
+
 #[tauri::command]
 #[allow(clippy::needless_pass_by_value)] // Tauri hands commands owned arguments.
 pub fn media_ext_resolve_cancel(resolve_id: String) {

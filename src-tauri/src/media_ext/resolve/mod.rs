@@ -5,6 +5,7 @@
 
 pub mod check;
 pub mod ranker;
+pub mod report;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -640,7 +641,24 @@ fn speaks(declared: &[String], wanted: &[String]) -> bool {
 }
 
 /// Drops the providers that cover only languages the search doesn't want.
-fn leave_out_other_languages(request: &mut Request) {
+/// Leaves out other-language providers when asked, and starts the search's Diagnostics entry.
+fn begin_report(request: &mut Request) -> (Instant, f64) {
+    let skipped = if request.my_languages_only {
+        leave_out_other_languages(request)
+    } else {
+        Vec::new()
+    };
+    let started_at = now_ms();
+    let title = serde_json::from_str::<serde_json::Value>(&request.media)
+        .ok()
+        .and_then(|m| m.get("title")?.as_str().map(str::to_string))
+        .unwrap_or_default();
+    report::begin(&request.media_id, &title, started_at, &skipped);
+    (Instant::now(), started_at)
+}
+
+/// Returns the names of the providers left out.
+fn leave_out_other_languages(request: &mut Request) -> Vec<String> {
     let wanted: Vec<String> = request
         .prefs
         .audio
@@ -648,11 +666,17 @@ fn leave_out_other_languages(request: &mut Request) {
         .chain(&request.prefs.subtitles)
         .cloned()
         .collect();
-    let before = request.extensions.len();
+    let mut skipped = Vec::new();
     request.extensions.retain(|loaded| {
-        loaded.kind != Kind::Provider || speaks(&loaded.script.manifest.languages, &wanted)
+        let keep =
+            loaded.kind != Kind::Provider || speaks(&loaded.script.manifest.languages, &wanted);
+        if !keep {
+            skipped.push(loaded.script.manifest.name.clone());
+        }
+        keep
     });
-    tracing::info!(target: "flow_desktop::media_ext", skipped = before - request.extensions.len(), ?wanted, "left out sources in other languages");
+    tracing::info!(target: "flow_desktop::media_ext", skipped = skipped.len(), ?wanted, "left out sources in other languages");
+    skipped
 }
 
 /// The order providers are asked in: those that have found streams here first, most reliable and
@@ -886,9 +910,16 @@ async fn run(
     record: Arc<Record>,
     send: Arc<Sink>,
 ) {
-    if request.my_languages_only {
-        leave_out_other_languages(&mut request);
-    }
+    let (began, started_at) = begin_report(&mut request);
+    let note = |provider: &Ext, outcome: report::Outcome| {
+        report::answered(
+            &request.media_id,
+            started_at,
+            &provider.name,
+            outcome,
+            began.elapsed(),
+        );
+    };
     let Split {
         providers,
         hosts,
@@ -928,16 +959,17 @@ async fn run(
             );
         }
     };
-    let update = |failures: &Vec<CallFailure>| ResolveUpdate {
-        resolve_id: resolve_id.clone(),
-        streams: ranked(&lock(&resolution.candidates)),
-        done: false,
-        failures: failures.clone(),
-        error_kind: None,
-        preferred_audio: request.prefs.audio.first().cloned(),
-        preferred_subtitles: request.prefs.subtitles.first().cloned(),
-        external: lock(&resolution.external).clone(),
-    };
+    let update =
+        |failures: &Vec<CallFailure>, done: bool, error_kind: Option<String>| ResolveUpdate {
+            resolve_id: resolve_id.clone(),
+            streams: ranked(&lock(&resolution.candidates)),
+            done,
+            failures: failures.clone(),
+            error_kind,
+            preferred_audio: request.prefs.audio.first().cloned(),
+            preferred_subtitles: request.prefs.subtitles.first().cloned(),
+            external: lock(&resolution.external).clone(),
+        };
     loop {
         tokio::select! {
             Some(event) = events.recv() => {
@@ -950,6 +982,7 @@ async fn run(
                     continue;
                 };
                 take_all(&mut events, None);
+                note(&provider, report::outcome_of(result.as_ref().map(|b| (b.streams.len(), b.external.len()))));
                 match result {
                     Ok(batch) => {
                         tracing::info!(target: "flow_desktop::media_ext", provider = %provider.id, streams = batch.streams.len(), external = batch.external.len(), "a source answered");
@@ -958,29 +991,20 @@ async fn run(
                 }
             }
         }
-        send(update(&failures));
+        send(update(&failures, false, None));
     }
     take_all(&mut events, None);
-    let streams = ranked(&lock(&resolution.candidates));
-    tracing::info!(target: "flow_desktop::media_ext", title = %request.media_id, sources = providers.len(), streams = streams.len(), failed = failures.len(), "finished looking for streams");
-    let external = lock(&resolution.external).clone();
-    let error_kind = (streams.is_empty() && external.is_empty()).then(|| {
+    report::finished(&request.media_id, started_at, began.elapsed());
+    let found = lock(&resolution.candidates).len();
+    tracing::info!(target: "flow_desktop::media_ext", title = %request.media_id, sources = providers.len(), streams = found, failed = failures.len(), "finished looking for streams");
+    let error_kind = (found == 0 && lock(&resolution.external).is_empty()).then(|| {
         if blocked > 0 && blocked == providers.len() {
             "extensionBlocked".to_string()
         } else {
             "noSourcesFound".to_string()
         }
     });
-    send(ResolveUpdate {
-        resolve_id,
-        streams,
-        done: true,
-        failures,
-        error_kind,
-        preferred_audio: request.prefs.audio.first().cloned(),
-        preferred_subtitles: request.prefs.subtitles.first().cloned(),
-        external,
-    });
+    send(update(&failures, true, error_kind));
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import { closeStream, openResolvedStream, reportStreamFailed, type ExternalStream, type OpenedStream, type RankedStream } from "../lib/api/mediaExt";
-import type { TitleKind } from "../lib/api/titles";
+import type { SkipMark, TitleKind } from "../lib/api/titles";
 import { usePlayerStore } from "./usePlayerStore";
 import type { WatchRequest } from "./useTitleWatchStore";
 
@@ -38,6 +38,8 @@ export interface TitlePlayback {
   audioLang: string | null;
   /** The viewer's language, for subtitles when the audio is in another. */
   subtitleLang: string | null;
+  /** Set when a download plays from disk: its source's name and the skip marks kept with it. */
+  saved?: { source: string; skips: SkipMark[] } | null;
 }
 
 interface TitlePlayerState {
@@ -115,7 +117,7 @@ export const useTitlePlayerStore = create<TitlePlayerState>((set, get) => ({
     }
     release(current);
     const latest = get().playing ?? current;
-    set({ playing: { ...latest, stream, resolveId, streamId, startAtSec: positionSec } });
+    set({ playing: { ...latest, stream, resolveId, streamId, startAtSec: positionSec, saved: null } });
   },
   fallback: async (positionSec, reason) => {
     const current = get().playing;

@@ -28,6 +28,11 @@ import { AmbientGlow } from "../../player/AmbientGlow";
 import { useAmbientSettings } from "../../../lib/ambient/useAmbientSettings";
 import { useCueAdjust } from "../../../lib/titles/cueAdjust";
 import { TitleSourcePane } from "./TitleSourcePane";
+import { PlayerDownloadButton } from "../downloads/PlayerDownloadButton";
+import { useOpenTitleDownload } from "../../../lib/titles/useOpenTitleDownload";
+import { formatBytes } from "../../../lib/downloadOptions";
+import { savedTitleOf, useTitleDownloadsStore } from "../../../store/useTitleDownloadsStore";
+import { joinIsolated } from "../../../lib/direction";
 import { cueCss } from "../../../lib/titles/cueStyle";
 import { activeMark, useSkipMarks } from "../../../lib/titles/skipMarks";
 import { usePlayerStore } from "../../../store/usePlayerStore";
@@ -159,7 +164,9 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const [countdown, setCountdown] = useState<number | null>(null);
   const [skipsOn] = useBoolPref(SETTINGS.TITLES_SKIPS, true);
   const [autoSkip] = useBoolPref(SETTINGS.TITLES_AUTO_SKIP, false);
-  const marks = useSkipMarks(playback.mediaId, state.duration, skipsOn);
+  const marks = useSkipMarks(playback.mediaId, state.duration, skipsOn, playback.saved?.skips);
+  const openDownload = useOpenTitleDownload();
+  const savedCopy = useTitleDownloadsStore((s) => savedTitleOf(s.saved, playback.mediaId));
   const mark = activeMark(marks, state.currentTime * 1000, state.duration * 1000);
   // Marks already skipped or turned down by Undo, so they don't skip again.
   const handled = useRef(new Set<SkipMark>());
@@ -531,16 +538,37 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         subtitleOffset={subtitleOffset}
         onSubtitleOffset={setSubtitleOffset}
         source={{
-          label: playback.sources.streams.find((s) => playback.sources.resolveId === playback.resolveId && s.id === playback.streamId)?.label ?? playback.stream.label,
+          label: playback.saved
+            ? getString("titles_download_source_saved")
+            : (playback.sources.streams.find((s) => playback.sources.resolveId === playback.resolveId && s.id === playback.streamId)?.label ?? playback.stream.label),
           pane: (
             <TitleSourcePane
               sources={playback.sources}
               current={playback}
               onPick={(streamId) => useTitlePlayerStore.getState().switchStream(streamId, position.current.sec)}
               onSearchAgain={() => useTitlePlayerStore.getState().searchAgain()}
+              saved={
+                playback.saved
+                  ? {
+                      detail: joinIsolated([
+                        playback.stream.height ? getString("titles_quality_height", playback.stream.height) : null,
+                        formatBytes(savedCopy?.sizeBytes),
+                        playback.saved.source,
+                      ]),
+                    }
+                  : null
+              }
             />
           ),
         }}
+        download={
+          playback.saved ? null : (
+            <PlayerDownloadButton
+              mediaId={playback.mediaId}
+              onDownload={() => openDownload(playback.mediaId, playback.tmdb, { resolveId: playback.resolveId, streamId: playback.streamId })}
+            />
+          )
+        }
         external={choicesByLanguage(external.choices, playback.subtitleLang)}
         onExternal={(choice) => void chooseExternal(choice)}
         speed={speed}

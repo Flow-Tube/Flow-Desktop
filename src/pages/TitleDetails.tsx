@@ -6,6 +6,7 @@ import { ShowSeasons } from "../components/titles/ShowSeasons";
 import { posterId } from "../components/titles/TitlePosterCard";
 import { TitleShelf } from "../components/titles/TitleShelf";
 import { WatchedButton, WatchlistButton } from "../components/titles/TitleActions";
+import { TitleDownloadButton } from "../components/titles/downloads/TitleDownloadButton";
 import { TitlesError, TitlesLoading, TmdbAttribution } from "../components/titles/TitleStates";
 import { CastShelf } from "../components/titles/details/CastShelf";
 import { CharactersShelf } from "../components/titles/details/CharactersShelf";
@@ -22,12 +23,14 @@ import { openExternalOrOfferCopy } from "../lib/openExternal";
 import { formatAirDate } from "../lib/titles/format";
 import { titleFacts } from "../lib/titles/titleFacts";
 import { moviePlay, showPlay } from "../lib/titles/titlePlay";
+import { movieTarget } from "../lib/titles/titleDownloadRequest";
 import { resumeAtSec } from "../lib/titles/resume";
 import { useStreamPrefetch } from "../lib/titles/useStreamPrefetch";
 import { useOpenTrailer } from "../lib/titles/useOpenTrailer";
 import { useAnimeDetails, useMovie, useShow } from "../lib/titles/useTitles";
 import { titleKey, useTitlesStore, watchedIds } from "../store/useTitlesStore";
 import { useTitleWatchStore } from "../store/useTitleWatchStore";
+import { useTitleDownloadDialogStore } from "../store/useTitleDownloadDialogStore";
 
 type Details = MovieDetails | ShowDetails;
 
@@ -164,6 +167,7 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
   const play = show ? showPlay(show, rows) : moviePlay(movie!, rows);
   useStreamPrefetch(play?.request.mediaId ?? null, resumeAtSec(rows?.find((row) => row.mediaId === play?.request.mediaId)));
   const rating = title.rating ? `★ ${title.rating.toFixed(1)}` : null;
+  const openDownload = useTitleDownloadDialogStore((s) => s.open);
 
   return (
     <>
@@ -197,6 +201,9 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
           <>
             <PlayButton play={play} />
             <TrailerButton title={title} />
+            {movie ? (
+              <TitleDownloadButton mediaId={movie.id} title={movie.title} onDownload={() => openDownload({ kind: "one", target: movieTarget(movie) })} />
+            ) : null}
             <WatchlistButton title={title} />
             {movie ? <WatchedButton watched={watched} onToggle={() => void setWatched("movie", movie.tmdb, [movie.id], !watched)} /> : null}
           </>

@@ -7,16 +7,21 @@ export function activeMark(marks: SkipMark[], atMs: number, durationMs: number):
   return marks.find((mark) => atMs >= mark.startMs && atMs < (mark.endMs ?? durationMs) - 500) ?? null;
 }
 
-/** Skip marks for what is playing, asked once its length is known; none while off. */
-export function useSkipMarks(mediaId: string, durationSec: number, enabled: boolean): SkipMark[] {
+const NO_MARKS: SkipMark[] = [];
+
+/**
+ * Skip marks for what is playing, asked once its length is known; none while off. `saved` are the
+ * marks kept with a download, used when the services don't answer or know none.
+ */
+export function useSkipMarks(mediaId: string, durationSec: number, enabled: boolean, saved: SkipMark[] = NO_MARKS): SkipMark[] {
   const [marks, setMarks] = useState<{ id: string; list: SkipMark[] }>({ id: "", list: [] });
   const known = Number.isFinite(durationSec) && durationSec > 0;
   useEffect(() => {
     if (!enabled || !known) return;
     let current = true;
     getSkipMarks(mediaId, Math.round(durationSec * 1000)).then(
-      (list) => current && setMarks({ id: mediaId, list }),
-      () => undefined,
+      (list) => current && setMarks({ id: mediaId, list: list.length > 0 ? list : saved }),
+      () => current && setMarks({ id: mediaId, list: saved }),
     );
     return () => {
       current = false;

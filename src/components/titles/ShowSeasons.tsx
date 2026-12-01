@@ -1,10 +1,16 @@
 import { useMemo, useState } from "react";
+import { ArrowDownToLine } from "lucide-react";
 
 import type { Episode, ShowDetails } from "../../lib/api/titles";
 import { getPlural, getString } from "../../lib/i18n/index";
 import { useSeason } from "../../lib/titles/useTitles";
 import { titleKey, useTitlesStore, watchedIds } from "../../store/useTitlesStore";
 import { useTitleWatchStore } from "../../store/useTitleWatchStore";
+import { useTitleDownloadDialogStore } from "../../store/useTitleDownloadDialogStore";
+import { jobOf, savedTitleOf, useTitleDownloadsStore } from "../../store/useTitleDownloadsStore";
+import { episodeTarget } from "../../lib/titles/titleDownloadRequest";
+import { Button } from "../ui/Button";
+import { EpisodeDownloadButton } from "./downloads/TitleDownloadButton";
 import { Select } from "../ui/Select";
 import { EpisodeList } from "./EpisodeList";
 import { TitlesError } from "./TitleStates";
@@ -30,20 +36,38 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
     [rows],
   );
 
+  const watch = useTitleWatchStore((s) => s.watch);
+  const openDownload = useTitleDownloadDialogStore((s) => s.open);
+  const savedTitles = useTitleDownloadsStore((s) => s.saved);
+  const jobs = useTitleDownloadsStore((s) => s.jobs);
+
   if (seasonNumber === null) return null;
 
   const episodes = season.data?.episodes ?? [];
   const allWatched = episodes.length > 0 && episodes.every((episode) => watched.has(episode.id));
   const toggle = (episode: Episode) => void setWatched("tv", show.tmdb, [episode.id], !watched.has(episode.id));
-  const watch = useTitleWatchStore((s) => s.watch);
+  const detailOf = (episode: Episode) =>
+    getString("titles_episode_detail", seasonNumber, episode.number, episode.name || getString("titles_episode_number", episode.number));
   const play = (episode: Episode) =>
     watch({
       mediaId: episode.id,
       kind: "tv",
       tmdb: show.tmdb,
       title: show.title,
-      detail: getString("titles_episode_detail", seasonNumber, episode.number, episode.name || getString("titles_episode_number", episode.number)),
+      detail: detailOf(episode),
       episode: { season: seasonNumber, number: episode.number },
+    });
+  const downloadOne = (episode: Episode) => openDownload({ kind: "one", target: episodeTarget(show, seasonNumber, episode, detailOf(episode)) });
+  // A season download leaves out episodes already saved or on their way, and ones not aired yet.
+  const toDownload = episodes.filter(
+    (episode) => !savedTitleOf(savedTitles, episode.id) && !jobOf(jobs, episode.id) && (!episode.airDate || Date.parse(episode.airDate) <= Date.now()),
+  );
+  const downloadSeason = () =>
+    openDownload({
+      kind: "season",
+      label: `${show.title} · ${seasonLabel(seasonNumber, season.data?.name ?? "")}`,
+      artwork: show.backdrop ?? show.poster,
+      targets: toDownload.map((episode) => episodeTarget(show, seasonNumber, episode, detailOf(episode))),
     });
   const toggleSeason = () => void setWatched("tv", show.tmdb, episodes.map((episode) => episode.id), !allWatched);
   const seasonLabel = (number: number, name: string) =>
@@ -66,11 +90,19 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
           ) : null}
         </div>
         {episodes.length > 0 ? (
-          <WatchedButton
-            watched={allWatched}
-            onToggle={toggleSeason}
-            label={{ on: getString("titles_season_watched"), off: getString("titles_mark_season_watched") }}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {toDownload.length > 0 ? (
+              <Button type="button" variant="tonal" onClick={downloadSeason} className="focus-visible:ring-2 focus-visible:ring-primary">
+                <ArrowDownToLine size={16} />
+                {getString("titles_download_season", toDownload.length)}
+              </Button>
+            ) : null}
+            <WatchedButton
+              watched={allWatched}
+              onToggle={toggleSeason}
+              label={{ on: getString("titles_season_watched"), off: getString("titles_mark_season_watched") }}
+            />
+          </div>
         ) : null}
       </div>
       {season.error && !season.data ? (
@@ -84,7 +116,16 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
       ) : episodes.length === 0 ? (
         <p className="text-sm text-chrome-neutral-400">{getString("titles_no_episodes")}</p>
       ) : (
-        <EpisodeList episodes={episodes} watched={watched} progress={progress} onToggle={toggle} onPlay={play} />
+        <EpisodeList
+          episodes={episodes}
+          watched={watched}
+          progress={progress}
+          onToggle={toggle}
+          onPlay={play}
+          extraAction={(episode) => (
+            <EpisodeDownloadButton mediaId={episode.id} title={`${show.title} · ${detailOf(episode)}`} onDownload={() => downloadOne(episode)} />
+          )}
+        />
       )}
     </section>
   );

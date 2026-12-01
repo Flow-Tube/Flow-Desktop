@@ -47,6 +47,8 @@ export interface TitlePlayerControlsProps {
   subtitleOffset: number;
   onSubtitleOffset: (seconds: number) => void;
   source: { label: string; pane: ReactNode } | null;
+  /** The Download button, when what plays can be saved. */
+  download: ReactNode | null;
   speed: number;
   onSpeed: (speed: number) => void;
   menu: { open: boolean; pane: TitleSettingsPane };
@@ -160,6 +162,7 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
                   <span className="hidden sm:inline">{getString("titles_player_episodes")}</span>
                 </button>
               ) : null}
+              {props.download}
               <button
                 type="button"
                 data-title-menu-owner=""

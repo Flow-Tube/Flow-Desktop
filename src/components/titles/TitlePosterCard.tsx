@@ -1,6 +1,6 @@
 import { useCallback, useState, type MouseEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Bookmark, BookmarkMinus, BookmarkPlus, CircleCheck, Clapperboard, Film, Info, Link2, MoreVertical, Play } from "lucide-react";
+import { ArrowDownToLine, Bookmark, BookmarkMinus, BookmarkPlus, CircleCheck, Clapperboard, Film, Info, Link2, MoreVertical, Play, Trash2 } from "lucide-react";
 
 import type { TitleKind } from "../../lib/api/titles";
 import { copyText } from "../../lib/clipboard";
@@ -18,6 +18,8 @@ import { useTitleWatchStore } from "../../store/useTitleWatchStore";
 import { useUiStore } from "../../store/useUiStore";
 import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { ColorWash, COLOR_WASH_HOST } from "../ui/ColorWash";
+import { useOpenTitleDownload } from "../../lib/titles/useOpenTitleDownload";
+import { useTitleDownloadActions, useTitleDownloadState } from "../../lib/titles/useTitleDownloadState";
 import { MediaMenu, type MediaMenuAction } from "../ui/MediaMenu";
 
 export interface PosterItem {
@@ -60,6 +62,9 @@ export function TitlePoster({ src, alt, className = "" }: { src: string | null; 
 /** Play, watchlist, watched, trailer, page and link, as YouTube cards offer theirs. */
 function useCardActions(item: PosterItem, saved: boolean): MediaMenuAction[] {
   const navigate = useNavigate();
+  const openDownload = useOpenTitleDownload();
+  const downloads = useTitleDownloadActions();
+  const download = useTitleDownloadState(titleIdOf(item));
   const openTrailer = useOpenTrailer();
   const watch = useTitleWatchStore((s) => s.watch);
   const toggleSaved = useTitlesStore((s) => s.toggleSaved);
@@ -119,8 +124,27 @@ function useCardActions(item: PosterItem, saved: boolean): MediaMenuAction[] {
       onSelect: () => navigate(titlePath(item.kind, item.tmdb)),
     },
   ];
-  // A show is marked episode by episode on its page.
+  // A show is marked and downloaded episode by episode on its page.
   if (item.kind === "movie") {
+    const downloaded = download.saved;
+    actions.push(
+      downloaded
+        ? {
+            id: "download",
+            label: getString("titles_download_delete"),
+            icon: <Trash2 size={18} />,
+            group: "library",
+            danger: true,
+            onSelect: () => downloads.remove([downloaded.mediaId]),
+          }
+        : {
+            id: "download",
+            label: getString(download.job ? "titles_download_in_downloads" : "titles_download"),
+            icon: <ArrowDownToLine size={18} />,
+            group: "library",
+            onSelect: () => (download.job ? navigate("/downloads") : openDownload(titleIdOf(item), item.tmdb)),
+          },
+    );
     actions.push({
       id: "watched",
       label: getString(watched ? "titles_mark_unwatched" : "titles_mark_watched"),

@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { normalizeBackendError } from "../../../lib/api/errors";
 import { openResolvedStream, type RankedStream } from "../../../lib/api/mediaExt";
+import type { SkipMark } from "../../../lib/api/titles";
+import { openSavedTitle, type SavedTitle } from "../../../lib/api/titleDownloads";
 import { getString } from "../../../lib/i18n/index";
 import { SETTINGS } from "../../../lib/settings/schema";
 import { nextEpisodeOf } from "../../../lib/titles/nextEpisode";
@@ -10,6 +12,7 @@ import { useTitlesEnabled } from "../../../lib/titles/useTitlesEnabled";
 import { useSearchOptions } from "../../../lib/titles/useSearchOptions";
 import { AUTOPLAY_GRACE_MS, dropWarmed, takeWarmed, warmStreamAhead } from "../../../lib/titles/streamWarmup";
 import { useTitleStreams } from "../../../lib/titles/useTitleStreams";
+import { useSavedCopy } from "../../../lib/titles/useSavedCopy";
 import { useBoolPref } from "../../../lib/usePreference";
 import { titleKey, useTitlesStore } from "../../../store/useTitlesStore";
 import { useTitlePlayerStore } from "../../../store/useTitlePlayerStore";
@@ -29,10 +32,24 @@ async function nextRequest(request: WatchRequest): Promise<WatchRequest | null> 
   };
 }
 
+/** The subtitle language to show over a saved copy: the first saved one not in its audio language. */
+function savedSubtitleLang(saved: SavedTitle): string | null {
+  try {
+    const files = JSON.parse(saved.subtitlesJson) as Array<{ lang: string; forced: boolean }>;
+    return files.find((file) => file.lang && !file.forced && file.lang !== saved.audioLang)?.lang ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function WatchSession({ request }: { request: WatchRequest }) {
   const [autoplay] = useBoolPref(SETTINGS.TITLES_AUTOPLAY_BEST, true);
   const options = useSearchOptions();
-  const { resolveId, update, error, firstStreamAt, retry } = useTitleStreams(request.mediaId, options);
+  // A saved copy plays from disk; "search online" from the player, or a copy that won't open, searches.
+  const saved = useSavedCopy(request.mediaId);
+  const [online, setOnline] = useState(false);
+  const offline = online ? null : saved;
+  const { resolveId, update, error, firstStreamAt, retry } = useTitleStreams(saved === undefined || offline ? null : request.mediaId, options);
   // A search started from the player fills its source list instead of showing the picker.
   const playingHere = useTitlePlayerStore((s) => s.playing?.mediaId === request.mediaId);
   const searchRound = useTitlePlayerStore((s) => s.searchRound);
@@ -82,6 +99,43 @@ function WatchSession({ request }: { request: WatchRequest }) {
     [resolveId, update, request],
   );
 
+  const openedSaved = useRef(false);
+  useEffect(() => {
+    if (!offline || openedSaved.current) return;
+    openedSaved.current = true;
+    // Nothing found online later may take over the saved copy.
+    autoplayed.current = true;
+    void (async () => {
+      try {
+        const titles = useTitlesStore.getState();
+        await titles.loadProgress(request.kind, request.tmdb);
+        const rows = useTitlesStore.getState().progress[titleKey(request.kind, request.tmdb)];
+        const [opened, next] = await Promise.all([openSavedTitle(request.mediaId), nextRequest(request).catch(() => null)]);
+        useTitlePlayerStore.getState().open({
+          mediaId: request.mediaId,
+          kind: request.kind,
+          tmdb: request.tmdb,
+          title: request.title,
+          detail: request.detail,
+          stream: opened.stream,
+          startAtSec: resumeAtSec(rows?.find((row) => row.mediaId === request.mediaId)),
+          resolveId: "",
+          streamId: -1,
+          sources: { resolveId: "", streams: [], external: [], done: true },
+          tried: [],
+          next,
+          audioLang: offline.audioLang,
+          subtitleLang: savedSubtitleLang(offline),
+          saved: { source: opened.source, skips: Array.isArray(opened.skips) ? (opened.skips as SkipMark[]) : [] },
+        });
+      } catch {
+        useUiStore.getState().showToast({ variant: "error", message: getString("titles_download_open_failed") });
+        autoplayed.current = false;
+        setOnline(true);
+      }
+    })();
+  }, [offline, request]);
+
   const count = update?.streams.length ?? 0;
   // The wait counts from the first stream, even when the title's page found it before Play.
   useEffect(() => {
@@ -95,10 +149,10 @@ function WatchSession({ request }: { request: WatchRequest }) {
   // Without autoplay the best match is opened and fetched ahead while the list is read.
   const best = update?.streams[0];
   useEffect(() => {
-    if (autoplay || !resolveId || !best || !(update?.done || graceOver)) return;
+    if (autoplay || playingHere || !resolveId || !best || !(update?.done || graceOver)) return;
     const rows = useTitlesStore.getState().progress[titleKey(request.kind, request.tmdb)];
     warmStreamAhead(resolveId, best.id, resumeAtSec(rows?.find((row) => row.mediaId === request.mediaId)), options.maxHeight);
-  }, [autoplay, resolveId, best, update?.done, graceOver, request, options.maxHeight]);
+  }, [autoplay, playingHere, resolveId, best, update?.done, graceOver, request, options.maxHeight]);
   // What was opened ahead and never played is closed with the search.
   useEffect(() => {
     if (!resolveId) return;
@@ -122,10 +176,12 @@ function WatchSession({ request }: { request: WatchRequest }) {
 
   const firstRound = useRef(searchRound);
   useEffect(() => {
-    if (searchRound !== firstRound.current) retry();
-  }, [searchRound, retry]);
+    if (searchRound === firstRound.current) return;
+    if (offline) setOnline(true);
+    else retry();
+  }, [searchRound, retry, offline]);
 
-  if (playingHere) return null;
+  if (playingHere || saved === undefined || offline) return null;
   return (
     <SourcePicker
       title={request.title}

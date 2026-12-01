@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, Loader2, RefreshCw } from "lucide-react";
+import { Check, Copy, HardDriveDownload, Loader2, RefreshCw } from "lucide-react";
 
 import type { ExternalStream } from "../../../lib/api/mediaExt";
 import { copyText } from "../../../lib/clipboard";
@@ -18,10 +18,12 @@ interface TitleSourcePaneProps {
   /** Opens a stream where the viewer is; rejects when it won't open. */
   onPick: (streamId: number) => Promise<void>;
   onSearchAgain: () => void;
+  /** Set while a download plays from disk: what to say about it. */
+  saved?: { detail: string } | null;
 }
 
 /** The player's list of found streams, to move to another source or server mid-watch. */
-export function TitleSourcePane({ sources, current, onPick, onSearchAgain }: TitleSourcePaneProps) {
+export function TitleSourcePane({ sources, current, onPick, onSearchAgain, saved = null }: TitleSourcePaneProps) {
   const [opening, setOpening] = useState<number | null>(null);
   const showToast = useUiStore((s) => s.showToast);
   const playingId = sources.resolveId === current.resolveId ? current.streamId : null;
@@ -48,6 +50,16 @@ export function TitleSourcePane({ sources, current, onPick, onSearchAgain }: Tit
 
   return (
     <div className="flex flex-col gap-1">
+      {saved ? (
+        <div aria-current="true" className="flex items-center gap-3 rounded-lg bg-chrome-white/10 px-3 py-2">
+          <HardDriveDownload size={17} className="shrink-0 text-primary" />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-medium text-chrome-zinc-100">{getString("titles_download_source_saved")}</span>
+            <bdi className="block truncate text-xs tabular-nums text-chrome-zinc-400">{saved.detail}</bdi>
+          </span>
+          <Check size={17} className="shrink-0 text-chrome-white" />
+        </div>
+      ) : null}
       <ul className="max-h-64 space-y-0.5 overflow-y-auto pe-1 select-scrollbar-hidden">
         {sources.streams.map((stream) => (
           <li key={stream.id}>
@@ -92,7 +104,7 @@ export function TitleSourcePane({ sources, current, onPick, onSearchAgain }: Tit
       <div className="border-t border-chrome-white/10 pt-1">
         <button type="button" disabled={!sources.done} onClick={onSearchAgain} className={`${ROW} text-sm font-medium text-chrome-zinc-100`}>
           {sources.done ? <RefreshCw size={16} className="shrink-0 text-chrome-zinc-300" /> : <Loader2 size={16} className="shrink-0 animate-spin text-chrome-zinc-300" />}
-          {getString(sources.done ? "titles_sources_search_again" : "titles_sources_searching")}
+          {getString(sources.done ? (saved ? "titles_download_search_online" : "titles_sources_search_again") : "titles_sources_searching")}
         </button>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { CircleCheck, Circle, Play, Tv } from "lucide-react";
 
 import type { Episode } from "../../lib/api/titles";
@@ -33,9 +34,11 @@ interface EpisodeListProps {
   progress: ReadonlyMap<string, number>;
   onToggle: (episode: Episode) => void;
   onPlay: (episode: Episode) => void;
+  /** An extra button before Play, such as the episode's download. */
+  extraAction?: (episode: Episode) => ReactNode;
 }
 
-export function EpisodeList({ episodes, watched, progress, onToggle, onPlay }: EpisodeListProps) {
+export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction }: EpisodeListProps) {
   return (
     <ol className="flex flex-col gap-2">
       {episodes.map((episode) => {
@@ -57,6 +60,7 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay }: E
                 <p dir="auto" className="mt-1 line-clamp-2 text-sm text-chrome-neutral-400">{episode.overview}</p>
               ) : null}
             </div>
+            {extraAction?.(episode)}
             <button
               type="button"
               aria-label={getString("titles_play_episode", episode.number)}

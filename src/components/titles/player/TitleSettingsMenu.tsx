@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, Gauge, Monitor } from "lucide-react";
+import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, Gauge, Monitor, SlidersHorizontal } from "lucide-react";
 
 import type { SubtitleChoice } from "../../../lib/api/mediaExt";
+import { SubtitleCustomizer } from "../../player/SubtitleCustomizer";
+import { AmbientModeIcon } from "../../ui/AmbientModeIcon";
+import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { interfaceDir } from "../../../lib/direction";
 import { languageLabel } from "../../../lib/titles/searchFilters";
 import { getString, type StringKey } from "../../../lib/i18n/index";
 import { MOTION_EASE, motionMs } from "../../../lib/motion";
 import type { QualityList, QualityOption, TitleTracks, TrackOption } from "../../../lib/titles/useTitlePlayback";
 
-export type TitleSettingsPane = "root" | "quality" | "audio" | "subtitles" | "speed";
+export type TitleSettingsPane = "root" | "quality" | "audio" | "subtitles" | "subtitle-options" | "speed";
 
 export const TITLE_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
@@ -16,8 +19,10 @@ const PANE_TITLE: Record<Exclude<TitleSettingsPane, "root">, StringKey> = {
   quality: "player_menu_quality",
   audio: "player_menu_audio",
   subtitles: "player_menu_subtitles",
+  "subtitle-options": "titles_subtitle_options",
   speed: "player_menu_speed",
 };
+const OFFSET_STEPS = [-0.5, -0.1, 0.1, 0.5];
 const PANE_SLIDE_PX = 16;
 // The YouTube player's menu rows and lists.
 const ROW = "flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-start text-sm font-medium transition-colors duration-200 ease-out";
@@ -64,6 +69,12 @@ interface TitleSettingsMenuProps {
   onExternal: (choice: SubtitleChoice) => void;
   speed: number;
   onSpeed: (speed: number) => void;
+  /** The YouTube player's ambient switch, shared. */
+  ambient: boolean;
+  onAmbient: (on: boolean) => void;
+  /** Seconds the subtitles are moved, for this movie or episode. */
+  subtitleOffset: number;
+  onSubtitleOffset: (seconds: number) => void;
 }
 
 /** The Movies & TV settings menu, laid out like the YouTube player's: rows open panes that slide in. */
@@ -81,6 +92,10 @@ export function TitleSettingsMenu({
   onExternal,
   speed,
   onSpeed,
+  ambient,
+  onAmbient,
+  subtitleOffset,
+  onSubtitleOffset,
 }: TitleSettingsMenuProps) {
   const panesRef = useRef<HTMLDivElement>(null);
   const shownPane = useRef(pane);
@@ -179,6 +194,13 @@ export function TitleSettingsMenu({
                 <AudioLines size={18} />,
                 "audio",
               )}
+            <div className={cx(ROW, "text-chrome-zinc-100")}>
+              <span className="flex min-w-0 flex-1 items-center gap-3">
+                <span className="grid h-6 w-6 shrink-0 place-items-center text-chrome-zinc-300"><AmbientModeIcon size={18} /></span>
+                <span className="min-w-0 flex-1">{getString("settings_ambient_mode")}</span>
+              </span>
+              <ToggleSwitch checked={ambient} onChange={onAmbient} />
+            </div>
           </div>
         )}
 
@@ -218,8 +240,50 @@ export function TitleSettingsMenu({
           </div>
         )}
 
+        {pane === "subtitle-options" && (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-2 rounded-lg px-3 py-2">
+              <div className="flex items-center justify-between text-sm font-medium">
+                <span>{getString("titles_subtitle_timing")}</span>
+                <span className="font-mono tabular-nums text-chrome-zinc-300">{`${subtitleOffset > 0 ? "+" : ""}${subtitleOffset.toFixed(1)} s`}</span>
+              </div>
+              <div className="flex gap-1.5">
+                {OFFSET_STEPS.map((step) => (
+                  <button
+                    key={step}
+                    type="button"
+                    onClick={() => onSubtitleOffset(Math.round((subtitleOffset + step) * 10) / 10)}
+                    className="flex-1 rounded-md bg-chrome-white/10 py-1 text-xs font-semibold tabular-nums transition-colors duration-200 ease-out hover:bg-chrome-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    {step > 0 ? `+${step}` : step}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => onSubtitleOffset(0)}
+                  disabled={subtitleOffset === 0}
+                  className="rounded-md px-2 py-1 text-xs font-semibold text-chrome-zinc-300 transition-colors duration-200 ease-out hover:bg-chrome-white/10 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  {getString("titles_subtitle_timing_reset")}
+                </button>
+              </div>
+              <p className="text-xs text-chrome-zinc-400">{getString("titles_subtitle_timing_hint")}</p>
+            </div>
+            <div className="max-h-56 overflow-y-auto pe-1 select-scrollbar-hidden">
+              <SubtitleCustomizer />
+            </div>
+          </div>
+        )}
+
         {pane === "subtitles" && (
           <div className={LIST}>
+            <button type="button" onClick={() => onPaneChange("subtitle-options")} className={cx(ROW, "hover:bg-chrome-white/10")}>
+              <span className="flex items-center gap-2">
+                <SlidersHorizontal size={16} className="text-chrome-zinc-300" />
+                {getString("titles_subtitle_options")}
+              </span>
+              <ChevronRight size={16} className="shrink-0 text-chrome-zinc-500 rtl:-scale-x-100" />
+            </button>
             <button type="button" onClick={() => pick(() => onSubtitle(null))} className={cx(ROW, "hover:bg-chrome-white/10")}>
               <span>{getString("player_menu_subtitles_off")}</span>
               {check(tracks.subtitleId === null)}

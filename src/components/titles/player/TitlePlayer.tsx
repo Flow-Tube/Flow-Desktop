@@ -26,6 +26,7 @@ import { useTitleWatchStore } from "../../../store/useTitleWatchStore";
 import { Button } from "../../ui/Button";
 import { AmbientGlow } from "../../player/AmbientGlow";
 import { useAmbientSettings } from "../../../lib/ambient/useAmbientSettings";
+import { useCueAdjust } from "../../../lib/titles/cueAdjust";
 import { cueCss } from "../../../lib/titles/cueStyle";
 import { activeMark, useSkipMarks } from "../../../lib/titles/skipMarks";
 import { usePlayerStore } from "../../../store/usePlayerStore";
@@ -134,6 +135,9 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   // The YouTube player's look: ambient light in the bars around the picture, and its caption style.
   const ambient = useAmbientSettings();
   const captionStyle = usePlayerStore((s) => s.subtitleStyle);
+  const [ambientSwitch, setAmbientSwitch] = useBoolPref(SETTINGS.AMBIENT_MODE_ENABLED);
+  // Seconds the subtitles are moved; for this movie or episode only.
+  const [subtitleOffset, setSubtitleOffset] = useState(0);
   const { error, retry, tracks, setAudio, setSubtitle, qualities, setQuality, position } = useTitlePlayback(video, playback.stream, playback.startAtSec, {
     audio: playback.audioLang,
     subtitles: playback.subtitleLang,
@@ -169,6 +173,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     if (titles.continueItems) void titles.loadContinue();
   }, [kind, tmdb]);
   useTitleProgressSink(video, playback.mediaId, position, reloadProgress);
+  useCueAdjust(video, subtitleOffset, captionStyle.bottomOffset, tracks.subtitleId);
 
   const close = useCallback(() => {
     closePlayer();
@@ -292,6 +297,14 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (keyBelongsToTarget(event.target, event.key)) return;
+      // G and H move the subtitles earlier and later, as in VLC.
+      if ((event.key === "g" || event.key === "h") && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        setSubtitleOffset((offset) => Math.round((offset + (event.key === "h" ? 0.1 : -0.1)) * 10) / 10);
+        event.preventDefault();
+        event.stopPropagation();
+        revealControls();
+        return;
+      }
       if (episode && (event.key === "e" || event.key === "E") && !event.ctrlKey && !event.metaKey && !event.altKey) {
         setEpisodesOpen((open) => !open);
         event.preventDefault();
@@ -512,6 +525,10 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         tracks={tracks}
         onAudio={setAudio}
         onSubtitle={setSubtitle}
+        ambient={ambientSwitch}
+        onAmbient={setAmbientSwitch}
+        subtitleOffset={subtitleOffset}
+        onSubtitleOffset={setSubtitleOffset}
         external={choicesByLanguage(external.choices, playback.subtitleLang)}
         onExternal={(choice) => void chooseExternal(choice)}
         speed={speed}

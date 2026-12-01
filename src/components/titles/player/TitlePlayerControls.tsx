@@ -42,6 +42,10 @@ export interface TitlePlayerControlsProps {
   onSubtitle: (id: string | null) => void;
   external: Array<{ lang: string; files: SubtitleChoice[] }>;
   onExternal: (choice: SubtitleChoice) => void;
+  ambient: boolean;
+  onAmbient: (on: boolean) => void;
+  subtitleOffset: number;
+  onSubtitleOffset: (seconds: number) => void;
   speed: number;
   onSpeed: (speed: number) => void;
   menu: { open: boolean; pane: TitleSettingsPane };
@@ -216,6 +220,10 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
         onSubtitle={props.onSubtitle}
         external={props.external}
         onExternal={props.onExternal}
+        ambient={props.ambient}
+        onAmbient={props.onAmbient}
+        subtitleOffset={props.subtitleOffset}
+        onSubtitleOffset={props.onSubtitleOffset}
         speed={props.speed}
         onSpeed={props.onSpeed}
       />

@@ -218,3 +218,94 @@ async fn files_this_player_cant_show_are_handed_on() {
         Err(Unplayable::Unsupported(_))
     ));
 }
+
+mod hostile {
+    use proptest::prelude::*;
+
+    use super::super::{blocks, codecs, ebml, layout};
+    use super::{Memory, file, wants};
+    use crate::media_ext::fuzz_support::finishes;
+    use crate::media_ext::playback::mkv::{Remuxer, probe, segments};
+
+    /// A small valid file with bytes changed, cut short or both.
+    fn damaged_file() -> impl Strategy<Value = Vec<u8>> {
+        let base = file(3, "A_AAC");
+        let len = base.len();
+        (
+            prop::collection::vec((0..len, any::<u8>()), 0..24),
+            prop_oneof![Just(len), 0..len],
+        )
+            .prop_map(move |(flips, cut)| {
+                let mut bytes = base.clone();
+                for (at, value) in flips {
+                    bytes[at] = value;
+                }
+                bytes.truncate(cut);
+                bytes
+            })
+    }
+
+    /// Probes, plans and remuxes every segment, as playing the whole file would.
+    fn play_through(bytes: Vec<u8>) -> usize {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        runtime.block_on(async move {
+            let source = Memory(bytes);
+            let Ok(found) = probe(&source, &wants()).await else {
+                return 0;
+            };
+            let _ = segments(&found);
+            let Ok(remux) = Remuxer::prepare(&source, found).await else {
+                return 0;
+            };
+            let mut played = 0;
+            for index in 0..remux.segment_count().min(8) {
+                if remux.segment(&source, index).await.is_ok() {
+                    played += 1;
+                }
+            }
+            played
+        })
+    }
+
+    #[test]
+    fn the_harness_plays_an_undamaged_file_through() {
+        // Three seconds is one segment; damaged copies start from a file that fully plays.
+        assert_eq!(play_through(file(3, "A_AAC")), 1);
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(192))]
+
+        #[test]
+        fn raw_bytes_never_panic_or_hang(bytes in prop::collection::vec(any::<u8>(), 0..4096), wanted in prop::collection::vec(any::<u64>(), 0..4)) {
+            finishes(move || {
+                let _ = ebml::vint(&bytes);
+                let _ = ebml::signed_vint(&bytes);
+                let _ = ebml::header(&bytes);
+                let _ = ebml::children(&bytes);
+                let _ = ebml::uint(&bytes);
+                let _ = ebml::float(&bytes);
+                let _ = ebml::text(&bytes);
+                let _ = layout::read_head(&bytes);
+                let _ = layout::cues(&bytes);
+                let _ = blocks::frames(&bytes, &wanted);
+                let _ = codecs::aac_rate(&bytes);
+                let _ = codecs::ac3_info(&bytes);
+                let _ = codecs::eac3_info(&bytes);
+            });
+        }
+
+        #[test]
+        fn random_files_never_panic_or_hang(bytes in prop::collection::vec(any::<u8>(), 0..8192)) {
+            finishes(move || play_through(bytes));
+        }
+
+        #[test]
+        fn damaged_files_never_panic_or_hang(bytes in damaged_file()) {
+            finishes(move || play_through(bytes));
+        }
+    }
+}

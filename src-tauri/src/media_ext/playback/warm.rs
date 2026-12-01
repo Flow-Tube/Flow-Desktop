@@ -356,4 +356,35 @@ https://c.tld/s3.m4s
         );
         assert_eq!(complete_body(b"HTTP/1.1 404 Not Found\r\n\r\n"), None);
     }
+
+    mod hostile {
+        use proptest::prelude::*;
+
+        use super::super::*;
+        use crate::media_ext::fuzz_support::{finishes, playlist_text};
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(256))]
+
+            #[test]
+            fn playlists_never_panic_or_hang(text in playlist_text(), start in -1e6f64..1e9, cap in 0u32..5000, bps in proptest::option::of(any::<u64>())) {
+                finishes(move || {
+                    let (variants, _) = variants(&text);
+                    let _ = start_variant(&variants, cap, bps);
+                    let picked = start_of(&text, start);
+                    assert!(picked.len() <= WARM_SEGMENTS + 2);
+                });
+            }
+
+            #[test]
+            fn attribute_lists_never_panic(line in any::<String>()) {
+                finishes(move || attributes(&line).len());
+            }
+
+            #[test]
+            fn replies_are_read_safely(reply in prop::collection::vec(any::<u8>(), 0..512)) {
+                finishes(move || complete_body(&reply).map(<[u8]>::len));
+            }
+        }
+    }
 }

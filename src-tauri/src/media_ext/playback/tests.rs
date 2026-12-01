@@ -539,3 +539,62 @@ async fn a_slow_subtitle_doesnt_hold_the_stream_back() {
     assert_eq!(reply.status, 200);
     assert!(String::from_utf8(reply.body).unwrap().contains("Late"));
 }
+
+mod hostile {
+    use proptest::prelude::*;
+
+    use super::super::{hls, subtitles};
+    use crate::media_ext::fuzz_support::{finishes, playlist_text};
+    use crate::media_ext::playback::SubtitleFormat;
+    use reqwest::Url;
+
+    fn base() -> impl Strategy<Value = Url> {
+        prop_oneof![
+            Just("https://cdn.tld/a/b/master.m3u8"),
+            Just("http://127.0.0.1:9/x"),
+            Just("https://h.tld/"),
+        ]
+        .prop_map(|u| Url::parse(u).unwrap())
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        #[test]
+        fn playlist_rewriting_never_panics_or_hangs(text in playlist_text(), base in base()) {
+            finishes(move || {
+                let (body, named) = hls::absolutize(&text, &base);
+                let _ = hls::points_to_itself(&text, &base);
+                let _ = hls::retag_hev1_codecs(&body);
+                named.len()
+            });
+        }
+
+        #[test]
+        fn dash_manifests_never_panic(text in any::<String>(), base in base()) {
+            finishes(move || hls::dash_manifest(&text, &base).1.len());
+        }
+
+        #[test]
+        fn segment_sniffing_never_panics(mut body in prop::collection::vec(any::<u8>(), 0..2048)) {
+            finishes(move || {
+                let _ = hls::looks_like_playlist(&body);
+                let _ = hls::image_signature(&body);
+                if let Some((skip, _)) = hls::media_start(&body) {
+                    assert!(skip <= body.len());
+                }
+                hls::retag_hev1_init(&mut body);
+            });
+        }
+
+        #[test]
+        fn subtitle_conversion_never_panics(bytes in prop::collection::vec(any::<u8>(), 0..4096), format in 0u8..4) {
+            let format = match format {
+                0 => SubtitleFormat::Vtt,
+                1 => SubtitleFormat::Srt,
+                _ => SubtitleFormat::Ass,
+            };
+            finishes(move || subtitles::to_vtt(&bytes, format).map(|v| v.len()));
+        }
+    }
+}

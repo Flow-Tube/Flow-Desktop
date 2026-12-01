@@ -31,4 +31,6 @@ pub mod stremio;
 pub mod workers;
 
 #[cfg(test)]
+pub(crate) mod fuzz_support;
+#[cfg(test)]
 mod tests;

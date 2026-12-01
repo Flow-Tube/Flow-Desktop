@@ -296,3 +296,55 @@ fn addresses_must_be_https() {
         "https://example.com/r/list.json"
     );
 }
+
+mod hostile {
+    use proptest::prelude::*;
+
+    use super::super::index::tests::{pubkey_of, signed, signing_key};
+    use super::super::{index, sync};
+    use crate::media_ext::fuzz_support::{finishes, json};
+    use crate::media_ext::manifest::Manifest;
+    use crate::media_ext::permissions::Allowlist;
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        #[test]
+        fn unsigned_bytes_never_panic(bytes in prop::collection::vec(any::<u8>(), 0..1024), key_id in any::<String>(), pubkey in any::<String>()) {
+            finishes(move || {
+                let _ = index::open_first_time(&bytes);
+                let _ = index::open_pinned(&bytes, &key_id, &pubkey);
+                let _ = index::fingerprint(&pubkey);
+                let _ = index::api_compatible(&key_id);
+                let _ = sync::index_url(&key_id);
+            });
+        }
+
+        // Signed with a known key, so hostile content gets past the signature to the payload reader.
+        #[test]
+        fn signed_hostile_payloads_never_panic(extensions in json(), overrides in json(), api in "[0-9.]{0,6}|[ -~]{0,8}") {
+            let key = signing_key(9);
+            let payload = serde_json::json!({
+                "name": "x", "api": api, "key_id": "k", "pubkey": pubkey_of(&key),
+                "updated": "2026-12-01T00:00:00Z", "extensions": extensions, "config_overrides": overrides
+            });
+            let bytes = signed(&key, "k", &payload);
+            let pubkey = pubkey_of(&key);
+            finishes(move || {
+                let _ = index::open_first_time(&bytes);
+                let _ = index::open_pinned(&bytes, "k", &pubkey);
+            });
+        }
+
+        #[test]
+        fn manifests_and_host_lists_never_panic(value in json(), hosts in prop::collection::vec(any::<String>(), 0..6), host in any::<String>()) {
+            finishes(move || {
+                if let Ok(manifest) = serde_json::from_value::<Manifest>(value) {
+                    let _ = manifest.allowlist(&hosts).allows(&host);
+                    let _ = manifest.config_with(&std::collections::BTreeMap::new());
+                }
+                Allowlist::new(hosts).allows(&host)
+            });
+        }
+    }
+}

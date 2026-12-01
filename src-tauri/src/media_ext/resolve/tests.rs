@@ -310,3 +310,30 @@ fn sources_in_other_languages_are_left_out() {
     assert!(!speaks(&langs(&["es", "es-419"]), &wanted));
     assert!(!speaks(&langs(&["de"]), &wanted));
 }
+
+mod hostile {
+    use proptest::prelude::*;
+
+    use super::super::{is_stream, items, stream_from};
+    use crate::media_ext::fuzz_support::{finishes, json};
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        // What an extension returns is untrusted: any JSON, or not JSON at all.
+        #[test]
+        fn extension_output_never_panics(value in json(), link in proptest::option::of(json()), text in any::<String>()) {
+            finishes(move || {
+                let _ = items(&text);
+                if let Ok(list) = items(&value.to_string()) {
+                    for item in list {
+                        if is_stream(&item) {
+                            let _ = stream_from(item, link.as_ref());
+                        }
+                    }
+                }
+                let _ = stream_from(value, None);
+            });
+        }
+    }
+}

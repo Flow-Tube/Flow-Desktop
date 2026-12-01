@@ -716,4 +716,36 @@ mod tests {
             None
         );
     }
+
+    mod hostile {
+        use proptest::prelude::*;
+
+        use super::super::*;
+        use crate::media_ext::fuzz_support::{finishes, json};
+
+        proptest! {
+            #![proptest_config(ProptestConfig::with_cases(256))]
+
+            #[test]
+            fn stream_lists_never_panic_or_hang(streams in prop::collection::vec(json(), 0..12), raw in prop::collection::vec(any::<u8>(), 0..256)) {
+                let body = serde_json::json!({ "streams": streams }).to_string().into_bytes();
+                finishes(move || {
+                    let _ = sort(&body);
+                    let _ = sort(&raw);
+                });
+            }
+
+            #[test]
+            fn manifests_never_panic(value in json(), text in any::<String>()) {
+                let body = value.to_string().into_bytes();
+                finishes(move || {
+                    let base = Url::parse("https://addon.tld/manifest.json").unwrap();
+                    let _ = parse_manifest(&body, &base);
+                    let _ = manifest_url(&text);
+                    let _ = height_in(&text);
+                    let _ = size_in(&text);
+                });
+            }
+        }
+    }
 }

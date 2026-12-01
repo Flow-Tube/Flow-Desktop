@@ -23,6 +23,8 @@ const HEADERS_TIMEOUT: Duration = Duration::from_secs(20);
 const STALL_TIMEOUT: Duration = Duration::from_secs(20);
 #[cfg(test)]
 const STALL_TIMEOUT: Duration = Duration::from_millis(500);
+/// How long the player waits on a reply still being fetched ahead before asking the host itself.
+const WARM_WAIT: Duration = Duration::from_secs(2);
 /// The hook's own deadline is 500 ms; this also covers waiting for a free worker.
 const HOOK_TIMEOUT: Duration = Duration::from_secs(3);
 
@@ -129,6 +131,19 @@ pub async fn serve<W: AsyncWrite + Unpin>(
         Entry::Inline { body, content_type } => {
             write_full(out, 200, content_type, body, head_only).await
         }
+        Entry::Pending { body, content_type } => match body.clone().await {
+            Some(body) => write_full(out, 200, content_type, &body, head_only).await,
+            None => {
+                write_failure(
+                    out,
+                    &Failure {
+                        status: 404,
+                        message: "That file couldn't be fetched".into(),
+                    },
+                )
+                .await
+            }
+        },
         Entry::Stream(session) => relay(out, session, target, range, head_only).await,
         Entry::Remux(remux) => super::remux::serve(out, remux, token, part, head_only).await,
     }
@@ -141,11 +156,12 @@ async fn relay<W: AsyncWrite + Unpin>(
     range: Option<&str>,
     head_only: bool,
 ) -> std::io::Result<()> {
-    // A reply fetched ahead of the player (`warm.rs`), or one still on its way, is served as is.
+    // A reply fetched ahead of the player (`warm.rs`) is served as is; one still on its way is
+    // waited for briefly, since a host that stalled on it would stall the player too.
     if range.is_none()
         && !head_only
         && let Some(warm) = super::warm::take(session, target.unwrap_or(&session.url))
-        && let Some(reply) = warm.await
+        && let Ok(Some(reply)) = tokio::time::timeout(WARM_WAIT, warm).await
     {
         return out.write_all(&reply).await;
     }

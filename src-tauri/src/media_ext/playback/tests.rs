@@ -509,3 +509,33 @@ fn session_of(token: &str) -> impl std::ops::Deref<Target = Session> {
     }
     Held(get_entry(token))
 }
+
+#[tokio::test]
+async fn a_slow_subtitle_doesnt_hold_the_stream_back() {
+    let server = MockServer::start().await;
+    Mock::given(path("/slow.srt"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_delay(std::time::Duration::from_secs(3))
+                .set_body_string("1\n00:00:01,000 --> 00:00:02,500\nLate\n"),
+        )
+        .mount(&server)
+        .await;
+    let stream = stream(
+        &format!("{}/index.m3u8", server.uri()),
+        &serde_json::json!({"subtitles": [
+            {"url": format!("{}/slow.srt", server.uri()), "format": "srt", "lang": "en"}
+        ]}),
+    );
+    let started = std::time::Instant::now();
+    let opened = open_stream(&stream, local_allow(), None, Fixes::default(), 4000)
+        .await
+        .unwrap();
+    assert!(started.elapsed() < std::time::Duration::from_millis(2_500));
+    // Listed at once, and served when it arrives.
+    assert_eq!(opened.subtitles.len(), 1);
+    let token = opened.subtitles[0].url.rsplit('/').next().unwrap();
+    let reply = get(token, None, None).await;
+    assert_eq!(reply.status, 200);
+    assert!(String::from_utf8(reply.body).unwrap().contains("Late"));
+}

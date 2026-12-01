@@ -186,6 +186,11 @@ pub(crate) enum Entry {
         body: Vec<u8>,
         content_type: String,
     },
+    /// A body still on its way, such as a slow subtitle file; served once it arrives.
+    Pending {
+        body: warm::Warm,
+        content_type: String,
+    },
 }
 
 struct Slot {
@@ -242,6 +247,16 @@ pub fn warm_stream(token: &str, start_sec: f64, max_height: u32, bandwidth_bps: 
 
 pub fn revoke(token: &str) {
     registry().remove(token);
+}
+
+pub(crate) fn register_pending(body: warm::Warm, content_type: &str) -> String {
+    insert(
+        Entry::Pending {
+            body,
+            content_type: content_type.to_string(),
+        },
+        DEFAULT_LIFETIME,
+    )
 }
 
 pub(crate) fn register_inline(body: Vec<u8>, content_type: &str) -> String {
@@ -424,9 +439,10 @@ pub async fn open_stream(
     fixes: Fixes,
     proxy_port: u16,
 ) -> Result<OpenedStream, ExtError> {
+    let subtitle_session = Arc::new(Session::new(stream, allow.clone(), None)?);
     let mut session = Session::new(stream, allow, hook)?;
     session.retag_hev1 = fixes.retag_hev1;
-    let subtitles = subtitles::open_all(&session, &stream.subtitles, proxy_port).await;
+    let subtitles = subtitles::open_all(subtitle_session, &stream.subtitles, proxy_port).await;
     let lifetime = lifetime(stream.expires_at_ms);
     // An MKV plays as the HLS stream the proxy remuxes it into.
     let (token, url, kind) = if stream.kind == StreamKind::Matroska {

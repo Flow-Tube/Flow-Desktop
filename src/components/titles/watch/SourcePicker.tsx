@@ -3,22 +3,10 @@ import { Loader2, Play, X } from "lucide-react";
 
 import { BackendApiError } from "../../../lib/api/errors";
 import type { RankedStream, ResolveUpdate } from "../../../lib/api/mediaExt";
-import { joinIsolated } from "../../../lib/direction";
 import { getPlural, getString } from "../../../lib/i18n/index";
 import { TitlesError } from "../TitleStates";
 import { ExternalResults } from "./ExternalResults";
-import { sizeLabel } from "./streamDetails";
-
-function streamDetails(stream: RankedStream): string {
-  return joinIsolated([
-    stream.height ? getString("titles_quality_height", stream.height) : null,
-    stream.kind.toUpperCase(),
-    sizeLabel(stream.sizeBytes),
-    stream.audioLangs.length > 0 ? stream.audioLangs.map((l) => l.toUpperCase()).join(", ") : null,
-    stream.subtitleLangs.length > 0 ? getString("titles_subtitles_langs", stream.subtitleLangs.map((l) => l.toUpperCase()).join(", ")) : null,
-    stream.burnedSubLangs.length > 0 ? getString("titles_burned_subs", stream.burnedSubLangs.map((l) => l.toUpperCase()).join(", ")) : null,
-  ]);
-}
+import { streamDetails, streamOrigin } from "./streamDetails";
 
 interface SourcePickerProps {
   title: string;
@@ -115,7 +103,7 @@ export function SourcePicker({ title, detail, update, error, opening, autoplayPe
                       <span className="block truncate text-xs tabular-nums text-chrome-neutral-400">{streamDetails(stream)}</span>
                     </span>
                     <span className="max-w-[40%] shrink-0 truncate text-end text-xs text-chrome-neutral-500">
-                      {stream.host ? joinIsolated([stream.source, stream.host], " · ") : stream.source}
+                      {streamOrigin(stream)}
                     </span>
                   </button>
                 </li>

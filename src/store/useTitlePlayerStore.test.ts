@@ -5,7 +5,7 @@ vi.mock("../lib/api/mediaExt", () => api);
 const player = vi.hoisted(() => ({ setIsPlaying: vi.fn() }));
 vi.mock("./usePlayerStore", () => ({ usePlayerStore: { getState: () => player } }));
 
-import type { OpenedStream } from "../lib/api/mediaExt";
+import type { OpenedStream, RankedStream } from "../lib/api/mediaExt";
 import { useTitlePlayerStore, type TitlePlayback } from "./useTitlePlayerStore";
 
 const opened = (token: string): OpenedStream => ({
@@ -18,6 +18,9 @@ const opened = (token: string): OpenedStream => ({
   subtitles: [],
 });
 
+const ranked = (id: number): RankedStream => ({ id, label: `s${id}`, kind: "hls", height: 720, sizeBytes: null, audioLangs: [], subtitleLangs: [], burnedSubLangs: [], source: "x", host: null });
+const sources = (resolveId: string, ids: number[]) => ({ resolveId, streams: ids.map(ranked), external: [], done: true });
+
 const playback = (token: string, streamId = 0): TitlePlayback => ({
   mediaId: "title:m603",
   kind: "movie",
@@ -28,7 +31,7 @@ const playback = (token: string, streamId = 0): TitlePlayback => ({
   stream: opened(token),
   resolveId: "r",
   streamId,
-  ranked: [0, 1, 2],
+  sources: sources("r", [0, 1, 2]),
   tried: [],
   next: null,
   audioLang: null,
@@ -68,6 +71,26 @@ describe("useTitlePlayerStore", () => {
     expect(useTitlePlayerStore.getState().fellBack).toBe(1);
     // Nothing is left after the last one.
     expect(await useTitlePlayerStore.getState().fallback(50, "x")).toBe(false);
+  });
+
+  it("switches to a picked stream at the given position", async () => {
+    useTitlePlayerStore.getState().open(playback("a"));
+    api.openResolvedStream.mockResolvedValueOnce(opened("d"));
+    await useTitlePlayerStore.getState().switchStream(2, 30);
+    expect(api.openResolvedStream).toHaveBeenCalledWith("r", 2);
+    expect(api.closeStream).toHaveBeenCalledWith("a");
+    expect(useTitlePlayerStore.getState().playing).toMatchObject({ streamId: 2, startAtSec: 30, stream: { token: "d" } });
+  });
+
+  it("a new search replaces the fallbacks and falls back within it", async () => {
+    useTitlePlayerStore.getState().open(playback("a"));
+    useTitlePlayerStore.getState().setSources(sources("r2", [0, 5]));
+    api.openResolvedStream.mockResolvedValueOnce(opened("e"));
+    expect(await useTitlePlayerStore.getState().fallback(10, "x")).toBe(true);
+    // The failed stream belongs to the old search, so stream 0 of the new one is still tried.
+    expect(api.reportStreamFailed).toHaveBeenCalledWith("r", 0, "x");
+    expect(api.openResolvedStream).toHaveBeenCalledWith("r2", 0);
+    expect(useTitlePlayerStore.getState().playing).toMatchObject({ resolveId: "r2", streamId: 0 });
   });
 
   it("keeps volume between silent and full, and silent counts as muted", () => {

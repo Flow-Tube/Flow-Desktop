@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { SubtitleChoice } from "../../../lib/api/mediaExt";
 import { Captions, ListVideo, Maximize2, Minimize2, Pause, PictureInPicture2, Play, Settings as SettingsIcon, SkipForward, Volume1, Volume2, VolumeX } from "lucide-react";
 
@@ -46,6 +46,7 @@ export interface TitlePlayerControlsProps {
   onAmbient: (on: boolean) => void;
   subtitleOffset: number;
   onSubtitleOffset: (seconds: number) => void;
+  source: { label: string; pane: ReactNode } | null;
   speed: number;
   onSpeed: (speed: number) => void;
   menu: { open: boolean; pane: TitleSettingsPane };
@@ -224,6 +225,7 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
         onAmbient={props.onAmbient}
         subtitleOffset={props.subtitleOffset}
         onSubtitleOffset={props.onSubtitleOffset}
+        source={props.source}
         speed={props.speed}
         onSpeed={props.onSpeed}
       />

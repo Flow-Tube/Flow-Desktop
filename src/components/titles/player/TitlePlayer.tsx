@@ -27,6 +27,7 @@ import { Button } from "../../ui/Button";
 import { AmbientGlow } from "../../player/AmbientGlow";
 import { useAmbientSettings } from "../../../lib/ambient/useAmbientSettings";
 import { useCueAdjust } from "../../../lib/titles/cueAdjust";
+import { TitleSourcePane } from "./TitleSourcePane";
 import { cueCss } from "../../../lib/titles/cueStyle";
 import { activeMark, useSkipMarks } from "../../../lib/titles/skipMarks";
 import { usePlayerStore } from "../../../store/usePlayerStore";
@@ -529,6 +530,17 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         onAmbient={setAmbientSwitch}
         subtitleOffset={subtitleOffset}
         onSubtitleOffset={setSubtitleOffset}
+        source={{
+          label: playback.sources.streams.find((s) => playback.sources.resolveId === playback.resolveId && s.id === playback.streamId)?.label ?? playback.stream.label,
+          pane: (
+            <TitleSourcePane
+              sources={playback.sources}
+              current={playback}
+              onPick={(streamId) => useTitlePlayerStore.getState().switchStream(streamId, position.current.sec)}
+              onSearchAgain={() => useTitlePlayerStore.getState().searchAgain()}
+            />
+          ),
+        }}
         external={choicesByLanguage(external.choices, playback.subtitleLang)}
         onExternal={(choice) => void chooseExternal(choice)}
         speed={speed}

@@ -1,9 +1,18 @@
 import { create } from "zustand";
 
-import { closeStream, openResolvedStream, reportStreamFailed, type OpenedStream } from "../lib/api/mediaExt";
+import { closeStream, openResolvedStream, reportStreamFailed, type ExternalStream, type OpenedStream, type RankedStream } from "../lib/api/mediaExt";
 import type { TitleKind } from "../lib/api/titles";
 import { usePlayerStore } from "./usePlayerStore";
 import type { WatchRequest } from "./useTitleWatchStore";
+
+/** A search's streams, best first, for falling back and for switching from the player. */
+export interface TitleSources {
+  resolveId: string;
+  streams: RankedStream[];
+  /** Torrents and files only another app opens. */
+  external: ExternalStream[];
+  done: boolean;
+}
 
 /** What the Movies & TV player shows. It has nothing to do with the YouTube player's queue. */
 export interface TitlePlayback {
@@ -16,11 +25,12 @@ export interface TitlePlayback {
   detail: string | null;
   stream: OpenedStream;
   startAtSec: number;
-  /** The search the stream came from, and its streams best first, for falling back. */
+  /** The search the stream came from. */
   resolveId: string;
   streamId: number;
-  ranked: number[];
-  /** Streams that already failed in this player. */
+  /** The latest search's streams; a new search replaces them while this stream keeps playing. */
+  sources: TitleSources;
+  /** Streams of `sources` that already failed in this player. */
   tried: number[];
   /** The episode after this one, when there is one. */
   next: WatchRequest | null;
@@ -43,8 +53,13 @@ interface TitlePlayerState {
   fellBack: number;
   open: (playback: TitlePlayback) => void;
   close: () => void;
-  /** Slower sources answered after playback began; their streams join the fallbacks. */
-  setRanked: (resolveId: string, ranked: number[]) => void;
+  /** Slower sources answered after playback began, or a new search did; their streams join the fallbacks. */
+  setSources: (sources: TitleSources) => void;
+  /** Bumped to look for sources again without leaving the player. */
+  searchRound: number;
+  searchAgain: () => void;
+  /** Opens another of the found streams at `positionSec`. Throws when it won't open. */
+  switchStream: (streamId: number, positionSec: number) => Promise<void>;
   /**
    * The current stream failed: tries the next ranked one from `positionSec`. False when none is
    * left or none would open.
@@ -61,6 +76,7 @@ function release(playback: TitlePlayback | null) {
 export const useTitlePlayerStore = create<TitlePlayerState>((set, get) => ({
   playing: null,
   fellBack: 0,
+  searchRound: 0,
   volume: 1,
   muted: false,
   speed: 1,
@@ -77,19 +93,40 @@ export const useTitlePlayerStore = create<TitlePlayerState>((set, get) => ({
     release(get().playing);
     set({ playing: null, fellBack: 0 });
   },
-  setRanked: (resolveId, ranked) => {
+  setSources: (sources) => {
     const playing = get().playing;
-    if (playing?.resolveId === resolveId) set({ playing: { ...playing, ranked } });
+    if (!playing) return;
+    const tried = playing.sources.resolveId === sources.resolveId ? playing.tried : [];
+    set({ playing: { ...playing, sources, tried } });
+  },
+  searchAgain: () => {
+    const playing = get().playing;
+    // The old list stays until the new search answers.
+    set({ searchRound: get().searchRound + 1, playing: playing ? { ...playing, sources: { ...playing.sources, done: false } } : null });
+  },
+  switchStream: async (streamId, positionSec) => {
+    const current = get().playing;
+    if (!current) return;
+    const resolveId = current.sources.resolveId;
+    const stream = await openResolvedStream(resolveId, streamId);
+    if (get().playing?.stream.token !== current.stream.token) {
+      void closeStream(stream.token).catch(() => undefined);
+      return;
+    }
+    release(current);
+    const latest = get().playing ?? current;
+    set({ playing: { ...latest, stream, resolveId, streamId, startAtSec: positionSec } });
   },
   fallback: async (positionSec, reason) => {
     const current = get().playing;
     if (!current) return false;
     void reportStreamFailed(current.resolveId, current.streamId, reason).catch(() => undefined);
-    const tried = [...current.tried, current.streamId];
-    for (const streamId of current.ranked.filter((id) => !tried.includes(id))) {
+    const resolveId = current.sources.resolveId;
+    const tried = resolveId === current.resolveId ? [...current.tried, current.streamId] : [...current.tried];
+    for (const streamId of current.sources.streams.map((s) => s.id).filter((id) => !tried.includes(id))) {
       tried.push(streamId);
       try {
-        const stream = await openResolvedStream(current.resolveId, streamId);
+        const stream = await openResolvedStream(resolveId, streamId);
         // The user may have closed the player or picked something else meanwhile.
         if (get().playing?.stream.token !== current.stream.token) {
           void closeStream(stream.token).catch(() => undefined);
@@ -97,10 +134,10 @@ export const useTitlePlayerStore = create<TitlePlayerState>((set, get) => ({
         }
         release(current);
         const latest = get().playing ?? current;
-        set({ playing: { ...latest, stream, streamId, tried, startAtSec: positionSec }, fellBack: get().fellBack + 1 });
+        set({ playing: { ...latest, stream, resolveId, streamId, tried, startAtSec: positionSec }, fellBack: get().fellBack + 1 });
         return true;
       } catch {
-        void reportStreamFailed(current.resolveId, streamId, "could not open").catch(() => undefined);
+        void reportStreamFailed(resolveId, streamId, "could not open").catch(() => undefined);
       }
     }
     return false;

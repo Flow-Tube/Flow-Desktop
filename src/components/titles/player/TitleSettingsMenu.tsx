@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
-import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, Gauge, Monitor, SlidersHorizontal } from "lucide-react";
+import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, Gauge, Monitor, Server, SlidersHorizontal } from "lucide-react";
 
 import type { SubtitleChoice } from "../../../lib/api/mediaExt";
 import { SubtitleCustomizer } from "../../player/SubtitleCustomizer";
@@ -11,7 +11,7 @@ import { getString, type StringKey } from "../../../lib/i18n/index";
 import { MOTION_EASE, motionMs } from "../../../lib/motion";
 import type { QualityList, QualityOption, TitleTracks, TrackOption } from "../../../lib/titles/useTitlePlayback";
 
-export type TitleSettingsPane = "root" | "quality" | "audio" | "subtitles" | "subtitle-options" | "speed";
+export type TitleSettingsPane = "root" | "quality" | "audio" | "subtitles" | "subtitle-options" | "speed" | "source";
 
 export const TITLE_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
@@ -21,6 +21,7 @@ const PANE_TITLE: Record<Exclude<TitleSettingsPane, "root">, StringKey> = {
   subtitles: "player_menu_subtitles",
   "subtitle-options": "titles_subtitle_options",
   speed: "player_menu_speed",
+  source: "titles_player_source",
 };
 const OFFSET_STEPS = [-0.5, -0.1, 0.1, 0.5];
 const PANE_SLIDE_PX = 16;
@@ -75,6 +76,8 @@ interface TitleSettingsMenuProps {
   /** Seconds the subtitles are moved, for this movie or episode. */
   subtitleOffset: number;
   onSubtitleOffset: (seconds: number) => void;
+  /** The stream playing and the pane that lists the others. */
+  source: { label: string; pane: ReactNode } | null;
 }
 
 /** The Movies & TV settings menu, laid out like the YouTube player's: rows open panes that slide in. */
@@ -96,6 +99,7 @@ export function TitleSettingsMenu({
   onAmbient,
   subtitleOffset,
   onSubtitleOffset,
+  source,
 }: TitleSettingsMenuProps) {
   const panesRef = useRef<HTMLDivElement>(null);
   const shownPane = useRef(pane);
@@ -194,6 +198,7 @@ export function TitleSettingsMenu({
                 <AudioLines size={18} />,
                 "audio",
               )}
+            {source && settingRow(getString("titles_player_source"), source.label, <Server size={18} />, "source")}
             <div className={cx(ROW, "text-chrome-zinc-100")}>
               <span className="flex min-w-0 flex-1 items-center gap-3">
                 <span className="grid h-6 w-6 shrink-0 place-items-center text-chrome-zinc-300"><AmbientModeIcon size={18} /></span>
@@ -239,6 +244,8 @@ export function TitleSettingsMenu({
             ))}
           </div>
         )}
+
+        {pane === "source" && source ? source.pane : null}
 
         {pane === "subtitle-options" && (
           <div className="flex flex-col gap-2">

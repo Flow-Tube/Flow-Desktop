@@ -33,7 +33,9 @@ async function nextRequest(request: WatchRequest): Promise<WatchRequest | null> 
 function WatchSession({ request }: { request: WatchRequest }) {
   const [autoplay] = useBoolPref(SETTINGS.TITLES_AUTOPLAY_BEST, true);
   const { resolveId, update, error, retry } = useTitleStreams(request.mediaId, useSearchOptions());
-  const playingHere = useTitlePlayerStore((s) => s.playing?.resolveId === resolveId && resolveId !== null);
+  // A search started from the player fills its source list instead of showing the picker.
+  const playingHere = useTitlePlayerStore((s) => s.playing?.mediaId === request.mediaId);
+  const searchRound = useTitlePlayerStore((s) => s.searchRound);
   const dismiss = useTitleWatchStore((s) => s.dismiss);
   const [opening, setOpening] = useState<number | null>(null);
   const [firstSeenAt, setFirstSeenAt] = useState<number | null>(null);
@@ -59,7 +61,7 @@ function WatchSession({ request }: { request: WatchRequest }) {
           startAtSec: resumeAtSec(rows?.find((row) => row.mediaId === request.mediaId)),
           resolveId,
           streamId: stream.id,
-          ranked: update.streams.map((s) => s.id),
+          sources: { resolveId, streams: update.streams, external: update.external, done: update.done },
           tried: [],
           next,
           audioLang: update.preferredAudio,
@@ -98,8 +100,15 @@ function WatchSession({ request }: { request: WatchRequest }) {
 
   // Streams from slower sources become fallbacks for the stream already playing.
   useEffect(() => {
-    if (playingHere && resolveId && update) useTitlePlayerStore.getState().setRanked(resolveId, update.streams.map((s) => s.id));
+    if (playingHere && resolveId && update?.resolveId === resolveId) {
+      useTitlePlayerStore.getState().setSources({ resolveId, streams: update.streams, external: update.external, done: update.done });
+    }
   }, [playingHere, resolveId, update]);
+
+  const firstRound = useRef(searchRound);
+  useEffect(() => {
+    if (searchRound !== firstRound.current) retry();
+  }, [searchRound, retry]);
 
   if (playingHere) return null;
   return (

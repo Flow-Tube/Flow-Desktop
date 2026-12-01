@@ -303,6 +303,10 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_titles_max_size", summary: "settings_titles_max_size_desc", keywords: ["size", "gigabytes", "torrent", "file", "stremio"] },
     { title: "settings_titles_my_languages", summary: "settings_titles_my_languages_desc", keywords: ["movies", "tv", "sources", "extensions", "language", "faster", "speed"] },
     { title: "settings_titles_audio", summary: "settings_titles_audio_desc", keywords: ["movies", "tv", "dub", "dubbed", "original", "language", "audio", "subtitles"] },
+    { title: "settings_titles_download_folder", summary: "settings_titles_download_folder_desc", keywords: ["movies", "tv", "download", "offline", "folder", "location"] },
+    { title: "settings_titles_download_height", summary: "settings_titles_download_height_desc", keywords: ["movies", "tv", "download", "offline", "quality", "resolution"] },
+    { title: "settings_titles_download_subtitles", summary: "settings_titles_download_subtitles_desc", keywords: ["movies", "tv", "download", "offline", "subtitles", "srt"] },
+    { title: "settings_titles_download_delete_watched", summary: "settings_titles_download_delete_watched_desc", keywords: ["movies", "tv", "download", "offline", "delete", "watched", "space"] },
   ]),
   ...rows("network", [
     { title: "settings_buffering_strategy", summary: "settings_buffering_strategy_desc" },

@@ -33,16 +33,12 @@ export function Search(props: SearchProps) {
     );
   }
   // The same words on the Movies & TV side, while it is on.
-  const header = titlesEnabled && query.trim() ? (
-    <div className="flex justify-end pt-3">
-      <SearchScopeToggle scope="youtube" query={query} />
-    </div>
-  ) : null;
-  return <YoutubeSearch {...props} query={query} header={header} />;
+  const tabsEnd = titlesEnabled ? <SearchScopeToggle scope="youtube" query={query} /> : null;
+  return <YoutubeSearch {...props} query={query} tabsEnd={tabsEnd} />;
 }
 
-/** YouTube and YouTube Music results, as before Movies & TV; `header` sits above them. */
-function YoutubeSearch({ onPlay, onAddToQueue, query, header }: SearchProps & { query: string; header: ReactNode }) {
+/** YouTube and YouTube Music results, as before Movies & TV; `tabsEnd` sits at the end of the tabs. */
+function YoutubeSearch({ onPlay, onAddToQueue, query, tabsEnd }: SearchProps & { query: string; tabsEnd: ReactNode }) {
 
   const search = useCombinedSearch({ query });
   const changeFilters = useSearchFilterMemory(search, query);
@@ -53,7 +49,6 @@ function YoutubeSearch({ onPlay, onAddToQueue, query, header }: SearchProps & { 
   return (
     <div className="grow overflow-y-auto">
       <div className="mx-auto w-full max-w-400 px-8 pb-20">
-        {header}
         {query.trim() ? (
           <>
             <SearchControlBar
@@ -66,6 +61,7 @@ function YoutubeSearch({ onPlay, onAddToQueue, query, header }: SearchProps & { 
               offeredMusicFilters={search.offeredMusicFilters}
               layout={layout}
               onLayoutChange={setLayout}
+              tabsEnd={tabsEnd}
             />
             <SearchResults
               search={{ ...search, setFilterType: (category) => changeFilters({ ...state, category }) }}

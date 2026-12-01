@@ -1,12 +1,23 @@
-import { Link } from "react-router-dom";
-import { Bookmark, Film } from "lucide-react";
+import { useCallback, useState, type MouseEvent } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { Bookmark, BookmarkMinus, BookmarkPlus, CircleCheck, Clapperboard, Film, Info, Link2, MoreVertical, Play } from "lucide-react";
 
 import type { TitleKind } from "../../lib/api/titles";
-import { joinIsolated } from "../../lib/direction";
+import { copyText } from "../../lib/clipboard";
+import { alignToEnd, growFromPoint, joinIsolated } from "../../lib/direction";
 import { getString } from "../../lib/i18n/index";
-import { hoverMotion } from "../../lib/platform";
-import { useImageFallback } from "../../lib/useImageFallback";
+import { IS_LINUX_RUNTIME, hoverMotion } from "../../lib/platform";
+import { cardPlayLabel, cardPlayRequest, cardSummary, cardTrailer, titleIdOf, tmdbLink } from "../../lib/titles/titleCardActions";
 import { titlePath } from "../../lib/titles/paths";
+import { useOpenTrailer } from "../../lib/titles/useOpenTrailer";
+import { useDominantColor } from "../../lib/useDominantColor";
+import { useImageFallback } from "../../lib/useImageFallback";
+import { useTitlesStore, watchedIds } from "../../store/useTitlesStore";
+import { useTitleWatchStore } from "../../store/useTitleWatchStore";
+import { useUiStore } from "../../store/useUiStore";
+import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
+import { ColorWash, COLOR_WASH_HOST } from "../ui/ColorWash";
+import { MediaMenu, type MediaMenuAction } from "../ui/MediaMenu";
 
 export interface PosterItem {
   kind: TitleKind;
@@ -43,41 +54,168 @@ export function TitlePoster({ src, alt, className = "" }: { src: string | null; 
   );
 }
 
-/** A movie or show poster that opens its page. */
+/** Play, watchlist, watched, trailer, page and link, as YouTube cards offer theirs. */
+function useCardActions(item: PosterItem, saved: boolean): MediaMenuAction[] {
+  const navigate = useNavigate();
+  const openTrailer = useOpenTrailer();
+  const watch = useTitleWatchStore((s) => s.watch);
+  const toggleSaved = useTitlesStore((s) => s.toggleSaved);
+  const setWatched = useTitlesStore((s) => s.setWatched);
+  const shelf = useTitlesStore((s) => s.continueItems?.find((c) => c.title.id === titleIdOf(item)));
+  const watched = useTitlesStore((s) => watchedIds(s.progress[`${item.kind}:${item.tmdb}`]).has(titleIdOf(item)));
+  const toast = (message: string, variant: "info" | "error" = "info") => useUiStore.getState().showToast({ variant, message });
+  const actions: MediaMenuAction[] = [
+    {
+      id: "play",
+      label: cardPlayLabel(item, shelf),
+      tileLabel: getString("titles_play"),
+      icon: <Play size={18} />,
+      group: "quick",
+      onSelect: async () => {
+        const request = await cardPlayRequest(item, shelf).catch(() => null);
+        if (request) watch(request);
+        else navigate(titlePath(item.kind, item.tmdb));
+      },
+    },
+    {
+      id: "watchlist",
+      label: getString(saved ? "titles_remove_watchlist" : "titles_add_watchlist"),
+      tileLabel: getString("titles_tile_watchlist"),
+      icon: saved ? <BookmarkMinus size={18} /> : <BookmarkPlus size={18} />,
+      group: "quick",
+      active: saved,
+      onSelect: () => toggleSaved(cardSummary(item)),
+    },
+    {
+      id: "trailer",
+      label: getString("titles_watch_trailer"),
+      tileLabel: getString("titles_tile_trailer"),
+      icon: <Clapperboard size={18} />,
+      group: "quick",
+      onSelect: async () => {
+        const trailer = await cardTrailer(item).catch(() => null);
+        if (trailer) openTrailer(trailer, item.title);
+        else toast(getString("titles_no_trailer"));
+      },
+    },
+    {
+      id: "link",
+      label: getString("titles_copy_tmdb"),
+      tileLabel: getString("titles_tile_link"),
+      icon: <Link2 size={18} />,
+      group: "quick",
+      onSelect: async () => {
+        if (await copyText(tmdbLink(item))) toast(getString("titles_link_copied"));
+      },
+    },
+    {
+      id: "open",
+      label: getString(item.kind === "movie" ? "titles_go_to_movie" : "titles_go_to_show"),
+      icon: <Info size={18} />,
+      group: "go",
+      onSelect: () => navigate(titlePath(item.kind, item.tmdb)),
+    },
+  ];
+  // A show is marked episode by episode on its page.
+  if (item.kind === "movie") {
+    actions.push({
+      id: "watched",
+      label: getString(watched ? "titles_mark_unwatched" : "titles_mark_watched"),
+      icon: <CircleCheck size={18} />,
+      group: "library",
+      active: watched,
+      onSelect: () => setWatched("movie", item.tmdb, [titleIdOf(item)], !watched),
+    });
+  }
+  return actions;
+}
+
+/** A movie or show poster that opens its page, with YouTube cards' hover colour and menu. */
 export function TitlePosterCard({ item, saved = false, progress = 0 }: TitlePosterCardProps) {
   const meta = joinIsolated([item.year ? String(item.year) : null, getString(item.kind === "movie" ? "titles_kind_movie" : "titles_kind_tv")]);
+  const [hovered, setHovered] = useState(false);
+  const [primed, setPrimed] = useState(false);
+  const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
+  const { src: posterSrc } = useImageFallback([item.poster]);
+  // The colour is read only once the pointer first reaches the card; Linux uses the neutral wash.
+  const color = useDominantColor(primed && !IS_LINUX_RUNTIME ? posterSrc : null);
+  const actions = useCardActions(item, saved);
+
+  const openAt = useCallback((event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setAnchor({ top: event.clientY, ...growFromPoint(event.clientX) });
+  }, []);
+  const openFromButton = useCallback((event: MouseEvent<HTMLButtonElement>) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    setAnchor((open) => (open ? null : { top: rect.bottom + 4, ...alignToEnd(rect) }));
+  }, []);
+
   return (
-    <Link
-      to={titlePath(item.kind, item.tmdb)}
-      className="group flex min-w-0 flex-col gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    <div
+      className={`group relative ${COLOR_WASH_HOST} -m-1.5 rounded-xl p-1.5`}
+      onMouseEnter={() => {
+        setHovered(true);
+        setPrimed(true);
+      }}
+      onMouseLeave={() => setHovered(false)}
+      onContextMenu={openAt}
     >
-      <div className="relative">
-        <TitlePoster src={item.poster} alt={item.title} className={hoverMotion("transition-opacity duration-200 ease-out group-hover:opacity-90")} />
-        {item.badge ? (
-          <span className="absolute start-2 top-2 max-w-[calc(100%-3rem)] truncate rounded-full bg-chrome-black/75 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-chrome-white">
-            {item.badge}
-          </span>
-        ) : null}
-        {progress > 0 ? (
-          <span className="absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-b-xl bg-chrome-white/30" aria-hidden="true">
-            <span className="block h-full bg-primary" style={{ width: `${progress}%` }} />
-          </span>
-        ) : null}
-        {saved && (
-          <span
-            className="absolute end-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-chrome-black/70 text-chrome-white"
-            title={getString("titles_in_watchlist")}
-          >
-            <Bookmark className="h-4 w-4" fill="currentColor" />
-          </span>
-        )}
-      </div>
-      <div className="min-w-0 px-0.5">
-        <p dir="auto" className="line-clamp-2 text-sm font-medium text-chrome-neutral-100 transition-colors duration-200 ease-out group-hover:text-chrome-neutral-50">
-          {item.title}
-        </p>
-        <p className="mt-0.5 text-xs tabular-nums text-chrome-neutral-400">{meta}</p>
-      </div>
-    </Link>
+      <ColorWash active={hovered || anchor !== null} color={color} alpha={0.2} />
+      <Link
+        to={titlePath(item.kind, item.tmdb)}
+        className="flex min-w-0 flex-col gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        <div className="relative">
+          <TitlePoster src={item.poster} alt={item.title} className={hoverMotion("transition-opacity duration-200 ease-out group-hover:opacity-90")} />
+          {item.badge ? (
+            <span className="absolute start-2 top-2 max-w-[calc(100%-3rem)] truncate rounded-full bg-chrome-black/75 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-chrome-white">
+              {item.badge}
+            </span>
+          ) : null}
+          {progress > 0 ? (
+            <span className="absolute inset-x-0 bottom-0 h-1 overflow-hidden rounded-b-xl bg-chrome-white/30" aria-hidden="true">
+              <span className="block h-full bg-primary" style={{ width: `${progress}%` }} />
+            </span>
+          ) : null}
+          {saved ? (
+            <span
+              className="absolute end-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-chrome-black/70 text-chrome-white transition-opacity duration-200 ease-out group-hover:opacity-0"
+              title={getString("titles_in_watchlist")}
+            >
+              <Bookmark className="h-4 w-4" fill="currentColor" />
+            </span>
+          ) : null}
+        </div>
+        <div className="min-w-0 px-0.5">
+          <p dir="auto" className="line-clamp-2 text-sm font-medium text-chrome-neutral-100 transition-colors duration-200 ease-out group-hover:text-chrome-neutral-50">
+            {item.title}
+          </p>
+          <p className="mt-0.5 text-xs tabular-nums text-chrome-neutral-400">{meta}</p>
+        </div>
+      </Link>
+      <button
+        type="button"
+        onClick={openFromButton}
+        aria-label={getString("titles_card_options", item.title)}
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        className={`absolute end-3.5 top-3.5 grid h-8 w-8 place-items-center rounded-full bg-chrome-black/70 text-chrome-white transition-opacity duration-200 ease-out hover:bg-chrome-black/85 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+          anchor ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+        }`}
+      >
+        <MoreVertical size={18} />
+      </button>
+      {anchor ? (
+        <MediaMenu
+          anchor={anchor}
+          onClose={() => setAnchor(null)}
+          header={{ title: item.title, subtitle: meta, image: item.poster, imageShape: "portrait" }}
+          actions={actions}
+        />
+      ) : null}
+    </div>
   );
 }

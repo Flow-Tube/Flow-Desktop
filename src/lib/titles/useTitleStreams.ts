@@ -10,6 +10,8 @@ export interface TitleStreams {
   update: ResolveUpdate | null;
   /** The search couldn't start at all (TMDB, the database). */
   error: BackendApiError | null;
+  /** When the first stream came in, counting a search the title's page started ahead. */
+  firstStreamAt: number | null;
   retry: () => void;
 }
 
@@ -21,6 +23,7 @@ export function useTitleStreams(mediaId: string | null, given: SearchOptions): T
   const [resolveId, setResolveId] = useState<string | null>(null);
   const [update, setUpdate] = useState<ResolveUpdate | null>(null);
   const [error, setError] = useState<BackendApiError | null>(null);
+  const [firstStreamAt, setFirstStreamAt] = useState<number | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -30,15 +33,21 @@ export function useTitleStreams(mediaId: string | null, given: SearchOptions): T
     setResolveId(null);
     setUpdate(null);
     setError(null);
+    setFirstStreamAt(null);
+    const seen = (next: ResolveUpdate) => {
+      if (next.streams.length > 0) setFirstStreamAt((at) => at ?? Date.now());
+    };
     // A search the title's page started ahead is followed instead of starting another.
     const ahead = attempt === 0 ? takePrefetch(mediaId, options) : null;
     if (ahead) {
       setResolveId(ahead.resolveId);
       setUpdate(ahead.update);
+      setFirstStreamAt(ahead.firstStreamAt);
       ahead.listener = (next) => {
         if (!live) return;
         setUpdate(next);
         setResolveId(next.resolveId);
+        seen(next);
       };
       return () => {
         live = false;
@@ -46,7 +55,9 @@ export function useTitleStreams(mediaId: string | null, given: SearchOptions): T
       };
     }
     resolveStreams(mediaId, options, (next) => {
-      if (live) setUpdate(next);
+      if (!live) return;
+      setUpdate(next);
+      seen(next);
     })
       .then((id) => {
         started = id;
@@ -63,5 +74,5 @@ export function useTitleStreams(mediaId: string | null, given: SearchOptions): T
   }, [mediaId, options, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  return { resolveId, update, error, retry };
+  return { resolveId, update, error, firstStreamAt, retry };
 }

@@ -8,6 +8,7 @@ import { nextEpisodeOf } from "../../../lib/titles/nextEpisode";
 import { resumeAtSec } from "../../../lib/titles/resume";
 import { useTitlesEnabled } from "../../../lib/titles/useTitlesEnabled";
 import { useSearchOptions } from "../../../lib/titles/useSearchOptions";
+import { AUTOPLAY_GRACE_MS, dropWarmed, takeWarmed, warmStreamAhead } from "../../../lib/titles/streamWarmup";
 import { useTitleStreams } from "../../../lib/titles/useTitleStreams";
 import { useBoolPref } from "../../../lib/usePreference";
 import { titleKey, useTitlesStore } from "../../../store/useTitlesStore";
@@ -16,8 +17,6 @@ import { useTitleWatchStore, type WatchRequest } from "../../../store/useTitleWa
 import { useUiStore } from "../../../store/useUiStore";
 import { SourcePicker } from "./SourcePicker";
 
-/** How long autoplay waits after the first stream for slower, possibly better, sources. */
-const AUTOPLAY_GRACE_MS = 4_000;
 async function nextRequest(request: WatchRequest): Promise<WatchRequest | null> {
   if (!request.episode) return null;
   const next = await nextEpisodeOf(request.tmdb, request.episode.season, request.episode.number).catch(() => null);
@@ -32,13 +31,13 @@ async function nextRequest(request: WatchRequest): Promise<WatchRequest | null> 
 
 function WatchSession({ request }: { request: WatchRequest }) {
   const [autoplay] = useBoolPref(SETTINGS.TITLES_AUTOPLAY_BEST, true);
-  const { resolveId, update, error, retry } = useTitleStreams(request.mediaId, useSearchOptions());
+  const options = useSearchOptions();
+  const { resolveId, update, error, firstStreamAt, retry } = useTitleStreams(request.mediaId, options);
   // A search started from the player fills its source list instead of showing the picker.
   const playingHere = useTitlePlayerStore((s) => s.playing?.mediaId === request.mediaId);
   const searchRound = useTitlePlayerStore((s) => s.searchRound);
   const dismiss = useTitleWatchStore((s) => s.dismiss);
   const [opening, setOpening] = useState<number | null>(null);
-  const [firstSeenAt, setFirstSeenAt] = useState<number | null>(null);
   const [graceOver, setGraceOver] = useState(false);
   const autoplayed = useRef(false);
 
@@ -50,7 +49,10 @@ function WatchSession({ request }: { request: WatchRequest }) {
         const titles = useTitlesStore.getState();
         await titles.loadProgress(request.kind, request.tmdb);
         const rows = useTitlesStore.getState().progress[titleKey(request.kind, request.tmdb)];
-        const [opened, next] = await Promise.all([openResolvedStream(resolveId, stream.id), nextRequest(request)]);
+        // A stream the title's page opened and started fetching ahead plays at once.
+        const ahead = takeWarmed(resolveId, stream.id);
+        const open = ahead ? ahead.catch(() => openResolvedStream(resolveId, stream.id)) : openResolvedStream(resolveId, stream.id);
+        const [opened, next] = await Promise.all([open, nextRequest(request)]);
         useTitlePlayerStore.getState().open({
           mediaId: request.mediaId,
           kind: request.kind,
@@ -81,14 +83,27 @@ function WatchSession({ request }: { request: WatchRequest }) {
   );
 
   const count = update?.streams.length ?? 0;
+  // The wait counts from the first stream, even when the title's page found it before Play.
   useEffect(() => {
-    if (count > 0 && firstSeenAt === null) setFirstSeenAt(Date.now());
-  }, [count, firstSeenAt]);
-  useEffect(() => {
-    if (firstSeenAt === null) return;
-    const timer = window.setTimeout(() => setGraceOver(true), AUTOPLAY_GRACE_MS);
+    if (firstStreamAt === null) {
+      setGraceOver(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setGraceOver(true), Math.max(0, firstStreamAt + AUTOPLAY_GRACE_MS - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [firstSeenAt]);
+  }, [firstStreamAt]);
+  // Without autoplay the best match is opened and fetched ahead while the list is read.
+  const best = update?.streams[0];
+  useEffect(() => {
+    if (autoplay || !resolveId || !best || !(update?.done || graceOver)) return;
+    const rows = useTitlesStore.getState().progress[titleKey(request.kind, request.tmdb)];
+    warmStreamAhead(resolveId, best.id, resumeAtSec(rows?.find((row) => row.mediaId === request.mediaId)), options.maxHeight);
+  }, [autoplay, resolveId, best, update?.done, graceOver, request, options.maxHeight]);
+  // What was opened ahead and never played is closed with the search.
+  useEffect(() => {
+    if (!resolveId) return;
+    return () => dropWarmed(resolveId);
+  }, [resolveId]);
   useEffect(() => {
     const best = update?.streams[0];
     if (!autoplay || autoplayed.current || !best || opening !== null) return;
@@ -125,8 +140,6 @@ function WatchSession({ request }: { request: WatchRequest }) {
       }}
       onRetry={() => {
         autoplayed.current = false;
-        setFirstSeenAt(null);
-        setGraceOver(false);
         retry();
       }}
       onClose={dismiss}

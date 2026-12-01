@@ -22,6 +22,7 @@ import { openExternalOrOfferCopy } from "../lib/openExternal";
 import { formatAirDate } from "../lib/titles/format";
 import { titleFacts } from "../lib/titles/titleFacts";
 import { moviePlay, showPlay } from "../lib/titles/titlePlay";
+import { resumeAtSec } from "../lib/titles/resume";
 import { useStreamPrefetch } from "../lib/titles/useStreamPrefetch";
 import { useOpenTrailer } from "../lib/titles/useOpenTrailer";
 import { useAnimeDetails, useMovie, useShow } from "../lib/titles/useTitles";
@@ -161,7 +162,7 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
   const watched = movie ? watchedIds(rows).has(movie.id) : false;
   const regularSeasons = show ? show.seasons.filter((season) => season.number > 0).length : 0;
   const play = show ? showPlay(show, rows) : moviePlay(movie!, rows);
-  useStreamPrefetch(play?.request.mediaId ?? null);
+  useStreamPrefetch(play?.request.mediaId ?? null, resumeAtSec(rows?.find((row) => row.mediaId === play?.request.mediaId)));
   const rating = title.rating ? `★ ${title.rating.toFixed(1)}` : null;
 
   return (

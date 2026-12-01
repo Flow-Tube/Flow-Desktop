@@ -28,6 +28,11 @@ export function closeStream(token: string): Promise<void> {
   return invokeBackend("media_ext_close_stream", { token });
 }
 
+/** Fetches the start of an opened stream ahead of the player, from `startSec`; returns at once. */
+export function warmStream(token: string, startSec: number, maxHeight: number, bandwidthBps: number | null): Promise<void> {
+  return invokeBackend("media_ext_warm", { token, startSec, maxHeight, bandwidthBps });
+}
+
 /** What a source list shows before it is trusted. */
 export interface RepoPreview {
   url: string;

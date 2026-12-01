@@ -10,6 +10,7 @@
 
 pub mod cache;
 pub mod dns;
+pub mod download;
 pub mod encoding;
 pub mod error;
 pub mod external;

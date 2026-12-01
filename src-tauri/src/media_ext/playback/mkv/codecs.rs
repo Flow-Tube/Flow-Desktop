@@ -198,7 +198,7 @@ pub fn eac3_info(frame: &[u8]) -> Option<Eac3Info> {
     })
 }
 
-fn visual_entry(
+pub fn visual_entry(
     kind: [u8; 4],
     width: u32,
     height: u32,

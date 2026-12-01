@@ -37,6 +37,8 @@ interface TitlePosterCardProps {
   saved?: boolean;
   /** How far into it the viewer got, 0 to 100, as a line along the poster's foot. */
   progress?: number;
+  /** Replaces the year and kind under the title, such as the role someone played. */
+  caption?: string | null;
 }
 
 export function TitlePoster({ src, alt, className = "" }: { src: string | null; alt: string; className?: string }) {
@@ -131,7 +133,7 @@ function useCardActions(item: PosterItem, saved: boolean): MediaMenuAction[] {
 }
 
 /** A movie or show poster that opens its page, with YouTube cards' hover colour and menu. */
-export function TitlePosterCard({ item, saved = false, progress = 0 }: TitlePosterCardProps) {
+export function TitlePosterCard({ item, saved = false, progress = 0, caption = null }: TitlePosterCardProps) {
   const meta = joinIsolated([item.year ? String(item.year) : null, getString(item.kind === "movie" ? "titles_kind_movie" : "titles_kind_tv")]);
   const [hovered, setHovered] = useState(false);
   const [primed, setPrimed] = useState(false);
@@ -193,7 +195,7 @@ export function TitlePosterCard({ item, saved = false, progress = 0 }: TitlePost
           <p dir="auto" className="line-clamp-2 text-sm font-medium text-chrome-neutral-100 transition-colors duration-200 ease-out group-hover:text-chrome-neutral-50">
             {item.title}
           </p>
-          <p className="mt-0.5 text-xs tabular-nums text-chrome-neutral-400">{meta}</p>
+          <p dir={caption ? "auto" : undefined} className="mt-0.5 line-clamp-2 text-xs tabular-nums text-chrome-neutral-400">{caption ?? meta}</p>
         </div>
       </Link>
       <button

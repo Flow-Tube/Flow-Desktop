@@ -141,6 +141,25 @@ async fn relay<W: AsyncWrite + Unpin>(
     range: Option<&str>,
     head_only: bool,
 ) -> std::io::Result<()> {
+    // A reply fetched ahead of the player (`warm.rs`), or one still on its way, is served as is.
+    if range.is_none()
+        && !head_only
+        && let Some(warm) = super::warm::take(session, target.unwrap_or(&session.url))
+        && let Some(reply) = warm.await
+    {
+        return out.write_all(&reply).await;
+    }
+    relay_upstream(out, session, target, range, head_only).await
+}
+
+/// The relay without the warmed replies: always asks the stream's host.
+pub(super) async fn relay_upstream<W: AsyncWrite + Unpin>(
+    out: &mut W,
+    session: &Session,
+    target: Option<&str>,
+    range: Option<&str>,
+    head_only: bool,
+) -> std::io::Result<()> {
     let Some(url) = Url::parse(target.unwrap_or(&session.url)).ok() else {
         return write_failure(
             out,

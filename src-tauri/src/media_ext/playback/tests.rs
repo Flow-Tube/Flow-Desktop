@@ -434,3 +434,78 @@ async fn a_public_test_stream_plays_through_the_route() {
         bytes.len()
     );
 }
+
+#[tokio::test]
+async fn warmed_replies_are_served_without_asking_the_host_again() {
+    let server = MockServer::start().await;
+    let base = server.uri();
+    let master = format!(
+        "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=800000,RESOLUTION=640x360\n{base}/360.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=6000000,RESOLUTION=1920x1080\n{base}/1080.m3u8\n"
+    );
+    let media = format!(
+        "#EXTM3U\n#EXTINF:6.0,\n{base}/a.ts\n#EXTINF:6.0,\n{base}/b.ts\n#EXTINF:6.0,\n{base}/c.ts\n"
+    );
+    let reply = |body: Vec<u8>, kind: &str| {
+        ResponseTemplate::new(200)
+            .insert_header("content-type", kind)
+            .set_body_bytes(body)
+    };
+    for (route, body, kind, times) in [
+        (
+            "/master.m3u8",
+            master.into_bytes(),
+            "application/vnd.apple.mpegurl",
+            1,
+        ),
+        (
+            "/360.m3u8",
+            media.into_bytes(),
+            "application/vnd.apple.mpegurl",
+            1,
+        ),
+        ("/a.ts", b"\x47seg-a".to_vec(), "video/mp2t", 1),
+        ("/b.ts", b"\x47seg-b".to_vec(), "video/mp2t", 1),
+        ("/c.ts", b"\x47seg-c".to_vec(), "video/mp2t", 0),
+        ("/1080.m3u8", Vec::new(), "application/vnd.apple.mpegurl", 0),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(route))
+            .respond_with(reply(body, kind))
+            .expect(times)
+            .mount(&server)
+            .await;
+    }
+    let token = test_session(
+        &stream(&format!("{base}/master.m3u8"), &serde_json::json!({})),
+        local_allow(),
+        None,
+    );
+    // Nothing measured yet, so the lightest level, from the start.
+    super::warm::warm(get_entry(&token), 0.0, 1080, None).await;
+    let first = get(&token, None, None).await;
+    assert_eq!(first.status, 200);
+    assert!(String::from_utf8_lossy(&first.body).contains("360.m3u8"));
+    let segment = get(&token, Some(&format!("{base}/a.ts")), None).await;
+    assert_eq!(segment.body, b"\x47seg-a");
+    // Served once: a second ask for the master goes to the host.
+    assert!(super::warm::take(&session_of(&token), &format!("{base}/master.m3u8")).is_none());
+    // The host saw each warmed address once (checked by `expect` when the server drops).
+}
+
+fn get_entry(token: &str) -> Arc<Entry> {
+    super::get(token).unwrap()
+}
+
+fn session_of(token: &str) -> impl std::ops::Deref<Target = Session> {
+    struct Held(Arc<Entry>);
+    impl std::ops::Deref for Held {
+        type Target = Session;
+        fn deref(&self) -> &Session {
+            match &*self.0 {
+                Entry::Stream(session) => session,
+                _ => unreachable!("a test session is a stream"),
+            }
+        }
+    }
+    Held(get_entry(token))
+}

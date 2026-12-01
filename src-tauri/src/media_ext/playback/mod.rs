@@ -7,6 +7,7 @@ pub mod mkv;
 pub mod relay;
 pub mod remux;
 pub mod subtitles;
+pub mod warm;
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -173,6 +174,8 @@ pub(crate) struct Session {
     fallbacks: Vec<Fallback>,
     /// HEVC tagged `hev1`, which `WebKit`'s media source refuses; served as `hvc1` instead.
     pub retag_hev1: bool,
+    /// Replies fetched ahead of the player, by address (`warm.rs`).
+    warmed: Mutex<HashMap<String, warm::Warm>>,
 }
 
 pub(crate) enum Entry {
@@ -230,6 +233,13 @@ pub(crate) fn get(token: &str) -> Option<Arc<Entry>> {
 }
 
 /// Ends a stream's session, e.g. when the player closes.
+/// Fetches the start of an opened stream in the background (`warm.rs`); an unknown token is ignored.
+pub fn warm_stream(token: &str, start_sec: f64, max_height: u32, bandwidth_bps: Option<u64>) {
+    if let Some(entry) = get(token) {
+        tokio::spawn(warm::warm(entry, start_sec, max_height, bandwidth_bps));
+    }
+}
+
 pub fn revoke(token: &str) {
     registry().remove(token);
 }
@@ -331,6 +341,7 @@ impl Session {
             strip,
             fallbacks,
             retag_hev1: false,
+            warmed: Mutex::new(HashMap::new()),
         })
     }
 

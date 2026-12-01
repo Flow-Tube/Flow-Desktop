@@ -888,6 +888,7 @@ pub fn run() {
             commands::media_ext::media_ext_resolve_cancel,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_open,
+            commands::media_ext::media_ext_warm,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_report_failed,
             commands::media_ext::media_ext_subtitles,

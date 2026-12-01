@@ -319,16 +319,34 @@ pub async fn record_outcome(
     Ok(())
 }
 
-/// Successes and failures per extension id.
-pub async fn stats(pool: &SqlitePool) -> AppResult<std::collections::HashMap<String, (i64, i64)>> {
+/// How a source has done on this device: calls that found streams, calls that failed, and how
+/// long its calls take on average.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SourceStats {
+    pub successes: i64,
+    pub failures: i64,
+    pub avg_ms: i64,
+}
+
+/// Stats per extension id.
+pub async fn stats(pool: &SqlitePool) -> AppResult<std::collections::HashMap<String, SourceStats>> {
     let pool = crate::db::device::pool(pool);
-    let rows: Vec<(String, i64, i64)> =
-        sqlx::query_as("SELECT id, successes, failures FROM ext_stats")
+    let rows: Vec<(String, i64, i64, i64)> =
+        sqlx::query_as("SELECT id, successes, failures, avg_ms FROM ext_stats")
             .fetch_all(pool)
             .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, successes, failures)| (id, (successes, failures)))
+        .map(|(id, successes, failures, avg_ms)| {
+            (
+                id,
+                SourceStats {
+                    successes,
+                    failures,
+                    avg_ms,
+                },
+            )
+        })
         .collect())
 }
 
@@ -436,6 +454,7 @@ mod tests {
         record_outcome(&pool, "a", Outcome::Found, 100, 3)
             .await
             .unwrap();
-        assert_eq!(stats(&pool).await.unwrap()["a"], (2, 1));
+        let a = stats(&pool).await.unwrap()["a"];
+        assert_eq!((a.successes, a.failures), (2, 1));
     }
 }

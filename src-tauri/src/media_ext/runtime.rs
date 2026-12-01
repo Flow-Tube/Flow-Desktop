@@ -20,8 +20,9 @@ pub struct Runtime {
 static RUNTIME: OnceLock<Result<Runtime, ExtError>> = OnceLock::new();
 
 /// A worker is busy for a whole call, network waits included, so a title's providers and video
-/// hosts need more of them than there are cores. Each is an idle thread and a small heap.
-const WORKERS: usize = 12;
+/// hosts need more of them than there are cores. Each is an idle thread and a small heap; with a
+/// few dozen providers on, fewer left calls queued behind ones waiting out their deadline.
+const WORKERS: usize = 24;
 
 /// Must first be called from inside the app's tokio runtime, whose handle the I/O runs on.
 pub fn get() -> Result<&'static Runtime, ExtError> {

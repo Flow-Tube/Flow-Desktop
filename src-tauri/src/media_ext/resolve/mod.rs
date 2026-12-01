@@ -22,6 +22,7 @@ use super::playback::{Fixes, Stream};
 use super::repo::catalog::Loaded;
 use super::sandbox::{Entry, Script};
 use super::stremio::{Addon, External};
+use crate::db::media_ext::SourceStats;
 use ranker::{Origin, Prefs};
 
 /// Video host calls running at once across all providers of one title.
@@ -507,7 +508,7 @@ pub struct Request {
     pub extensions: Vec<Loaded>,
     /// Enabled Stremio add-ons, asked after the extensions.
     pub addons: Vec<Addon>,
-    pub stats: HashMap<String, (i64, i64)>,
+    pub stats: HashMap<String, SourceStats>,
     /// Results larger than this are left out, when known.
     pub max_size_bytes: Option<u64>,
     pub prefs: Prefs,
@@ -551,12 +552,16 @@ struct Split {
 }
 
 /// Providers in the user's order with what the ranker knows of each, and the video hosts.
-fn split(extensions: &[Loaded], addons: Vec<Addon>, stats: &HashMap<String, (i64, i64)>) -> Split {
+fn split(extensions: &[Loaded], addons: Vec<Addon>, stats: &HashMap<String, SourceStats>) -> Split {
     let mut origins = HashMap::new();
     let mut providers = Vec::new();
     let mut hosts = Vec::new();
     let mut add_provider = |ext: Arc<Ext>, unhealthy: bool, providers: &mut Vec<Arc<Ext>>| {
-        let (successes, failures) = stats.get(&ext.id).copied().unwrap_or_default();
+        let SourceStats {
+            successes,
+            failures,
+            ..
+        } = stats.get(&ext.id).copied().unwrap_or_default();
         origins.insert(
             ext.id.clone(),
             Origin {
@@ -587,6 +592,38 @@ fn split(extensions: &[Loaded], addons: Vec<Addon>, stats: &HashMap<String, (i64
         hosts,
         origins,
     }
+}
+
+/// The order providers are asked in: those that have found streams here first, most reliable and
+/// then quickest, then ones never heard from, then ones that only failed. The ranker still uses the
+/// user's order; this only decides who gets a worker first when there are more providers than
+/// workers.
+fn ask_order(
+    providers: &[Arc<Ext>],
+    origins: &HashMap<String, Origin>,
+    stats: &HashMap<String, SourceStats>,
+) -> Vec<Arc<Ext>> {
+    let mut ordered = providers.to_vec();
+    ordered.sort_by_key(|ext| {
+        let s = stats.get(&ext.id).copied().unwrap_or_default();
+        let unhealthy = origins.get(&ext.id).is_some_and(|o| o.unhealthy);
+        let tier = if unhealthy {
+            3
+        } else if s.successes > 0 {
+            0
+        } else if s.failures == 0 {
+            1
+        } else {
+            2
+        };
+        let tenths_failing = if s.successes + s.failures > 0 {
+            s.failures * 10 / (s.successes + s.failures)
+        } else {
+            0
+        };
+        (tier, tenths_failing, s.avg_ms)
+    });
+    ordered
 }
 
 /// What the check judges streams by: the device's decoders and the wanted audio languages.
@@ -774,7 +811,7 @@ async fn run(
         origins,
     } = split(&request.extensions, request.addons, &request.stats);
     let mut tasks = spawn_providers(
-        &providers,
+        &ask_order(&providers, &origins, &request.stats),
         hosts,
         &request.media_id,
         request.media,

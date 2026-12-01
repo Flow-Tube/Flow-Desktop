@@ -255,3 +255,35 @@ async fn stremio_addons_add_streams_and_external_results() {
         .collect();
     assert_eq!(external, [(Some(1080), Some(50)), (Some(720), Some(9))]);
 }
+
+#[test]
+fn providers_with_a_record_are_asked_first() {
+    let source = "export default { async resolve() { return []; } };";
+    let exts: Vec<Loaded> = ["a", "b", "c", "d", "e"]
+        .iter()
+        .map(|id| loaded(&format!("p.{id}"), "provider", &["movie"], source))
+        .collect();
+    let stat = |successes, failures, avg_ms| SourceStats {
+        successes,
+        failures,
+        avg_ms,
+    };
+    let stats: HashMap<String, SourceStats> = [
+        ("p.a", stat(0, 4, 900)),
+        ("p.c", stat(5, 0, 3_000)),
+        ("p.d", stat(5, 0, 800)),
+        ("p.e", stat(1, 9, 100)),
+    ]
+    .into_iter()
+    .map(|(id, s)| (id.to_string(), s))
+    .collect();
+    let Split {
+        providers, origins, ..
+    } = split(&exts, Vec::new(), &stats);
+    let order: Vec<String> = ask_order(&providers, &origins, &stats)
+        .iter()
+        .map(|e| e.id.clone())
+        .collect();
+    // Reliable and quick, reliable and slow, mostly failing, never heard from, only failing.
+    assert_eq!(order, ["p.d", "p.c", "p.e", "p.b", "p.a"]);
+}

@@ -9,6 +9,7 @@ import { getString } from "../../lib/i18n/index";
 import { IS_LINUX_RUNTIME, hoverMotion } from "../../lib/platform";
 import { cardPlayLabel, cardPlayRequest, cardSummary, cardTrailer, titleIdOf, tmdbLink } from "../../lib/titles/titleCardActions";
 import { titlePath } from "../../lib/titles/paths";
+import { posterColorSample } from "../../lib/titles/posterColor";
 import { useOpenTrailer } from "../../lib/titles/useOpenTrailer";
 import { useDominantColor } from "../../lib/useDominantColor";
 import { useImageFallback } from "../../lib/useImageFallback";
@@ -140,7 +141,7 @@ export function TitlePosterCard({ item, saved = false, progress = 0, caption = n
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const { src: posterSrc } = useImageFallback([item.poster]);
   // The colour is read only once the pointer first reaches the card; Linux uses the neutral wash.
-  const color = useDominantColor(primed && !IS_LINUX_RUNTIME ? posterSrc : null);
+  const color = useDominantColor(primed && !IS_LINUX_RUNTIME ? posterColorSample(posterSrc) : null);
   const actions = useCardActions(item, saved);
 
   const openAt = useCallback((event: MouseEvent) => {

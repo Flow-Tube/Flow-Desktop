@@ -17,6 +17,9 @@ interface TitleShelfProps {
   lazy?: boolean;
 }
 
+/** The middle of a poster: the shelf's top padding plus half of a 2:3 poster 140 or 160 wide. */
+const POSTER_MIDDLE = "top-[117px] sm:top-[132px]";
+
 export function TitleShelf({ title, items, savedIds, idOf, action, lazy = false }: TitleShelfProps) {
   const ref = useRef<HTMLElement>(null);
   const near = useNearViewport(ref, lazy);
@@ -29,7 +32,7 @@ export function TitleShelf({ title, items, savedIds, idOf, action, lazy = false 
         {action}
       </div>
       {shown ? (
-        <ShelfScroller className="hide-scrollbar -mx-3 -mt-2 flex snap-x scroll-px-3 gap-4 px-3 pb-3 pt-3">
+        <ShelfScroller navTopClassName={POSTER_MIDDLE} className="hide-scrollbar -mx-3 -mt-2 flex snap-x scroll-px-3 gap-4 px-3 pb-3 pt-3">
           {items.map((item) => (
             <div key={idOf(item)} className="w-[140px] shrink-0 snap-start sm:w-[160px]">
               <TitlePosterCard item={item} saved={savedIds.has(idOf(item))} />

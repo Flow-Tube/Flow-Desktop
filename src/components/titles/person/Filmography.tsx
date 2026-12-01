@@ -57,9 +57,9 @@ export function Filmography({ credits, initial }: { credits: PersonCredit[]; ini
         {years.map((group, index) => (
           <li key={group.year ?? "upcoming"} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-x-4">
             <span className="pt-2 text-base font-bold tabular-nums text-chrome-neutral-100">{group.year ?? getString("titles_upcoming")}</span>
-            <div className={`relative border-s border-outline-soft ps-5 ${index === years.length - 1 ? "pb-0" : "pb-6"}`}>
+            <div className={`relative border-s border-outline-soft ps-6 ${index === years.length - 1 ? "pb-0" : "pb-6"}`}>
               <span aria-hidden="true" className="absolute -start-[5px] top-3.5 h-2.5 w-2.5 rounded-full bg-primary" />
-              <ShelfScroller className="hide-scrollbar -mt-2 flex snap-x scroll-px-3 gap-4 pb-1 pe-3 pt-3">
+              <ShelfScroller navTopClassName="top-[111px]" className="hide-scrollbar -ms-3 -mt-2 flex snap-x scroll-px-3 gap-4 pb-1 pe-3 ps-3 pt-3">
                 {group.credits.map((credit) => (
                   <div key={`${credit.title.id}:${credit.department}`} className="w-[132px] shrink-0 snap-start">
                     <TitlePosterCard item={credit.title} saved={saved.has(posterId(credit.title))} caption={caption(credit)} />

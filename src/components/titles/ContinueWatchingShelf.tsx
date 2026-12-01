@@ -15,6 +15,8 @@ import { ShelfScroller } from "../ui/ShelfScroller";
 import { VideoCard } from "../video/VideoCard";
 
 const CARD_WIDTH = 320;
+/** The middle of a 16:9 thumbnail 280 or 320 wide, below the shelf's top padding. */
+const THUMB_MIDDLE = "top-[91px] md:top-[102px]";
 
 function Badges({ item }: { item: ContinueItem }) {
   const episode = episodeLabel(item);
@@ -111,7 +113,7 @@ export function ContinueWatchingShelf() {
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_row_continue")}</h2>
-      <ShelfScroller className="hide-scrollbar -mx-3 -mt-2 flex snap-x scroll-px-3 gap-4 px-3 pb-3 pt-3">
+      <ShelfScroller navTopClassName={THUMB_MIDDLE} className="hide-scrollbar -mx-3 -mt-2 flex snap-x scroll-px-3 gap-4 px-3 pb-3 pt-3">
         {items.map((item) => (
           <ContinueCard key={item.title.id} item={item} />
         ))}

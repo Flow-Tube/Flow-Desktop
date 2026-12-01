@@ -1139,9 +1139,15 @@
   scrolled near holds its place with a block the height of a row of posters (2:3 poster, two
   title lines and the year), so mounting it later doesn't move what is on screen.
 */
+/*
+ * content-visibility clips painting to the box, so the shelf reaches 20px past the page column on
+ * each side: room for the scroller's bleed, the cards' hover colour and the arrows.
+ */
 .title-shelf {
   content-visibility: auto;
   contain-intrinsic-size: auto 22rem;
+  margin-inline: -1.25rem;
+  padding-inline: 1.25rem;
 }
 
 .title-shelf-placeholder {

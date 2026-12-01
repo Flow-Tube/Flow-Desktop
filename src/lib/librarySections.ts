@@ -14,6 +14,7 @@ export const LIBRARY_SECTIONS = [
   { id: "LIKES", title: "library_likes_label" },
   { id: "VIDEO_DOWNLOADS", title: "library_video_downloads_label" },
   { id: "MUSIC_DOWNLOADS", title: "library_music_downloads_label" },
+  { id: "TITLE_DOWNLOADS", title: "library_title_downloads_label" },
   { id: "NOTES", title: "notes_title" },
 ] as const satisfies readonly { id: string; title: StringKey }[];
 
@@ -37,7 +38,7 @@ export function toggledHiddenSections(hidden: ReadonlySet<string>, id: LibrarySe
 
 /**
  * Saved Shorts goes with the Show Shorts switch as well as its own, Albums and Music downloads with
- * Show Music, and the Movies & TV watchlist with Movies & TV.
+ * Show Music, and the Movies & TV watchlist and downloads with Movies & TV.
  */
 export function hiddenOnLibraryPage(
   hidden: ReadonlySet<string>,
@@ -50,7 +51,7 @@ export function hiddenOnLibraryPage(
     ...hidden,
     ...(shortsEnabled ? [] : ["SAVED_SHORTS"]),
     ...(musicEnabled ? [] : ["ALBUMS", "MUSIC_DOWNLOADS"]),
-    ...(titlesEnabled ? [] : ["TITLES_WATCHLIST"]),
+    ...(titlesEnabled ? [] : ["TITLES_WATCHLIST", "TITLE_DOWNLOADS"]),
   ]);
 }
 

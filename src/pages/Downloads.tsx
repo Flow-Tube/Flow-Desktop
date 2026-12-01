@@ -42,8 +42,11 @@ import { VideoCard } from "../components/video/VideoCard";
 import { DownloadCollectionCard } from "../components/downloads/DownloadCollectionCard";
 import { MusicItemCard } from "../components/music/MusicItemCard";
 import { useGridStyle } from "../lib/useGridColumns";
+import { useTitlesEnabled } from "../lib/titles/useTitlesEnabled";
+import { useTitleDownloadsStore } from "../store/useTitleDownloadsStore";
+import { TitleDownloadsSections, useSavedTitleGroups } from "../components/titles/downloads/TitleDownloadsSections";
 
-type DownloadsFilter = "all" | "videos" | "music" | "playlists" | "albums";
+type DownloadsFilter = "all" | "videos" | "music" | "titles" | "playlists" | "albums";
 
 interface DownloadsProps {
   onPlay: (video: VideoSummary) => void;
@@ -111,7 +114,11 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [chosenFilter, setFilter] = useState<DownloadsFilter>("all");
   const musicEnabled = useMusicEnabled();
-  const filter: DownloadsFilter = !musicEnabled && (chosenFilter === "music" || chosenFilter === "albums") ? "all" : chosenFilter;
+  const titlesEnabled = useTitlesEnabled();
+  const filter: DownloadsFilter =
+    (!musicEnabled && (chosenFilter === "music" || chosenFilter === "albums")) || (!titlesEnabled && chosenFilter === "titles") ? "all" : chosenFilter;
+  const savedTitles = useTitleDownloadsStore((state) => state.saved);
+  const removeTitles = useTitleDownloadsStore((state) => state.remove);
   const [sort, setSort] = useState<DownloadSort>(loadDownloadSort);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
@@ -122,10 +129,11 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
       { key: "all" as const, label: getString("history_filter_all") },
       { key: "videos" as const, label: getString("history_filter_videos") },
       ...(musicEnabled ? [{ key: "music" as const, label: getString("history_filter_music") }] : []),
+      ...(titlesEnabled ? [{ key: "titles" as const, label: getString("downloads_filter_titles") }] : []),
       { key: "playlists" as const, label: getString("downloads_filter_playlists") },
       ...(musicEnabled ? [{ key: "albums" as const, label: getString("downloads_filter_albums") }] : []),
     ],
-    [musicEnabled],
+    [musicEnabled, titlesEnabled],
   );
   const activeLabel = filters.find((entry) => entry.key === filter)?.label ?? filters[0]?.label ?? "";
 
@@ -222,8 +230,13 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
   const showMusic = musicEnabled && (filter === "all" || filter === "music") && musicEntries.length > 0;
   const showPlaylists = (filter === "all" || filter === "playlists") && playlistEntries.length > 0;
   const showAlbums = musicEnabled && (filter === "all" || filter === "albums") && albumEntries.length > 0;
-  const isEmpty = standaloneRecordCount === 0 && collectionRecords.length === 0;
+  const titleGroups = useSavedTitleGroups(query);
+  const titleResults = titlesEnabled ? titleGroups.movies.length + titleGroups.shows.length : 0;
+  const showTitles = (filter === "all" || filter === "titles") && titleResults > 0;
+  const titleCount = titlesEnabled ? savedTitles.length : 0;
+  const isEmpty = standaloneRecordCount === 0 && collectionRecords.length === 0 && titleCount === 0;
   const hasResults =
+    titleResults > 0 ||
     videoEntries.length > 0 ||
     (musicEnabled && musicEntries.length > 0) ||
     playlistEntries.length > 0 ||
@@ -255,6 +268,7 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
     if (collectionRecords.length > 0) {
       await removeCollections(collectionRecords.map((record) => record.id));
     }
+    if (titleCount > 0) await removeTitles(savedTitles.map((title) => title.mediaId)).catch(() => undefined);
     setShowClearConfirm(false);
     stopSelecting();
   };
@@ -421,6 +435,8 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
                 </div>
               </section>
             ) : null}
+
+            {showTitles ? <TitleDownloadsSections movies={titleGroups.movies} shows={titleGroups.shows} /> : null}
 
             {showPlaylists ? (
               <section className="min-w-0">

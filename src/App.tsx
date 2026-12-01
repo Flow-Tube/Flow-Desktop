@@ -105,6 +105,8 @@ import { HistorySettleController } from "./components/sync/HistorySettleControll
 import { WellbeingController } from "./components/settings/WellbeingController";
 import { DownloadDialog } from "./components/downloads/DownloadDialog";
 import { DownloadActivity } from "./components/downloads/DownloadActivity";
+import { TitleDownloadDock } from "./components/titles/downloads/TitleDownloadDock";
+import { TitleDownloadsHost } from "./components/titles/downloads/TitleDownloadsHost";
 import { DonationPromptHost } from "./components/donations/DonationPrompt";
 import { UpdateManager } from "./components/updater/UpdateManager";
 import { ConfirmHost } from "./components/common/ConfirmHost";
@@ -279,6 +281,7 @@ function App() {
       <SelectionMenu />
       <WatchHost />
       <TitlePlayerHost />
+      <TitleDownloadsHost />
       <MediaSourcesUpdater />
       <TitleBar shown={titleBar.shown} />
       <div data-app-content className="relative min-h-0 flex-1">
@@ -436,7 +439,7 @@ function App() {
       <DiscordPresenceController />
       <LayoutGroup id="downloads">
         <DownloadDialog />
-        <DownloadActivity />
+        <DownloadActivity extra={<TitleDownloadDock />} />
       </LayoutGroup>
       <DonationPromptHost enabled={IS_MAIN_WINDOW && location.pathname !== "/onboarding"} />
       <UpdateManager enabled={IS_MAIN_WINDOW && location.pathname !== "/onboarding"} />

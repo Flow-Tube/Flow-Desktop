@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bookmark, Clock, Disc3, Download, FolderOpen, History, ListVideo, Music2, ThumbsUp } from "lucide-react";
+import { Bookmark, Clock, Disc3, Download, FolderOpen, HardDriveDownload, History, ListVideo, Music2, ThumbsUp } from "lucide-react";
 import type { VideoSummary } from "../types/video";
-import { getString } from "../lib/i18n/index";
+import { getPlural, getString } from "../lib/i18n/index";
 import { hiddenOnLibraryPage, useHiddenLibrarySections } from "../lib/librarySections";
 import { useMusicEnabled, withMusic } from "../lib/useMusicContent";
 import { useShortsEnabled, videosWithShorts } from "../lib/useShortsContent";
@@ -26,6 +26,9 @@ import { PlaylistCard } from "../components/video/PlaylistCard";
 import { MusicItemCard } from "../components/music/MusicItemCard";
 import { ShortCard } from "../components/shorts/ShortCard";
 import { TitlePosterCard } from "../components/titles/TitlePosterCard";
+import { useSavedTitleGroups } from "../components/titles/downloads/TitleDownloadsSections";
+import { formatBytes } from "../lib/downloadOptions";
+import { joinIsolated } from "../lib/direction";
 import { NotesShelf } from "../components/note/NotesShelf";
 import { ShortsIcon } from "../components/ui/ShortsIcon";
 import type { ShortVideoSummary } from "../types/video";
@@ -189,6 +192,38 @@ function TitlesWatchlistShelf() {
   );
 }
 
+/** Saved movies and shows, newest first, while Movies & TV is on. */
+function TitleDownloadsShelf() {
+  const { movies, shows } = useSavedTitleGroups("");
+  const items = [
+    ...movies.map((movie) => ({
+      key: movie.mediaId,
+      item: { kind: "movie" as const, tmdb: movie.tmdbId, title: movie.title, year: movie.year, poster: movie.posterUrl },
+      caption: joinIsolated([movie.height ? getString("titles_quality_height", movie.height) : null, formatBytes(movie.sizeBytes)]),
+    })),
+    ...shows.map((show) => ({
+      key: `tv:${show.tmdb}`,
+      item: { kind: "tv" as const, tmdb: show.tmdb, title: show.title, year: show.year, poster: show.poster },
+      caption: joinIsolated([getPlural("titles_episodes_count", show.episodes), formatBytes(show.bytes)]),
+    })),
+  ];
+  return (
+    <LibraryShelf
+      title={getString("library_title_downloads_label")}
+      icon={HardDriveDownload}
+      viewAllTo="/downloads"
+      isEmpty={items.length === 0}
+      emptyLabel={getString("library_title_downloads_empty")}
+    >
+      {items.map(({ key, item, caption }) => (
+        <div key={key} className="w-[150px] shrink-0 md:w-[176px]">
+          <TitlePosterCard item={item} caption={caption} />
+        </div>
+      ))}
+    </LibraryShelf>
+  );
+}
+
 function libraryStats(playlists: number, albums: number, shorts: number, shortsEnabled: boolean, musicEnabled: boolean) {
   if (musicEnabled) {
     return shortsEnabled
@@ -275,6 +310,7 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({ onPlay, onAddToQueue }
       )}
 
       {!hidden.has("TITLES_WATCHLIST") && <TitlesWatchlistShelf />}
+      {!hidden.has("TITLE_DOWNLOADS") && <TitleDownloadsShelf />}
 
       {!hidden.has("PLAYLISTS") && (
         <LibraryShelf

@@ -29,9 +29,9 @@ describe("hiddenOnLibraryPage", () => {
     expect([...hiddenOnLibraryPage(hidden, true, false)].sort()).toEqual(["ALBUMS", "LIKES", "MUSIC_DOWNLOADS"]);
   });
 
-  it("hides the Movies & TV watchlist while Movies & TV is off", () => {
+  it("hides the Movies & TV watchlist and downloads while Movies & TV is off", () => {
     const hidden = new Set<string>();
     expect(hiddenOnLibraryPage(hidden, true, true, true)).toBe(hidden);
-    expect([...hiddenOnLibraryPage(hidden, true, true, false)]).toEqual(["TITLES_WATCHLIST"]);
+    expect([...hiddenOnLibraryPage(hidden, true, true, false)]).toEqual(["TITLES_WATCHLIST", "TITLE_DOWNLOADS"]);
   });
 });

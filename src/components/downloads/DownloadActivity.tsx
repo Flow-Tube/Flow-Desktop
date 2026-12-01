@@ -435,7 +435,8 @@ function groupSpeed(items: DownloadProgress[]): string | null {
   return total > 0 ? formatSpeed(total) : null;
 }
 
-export function DownloadActivity() {
+/** `extra` adds other download rows (Movies & TV) under YouTube's, in the same dock. */
+export function DownloadActivity({ extra = null }: { extra?: ReactNode } = {}) {
   const active = useDownloadStore((state) => state.active);
   const dialog = useDownloadStore((state) => state.dialog);
   const dismissProgress = useDownloadStore((state) => state.dismissProgress);
@@ -533,6 +534,7 @@ export function DownloadActivity() {
             onDismiss={() => dismissProgress(single.id)}
           />
         ) : null}
+        {extra}
       </AnimatePresence>
     </div>
   );

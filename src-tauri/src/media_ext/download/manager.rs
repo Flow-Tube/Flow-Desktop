@@ -22,6 +22,7 @@ use crate::titles::id::TitleId;
 pub const EVENT: &str = "titles://download";
 const AT_ONCE: usize = 2;
 const TICK: Duration = Duration::from_millis(500);
+const BLOCKED_WAIT: Duration = Duration::from_secs(60);
 const ART_TIMEOUT: Duration = Duration::from_secs(20);
 const ART_HOSTS: [&str; 3] = ["image.tmdb.org", "s4.anilist.co", "img.anili.st"];
 
@@ -103,9 +104,9 @@ fn progress(id: &str, request: &DownloadRequest, status: Status, error: Option<&
         episode_name: request.info.episode_name.clone(),
         poster: request
             .info
-            .still
+            .poster
             .clone()
-            .or_else(|| request.info.poster.clone()),
+            .or_else(|| request.info.still.clone()),
         bytes: 0,
         total_bytes: None,
         fraction: None,
@@ -317,6 +318,23 @@ impl TitleDownloads {
         checkpoints: &DbCheckpoints,
     ) -> Result<TitleDownload, Failure> {
         let title = TitleId::parse(&request.media_id).ok_or(Failure::NoStream)?;
+        if request.audio_langs.is_none() || request.subtitle_langs.is_none() {
+            let original = crate::titles::media::media_for(
+                &crate::titles::tmdb::Tmdb::from_settings(),
+                &env.pool,
+                title,
+            )
+            .await
+            .map(|(_, original)| original)
+            .unwrap_or_default();
+            let prefs = crate::commands::media_ext::language_prefs(
+                &crate::api::innertube::core::locale::content_language(),
+                &original,
+                request.search.audio == "dubbed",
+            );
+            request.audio_langs.get_or_insert(prefs.audio);
+            request.subtitle_langs.get_or_insert(prefs.subtitles);
+        }
         // A host that turns the stream away gets one fresh search before the job gives up.
         let mut searched_again = false;
         loop {
@@ -366,6 +384,12 @@ impl TitleDownloads {
                 Err(Failure::Blocked) if !searched_again => {
                     searched_again = true;
                     request.pick = None;
+                    // A host that just refused may be rate limiting; asking again at once only
+                    // renews that.
+                    tokio::select! {
+                        () = tokio::time::sleep(BLOCKED_WAIT) => {}
+                        stop = wait_for_stop(control) => return Err(Failure::Stopped(stop)),
+                    }
                     saved = store::jobs(&env.pool)
                         .await
                         .ok()
@@ -439,7 +463,7 @@ impl TitleDownloads {
                         hls_session: &session,
                         stream_subtitles: &candidate.stream.subtitles,
                         renditions: &plan.subtitles,
-                        langs: &request.subtitle_langs,
+                        langs: request.subtitle_langs.as_deref().unwrap_or_default(),
                         origin_ms: done.origin_ms,
                         control,
                     },
@@ -490,7 +514,7 @@ impl TitleDownloads {
                         hls_session: &session,
                         stream_subtitles: &candidate.stream.subtitles,
                         renditions: &[],
-                        langs: &request.subtitle_langs,
+                        langs: request.subtitle_langs.as_deref().unwrap_or_default(),
                         origin_ms: 0,
                         control,
                     },
@@ -748,7 +772,8 @@ pub async fn remove_files(record: &TitleDownload) {
     {
         let _ = tokio::fs::remove_file(art).await;
     }
-    // `Season 01`, then the show's or movie's folder, then `Shows` or `Movies`, while empty.
+    // `Season 01`, then the show's or movie's folder, while empty; `Shows` and `Movies` keep
+    // their marker.
     let mut dir = file.parent();
     for _ in 0..3 {
         let Some(current) = dir else {
@@ -777,7 +802,12 @@ pub async fn stem_for(
     tokio::fs::create_dir_all(&root)
         .await
         .map_err(|e| format!("Could not create the download folder: {e}"))?;
-    let _ = tokio::fs::write(root.join(paths::MARKER), b"").await;
+    for folder in paths::KIND_FOLDERS {
+        let dir = root.join(folder);
+        if tokio::fs::create_dir_all(&dir).await.is_ok() {
+            let _ = tokio::fs::write(dir.join(paths::MARKER), b"").await;
+        }
+    }
     let episode = match TitleId::parse(media_id) {
         Some(TitleId::Episode {
             season, episode, ..

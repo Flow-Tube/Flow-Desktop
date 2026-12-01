@@ -133,6 +133,7 @@ file	logs	DEVICE	-	Diagnostics and logs are device-wide
 file	lyrics	CACHE	-	Shared content cache keyed by video id
 file	download_covers	DEVICE	-	Belongs to download rows
 file	download_subtitles	DEVICE	-	Belongs to download rows
+file	title_downloads	DEVICE	-	Artwork kept with Movies & TV download rows
 file	custom.css	DEVICE	-	Shared theme library; the chosen theme is per profile
 file	.window-state.json	DEVICE	-	Window size and position
 file	startup_state.json	DEVICE	-	Linux startup tiers, read before any profile is known
@@ -146,6 +147,7 @@ keychain	LASTFM_OWN_KEY	DEFAULT_ONLY	private	Legacy entry migrated into Default'
 dir_site	src/commands/diagnostics.rs	DEVICE	-	Logs folder
 dir_site	src/commands/downloads/sidecars.rs	DEVICE	-	download_covers
 dir_site	src/commands/downloads/subtitles.rs	DEVICE	-	download_subtitles
+dir_site	src/media_ext/download/manager.rs	DEVICE	-	title_downloads
 dir_site	src/commands/lyrics.rs	CACHE	-	lyrics cache
 dir_site	src/commands/theme.rs	DEVICE	-	custom.css
 dir_site	src/lib.rs	PROFILE	-	Logs, visitor identity and the database
@@ -171,4 +173,6 @@ table	ext_repo	DEVICE	-	Movies & TV source lists and their pinned signing keys; 
 table	ext_stats	DEVICE	-	How often each extension found something, for ranking sources
 table	ext_installed	DEVICE	-	Extensions installed from those lists, with their on/off state and order
 table	stremio_addon	DEVICE	-	Stremio add-ons added as Movies & TV sources; their links can hold the user's own keys
+table	title_downloads	DEVICE	-	Saved movies and episodes are files on this computer, shared by every profile
+table	title_download_jobs	DEVICE	-	Unfinished Movies & TV downloads and how far their files got
 table	titles_cache	CACHE	-	Public TMDB responses; kept in each profile's file

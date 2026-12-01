@@ -51,12 +51,14 @@ pub struct DownloadRequest {
     pub max_height: u32,
     #[serde(default)]
     pub pick: Option<Pick>,
-    /// Audio languages to prefer when a stream has several, best first.
+    /// Audio languages to prefer when a stream has several, best first; the viewer's usual
+    /// choice (as the player ranks streams) when not given.
     #[serde(default)]
-    pub audio_langs: Vec<String>,
-    /// Languages whose subtitles are saved; forced subtitles in them too.
+    pub audio_langs: Option<Vec<String>>,
+    /// Languages whose subtitles are saved, forced ones included; the viewer's languages when not
+    /// given, none when empty.
     #[serde(default)]
-    pub subtitle_langs: Vec<String>,
+    pub subtitle_langs: Option<Vec<String>>,
     #[serde(default)]
     pub external_subtitles: Vec<ExternalSubtitle>,
     /// A chosen downloads folder; the default one otherwise.

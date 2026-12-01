@@ -24,8 +24,10 @@ use crate::media_ext::playback::fetch;
 use crate::media_ext::playback::{Fixes, Session, StreamKind};
 use crate::media_ext::resolve::{self, Candidate};
 
-/// Segments fetched at once for one download.
-const IN_FLIGHT: usize = 3;
+/// Video and audio segments fetched at once for one download, about what a player asks for.
+/// Hosts such as Vixcloud refuse a client that pulls harder (seen with three of each).
+const VIDEO_IN_FLIGHT: usize = 2;
+const AUDIO_IN_FLIGHT: usize = 1;
 /// How often the file's progress is saved.
 const CHECKPOINT_EVERY: Duration = Duration::from_secs(5);
 /// How long a stream search may take before the best found so far is used.
@@ -320,7 +322,11 @@ pub async fn plan_hls(
         plan.bandwidth = variant.bandwidth;
         plan.height = (variant.height > 0).then_some(variant.height);
         if let Some(group) = &variant.audio
-            && let Some(rendition) = hls::choose_audio(&master, group, &request.audio_langs)
+            && let Some(rendition) = hls::choose_audio(
+                &master,
+                group,
+                request.audio_langs.as_deref().unwrap_or_default(),
+            )
         {
             plan.audio_lang = rendition.lang.clone().or(plan.audio_lang);
             if let Some(uri) = &rendition.uri {
@@ -329,10 +335,14 @@ pub async fn plan_hls(
             }
         }
         if let Some(group) = &variant.subtitles {
-            plan.subtitles = hls::choose_subtitles(&master, group, &request.subtitle_langs)
-                .into_iter()
-                .cloned()
-                .collect();
+            plan.subtitles = hls::choose_subtitles(
+                &master,
+                group,
+                request.subtitle_langs.as_deref().unwrap_or_default(),
+            )
+            .into_iter()
+            .cloned()
+            .collect();
         }
         text(&get_ok(session, &variant.uri, None, control).await?)
     } else {
@@ -406,6 +416,7 @@ struct Ahead {
     keys: Keys,
     control: Arc<Control>,
     segments: Arc<Vec<Segment>>,
+    in_flight: usize,
     next_spawn: usize,
     queue: std::collections::VecDeque<(usize, SegmentTask)>,
 }
@@ -417,19 +428,21 @@ impl Ahead {
         control: Arc<Control>,
         segments: &[Segment],
         start: usize,
+        in_flight: usize,
     ) -> Self {
         Self {
             session,
             keys,
             control,
             segments: Arc::new(segments.to_vec()),
+            in_flight,
             next_spawn: start,
             queue: std::collections::VecDeque::new(),
         }
     }
 
     fn fill(&mut self) {
-        while self.queue.len() < IN_FLIGHT && self.next_spawn < self.segments.len() {
+        while self.queue.len() < self.in_flight && self.next_spawn < self.segments.len() {
             let index = self.next_spawn;
             let (session, keys, control, segments) = (
                 self.session.clone(),
@@ -613,7 +626,7 @@ pub async fn save_hls(job: HlsJob<'_>) -> Result<HlsDone, Failure> {
             media,
             starts,
             first,
-            Reader::new(request.audio_langs.clone()),
+            Reader::new(request.audio_langs.clone().unwrap_or_default()),
         )
     });
     let keys: Keys = Arc::default();
@@ -624,6 +637,7 @@ pub async fn save_hls(job: HlsJob<'_>) -> Result<HlsDone, Failure> {
             control.clone(),
             &media.segments,
             *first,
+            AUDIO_IN_FLIGHT,
         )
     });
     // Muxed audio after the last written video comes from the segment before; read it again.
@@ -638,13 +652,14 @@ pub async fn save_hls(job: HlsJob<'_>) -> Result<HlsDone, Failure> {
         Ordering::Relaxed,
     );
     meter.set_status(Status::Downloading);
-    let mut reader = Reader::new(request.audio_langs.clone());
+    let mut reader = Reader::new(request.audio_langs.clone().unwrap_or_default());
     let mut fetches = Ahead::new(
         session.clone(),
         keys.clone(),
         control.clone(),
         segments,
         first,
+        VIDEO_IN_FLIGHT,
     );
     let mut saved_at = Instant::now();
     let mut formats: (Option<String>, Option<String>, Option<u32>) = (None, None, None);

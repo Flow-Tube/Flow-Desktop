@@ -1,12 +1,16 @@
-//! Where a download goes and what it is called: the layout Plex, Jellyfin and Kodi read, under a
-//! folder of its own that the folder library knows to skip.
+//! Where a download goes and what it is called: the layout Plex, Jellyfin and Kodi read. The
+//! `Movies` and `Shows` folders hold a `.nomedia` file, which the folder library already skips,
+//! so downloads aren't listed there a second time.
 
 use std::path::{Path, PathBuf};
 
 use crate::commands::downloads::naming::sanitize_file_stem;
 
-/// The folder library skips any folder holding this file, so downloads aren't listed twice.
-pub const MARKER: &str = ".flow-movies-tv";
+/// The folder library skips any folder holding this file (`local_media::scan::walk`).
+pub const MARKER: &str = ".nomedia";
+/// Flow's own folders under the downloads root; only these get the marker, never a folder the
+/// user chose, which may hold other videos.
+pub const KIND_FOLDERS: [&str; 2] = ["Movies", "Shows"];
 /// Unfinished files end in this, distinct from `YouTube` downloads' `.flowpart`.
 pub const PART_SUFFIX: &str = "flowtitlepart";
 const ROOT_NAME: &str = "Flow Movies & TV";
@@ -45,14 +49,14 @@ fn with_year(title: &str, year: Option<i32>) -> String {
 pub fn stem(root: &Path, naming: &Naming) -> PathBuf {
     let named = sanitize_file_stem(&with_year(naming.title, naming.year));
     match naming.episode {
-        None => root.join("Movies").join(&named).join(&named),
+        None => root.join(KIND_FOLDERS[0]).join(&named).join(&named),
         Some((season, episode, name)) => {
             let mut file = format!("{named} - S{season:02}E{episode:02}");
             if let Some(name) = name.map(str::trim).filter(|n| !n.is_empty()) {
                 file.push_str(" - ");
                 file.push_str(name);
             }
-            root.join("Shows")
+            root.join(KIND_FOLDERS[1])
                 .join(&named)
                 .join(format!("Season {season:02}"))
                 .join(sanitize_file_stem(&file))

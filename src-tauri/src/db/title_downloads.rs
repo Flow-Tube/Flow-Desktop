@@ -113,6 +113,17 @@ pub async fn delete(pool: &SqlitePool, media_id: &str) -> AppResult<()> {
     Ok(())
 }
 
+/// Movies and episodes this profile marked watched before `cutoff_ms`. Progress belongs to the
+/// profile, so this reads the profile's own database.
+pub async fn watched_before(profile_pool: &SqlitePool, cutoff_ms: i64) -> AppResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT media_id FROM title_progress WHERE watched = 1 AND updated_at < ?",
+    )
+    .bind(cutoff_ms)
+    .fetch_all(profile_pool)
+    .await?)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct JobRow {
     pub id: String,

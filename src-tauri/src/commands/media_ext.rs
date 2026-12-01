@@ -175,7 +175,7 @@ pub async fn media_ext_update(
 pub struct ResolveOptions {
     pub(crate) max_height: u32,
     /// `original` or `dubbed`.
-    audio: String,
+    pub(crate) audio: String,
     /// What this device's player decodes beyond H.264.
     hevc: bool,
     av1: bool,
@@ -193,7 +193,7 @@ pub struct ResolveOptions {
 
 /// Audio in the title's original language (then the viewer's), unless the viewer prefers dubs;
 /// subtitles in the viewer's language, then English.
-fn language_prefs(content_language: &str, original: &str, dubbed: bool) -> Prefs {
+pub(crate) fn language_prefs(content_language: &str, original: &str, dubbed: bool) -> Prefs {
     let primary = |tag: &str| {
         tag.split('-')
             .next()

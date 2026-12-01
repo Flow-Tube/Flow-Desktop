@@ -491,3 +491,20 @@ pub async fn titles_download_open(
         source: record.source,
     })
 }
+
+/// Deletes saved titles watched more than a day ago (the "Delete after watching" setting).
+/// Returns how many were deleted.
+#[tauri::command]
+pub async fn titles_download_cleanup_watched(pool: State<'_, SqlitePool>) -> CommandResult<usize> {
+    const KEEP_AFTER_WATCHED_MS: i64 = 24 * 60 * 60 * 1000;
+    let watched = store::watched_before(&pool, now_ms() - KEEP_AFTER_WATCHED_MS).await?;
+    let mut deleted = 0;
+    for media_id in watched {
+        if let Some(record) = store::get(&pool, &media_id).await? {
+            manager::remove_files(&record).await;
+            store::delete(&pool, &media_id).await?;
+            deleted += 1;
+        }
+    }
+    Ok(deleted)
+}

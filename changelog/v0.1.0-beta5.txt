@@ -32,6 +32,8 @@ HOME AND RECOMMENDATIONS
 - When Home can't load and has nothing saved, it now lists your downloaded videos and songs under the error, so there is still something to play offline.
 - When the connection comes back, Home offers Back online · Refresh above the cards instead of swapping them while you read. A Home that failed with nothing on screen loads by itself.
 - When Home or a chip can't load, it now says why: YouTube blocking your network, a bot check or a rate limit get their own message and what to try (#770). Check your connection is kept for when Flow is really offline.
+- Refreshing Home now brings new videos and new Shorts (#785). Refresh, or clicking Home at the top of the page, asks YouTube for new related videos instead of reusing lists up to 45 minutes old, and the Shorts shelf loads again with the feed.
+- Videos you just saw on Home go behind new ones after a refresh, instead of all coming back whenever fewer than 20 new videos were found. Refreshing again within a minute reorders what Flow already has without asking YouTube again.
 
 SEARCH
 - Search suggestions keep up with typing. A space after a word no longer asks YouTube again, and a request that fails or takes longer than 2 seconds leaves the rows you had instead of an empty list.
@@ -44,6 +46,8 @@ SEARCH
 - The music pages say when you are offline, rate limited or stopped by a bot check, instead of showing the error text from YouTube's servers.
 - Long searches work, such as a full homework question pasted into the search box (#778). Flow refused anything over 200 characters. YouTube searches now take up to 3,000 characters and YouTube Music searches up to 5,000, and any text past that is left out instead of showing an error.
 - Search suggestions stop after 100 characters, where YouTube's suggestion server stops answering, instead of asking it on every key.
+- Settings > Search and history now has three pause switches, all off by default: Pause watch history, Pause search history and Pause search suggestions (#784). They replace Save search history and Search suggestions, and your choices carry over.
+- Pausing search history now stops new searches being saved and keeps your past searches listed until you clear them. Turning saving off used to hide them all.
 
 SUBSCRIPTIONS AND CHANNELS
 - Subscriptions opens on its first 120 videos and adds more as you scroll, instead of drawing up to 1500 cards at once. Coming back to the page returns to where you were.
@@ -71,6 +75,7 @@ CARDS
 - See all, Show all and View all on every shelf are now a rounded button, as on the Library page. More like this in a card's menu has a thumbs up icon instead of sparkles.
 
 PLAYER
+- Show YouTube's AI summaries, in Settings > Player and off by default, puts the summary YouTube writes for some videos at the top of the description, marked as AI-written with YouTube's own warning (#779). It comes with the video's page, so nothing more is sent to YouTube or anyone else.
 - The description is laid out like Flow for Android's: the likes, views and date as three tiles, the text with YouTube's own formatting, links to other videos as cards, then hashtags, credited songs, how the video was made, Chapters and Transcript rows that open their panel, the channel with its links, and the tags.
 - Links in descriptions and comments look like Android's: channel and site links sit on rounded chips with the site's icon, moments and hashtags are bold, and web links are underlined.
 - Settings > Player > Tint the description colors the description's cards and links from the video's thumbnail. It is off by default.
@@ -112,6 +117,8 @@ COMMENTS
 - Timed now opens with YouTube's own Timed list in one request, about a third of a second in a test, where it used to read up to 16 pages. Each comment sits at the time YouTube gives it. Videos without such a list still read pages as before.
 - Shorts comments now load from the Short's own comment panel instead of its full watch page, as Flow for Android does. A Short without that panel still loads through the watch page.
 - More comments load as you scroll to the end of the list, with Retry if a page fails. Timed keeps its Load more button.
+- Comments can now be searched (#782). Type in the field above the list to keep only the comments whose text or author has every word, with what was found marked. Case and accents don't matter, and "quoted words" are found together. A comment with a matching reply you opened stays too.
+- YouTube has no comment search, so Flow searches the comments it has loaded. Keep searching reads up to 25 more pages, about 500 comments, and stops early once it finds 20 more.
 
 MUSIC
 - Fixed the full music player sliding under the title bar on Windows and Linux and leaving a coloured strip along the bottom of the window (#693). It now opens just below the title bar and fills the rest of the window.
@@ -176,6 +183,10 @@ FIXES
 - Undoing a deleted note now always wins over the deletion, even when both happen in the same instant.
 - Fixed a possible freeze after hours of use when Flow was started by a launcher that never reads its output.
 - Extension settings such as Discord presence, SponsorBlock and DeArrow now start with their saved values at launch and after a sync. A second load that started while the first was still running used to read the defaults (#763).
+- Changing the content country now builds Home again with searches in the new country, instead of showing the feed from before for up to half an hour (#786). Its description now says what it changes: Explore and charts follow it, while YouTube picks related videos and search results from your connection's location.
+- Changing the country in Explore now reloads the destination you are on, instead of keeping a tab or See all list from the old country.
+- Changing the proxy now starts a new anonymous visitor identity, since the old one carries the country of the network it was made on.
+- Reporting an AI channel now works for channels whose handle is one or two characters long, as many Chinese, Japanese and Korean channels have (#2515 on Flow for Android).
 
 UNDER THE HOOD
 - The check for a video's paid promotion label now asks YouTube for only the two fields it reads, as it was meant to. A missing separator in the request address made YouTube send the whole player answer, about 238 KB, where 37 bytes do.

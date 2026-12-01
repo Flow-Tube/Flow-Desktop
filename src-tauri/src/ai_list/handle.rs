@@ -7,7 +7,7 @@ use icu_properties::props::GeneralCategory;
 use unicode_normalization::UnicodeNormalization;
 
 const MAX_LENGTH: usize = 64;
-const MIN_REPORT_LENGTH: usize = 3;
+const MIN_REPORT_LENGTH: usize = 1;
 const MAX_REPORT_LENGTH: usize = 30;
 const FORBIDDEN: [char; 5] = ['/', '%', '?', '#', '@'];
 const REPORT_PUNCTUATION: [char; 4] = ['_', '-', '.', '·'];
@@ -30,7 +30,8 @@ pub fn normalize(input: &str) -> Option<String> {
 }
 
 /// The handle as a report names it, `@Name` in its own case, or `None` when it is not one AiSList
-/// takes: 3 to 30 letters, digits, marks, `_`, `-`, `.` or `·` after the `@`, as YouTube allows.
+/// takes: up to 30 letters, digits, marks, `_`, `-`, `.` or `·` after the `@`. CJK handles can be
+/// a single character.
 #[must_use]
 pub fn for_report(input: &str) -> Option<String> {
     let handle: String = percent_decode(extract(trim_js(input))).nfc().collect();
@@ -211,8 +212,18 @@ mod tests {
     }
 
     #[test]
+    fn a_report_keeps_short_handles_as_cjk_channels_have_them() {
+        assert_eq!(for_report("@寂鳶").as_deref(), Some("@寂鳶"));
+        assert_eq!(for_report("/@%E5%AF%82%E9%B3%B6").as_deref(), Some("@寂鳶"));
+        assert_eq!(for_report("@거위").as_deref(), Some("@거위"));
+        assert_eq!(for_report("@鳶").as_deref(), Some("@鳶"));
+        assert_eq!(for_report("@ab").as_deref(), Some("@ab"));
+    }
+
+    #[test]
     fn a_report_refuses_what_youtube_would_not_take_as_a_handle() {
-        assert_eq!(for_report("@ab"), None);
+        assert_eq!(for_report("@"), None);
+        assert_eq!(for_report(""), None);
         assert_eq!(for_report(&format!("@{}", "a".repeat(31))), None);
         assert_eq!(for_report("@has space"), None);
         assert_eq!(for_report("@emoji😀"), None);

@@ -537,6 +537,8 @@ pub struct Request {
     /// Enabled Stremio add-ons, asked after the extensions.
     pub addons: Vec<Addon>,
     pub stats: HashMap<String, SourceStats>,
+    /// Leave out providers made only for languages the search doesn't want (`prefs`).
+    pub my_languages_only: bool,
     /// Results larger than this are left out, when known.
     pub max_size_bytes: Option<u64>,
     pub prefs: Prefs,
@@ -620,6 +622,37 @@ fn split(extensions: &[Loaded], addons: Vec<Addon>, stats: &HashMap<String, Sour
         hosts,
         origins,
     }
+}
+
+/// Whether a provider covers a language the search wants: any of its declared languages matches
+/// one in `wanted` by primary subtag. A provider that declares none may carry anything.
+fn speaks(declared: &[String], wanted: &[String]) -> bool {
+    let primary = |tag: &str| {
+        tag.split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+    };
+    declared.is_empty()
+        || declared
+            .iter()
+            .any(|lang| wanted.iter().any(|want| primary(lang) == primary(want)))
+}
+
+/// Drops the providers that cover only languages the search doesn't want.
+fn leave_out_other_languages(request: &mut Request) {
+    let wanted: Vec<String> = request
+        .prefs
+        .audio
+        .iter()
+        .chain(&request.prefs.subtitles)
+        .cloned()
+        .collect();
+    let before = request.extensions.len();
+    request.extensions.retain(|loaded| {
+        loaded.kind != Kind::Provider || speaks(&loaded.script.manifest.languages, &wanted)
+    });
+    tracing::info!(target: "flow_desktop::media_ext", skipped = before - request.extensions.len(), ?wanted, "left out sources in other languages");
 }
 
 /// The order providers are asked in: those that have found streams here first, most reliable and
@@ -847,12 +880,15 @@ fn note_failure(provider: &Ext, error: ExtError, failures: &mut Vec<CallFailure>
 
 async fn run(
     resolve_id: String,
-    request: Request,
+    mut request: Request,
     resolution: &Resolution,
     caller: Arc<dyn Caller>,
     record: Arc<Record>,
     send: Arc<Sink>,
 ) {
+    if request.my_languages_only {
+        leave_out_other_languages(&mut request);
+    }
     let Split {
         providers,
         hosts,

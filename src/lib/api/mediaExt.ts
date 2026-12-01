@@ -235,7 +235,7 @@ export type AudioPreference = "original" | "dubbed";
 /** Asks every enabled source for a movie or episode; updates arrive as each one answers. */
 export async function resolveStreams(
   id: string,
-  options: { maxHeight: number; audio: AudioPreference; maxSizeGb: number } & TitleDecoders,
+  options: { maxHeight: number; audio: AudioPreference; maxSizeGb: number; myLanguagesOnly: boolean } & TitleDecoders,
   onUpdate: (update: ResolveUpdate) => void,
 ): Promise<string> {
   const { Channel } = await import("@tauri-apps/api/core");

@@ -301,6 +301,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_titles_autoplay", summary: "settings_titles_autoplay_desc", keywords: ["movies", "tv", "source", "stream"] },
     { title: "settings_titles_max_height", summary: "settings_titles_max_height_desc", keywords: ["movies", "tv", "quality", "resolution", "1080p", "4k"] },
     { title: "settings_titles_max_size", summary: "settings_titles_max_size_desc", keywords: ["size", "gigabytes", "torrent", "file", "stremio"] },
+    { title: "settings_titles_my_languages", summary: "settings_titles_my_languages_desc", keywords: ["movies", "tv", "sources", "extensions", "language", "faster", "speed"] },
     { title: "settings_titles_audio", summary: "settings_titles_audio_desc", keywords: ["movies", "tv", "dub", "dubbed", "original", "language", "audio", "subtitles"] },
   ]),
   ...rows("network", [

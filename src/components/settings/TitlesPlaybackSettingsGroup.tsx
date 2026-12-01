@@ -14,6 +14,7 @@ export function TitlesPlaybackSettingsGroup() {
   const [maxHeight, setMaxHeight] = usePreference(SETTINGS.TITLES_MAX_HEIGHT, "1080");
   const [audio, setAudio] = usePreference(SETTINGS.TITLES_AUDIO, "original");
   const [maxSize, setMaxSize] = usePreference(SETTINGS.TITLES_MAX_SIZE_GB, "0");
+  const [myLanguages, setMyLanguages] = useBoolPref(SETTINGS.TITLES_SOURCES_MY_LANGUAGES, true);
   if (!enabled) return null;
   return (
     <SettingsGroup title={getString("settings_group_titles")}>
@@ -46,6 +47,9 @@ export function TitlesPlaybackSettingsGroup() {
             label: value === "0" ? getString("settings_titles_max_size_any") : getString("titles_size_gb", value),
           }))}
         />
+      </SettingItem>
+      <SettingItem title={getString("settings_titles_my_languages")} description={getString("settings_titles_my_languages_desc")}>
+        <ToggleSwitch checked={myLanguages} onChange={setMyLanguages} />
       </SettingItem>
     </SettingsGroup>
   );

@@ -4056,6 +4056,8 @@
   "settings_titles_max_size": "Largest file",
   "settings_titles_max_size_desc": "Leave out streams and downloads larger than this, when the source says how large they are.",
   "settings_titles_max_size_any": "Any size",
+  "settings_titles_my_languages": "Only ask sources in my languages",
+  "settings_titles_my_languages_desc": "Skips sources made for other languages, unless one is the title's original language. Sources that don't say which languages they cover are always asked. Finds streams faster with many sources on.",
   "stremio_addons": "Stremio add-ons",
   "stremio_notice": "Add a Stremio add-on by pasting its install link (it ends in manifest.json). Flow asks it for streams by IMDb id. Its link can hold your own settings and keys, so it stays on this device and is never synced.",
   "stremio_add_placeholder": "https://…/manifest.json",

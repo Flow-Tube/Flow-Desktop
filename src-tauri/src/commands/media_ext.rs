@@ -186,6 +186,9 @@ pub struct ResolveOptions {
     /// Results larger than this many gigabytes are left out; 0 keeps them all.
     #[serde(default)]
     max_size_gb: u32,
+    /// Skip sources whose every language is one the search doesn't want.
+    #[serde(default)]
+    my_languages_only: bool,
 }
 
 /// Audio in the title's original language (then the viewer's), unless the viewer prefers dubs;
@@ -246,6 +249,7 @@ pub async fn media_ext_resolve(
         extensions,
         addons,
         stats,
+        my_languages_only: options.my_languages_only,
         max_size_bytes: (options.max_size_gb > 0)
             .then(|| u64::from(options.max_size_gb) * 1_000_000_000),
         prefs: Prefs {

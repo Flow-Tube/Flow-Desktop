@@ -53,6 +53,7 @@ async fn resolve(media_id: &str, extensions: Vec<Loaded>) -> Run {
             extensions,
             addons: Vec::new(),
             stats: HashMap::new(),
+            my_languages_only: false,
             max_size_bytes: None,
             prefs: prefs(),
             decoders: check::Decoders::default(),
@@ -232,6 +233,7 @@ async fn stremio_addons_add_streams_and_external_results() {
             extensions: Vec::new(),
             addons: vec![addon],
             stats: HashMap::new(),
+            my_languages_only: false,
             max_size_bytes: Some(10_000_000_000),
             prefs: prefs(),
             decoders: check::Decoders::default(),
@@ -293,4 +295,18 @@ fn providers_with_a_record_are_asked_first() {
         .collect();
     // Reliable and quick, reliable and slow, mostly failing, never heard from, only failing.
     assert_eq!(order, ["p.d", "p.c", "p.e", "p.b", "p.a"]);
+}
+
+#[test]
+fn sources_in_other_languages_are_left_out() {
+    let wanted = ["ja".to_string(), "en".to_string()];
+    let langs = |l: &[&str]| l.iter().map(|s| (*s).to_string()).collect::<Vec<_>>();
+    assert!(
+        speaks(&langs(&[]), &wanted),
+        "a source that doesn't say may carry anything"
+    );
+    assert!(speaks(&langs(&["it", "en"]), &wanted));
+    assert!(speaks(&langs(&["EN-us"]), &wanted));
+    assert!(!speaks(&langs(&["es", "es-419"]), &wanted));
+    assert!(!speaks(&langs(&["de"]), &wanted));
 }

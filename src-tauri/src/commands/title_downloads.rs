@@ -418,3 +418,76 @@ async fn hls_options(
     }
     Ok(())
 }
+
+/// A saved title opened for the player: the stream, and what the player shows offline.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedDownload {
+    stream: crate::media_ext::playback::OpenedStream,
+    /// Skip marks found when it was saved.
+    skips: serde_json::Value,
+    source: String,
+}
+
+/// Plays a saved title from disk through the `/mext/` route: no search, no network.
+#[tauri::command]
+pub async fn titles_download_open(
+    media_id: String,
+    pool: State<'_, SqlitePool>,
+    streaming: State<'_, StreamingManager>,
+) -> CommandResult<OpenedDownload> {
+    downloadable(&media_id)?;
+    let record = store::get(&pool, &media_id)
+        .await?
+        .ok_or_else(|| AppError::Validation("That download is gone".into()))?;
+    let path = Path::new(&record.file_path);
+    if !path.is_file() {
+        return Err(
+            AppError::LocalFileMissing("The downloaded file isn't there any more".into()).into(),
+        );
+    }
+    let port = streaming.get_port();
+    let (token, url, kind) =
+        crate::media_ext::playback::saved::open(path, &record.layout, &record.container, port)
+            .await
+            .map_err(AppError::Streaming)?;
+    let saved: Vec<crate::media_ext::download::job::SavedSubtitle> =
+        serde_json::from_str(&record.subtitles_json).unwrap_or_default();
+    let mut subtitles = Vec::new();
+    for subtitle in saved {
+        let file = std::path::PathBuf::from(&subtitle.path);
+        let vtt = tokio::task::spawn_blocking(move || {
+            crate::local_media::subtitles::read_as_vtt(&file, None)
+        })
+        .await
+        .ok()
+        .flatten();
+        if let Some(vtt) = vtt {
+            let token = crate::media_ext::playback::register_inline(
+                vtt.into_bytes(),
+                "text/vtt; charset=utf-8",
+            );
+            subtitles.push(crate::media_ext::playback::OpenedSubtitle {
+                url: format!("http://127.0.0.1:{port}/mext/{token}"),
+                lang: Some(subtitle.lang).filter(|l| !l.is_empty()),
+                label: Some(subtitle.label).filter(|l| !l.is_empty()),
+                default: false,
+                forced: subtitle.forced,
+            });
+        }
+    }
+    Ok(OpenedDownload {
+        stream: crate::media_ext::playback::OpenedStream {
+            token,
+            url,
+            kind,
+            label: "Downloaded".into(),
+            height: record.height.and_then(|h| u32::try_from(h).ok()),
+            audio_langs: record.audio_lang.into_iter().collect(),
+            subtitles,
+        },
+        skips: serde_json::from_str(&record.skips_json)
+            .unwrap_or(serde_json::Value::Array(Vec::new())),
+        source: record.source,
+    })
+}

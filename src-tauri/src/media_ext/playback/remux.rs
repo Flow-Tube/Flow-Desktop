@@ -131,6 +131,21 @@ pub(crate) async fn serve<W: AsyncWrite + Unpin>(
             return relay::write_failure(out, &Failure::gateway(why)).await;
         }
     };
+    match entry.source() {
+        Ok(source) => serve_parts(out, &remux, &source, token, part, head_only).await,
+        Err(why) => relay::write_failure(out, &Failure::gateway(why)).await,
+    }
+}
+
+/// The playlist, the init segment or one fragment of a prepared remux, read from `source`.
+pub(crate) async fn serve_parts<W: AsyncWrite + Unpin, S: mkv::Source>(
+    out: &mut W,
+    remux: &Remuxer,
+    source: &S,
+    token: &str,
+    part: Option<&str>,
+    head_only: bool,
+) -> std::io::Result<()> {
     match part.unwrap_or("index.m3u8") {
         "index.m3u8" => {
             let playlist = remux.playlist(|part| format!("/mext/{token}?part={part}"));
@@ -159,11 +174,7 @@ pub(crate) async fn serve<W: AsyncWrite + Unpin>(
                 )
                 .await;
             };
-            let fragment = match entry.source() {
-                Ok(source) => remux.segment(&source, index).await,
-                Err(why) => Err(why),
-            };
-            match fragment {
+            match remux.segment(source, index).await {
                 Ok(bytes) => relay::write_full(out, 200, "video/mp4", &bytes, head_only).await,
                 Err(why) => relay::write_failure(out, &Failure::gateway(why)).await,
             }

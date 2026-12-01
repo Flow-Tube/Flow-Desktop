@@ -7,6 +7,7 @@ pub mod hls;
 pub mod mkv;
 pub mod relay;
 pub mod remux;
+pub(crate) mod saved;
 pub mod subtitles;
 pub mod warm;
 
@@ -192,6 +193,8 @@ pub(crate) enum Entry {
         body: warm::Warm,
         content_type: String,
     },
+    /// A download played from disk.
+    Saved(saved::Saved),
 }
 
 struct Slot {

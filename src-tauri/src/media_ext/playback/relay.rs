@@ -55,7 +55,7 @@ fn reason(status: u16) -> &'static str {
         .unwrap_or("Unknown")
 }
 
-async fn write_head<W: AsyncWrite + Unpin>(
+pub(super) async fn write_head<W: AsyncWrite + Unpin>(
     out: &mut W,
     status: u16,
     headers: &[(&str, String)],
@@ -146,6 +146,7 @@ pub async fn serve<W: AsyncWrite + Unpin>(
         },
         Entry::Stream(session) => relay(out, session, target, range, head_only).await,
         Entry::Remux(remux) => super::remux::serve(out, remux, token, part, head_only).await,
+        Entry::Saved(saved) => super::saved::serve(out, saved, token, part, range, head_only).await,
     }
 }
 

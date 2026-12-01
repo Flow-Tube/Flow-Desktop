@@ -4279,6 +4279,7 @@
   "titles_diag_found_one": "%d stream",
   "titles_diag_found_other": "%d streams",
   "titles_diag_found_external": "%d streams, %d for another app",
+  "titles_diag_external_only": "%d for another app",
   "titles_diag_nothing": "Nothing for this title",
   "titles_diag_timed_out": "Ran out of time",
   "titles_diag_failed": "Failed: %s",

@@ -6,9 +6,10 @@ const seconds = (ms: number) => (ms / 1000).toFixed(1);
 export function outcomeText(outcome: SourceOutcome): string {
   switch (outcome.kind) {
     case "found":
-      return outcome.external > 0
-        ? getString("titles_diag_found_external", outcome.streams, outcome.external)
-        : getPlural("titles_diag_found", outcome.streams);
+      if (outcome.external === 0) return getPlural("titles_diag_found", outcome.streams);
+      return outcome.streams === 0
+        ? getString("titles_diag_external_only", outcome.external)
+        : getString("titles_diag_found_external", outcome.streams, outcome.external);
     case "nothing":
       return getString("titles_diag_nothing");
     case "timedOut":

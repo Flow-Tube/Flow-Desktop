@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { normalizeBackendError, type BackendApiError } from "../api/errors";
 import { cancelResolve, resolveStreams, type ResolveUpdate } from "../api/mediaExt";
+import { letGo, takePrefetch } from "./streamPrefetch";
 import type { SearchOptions } from "./useSearchOptions";
 
 export interface TitleStreams {
@@ -13,7 +14,10 @@ export interface TitleStreams {
 }
 
 /** Follows the search for a movie's or episode's streams, and stops it when the caller goes. */
-export function useTitleStreams(mediaId: string | null, options: SearchOptions): TitleStreams {
+export function useTitleStreams(mediaId: string | null, given: SearchOptions): TitleStreams {
+  // A new object with the same values is the same search; starting over would ask every source again.
+  const key = JSON.stringify(given);
+  const options = useMemo(() => JSON.parse(key) as SearchOptions, [key]);
   const [resolveId, setResolveId] = useState<string | null>(null);
   const [update, setUpdate] = useState<ResolveUpdate | null>(null);
   const [error, setError] = useState<BackendApiError | null>(null);
@@ -26,6 +30,21 @@ export function useTitleStreams(mediaId: string | null, options: SearchOptions):
     setResolveId(null);
     setUpdate(null);
     setError(null);
+    // A search the title's page started ahead is followed instead of starting another.
+    const ahead = attempt === 0 ? takePrefetch(mediaId, options) : null;
+    if (ahead) {
+      setResolveId(ahead.resolveId);
+      setUpdate(ahead.update);
+      ahead.listener = (next) => {
+        if (!live) return;
+        setUpdate(next);
+        setResolveId(next.resolveId);
+      };
+      return () => {
+        live = false;
+        letGo(mediaId, options, ahead);
+      };
+    }
     resolveStreams(mediaId, options, (next) => {
       if (live) setUpdate(next);
     })

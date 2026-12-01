@@ -1,16 +1,15 @@
 import { Bookmark, BookmarkCheck, Clapperboard, Info, Play } from "lucide-react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import type { HeroSlide } from "../../../lib/api/titles";
 import { joinIsolated } from "../../../lib/direction";
 import { getPlural, getString } from "../../../lib/i18n/index";
 import { titlePath } from "../../../lib/titles/paths";
 import { useImageFallback } from "../../../lib/useImageFallback";
+import { Button } from "../../ui/Button";
 
 const GENRES_SHOWN = 3;
-/** Tonal buttons over artwork: dark, as the player's are, never a milky glass. */
-const OVER_MEDIA =
-  "inline-flex h-10 items-center gap-2 rounded-full bg-chrome-black/55 px-4 text-sm font-medium text-chrome-white transition-colors duration-200 ease-out hover:bg-chrome-black/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+const FOCUS = "focus-visible:ring-2 focus-visible:ring-primary";
 
 interface HeroSlideViewProps {
   slide: HeroSlide;
@@ -38,6 +37,7 @@ function meta(slide: HeroSlide): string {
 export function HeroSlideView({ slide, current, large, saved, play, onToggleSaved, onTrailer }: HeroSlideViewProps) {
   const backdrop = useImageFallback(large ? [slide.backdropLarge, slide.backdrop] : [slide.backdrop]);
   const logo = useImageFallback([slide.logo]);
+  const navigate = useNavigate();
   return (
     <div
       aria-roledescription="slide"
@@ -59,34 +59,31 @@ export function HeroSlideView({ slide, current, large, saved, play, onToggleSave
         {slide.overview ? <p dir="auto" className="line-clamp-2 text-sm leading-6 text-chrome-white/80 lg:line-clamp-3">{slide.overview}</p> : null}
         <div className="mt-1 flex flex-wrap items-center gap-2">
           {play ? (
-            <button
-              type="button"
-              onClick={play.onPlay}
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-on-primary transition-colors duration-200 ease-out hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-chrome-white active:scale-95"
-            >
+            <Button type="button" onClick={play.onPlay} className={FOCUS}>
               <Play size={18} fill="currentColor" />
               {play.label}
-            </button>
+            </Button>
           ) : null}
-          <Link to={titlePath(slide.kind, slide.tmdb)} className={OVER_MEDIA}>
+          <Button type="button" variant="tonal" onClick={() => navigate(titlePath(slide.kind, slide.tmdb))} className={FOCUS}>
             <Info size={18} />
             {getString("titles_more_info")}
-          </Link>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="tonal"
             onClick={onToggleSaved}
             aria-pressed={saved}
             aria-label={getString(saved ? "titles_in_watchlist" : "titles_add_watchlist")}
             title={getString(saved ? "titles_in_watchlist" : "titles_add_watchlist")}
-            className={`${OVER_MEDIA} w-10 justify-center px-0`}
+            className={`${FOCUS} w-10 px-0`}
           >
             {saved ? <BookmarkCheck className="h-[18px] w-[18px] shrink-0" /> : <Bookmark className="h-[18px] w-[18px] shrink-0" />}
-          </button>
+          </Button>
           {onTrailer ? (
-            <button type="button" onClick={onTrailer} className={OVER_MEDIA}>
+            <Button type="button" variant="tonal" onClick={onTrailer} className={FOCUS}>
               <Clapperboard size={18} />
               {getString("titles_trailer")}
-            </button>
+            </Button>
           ) : null}
         </div>
       </div>

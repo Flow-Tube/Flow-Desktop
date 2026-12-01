@@ -135,7 +135,14 @@ async fn links_go_through_their_host_and_streams_come_back_ranked() {
         .map(|f| (f.source.as_str(), f.kind.as_str()))
         .collect();
     assert_eq!(failed, [("blocked", "extensionBlocked")]);
-    assert_eq!(updates.len(), 4, "one update per provider, then done");
+    // Streams show as they pass their check, before the last source has answered.
+    let before_done = &updates[..updates.len() - 1];
+    assert!(before_done.iter().all(|u| !u.done));
+    assert!(before_done.iter().any(|u| !u.streams.is_empty()));
+    assert!(
+        before_done.iter().map(|u| u.streams.len()).is_sorted(),
+        "streams are only added"
+    );
     let best = candidate(&run.resolve_id, last.streams[0].id).unwrap();
     assert!(best.stream.url.ends_with("/1/1080.m3u8"));
     assert_eq!(best.producer.id, "dev.t.extractor.host");

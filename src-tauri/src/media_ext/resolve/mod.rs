@@ -6,13 +6,15 @@
 pub mod check;
 pub mod ranker;
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use futures_util::stream::{FuturesUnordered, StreamExt as _};
 use serde::Serialize;
 use tokio::sync::Semaphore;
+use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::task::JoinSet;
 
 use super::error::{ErrorKind, ExtError};
@@ -102,6 +104,14 @@ enum Checked {
     Dropped,
 }
 
+/// One result as soon as it is known, so the list fills while slower links are still followed.
+enum Event {
+    Stream(Box<FoundStream>),
+    External(Vec<External>),
+}
+
+type Report = UnboundedSender<(Arc<Ext>, Event)>;
+
 /// A provider's answer: streams that play here, and results for an external player.
 #[derive(Clone, Default)]
 struct Batch {
@@ -161,7 +171,7 @@ pub struct CallFailure {
     pub kind: String,
 }
 
-/// Sent after each provider finishes, and once more with `done` set.
+/// Sent as streams pass their check and sources finish, and once more with `done` set.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolveUpdate {
@@ -288,6 +298,7 @@ struct Chain<'a> {
     /// Wanted audio languages, for picking an MKV's track.
     audio: &'a [String],
     record: &'a Record,
+    report: &'a Report,
 }
 
 impl Chain<'_> {
@@ -310,47 +321,51 @@ impl Chain<'_> {
         result
     }
 
-    /// A provider's streams, its links followed through the video hosts.
+    /// A provider's streams, its links followed through the video hosts. Each stream is checked
+    /// as soon as it is found and reported once it passes, while other links are still followed.
     async fn provider(&self, provider: &Arc<Ext>, media: &str) -> Result<Found, ExtError> {
-        let mut found = Vec::new();
-        let mut links = VecDeque::new();
+        let mut follows = FuturesUnordered::new();
+        let mut checks = FuturesUnordered::new();
+        let mut queued = 0usize;
         for item in self
             .call(provider, Entry::Resolve, media.to_string())
             .await?
         {
             if is_stream(&item) {
-                found.extend(stream_from(item, None).map(|s| (s, provider.clone())));
+                if let Some(stream) = stream_from(item, None)
+                    && queued < MAX_STREAMS_PER_PROVIDER
+                {
+                    queued += 1;
+                    checks.push(self.check(provider, stream, provider.clone()));
+                }
             } else {
-                links.push_back((item, 0));
+                follows.push(self.follow(item, 0));
             }
         }
-        while !links.is_empty() && found.len() < MAX_STREAMS_PER_PROVIDER {
-            let level: Vec<_> = links.drain(..).collect();
-            let results = futures_util::future::join_all(
-                level
-                    .into_iter()
-                    .map(|(link, depth)| self.follow(link, depth)),
-            )
-            .await;
-            for (streams, more) in results {
-                found.extend(streams);
-                links.extend(more);
+        let mut kept = Vec::new();
+        loop {
+            tokio::select! {
+                Some((streams, more)) = follows.next(), if !follows.is_empty() => {
+                    for (stream, producer) in streams {
+                        if queued < MAX_STREAMS_PER_PROVIDER {
+                            queued += 1;
+                            checks.push(self.check(provider, stream, producer));
+                        }
+                    }
+                    if queued < MAX_STREAMS_PER_PROVIDER {
+                        follows.extend(more.into_iter().map(|(link, depth)| self.follow(link, depth)));
+                    }
+                }
+                Some(outcome) = checks.next(), if !checks.is_empty() => {
+                    if let Checked::Kept(found) = outcome {
+                        let _ = self.report.send((provider.clone(), Event::Stream(found.clone())));
+                        kept.push(*found);
+                    }
+                }
+                else => break,
             }
         }
-        found.truncate(MAX_STREAMS_PER_PROVIDER);
-        let checked = futures_util::future::join_all(
-            found
-                .into_iter()
-                .map(|(stream, producer)| self.check(provider, stream, producer)),
-        )
-        .await;
-        Ok(checked
-            .into_iter()
-            .filter_map(|outcome| match outcome {
-                Checked::Kept(stream) => Some(*stream),
-                Checked::External(_) | Checked::Dropped => None,
-            })
-            .collect())
+        Ok(kept)
     }
 
     /// A Stremio add-on's results: its direct links checked like any stream, the rest external.
@@ -373,22 +388,35 @@ impl Chain<'_> {
         };
         (self.record)(provider, outcome, started.elapsed());
         let found = answer?;
-        let checked = futures_util::future::join_all(
-            found
-                .streams
-                .into_iter()
-                .take(MAX_STREAMS_PER_PROVIDER)
-                .map(|stream| self.check(provider, stream, provider.clone())),
-        )
-        .await;
+        if !found.external.is_empty() {
+            let _ = self
+                .report
+                .send((provider.clone(), Event::External(found.external.clone())));
+        }
+        let mut checks: FuturesUnordered<_> = found
+            .streams
+            .into_iter()
+            .take(MAX_STREAMS_PER_PROVIDER)
+            .map(|stream| self.check(provider, stream, provider.clone()))
+            .collect();
         let mut batch = Batch {
             streams: Vec::new(),
             external: found.external,
         };
-        for outcome in checked {
+        while let Some(outcome) = checks.next().await {
             match outcome {
-                Checked::Kept(stream) => batch.streams.push(*stream),
-                Checked::External(file) => batch.external.push(file),
+                Checked::Kept(stream) => {
+                    let _ = self
+                        .report
+                        .send((provider.clone(), Event::Stream(stream.clone())));
+                    batch.streams.push(*stream);
+                }
+                Checked::External(file) => {
+                    let _ = self
+                        .report
+                        .send((provider.clone(), Event::External(vec![file.clone()])));
+                    batch.external.push(file);
+                }
                 Checked::Dropped => {}
             }
         }
@@ -636,11 +664,11 @@ struct Judge {
 fn spawn_providers(
     providers: &[Arc<Ext>],
     hosts: Vec<Arc<Ext>>,
-    media_id: &str,
-    media: String,
+    (media_id, media): (&str, String),
     caller: &Arc<dyn Caller>,
     record: &Arc<Record>,
     judge: &Judge,
+    report: &Report,
 ) -> JoinSet<(Arc<Ext>, Result<Batch, ExtError>)> {
     let media = Arc::new(media);
     let hosts = Arc::new(hosts);
@@ -655,6 +683,7 @@ fn spawn_providers(
         );
         let checks = checks.clone();
         let judge = judge.clone();
+        let report = report.clone();
         let (provider, media, hosts, extracts, caller, record) = (
             provider.clone(),
             media.clone(),
@@ -665,6 +694,13 @@ fn spawn_providers(
         );
         tasks.spawn(async move {
             if let Some(cached) = cache_get(&key) {
+                if !cached.external.is_empty() {
+                    let _ =
+                        report.send((provider.clone(), Event::External(cached.external.clone())));
+                }
+                for found in &cached.streams {
+                    let _ = report.send((provider.clone(), Event::Stream(Box::new(found.clone()))));
+                }
                 return (provider, Ok(cached));
             }
             let chain = Chain {
@@ -675,6 +711,7 @@ fn spawn_providers(
                 decoders: judge.decoders,
                 audio: &judge.audio,
                 record: record.as_ref(),
+                report: &report,
             };
             let result = match provider.addon.clone() {
                 Some(addon) => chain.addon(&provider, &addon, &media).await,
@@ -746,55 +783,66 @@ fn is_kind(error: &ExtError, wanted: ErrorKind) -> bool {
     matches!(error, ExtError::Flow { kind, .. } if *kind == wanted)
 }
 
-/// Adds a provider's answer to the resolution: its streams ranked, its external results listed,
-/// anything over the size limit left out.
-fn take_batch(
+/// Adds one result to the resolution: a stream ranked, or external results listed, anything over
+/// the size limit left out.
+fn take_event(
     resolution: &Resolution,
     provider: &Arc<Ext>,
     origin: &Origin,
-    Batch {
-        streams: found,
-        external,
-    }: Batch,
+    event: Event,
     max_size_bytes: Option<u64>,
     prefs: &Prefs,
     next_id: &AtomicU32,
 ) {
-    tracing::info!(target: "flow_desktop::media_ext", provider = %provider.id, streams = found.len(), external = external.len(), "a source answered");
-    {
-        let mut listed = lock(&resolution.external);
-        listed.extend(
-            external
-                .into_iter()
-                .filter(|e| !too_large(e.size_bytes, max_size_bytes))
-                .map(|result| ExternalStream {
-                    result,
-                    source: provider.name.clone(),
-                }),
-        );
-        sort_external(&mut listed, prefs.max_height);
-    }
-    let mut candidates = lock(&resolution.candidates);
-    for FoundStream {
-        stream,
-        producer,
-        fixes,
-    } in found
-    {
-        if too_large(stream.size_bytes, max_size_bytes) {
-            continue;
+    match event {
+        Event::External(external) => {
+            let mut listed = lock(&resolution.external);
+            listed.extend(
+                external
+                    .into_iter()
+                    .filter(|e| !too_large(e.size_bytes, max_size_bytes))
+                    .map(|result| ExternalStream {
+                        result,
+                        source: provider.name.clone(),
+                    }),
+            );
+            sort_external(&mut listed, prefs.max_height);
         }
-        let score = ranker::score(&stream, origin, prefs) + ranker::fixes_penalty(fixes);
-        candidates.push(Candidate {
-            id: next_id.fetch_add(1, Ordering::Relaxed),
-            stream,
-            provider: provider.clone(),
-            producer,
-            fixes,
-            score,
+        Event::Stream(found) => {
+            let FoundStream {
+                stream,
+                producer,
+                fixes,
+            } = *found;
+            if too_large(stream.size_bytes, max_size_bytes) {
+                return;
+            }
+            let score = ranker::score(&stream, origin, prefs) + ranker::fixes_penalty(fixes);
+            let mut candidates = lock(&resolution.candidates);
+            candidates.push(Candidate {
+                id: next_id.fetch_add(1, Ordering::Relaxed),
+                stream,
+                provider: provider.clone(),
+                producer,
+                fixes,
+                score,
+            });
+            candidates.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.id.cmp(&b.id)));
+        }
+    }
+}
+
+/// Logs a source's failure and lists it unless it simply had nothing; true when it was blocked.
+fn note_failure(provider: &Ext, error: ExtError, failures: &mut Vec<CallFailure>) -> bool {
+    tracing::info!(target: "flow_desktop::media_ext", provider = %provider.id, %error, "a source failed");
+    let blocked = is_kind(&error, ErrorKind::Blocked);
+    if !is_kind(&error, ErrorKind::NotFound) {
+        failures.push(CallFailure {
+            source: provider.name.clone(),
+            kind: crate::errors::AppError::from(error).kind().to_string(),
         });
     }
-    candidates.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.id.cmp(&b.id)));
+    blocked
 }
 
 async fn run(
@@ -810,57 +858,73 @@ async fn run(
         hosts,
         origins,
     } = split(&request.extensions, request.addons, &request.stats);
+    let (report, mut events) = unbounded_channel();
     let mut tasks = spawn_providers(
         &ask_order(&providers, &origins, &request.stats),
         hosts,
-        &request.media_id,
-        request.media,
+        (&request.media_id, request.media),
         &caller,
         &record,
         &Judge {
             decoders: request.decoders,
             audio: request.prefs.audio.clone().into(),
         },
+        &report,
     );
+    drop(report);
     let next_id = AtomicU32::new(0);
     let mut failures = Vec::new();
     let mut blocked = 0usize;
-    while let Some(joined) = tasks.join_next().await {
-        let Ok((provider, result)) = joined else {
-            continue;
-        };
-        match result {
-            Ok(batch) => take_batch(
+    let take_all = |events: &mut UnboundedReceiver<(Arc<Ext>, Event)>,
+                    first: Option<(Arc<Ext>, Event)>| {
+        for (provider, event) in first
+            .into_iter()
+            .chain(std::iter::from_fn(|| events.try_recv().ok()))
+        {
+            take_event(
                 resolution,
                 &provider,
                 &origins[&provider.id],
-                batch,
+                event,
                 request.max_size_bytes,
                 &request.prefs,
                 &next_id,
-            ),
-            Err(error) => {
-                tracing::info!(target: "flow_desktop::media_ext", provider = %provider.id, %error, "a source failed");
-                blocked += usize::from(is_kind(&error, ErrorKind::Blocked));
-                if !is_kind(&error, ErrorKind::NotFound) {
-                    failures.push(CallFailure {
-                        source: provider.name.clone(),
-                        kind: crate::errors::AppError::from(error).kind().to_string(),
-                    });
+            );
+        }
+    };
+    let update = |failures: &Vec<CallFailure>| ResolveUpdate {
+        resolve_id: resolve_id.clone(),
+        streams: ranked(&lock(&resolution.candidates)),
+        done: false,
+        failures: failures.clone(),
+        error_kind: None,
+        preferred_audio: request.prefs.audio.first().cloned(),
+        preferred_subtitles: request.prefs.subtitles.first().cloned(),
+        external: lock(&resolution.external).clone(),
+    };
+    loop {
+        tokio::select! {
+            Some(event) = events.recv() => {
+                // Everything that arrived meanwhile goes in one update.
+                take_all(&mut events, Some(event));
+            }
+            joined = tasks.join_next() => {
+                let Some(joined) = joined else { break };
+                let Ok((provider, result)) = joined else {
+                    continue;
+                };
+                take_all(&mut events, None);
+                match result {
+                    Ok(batch) => {
+                        tracing::info!(target: "flow_desktop::media_ext", provider = %provider.id, streams = batch.streams.len(), external = batch.external.len(), "a source answered");
+                    }
+                    Err(error) => blocked += usize::from(note_failure(&provider, error, &mut failures)),
                 }
             }
         }
-        send(ResolveUpdate {
-            resolve_id: resolve_id.clone(),
-            streams: ranked(&lock(&resolution.candidates)),
-            done: false,
-            failures: failures.clone(),
-            error_kind: None,
-            preferred_audio: request.prefs.audio.first().cloned(),
-            preferred_subtitles: request.prefs.subtitles.first().cloned(),
-            external: lock(&resolution.external).clone(),
-        });
+        send(update(&failures));
     }
+    take_all(&mut events, None);
     let streams = ranked(&lock(&resolution.candidates));
     tracing::info!(target: "flow_desktop::media_ext", title = %request.media_id, sources = providers.len(), streams = streams.len(), failed = failures.len(), "finished looking for streams");
     let external = lock(&resolution.external).clone();

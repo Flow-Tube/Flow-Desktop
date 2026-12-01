@@ -193,6 +193,7 @@ FIXES
 - Changing the content country now builds Home again with searches in the new country, instead of showing the feed from before for up to half an hour (#786). Its description now says what it changes: Explore and charts follow it, while YouTube picks related videos and search results from your connection's location.
 - Changing the country in Explore now reloads the destination you are on, instead of keeping a tab or See all list from the old country.
 - Changing the proxy now starts a new anonymous visitor identity, since the old one carries the country of the network it was made on.
+- Reporting an AI channel now works for channels whose handle is one or two characters long, as many Chinese, Japanese and Korean channels have (#2515 on Flow for Android).
 
 UNDER THE HOOD
 - The check for a video's paid promotion label now asks YouTube for only the two fields it reads, as it was meant to. A missing separator in the request address made YouTube send the whole player answer, about 238 KB, where 37 bytes do.

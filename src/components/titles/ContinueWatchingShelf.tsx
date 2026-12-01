@@ -111,7 +111,7 @@ export function ContinueWatchingShelf() {
   return (
     <section className="flex flex-col gap-3">
       <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_row_continue")}</h2>
-      <ShelfScroller className="hide-scrollbar -mx-3 flex snap-x scroll-px-3 gap-4 px-3 pb-2">
+      <ShelfScroller className="hide-scrollbar -mx-3 -mt-2 flex snap-x scroll-px-3 gap-4 px-3 pb-3 pt-3">
         {items.map((item) => (
           <ContinueCard key={item.title.id} item={item} />
         ))}

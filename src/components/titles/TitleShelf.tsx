@@ -29,7 +29,7 @@ export function TitleShelf({ title, items, savedIds, idOf, action, lazy = false 
         {action}
       </div>
       {shown ? (
-        <ShelfScroller className="hide-scrollbar flex snap-x gap-4 px-3 -mx-3 pb-2 scroll-px-3">
+        <ShelfScroller className="hide-scrollbar -mx-3 -mt-2 flex snap-x scroll-px-3 gap-4 px-3 pb-3 pt-3">
           {items.map((item) => (
             <div key={idOf(item)} className="w-[140px] shrink-0 snap-start sm:w-[160px]">
               <TitlePosterCard item={item} saved={savedIds.has(idOf(item))} />

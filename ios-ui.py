@@ -1361,4 +1361,139 @@ with open("src/App.css", "a", encoding="utf-8", newline="\n") as css:
     )
 print("patched src/App.css (filmstrip)")
 
+# 21. Picture in Picture the iOS way: the system's own floating window, handed the player's <video> by
+#     WebKit (src/lib/nativePip.ts), instead of this app's mini player or the OS pop-out window the
+#     desktop builds open. Android does the same with its system PiP. The toggle starts it from the tap
+#     that asked (WebKit allows nothing else), a button joins the touch controls, and while the video is
+#     away a placeholder covers the blank player and brings it back with a tap. The in-app mini player
+#     is still what swiping the player down gives; it is only no longer what the PiP button opens.
+replace(
+    "src/components/player/Player.tsx",
+    'import { openPopoutPlayer } from "../../lib/pipHandoff";\n',
+    'import { openPopoutPlayer } from "../../lib/pipHandoff";\n'
+    'import { exitNativePip, nativePipActive, toggleNativePip } from "../../lib/nativePip";\n'
+    'import { NativePipPlaceholder } from "./NativePipPlaceholder";\n',
+)
+replace(
+    "src/components/player/Player.tsx",
+    "  const togglePictureInPicture = useCallback(() => {\n"
+    '    if (videoPlayerMode === "pip") {\n'
+    "      expandVideoPlayer();\n"
+    '      window.dispatchEvent(new CustomEvent("flow-video-expand-request"));\n'
+    "      return;\n"
+    "    }\n",
+    "  const togglePictureInPicture = useCallback(() => {\n"
+    '    if (videoPlayerMode === "pip") {\n'
+    "      expandVideoPlayer();\n"
+    '      window.dispatchEvent(new CustomEvent("flow-video-expand-request"));\n'
+    "      return;\n"
+    "    }\n"
+    "    // iOS has Picture in Picture of its own, so use that. It has to start from this tap, ahead of\n"
+    "    // anything else that could take a moment.\n"
+    "    if (IS_MOBILE_RUNTIME) {\n"
+    "      const video = videoRef.current;\n"
+    "      const result = video ? toggleNativePip(video) : null;\n"
+    "      if (result) {\n"
+    "        // Entering from fullscreen: behind the floating window the app should be the watch page,\n"
+    "        // not a fullscreen player with nothing in it.\n"
+    '        if (result === "entered" && isFullscreen) {\n'
+    "          setIsFullscreen(false);\n"
+    "          void syncNativeFullscreen(false);\n"
+    "        }\n"
+    "        return;\n"
+    "      }\n"
+    "    }\n",
+)
+# iOS reports the window coming and going with its own event, not the standard ones
+replace(
+    "src/components/player/Player.tsx",
+    '    video.addEventListener("enterpictureinpicture", onEnter);\n'
+    '    video.addEventListener("leavepictureinpicture", onLeave);\n'
+    "    return () => {\n"
+    '      video.removeEventListener("enterpictureinpicture", onEnter);\n'
+    '      video.removeEventListener("leavepictureinpicture", onLeave);\n'
+    "    };\n",
+    '    const onNativeMode = () => setIsPip(nativePipActive(video));\n'
+    '    video.addEventListener("enterpictureinpicture", onEnter);\n'
+    '    video.addEventListener("leavepictureinpicture", onLeave);\n'
+    '    video.addEventListener("webkitpresentationmodechanged", onNativeMode);\n'
+    "    return () => {\n"
+    '      video.removeEventListener("enterpictureinpicture", onEnter);\n'
+    '      video.removeEventListener("leavepictureinpicture", onLeave);\n'
+    '      video.removeEventListener("webkitpresentationmodechanged", onNativeMode);\n'
+    "    };\n",
+)
+replace(
+    "src/components/player/Player.tsx",
+    "      <PlayerGestureOverlay\n        onTapToggleControls={toggleControlsOnTap}\n",
+    "      {IS_MOBILE_RUNTIME && isPip && (\n"
+    "        <NativePipPlaceholder\n"
+    "          onReturn={() => {\n"
+    "            const video = videoRef.current;\n"
+    "            if (video) exitNativePip(video);\n"
+    "          }}\n"
+    "        />\n"
+    "      )}\n"
+    "      <PlayerGestureOverlay\n        onTapToggleControls={toggleControlsOnTap}\n",
+)
+# the button, among the touch controls' top-right icons
+replace(
+    PLAYER_FILE,
+    'import { FILMSTRIP_NOMINAL_FRAME_WIDTH, SeekFilmstrip, type SeekFilmstripHandle } from "./SeekFilmstrip";\n',
+    'import { FILMSTRIP_NOMINAL_FRAME_WIDTH, SeekFilmstrip, type SeekFilmstripHandle } from "./SeekFilmstrip";\n'
+    'import { nativePipAvailable } from "../../lib/nativePip";\n',
+)
+replace(
+    PLAYER_FILE,
+    '          <div className="flex items-center">\n'
+    '            {"webkitShowPlaybackTargetPicker" in HTMLVideoElement.prototype && (\n',
+    '          <div className="flex items-center">\n'
+    "            {nativePipAvailable() && (\n"
+    "              <button\n"
+    '                type="button"\n'
+    '                title="Picture in picture"\n'
+    '                aria-label="Picture in picture"\n'
+    "                onClick={togglePictureInPicture}\n"
+    "                className={cx(\n"
+    '                  "grid h-11 w-11 place-items-center text-chrome-white drop-shadow-md transition-transform active:scale-90",\n'
+    '                  shouldShowControls ? "pointer-events-auto" : "pointer-events-none",\n'
+    "                )}\n"
+    "              >\n"
+    "                <PictureInPicture2 size={24} />\n"
+    "              </button>\n"
+    "            )}\n"
+    '            {"webkitShowPlaybackTargetPicker" in HTMLVideoElement.prototype && (\n',
+)
+# the long-press menu names it for what it now does
+replace(
+    "src/components/player/gesture/overlay.tsx",
+    'import { LevelHud, type LevelHudHandle } from "./LevelHud";\n',
+    'import { LevelHud, type LevelHudHandle } from "./LevelHud";\n'
+    'import { nativePipAvailable } from "../../../lib/nativePip";\n',
+)
+replace(
+    "src/components/player/gesture/overlay.tsx",
+    '      { label: getString("player_menu_miniplayer"), icon: <PictureInPicture2 size={18} />, action: togglePictureInPicture },\n',
+    "      {\n"
+    '        label: IS_MOBILE_RUNTIME && nativePipAvailable() ? "Picture in picture" : getString("player_menu_miniplayer"),\n'
+    "        icon: <PictureInPicture2 size={18} />,\n"
+    "        action: togglePictureInPicture,\n"
+    "      },\n",
+)
+# Shorts asks the browser for standard PiP, which iOS does not have
+replace(
+    "src/components/shorts/ShortVideoSurface.tsx",
+    'import { getString } from "../../lib/i18n/index";\n',
+    'import { getString } from "../../lib/i18n/index";\n'
+    'import { toggleNativePip } from "../../lib/nativePip";\n',
+)
+replace(
+    "src/components/shorts/ShortVideoSurface.tsx",
+    "    const video = videoRef.current;\n"
+    "    if (!video || !document.pictureInPictureEnabled) return;\n",
+    "    const video = videoRef.current;\n"
+    "    if (video && toggleNativePip(video)) return;\n"
+    "    if (!video || !document.pictureInPictureEnabled) return;\n",
+)
+
 print("ios-ui: done")

@@ -7,6 +7,7 @@ pub mod anilist;
 pub mod anilist_details;
 pub mod anime;
 pub mod browse;
+pub mod browse_filters;
 pub mod catalog;
 pub mod collection;
 pub mod continue_watching;

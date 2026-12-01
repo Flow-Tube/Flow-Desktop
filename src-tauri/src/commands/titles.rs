@@ -10,6 +10,7 @@ use crate::errors::{AppError, ErrorResponse};
 use crate::security::validation::search_query;
 use crate::titles::anilist_details::{self, AnimeDetails, StaffPage};
 use crate::titles::browse::{self, BrowsePage, Group, TitleRow};
+use crate::titles::browse_filters::BrowseFilters;
 use crate::titles::collection::{self, CollectionPage};
 use crate::titles::continue_watching::{self, ContinueItem};
 use crate::titles::hero::{self, HeroSlide};
@@ -85,12 +86,22 @@ pub async fn titles_hero(pool: State<'_, SqlitePool>) -> CommandResult<Vec<HeroS
 pub async fn titles_browse_page(
     key: String,
     page: Option<u32>,
+    filters: Option<BrowseFilters>,
     pool: State<'_, SqlitePool>,
 ) -> CommandResult<BrowsePage> {
     if key.len() > 64 {
         return Err(AppError::Validation("That list name is too long".into()).into());
     }
-    Ok(browse::page(&Tmdb::from_settings(), &pool, &key, page.unwrap_or(1)).await?)
+    let filters = filters.unwrap_or_default();
+    filters.validate()?;
+    Ok(browse::page(
+        &Tmdb::from_settings(),
+        &pool,
+        &key,
+        page.unwrap_or(1),
+        &filters,
+    )
+    .await?)
 }
 
 /// Titles and people while typing in the top bar's Movies & TV scope.

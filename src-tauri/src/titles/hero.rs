@@ -6,6 +6,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 
 use super::browse;
+use super::browse_filters::BrowseFilters;
 use super::extras::Trailer;
 use super::model::{TitleKind, TitleSummary};
 use super::tmdb::Tmdb;
@@ -84,7 +85,10 @@ fn pick(mut slides: Vec<HeroSlide>) -> Vec<HeroSlide> {
 }
 
 pub async fn slides(tmdb: &Tmdb, pool: &SqlitePool) -> AppResult<Vec<HeroSlide>> {
-    let trending = browse::page(tmdb, pool, "trending", 1).await?.page.items;
+    let trending = browse::page(tmdb, pool, "trending", 1, &BrowseFilters::default())
+        .await?
+        .page
+        .items;
     let built: Vec<HeroSlide> = futures_util::stream::iter(trending.into_iter().take(CANDIDATES))
         .map(|item| slide(tmdb, pool, item))
         .buffered(AT_ONCE)

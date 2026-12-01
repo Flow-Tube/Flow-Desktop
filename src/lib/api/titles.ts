@@ -145,6 +145,24 @@ export interface SearchPage {
 
 export interface BrowsePage extends SearchPage {
   label: string | null;
+  /** `discover`: TMDB filters the whole list; `loaded`: only years and score, on loaded titles. */
+  filtering: "discover" | "loaded";
+  kinds: TitleKind[];
+}
+
+export type BrowseSort = "popularity" | "score" | "newest";
+
+/** Filters on a See all list. */
+export interface BrowseFilters {
+  genres: number[];
+  yearFrom: number | null;
+  yearTo: number | null;
+  minRating: number | null;
+  minVotes: number | null;
+  language: string | null;
+  minRuntime: number | null;
+  maxRuntime: number | null;
+  sort: BrowseSort | null;
 }
 
 export interface LibraryEntry {
@@ -180,8 +198,8 @@ export function getForYouRows(): Promise<TitleRow[]> {
   return invokeBackend("titles_for_you");
 }
 
-export function getBrowsePage(key: string, page: number): Promise<BrowsePage> {
-  return invokeBackend("titles_browse_page", { key, page });
+export function getBrowsePage(key: string, page: number, filters: BrowseFilters | null = null): Promise<BrowsePage> {
+  return invokeBackend("titles_browse_page", { key, page, filters });
 }
 
 export type TitleSearchKind = "all" | "movie" | "tv" | "anime" | "people";

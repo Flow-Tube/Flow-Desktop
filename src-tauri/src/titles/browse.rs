@@ -6,6 +6,7 @@ use futures_util::StreamExt as _;
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
+use super::browse_filters::{BrowseFilters, Filtering, Params, discover_list};
 use super::model::{SearchPage, TitleKind, TitleSummary};
 use super::tmdb::Tmdb;
 use crate::db::titles as store;
@@ -50,6 +51,9 @@ pub struct BrowsePage {
     #[serde(flatten)]
     pub page: SearchPage,
     pub label: Option<String>,
+    pub filtering: Filtering,
+    /// The kinds of title the list holds, for the genres worth offering.
+    pub kinds: Vec<TitleKind>,
 }
 
 /// One row: TMDB lists read with the same parameters, interleaved when there are several.
@@ -340,14 +344,34 @@ fn spec_for(key: &str, region: &str) -> Option<Spec> {
 
 /// One page of a row's lists, interleaved: a shows-and-movies row alternates between them.
 async fn read(tmdb: &Tmdb, pool: &SqlitePool, spec: &Spec, page: u32) -> AppResult<SearchPage> {
-    let mut params = spec.params.clone();
-    params.push(("page", page.clamp(1, MAX_PAGE).to_string()));
-    let pages = futures_util::future::join_all(
-        spec.lists
-            .iter()
-            .map(|&(path, kind)| tmdb.list_page(pool, path, &params, kind)),
-    )
-    .await;
+    let lists = spec
+        .lists
+        .iter()
+        .map(|&(path, kind)| (path, kind, spec.params.clone()))
+        .collect();
+    read_lists(tmdb, pool, lists, page).await
+}
+
+async fn read_lists(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    lists: Vec<(&'static str, Option<TitleKind>, Params)>,
+    page: u32,
+) -> AppResult<SearchPage> {
+    if lists.is_empty() {
+        return Ok(SearchPage {
+            items: Vec::new(),
+            page: 1,
+            total_pages: 1,
+        });
+    }
+    let page_param = page.clamp(1, MAX_PAGE).to_string();
+    let pages =
+        futures_util::future::join_all(lists.into_iter().map(|(path, kind, mut params)| {
+            params.push(("page", page_param.clone()));
+            async move { tmdb.list_page(pool, path, &params, kind).await }
+        }))
+        .await;
     let mut lists = Vec::new();
     let mut total_pages = 0;
     let mut first_error = None;
@@ -534,27 +558,94 @@ fn keyword_spec(id: u64) -> Spec {
     }
 }
 
-/// Page `page` of the list behind a row's See all.
-pub async fn page(tmdb: &Tmdb, pool: &SqlitePool, key: &str, page: u32) -> AppResult<BrowsePage> {
-    if let Some(id) = parse_keyword(key) {
-        let label = super::collection::keyword_name(tmdb, pool, id).await.ok();
-        return Ok(BrowsePage {
-            page: read(tmdb, pool, &keyword_spec(id), page).await?,
-            label: label.filter(|l| !l.is_empty()),
-        });
+fn kinds_of(spec: &Spec) -> Vec<TitleKind> {
+    let mut kinds = Vec::new();
+    for &(_, kind) in &spec.lists {
+        for k in kind.map_or(vec![TitleKind::Movie, TitleKind::Tv], |k| vec![k]) {
+            if !kinds.contains(&k) {
+                kinds.push(k);
+            }
+        }
     }
+    kinds
+}
+
+/// A row's lists as discover queries with the filters on; `None` when one of them can't be.
+async fn filtered_lists(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    spec: &Spec,
+    filters: &BrowseFilters,
+) -> Option<Vec<(&'static str, Option<TitleKind>, Params)>> {
+    if spec.lists.iter().any(|(_, kind)| kind.is_none()) {
+        return None;
+    }
+    let genres = if filters.genres.is_empty() {
+        Vec::new()
+    } else {
+        super::search::genres(tmdb, pool).await.unwrap_or_default()
+    };
+    Some(
+        spec.lists
+            .iter()
+            .filter_map(|&(path, kind)| {
+                let kind = kind?;
+                discover_list(path, kind, &spec.params, filters, &genres, today())
+                    .map(|(path, params)| (path, Some(kind), params))
+            })
+            .collect(),
+    )
+}
+
+/// Page `page` of the list behind a row's See all, with the viewer's filters.
+pub async fn page(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    key: &str,
+    page: u32,
+    filters: &BrowseFilters,
+) -> AppResult<BrowsePage> {
     if let Some((kind, id)) = parse_similar(key) {
         let label = summary(tmdb, pool, kind, id).await?.title;
+        let mut found = similar(tmdb, pool, kind, id, page).await?;
+        found.items.retain(|item| filters.keeps(item));
         return Ok(BrowsePage {
-            page: similar(tmdb, pool, kind, id, page).await?,
+            page: found,
             label: Some(label),
+            filtering: Filtering::Loaded,
+            kinds: vec![kind],
         });
     }
-    let spec = spec_for(key, tmdb.region())
-        .ok_or_else(|| AppError::Validation(format!("No list is called {key}")))?;
+    let (spec, label) = if let Some(id) = parse_keyword(key) {
+        let label = super::collection::keyword_name(tmdb, pool, id).await.ok();
+        (keyword_spec(id), label.filter(|l| !l.is_empty()))
+    } else {
+        let spec = spec_for(key, tmdb.region())
+            .ok_or_else(|| AppError::Validation(format!("No list is called {key}")))?;
+        let label = spec.label.map(str::to_string);
+        (spec, label)
+    };
+    let kinds = kinds_of(&spec);
+    let discoverable = spec.lists.iter().all(|(_, kind)| kind.is_some());
+    let filtering = if discoverable {
+        Filtering::Discover
+    } else {
+        Filtering::Loaded
+    };
+    let found = if filters.is_empty() {
+        read(tmdb, pool, &spec, page).await?
+    } else if let Some(lists) = filtered_lists(tmdb, pool, &spec, filters).await {
+        read_lists(tmdb, pool, lists, page).await?
+    } else {
+        let mut found = read(tmdb, pool, &spec, page).await?;
+        found.items.retain(|item| filters.keeps(item));
+        found
+    };
     Ok(BrowsePage {
-        page: read(tmdb, pool, &spec, page).await?,
-        label: spec.label.map(str::to_string),
+        page: found,
+        label,
+        filtering,
+        kinds,
     })
 }
 
@@ -671,6 +762,7 @@ mod tests {
             &pool,
             "netflix",
             2,
+            &BrowseFilters::default(),
         )
         .await
         .unwrap();

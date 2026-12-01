@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { SearchX } from "lucide-react";
 
-import { getTitleGenres, type TitleGenre, type TitleSearchFilters } from "../../../lib/api/titles";
+import type { TitleSearchFilters } from "../../../lib/api/titles";
+import { useTitleGenres } from "../../../lib/titles/useTitleGenres";
 import { getString } from "../../../lib/i18n/index";
 import { personPath } from "../../../lib/titles/paths";
 import { rememberFilters, rememberedFilters } from "../../../lib/titles/searchFilterMemory";
@@ -17,26 +18,11 @@ import { posterId } from "../TitlePosterCard";
 import { TitlesError, TitlesLoading, TmdbAttribution } from "../TitleStates";
 import { TitlesSearchControlBar } from "./TitlesSearchControlBar";
 
-function useGenres() {
-  const [genres, setGenres] = useState<TitleGenre[]>([]);
-  useEffect(() => {
-    let current = true;
-    getTitleGenres().then(
-      (list) => current && setGenres(list),
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, []);
-  return genres;
-}
-
 /** The Search page's Movies & TV results: people, then titles, with filters. */
 export function TitlesSearchResults({ query }: { query: string }) {
   const [filters, setFiltersState] = useState<TitleSearchFilters>(() => rememberedFilters("all"));
   const sort = (filters.sort ?? "relevance") as TitleSearchSort;
-  const genres = useGenres();
+  const genres = useTitleGenres();
   const setFilters = (next: TitleSearchFilters) => {
     setFiltersState(next);
     rememberFilters(next);

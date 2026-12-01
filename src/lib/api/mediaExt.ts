@@ -28,6 +28,27 @@ export function closeStream(token: string): Promise<void> {
   return invokeBackend("media_ext_close_stream", { token });
 }
 
+export type SourceOutcome =
+  | { kind: "found"; streams: number; external: number }
+  | { kind: "nothing" }
+  | { kind: "timedOut" }
+  | { kind: "failed"; why: string }
+  | { kind: "otherLanguage" };
+
+/** One stream search as the Diagnostics page shows it. */
+export interface SearchReport {
+  mediaId: string;
+  title: string;
+  startedAt: number;
+  tookMs: number;
+  done: boolean;
+  sources: Array<{ source: string; outcome: SourceOutcome; afterMs: number }>;
+}
+
+export function recentSearches(): Promise<SearchReport[]> {
+  return invokeBackend("media_ext_recent_searches");
+}
+
 /** Fetches the start of an opened stream ahead of the player, from `startSec`; returns at once. */
 export function warmStream(token: string, startSec: number, maxHeight: number, bandwidthBps: number | null): Promise<void> {
   return invokeBackend("media_ext_warm", { token, startSec, maxHeight, bandwidthBps });

@@ -15,14 +15,18 @@ pub struct ExternalPlayer {
     path: PathBuf,
 }
 
-/// The players Flow knows how to start: (id, name, macOS app, executable elsewhere).
-const KNOWN: [(&str, &str, &str, &str); 3] = [
-    ("vlc", "VLC", "VLC.app", "vlc"),
-    ("iina", "IINA", "IINA.app", ""),
-    ("mpv", "mpv", "mpv.app", "mpv"),
+/// The players Flow knows how to start: (id, name, macOS app, executable elsewhere, Flatpak id).
+const KNOWN: [(&str, &str, &str, &str, &str); 3] = [
+    ("vlc", "VLC", "VLC.app", "vlc", "org.videolan.VLC"),
+    ("iina", "IINA", "IINA.app", "", ""),
+    ("mpv", "mpv", "mpv.app", "mpv", "io.mpv.Mpv"),
 ];
 
 fn on_path(name: &str) -> Option<PathBuf> {
+    find_in(&std::env::var_os("PATH")?, name)
+}
+
+fn find_in(paths: &std::ffi::OsStr, name: &str) -> Option<PathBuf> {
     if name.is_empty() {
         return None;
     }
@@ -31,12 +35,12 @@ fn on_path(name: &str) -> Option<PathBuf> {
     } else {
         name.to_string()
     };
-    std::env::split_paths(&std::env::var_os("PATH")?)
+    std::env::split_paths(paths)
         .map(|dir| dir.join(&exe))
         .find(|candidate| candidate.is_file())
 }
 
-fn locate(app: &str, exe: &str) -> Option<PathBuf> {
+fn locate(app: &str, exe: &str, flatpak: &str) -> Option<PathBuf> {
     if cfg!(target_os = "macos") {
         let home = std::env::var_os("HOME").map(PathBuf::from);
         return [
@@ -58,15 +62,22 @@ fn locate(app: &str, exe: &str) -> Option<PathBuf> {
             return installed;
         }
     }
-    on_path(exe)
+    // A player installed from Flathub is on PATH under its app id (Flatpak's exports/bin).
+    on_path(exe).or_else(|| {
+        if cfg!(target_os = "linux") {
+            on_path(flatpak)
+        } else {
+            None
+        }
+    })
 }
 
 /// The video players installed on this computer.
 pub fn players() -> Vec<ExternalPlayer> {
     KNOWN
         .iter()
-        .filter_map(|&(id, name, app, exe)| {
-            locate(app, exe).map(|path| ExternalPlayer {
+        .filter_map(|&(id, name, app, exe, flatpak)| {
+            locate(app, exe, flatpak).map(|path| ExternalPlayer {
                 id: id.to_string(),
                 name: name.to_string(),
                 path,
@@ -110,6 +121,23 @@ mod tests {
     fn only_magnet_links_go_to_the_torrent_app() {
         assert!(open_magnet("https://example.com/x.torrent").is_err());
         assert!(open_magnet("magnet:?xt=urn:sha1:abc").is_err());
+    }
+
+    #[test]
+    fn finds_a_player_by_name_or_flatpak_id_on_path() {
+        let dir = std::env::temp_dir().join(format!("flow-players-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = if cfg!(windows) {
+            "io.mpv.Mpv.exe"
+        } else {
+            "io.mpv.Mpv"
+        };
+        std::fs::write(dir.join(exe), b"").unwrap();
+        let paths = std::env::join_paths([std::path::Path::new("/nowhere"), &dir]).unwrap();
+        assert_eq!(find_in(&paths, "io.mpv.Mpv"), Some(dir.join(exe)));
+        assert_eq!(find_in(&paths, "mpv"), None);
+        assert_eq!(find_in(&paths, ""), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

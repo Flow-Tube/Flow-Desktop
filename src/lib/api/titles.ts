@@ -196,6 +196,18 @@ export interface TitleSearchFilters {
   minRating: number | null;
   /** ISO 639-1 original language. */
   language: string | null;
+  /** TMDB: titles at least this many people rated. */
+  minVotes: number | null;
+  /** AniList formats (`TV`, `MOVIE`, `OVA`, `ONA`, `SPECIAL`, `TV_SHORT`). */
+  formats: string[];
+  /** AniList status: `RELEASING`, `FINISHED`, `NOT_YET_RELEASED`. */
+  status: string | null;
+  /** AniList season: `WINTER`, `SPRING`, `SUMMER`, `FALL`. */
+  season: string | null;
+  seasonYear: number | null;
+  animeGenres: string[];
+  /** `relevance`, `popularity`, `score` or `newest`. */
+  sort: string | null;
 }
 
 export interface PersonSummary {
@@ -228,8 +240,16 @@ export async function suggestTitles(query: string): Promise<{ titles: TitleSumma
   return invokeBackend<RawSearchResults>("titles_search_suggest", { query });
 }
 
-export function getTitleGenres(): Promise<Array<{ id: number; name: string }>> {
-  return invokeBackend<Array<{ id: number; name: string }>>("titles_genres");
+/** A TMDB genre and whether movies, shows or both use it. */
+export interface TitleGenre {
+  id: number;
+  name: string;
+  movie: boolean;
+  tv: boolean;
+}
+
+export function getTitleGenres(): Promise<TitleGenre[]> {
+  return invokeBackend<TitleGenre[]>("titles_genres");
 }
 
 export function getMovie(tmdb: number): Promise<MovieDetails> {

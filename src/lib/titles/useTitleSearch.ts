@@ -4,7 +4,21 @@ import { searchTitles, suggestTitles, type PersonSummary, type TitleSearchFilter
 import { useDebounce } from "../useDebounce";
 import { usePagedTitles } from "./usePagedTitles";
 
-export const NO_FILTERS: TitleSearchFilters = { kind: "all", genres: [], yearFrom: null, yearTo: null, minRating: null, language: null };
+export const NO_FILTERS: TitleSearchFilters = {
+  kind: "all",
+  genres: [],
+  yearFrom: null,
+  yearTo: null,
+  minRating: null,
+  language: null,
+  minVotes: null,
+  formats: [],
+  status: null,
+  season: null,
+  seasonYear: null,
+  animeGenres: [],
+  sort: null,
+};
 
 /** The Search page's Movies & TV results for `query` with `filters`, page by page. */
 export function useTitleSearch(query: string, filters: TitleSearchFilters) {

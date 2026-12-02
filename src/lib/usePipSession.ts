@@ -88,7 +88,7 @@ export function usePipSession() {
     // takeover event lifts it at the swap.
     store.setHandoffSilent(session.silentUntilTakeover);
     store.setQueue(session.queue, index);
-    store.setPipHandoff(video.id, session.positionSeconds, session.playing);
+    store.setPipHandoff(video.id, session.positionSeconds, session.playing, session.playbackRate);
     // The pop-out *is* the mini player surface, so its whole viewport uses the
     // compact transport rather than the full watch-page controls.
     store.enterVideoPip("manual");
@@ -182,6 +182,7 @@ export function usePipSession() {
       }
       if (Number.isFinite(payload.volume)) store.setVolume(payload.volume);
       store.setMuted(payload.muted);
+      if (Number.isFinite(payload.playbackRate) && payload.playbackRate > 0) store.setPlaybackRate(payload.playbackRate);
       clearSilenceFallback();
       store.setHandoffSilent(false);
     }).catch(() => null);
@@ -191,7 +192,7 @@ export function usePipSession() {
   }, [clearSilenceFallback]);
 
   const handBack = useCallback((expand: boolean) => {
-    const { currentVideo, currentTime, isPlaying, volume, muted } = usePlayerStore.getState();
+    const { currentVideo, currentTime, isPlaying, volume, muted, playbackRate } = usePlayerStore.getState();
     if (!currentVideo) return Promise.resolve();
     return emit(PIP_EVENTS.handback, {
       videoId: currentVideo.id,
@@ -199,6 +200,7 @@ export function usePipSession() {
       playing: isPlaying,
       volume,
       muted,
+      playbackRate,
       expand,
     } satisfies PipHandbackPayload).catch(() => {});
   }, []);

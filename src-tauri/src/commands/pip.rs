@@ -36,6 +36,8 @@ pub struct PipSession {
     pub current_index: usize,
     pub position_seconds: f64,
     pub playing: bool,
+    #[serde(default = "normal_speed")]
+    pub playback_rate: f64,
     pub always_on_top: bool,
     /// Settings snapshot and the already-resolved stream, both passed through so
     /// the pop-out can start playing without re-reading SQLite or re-running the
@@ -47,6 +49,10 @@ pub struct PipSession {
     /// the calling window, never taken from the frontend.
     #[serde(default)]
     pub source_window: Option<String>,
+}
+
+const fn normal_speed() -> f64 {
+    1.0
 }
 
 #[derive(Default)]
@@ -276,4 +282,39 @@ pub fn focus_main_window<R: Runtime>(app: AppHandle<R>) -> Result<(), ErrorRespo
         let _ = window.set_focus();
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::PipSession;
+
+    fn session(extra: &serde_json::Value) -> PipSession {
+        let mut value = serde_json::json!({
+            "queue": [],
+            "currentIndex": 0,
+            "positionSeconds": 12.0,
+            "playing": true,
+            "alwaysOnTop": true,
+            "settings": {},
+            "stream": null,
+            "silentUntilTakeover": false,
+        });
+        if let (Some(target), Some(fields)) = (value.as_object_mut(), extra.as_object()) {
+            target.extend(fields.clone());
+        }
+        serde_json::from_value(value).expect("a valid session")
+    }
+
+    #[test]
+    fn carries_the_playback_speed() {
+        assert!(
+            (session(&serde_json::json!({ "playbackRate": 2.0 })).playback_rate - 2.0).abs()
+                < f64::EPSILON
+        );
+    }
+
+    #[test]
+    fn a_session_without_a_speed_plays_at_normal_speed() {
+        assert!((session(&serde_json::json!({})).playback_rate - 1.0).abs() < f64::EPSILON);
+    }
 }

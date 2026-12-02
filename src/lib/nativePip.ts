@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
 
 /**
@@ -19,6 +20,8 @@ const ON_IOS = (() => {
 })();
 
 const PICTURE_IN_PICTURE = "picture-in-picture";
+/** WebKit starts the window asynchronously; if the mode has not changed by then, it refused. */
+const START_CONFIRM_MS = 1500;
 
 type PresentationVideo = HTMLVideoElement & {
   webkitSupportsPresentationMode?: (mode: string) => boolean;
@@ -26,7 +29,21 @@ type PresentationVideo = HTMLVideoElement & {
   webkitPresentationMode?: string;
 };
 
-/** Whether this runtime can hand a video to iOS's Picture in Picture at all. */
+// WebKit offers PiP for a web view's video only while the app's audio session is "playback" (and the
+// app declares the audio background mode). Nothing else here sets it up, so it is set once, here, as
+// soon as the player code is loaded; the session is not activated, so other apps' audio is not cut.
+if (ON_IOS) {
+  invoke("configure_audio_session").catch(() => {
+    // Only iOS builds carry this command.
+  });
+}
+
+/** True on iOS, where the PiP button belongs whether or not WebKit will accept a given video. */
+export function nativePipPlatform(): boolean {
+  return ON_IOS;
+}
+
+/** Whether this web view has WebKit's presentation-mode API at all. */
 export function nativePipAvailable(): boolean {
   return (
     ON_IOS && typeof HTMLVideoElement !== "undefined" && "webkitSetPresentationMode" in HTMLVideoElement.prototype
@@ -38,27 +55,62 @@ export function nativePipActive(video: HTMLVideoElement): boolean {
   return (video as PresentationVideo).webkitPresentationMode === PICTURE_IN_PICTURE;
 }
 
+/** The facts that decide whether WebKit accepts the video, as one short line to show when it does not. */
+export function nativePipDiagnosis(video: HTMLVideoElement): string {
+  const target = video as PresentationVideo & { disablePictureInPicture?: boolean };
+  let supports: string;
+  try {
+    supports =
+      typeof target.webkitSupportsPresentationMode === "function"
+        ? String(target.webkitSupportsPresentationMode(PICTURE_IN_PICTURE))
+        : "n/a";
+  } catch {
+    supports = "error";
+  }
+  return [
+    `api=${typeof target.webkitSetPresentationMode === "function"}`,
+    `supports=${supports}`,
+    `mode=${target.webkitPresentationMode ?? "n/a"}`,
+    `ready=${target.readyState}`,
+    `size=${target.videoWidth}x${target.videoHeight}`,
+    `paused=${target.paused}`,
+    `disabled=${Boolean(target.disablePictureInPicture)}`,
+  ].join(" ");
+}
+
+export type NativePipResult = { ok: true; action: "entered" | "exited" } | { ok: false; reason: string };
+
 /**
- * Sends the video to Picture in Picture, or back into the page if it is there already. Returns what
- * it did, or null when it did nothing (not iOS, or WebKit says this video cannot go: an audio-only
- * stream, or one that has not loaded yet), so the caller can fall back to something else.
+ * Sends the video to Picture in Picture, or back into the page if it is there already. When it cannot,
+ * it says why, so the caller can show that rather than doing nothing.
  */
-export function toggleNativePip(video: HTMLVideoElement): "entered" | "exited" | null {
-  if (!nativePipAvailable()) return null;
+export function toggleNativePip(video: HTMLVideoElement): NativePipResult {
+  if (!nativePipAvailable()) return { ok: false, reason: `no presentation-mode API (${nativePipDiagnosis(video)})` };
   const target = video as PresentationVideo;
   try {
     if (target.webkitPresentationMode === PICTURE_IN_PICTURE) {
       target.webkitSetPresentationMode?.("inline");
-      return "exited";
+      return { ok: true, action: "exited" };
     }
     if (target.webkitSupportsPresentationMode && !target.webkitSupportsPresentationMode(PICTURE_IN_PICTURE)) {
-      return null;
+      return { ok: false, reason: `WebKit says this video cannot (${nativePipDiagnosis(video)})` };
     }
     target.webkitSetPresentationMode?.(PICTURE_IN_PICTURE);
-    return "entered";
-  } catch {
-    return null;
+    return { ok: true, action: "entered" };
+  } catch (error) {
+    return { ok: false, reason: `${String(error)} (${nativePipDiagnosis(video)})` };
   }
+}
+
+/**
+ * Calls `onFailed` with the diagnosis if the window has not appeared a moment after it was asked for.
+ * WebKit can accept the request and then refuse it, silently, for a reason (a user gesture it did
+ * not recognise, an audio session that is not "playback") that only shows up as the mode not changing.
+ */
+export function watchNativePipStart(video: HTMLVideoElement, onFailed: (diagnosis: string) => void) {
+  window.setTimeout(() => {
+    if (!nativePipActive(video)) onFailed(nativePipDiagnosis(video));
+  }, START_CONFIRM_MS);
 }
 
 /** Brings the video back from the floating window into the page. */

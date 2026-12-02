@@ -3,11 +3,13 @@ import { NavLink } from 'react-router-dom';
 import { ChevronDown, ChevronRight, ChevronUp, Pin, PinOff } from 'lucide-react';
 import type { SubscribedChannel } from '../../store/useSubscriptionStore';
 import { SidebarItem } from '../ui/SidebarItem';
+import { AvatarMusicBadge } from '../ui/AvatarMusicBadge';
 import { AnchoredPortalMenu, type MenuAnchor } from '../ui/AnchoredPortalMenu';
 import { growFromPoint } from '../../lib/direction';
 import { useSubscriptionOrder } from '../../lib/useSubscriptionOrder';
 import { getString } from '../../lib/i18n/index';
 import { openInNewTab } from '../../lib/openTarget';
+import { subscriptionRoute } from '../../lib/youtubeUrl';
 import { upgradeAvatarUrl, avatarSize } from '../../lib/thumbnails';
 import { useImageFallback } from '../../lib/useImageFallback';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
@@ -15,18 +17,19 @@ import { useSubscriptionAvatarHydration } from '../../lib/useSubscriptionAvatarH
 
 const SUBS_DEFAULT_LIMIT = 7;
 
-function SidebarAvatar({ src }: { src?: string | null }) {
+function SidebarAvatar({ src, isMusic }: { src?: string | null; isMusic?: boolean }) {
   const imageSrc = useProxiedImageUrl(upgradeAvatarUrl(src, avatarSize(24)));
   const { src: displaySrc, onError } = useImageFallback([imageSrc]);
 
-  if (!displaySrc) return <div className="w-6 h-6 rounded-full bg-surface-container-high" />;
   return (
-    <img
-      src={displaySrc}
-      alt=""
-      className="w-6 h-6 rounded-full object-cover"
-      onError={onError}
-    />
+    <span className="relative block h-6 w-6 shrink-0">
+      {displaySrc ? (
+        <img src={displaySrc} alt="" className="h-6 w-6 rounded-full object-cover" onError={onError} />
+      ) : (
+        <span className="block h-6 w-6 rounded-full bg-surface-container-high" />
+      )}
+      {isMusic && <AvatarMusicBadge size="sm" />}
+    </span>
   );
 }
 
@@ -125,14 +128,8 @@ export function SubscriptionsNav({
           return (
             <SidebarItem
               key={channel.id}
-              to={`/channel/${channel.id}`}
-              icon={
-                channel.avatarUrl ? (
-                  <SidebarAvatar src={channel.avatarUrl} />
-                ) : (
-                  <div className="w-6 h-6 rounded-full bg-surface-container-high" />
-                )
-              }
+              to={subscriptionRoute(channel)}
+              icon={<SidebarAvatar src={channel.avatarUrl} isMusic={channel.isMusic} />}
               label={channel.name}
               rightElement={pinned ? <Pin aria-label={getString('subscriptions_pinned')} className="h-3.5 w-3.5 text-chrome-neutral-400" /> : undefined}
               onClick={closeOverlay}

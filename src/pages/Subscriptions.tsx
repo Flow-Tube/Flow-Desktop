@@ -42,6 +42,7 @@ import type { SubscribedChannel, SubscriptionGroup } from "../store/useSubscript
 import type { VideoSummary } from "../types/video";
 import { Checkbox } from "../components/ui/Checkbox";
 import { usePageRefresh } from "../lib/pageRefresh";
+import { subscriptionRoute } from "../lib/youtubeUrl";
 
 interface SubscriptionsProps {
   onPlay: (video: VideoSummary) => void;
@@ -494,7 +495,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
                 onReorderManual={reorderManual}
                 channelNotifications={channelNotifications}
                 onSetNotification={setChannelNotification}
-                onOpenChannel={(channelId) => navigate(`/channel/${channelId}`)}
+                onOpenChannel={(channel) => navigate(subscriptionRoute(channel))}
                 onUnsubscribe={unsubscribe}
               />
             )}

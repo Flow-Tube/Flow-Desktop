@@ -8,6 +8,7 @@ import { TitleShelf } from "../components/titles/TitleShelf";
 import { WatchedButton } from "../components/titles/TitleActions";
 import { LogWatchDialog } from "../components/titles/tracker/LogWatchDialog";
 import { TitleTrackRow } from "../components/titles/tracker/TitleTrackRow";
+import { ListsButton } from "../components/titles/lists/ListsButton";
 import { RemindButton } from "../components/titles/tracker/RemindButton";
 import { TrackStatusButton } from "../components/titles/tracker/TrackStatusButton";
 import { TitleDownloadButton } from "../components/titles/downloads/TitleDownloadButton";
@@ -221,6 +222,7 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
             ) : null}
             <TrackStatusButton title={title} onLogWatch={() => setLogging(false)} />
             <RemindButton title={title} details={show ? { show } : { movie: movie! }} />
+            <ListsButton title={title} />
             {movie ? <WatchedButton watched={watched} onToggle={() => void setWatched("movie", movie.tmdb, [movie.id], !watched)} /> : null}
           </>
         }

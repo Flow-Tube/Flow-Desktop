@@ -1,23 +1,28 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Bookmark, NotebookPen } from "lucide-react";
+import { Bookmark, ListChecks, ListPlus, NotebookPen } from "lucide-react";
 
 import { CategoryChips } from "../components/layout/CategoryChips";
 import { TitleGrid } from "../components/titles/TitleGrid";
 import { posterId } from "../components/titles/TitlePosterCard";
 import { TitlesLoading } from "../components/titles/TitleStates";
+import { ListsView } from "../components/titles/lists/ListsView";
 import { DiaryView } from "../components/titles/tracker/DiaryView";
 import { STATUS_ICONS, statusLabel } from "../components/titles/tracker/trackStatus";
 import { EmptyState } from "../components/ui/EmptyState";
+import { IconButton } from "../components/ui/IconButton";
+import { SelectionBar } from "../components/ui/SelectionBar";
 import { ShelfActionButton } from "../components/ui/ShelfActionButton";
 import { Select } from "../components/ui/Select";
 import { UnderlineTabs } from "../components/ui/UnderlineTabs";
 import { TRACK_STATUSES, type TrackStatus } from "../lib/api/titleTracker";
-import { getString } from "../lib/i18n/index";
+import { getPlural, getString } from "../lib/i18n/index";
+import { listItemOf } from "../lib/titles/titleLists";
 import { sortedWatchlist, type WatchlistKind, type WatchlistOrder } from "../lib/titles/watchlist";
+import { useTitleListsStore } from "../store/useTitleListsStore";
 import { useTitlesStore } from "../store/useTitlesStore";
 
-type LibraryTab = "all" | TrackStatus | "diary";
+type LibraryTab = "all" | TrackStatus | "lists" | "diary";
 
 const ORDERS: WatchlistOrder[] = ["added", "title", "year"];
 const ORDER_LABELS = {
@@ -35,7 +40,7 @@ const EMPTY_BODIES = {
 } as const;
 
 function tabOf(value: string | null): LibraryTab {
-  return value === "diary" || TRACK_STATUSES.includes(value as TrackStatus) ? (value as LibraryTab) : "all";
+  return value === "diary" || value === "lists" || TRACK_STATUSES.includes(value as TrackStatus) ? (value as LibraryTab) : "all";
 }
 
 /** Every tracked movie and show by status, and the watch diary, behind the Library shelf's View all. */
@@ -48,6 +53,8 @@ export default function TitlesLibrary() {
   const tab = tabOf(params.get("tab"));
   const [order, setOrder] = useState<WatchlistOrder>("added");
   const [kind, setKind] = useState<WatchlistKind>("all");
+  const [selected, setSelected] = useState<Set<string> | null>(null);
+  const openAddToList = useTitleListsStore((s) => s.openAdd);
 
   useEffect(() => {
     void loadLibrary();
@@ -58,11 +65,19 @@ export default function TitlesLibrary() {
     { id: "movie", label: getString("titles_section_movies") },
     { id: "tv", label: getString("titles_section_shows") },
   ];
-  const inTab = useMemo(() => (tab === "all" || tab === "diary" ? library : library.filter((entry) => entry.status === tab)), [library, tab]);
+  const inTab = useMemo(() => (tab === "all" || tab === "diary" || tab === "lists" ? library : library.filter((entry) => entry.status === tab)), [library, tab]);
   const shown = useMemo(() => sortedWatchlist(inTab, kind, order), [inTab, kind, order]);
   // On "All" each poster shows its status; on a status tab they would all show the same one.
   const marked = useMemo(() => new Set(tab === "all" ? library.map(posterId) : []), [library, tab]);
-  const EmptyIcon = tab === "all" || tab === "diary" ? Bookmark : STATUS_ICONS[tab];
+  const EmptyIcon = tab === "all" || tab === "diary" || tab === "lists" ? Bookmark : STATUS_ICONS[tab];
+  const picked = selected ? shown.filter((entry) => selected.has(posterId(entry))) : [];
+  const toggle = (id: string) =>
+    setSelected((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
@@ -74,20 +89,46 @@ export default function TitlesLibrary() {
         <UnderlineTabs
           label={getString("library_titles_label")}
           active={tab}
-          onChange={(next) => setParams(next === "all" ? {} : { tab: next }, { replace: true })}
+          onChange={(next) => {
+            setSelected(null);
+            setParams(next === "all" ? {} : { tab: next }, { replace: true });
+          }}
           groups={[
             {
               key: "status",
               tabs: [{ key: "all", label: getString("history_filter_all") }, ...TRACK_STATUSES.map((status) => ({ key: status, label: statusLabel(status) }))],
             },
+            { key: "lists", label: getString("titles_lists"), icon: <ListPlus size={16} />, tabs: [{ key: "lists", label: getString("titles_lists") }] },
             { key: "diary", label: getString("titles_diary"), icon: <NotebookPen size={16} />, tabs: [{ key: "diary", label: getString("titles_diary") }] },
           ]}
           className="border-b border-outline-soft"
         />
         {tab === "diary" ? (
           <DiaryView />
+        ) : tab === "lists" ? (
+          <ListsView />
         ) : (
           <>
+            {selected ? (
+              <SelectionBar
+                summary={getPlural("playlist_selected_count", picked.length)}
+                hasSelection={picked.length > 0}
+                allSelected={picked.length === shown.length && shown.length > 0}
+                onToggleAll={() => setSelected(picked.length === shown.length ? new Set() : new Set(shown.map(posterId)))}
+                onDone={() => setSelected(null)}
+                actions={[
+                  {
+                    key: "add-to-list",
+                    icon: <ListPlus size={16} />,
+                    label: getString("titles_add_to_custom_list"),
+                    onClick: () => {
+                      openAddToList(picked.map(listItemOf));
+                      setSelected(null);
+                    },
+                  },
+                ]}
+              />
+            ) : (
             <div className="flex flex-col gap-4 md:flex-row md:items-center">
               <Select
                 value={order}
@@ -102,13 +143,23 @@ export default function TitlesLibrary() {
                 sticky={false}
                 className="py-0"
               />
+              <IconButton
+                aria-label={getString("playlist_select")}
+                title={getString("playlist_select")}
+                disabled={shown.length === 0}
+                onClick={() => setSelected(new Set())}
+                className="md:ms-auto"
+              >
+                <ListChecks size={18} />
+              </IconButton>
             </div>
+            )}
             {!loaded ? (
               <TitlesLoading rows={2} />
             ) : shown.length === 0 ? (
               <EmptyState icon={EmptyIcon} title={getString("titles_status_empty_title")} body={getString(EMPTY_BODIES[tab])} />
             ) : (
-              <TitleGrid items={shown} savedIds={marked} idOf={posterId} />
+              <TitleGrid items={shown} savedIds={marked} idOf={posterId} selection={selected ? { selected, onToggle: toggle } : null} />
             )}
           </>
         )}

@@ -8,6 +8,7 @@ use sqlx::{SqliteConnection, SqlitePool};
 use super::id::TitleId;
 use super::tracker::{MAX_NOTE_CHARS, owner_of};
 use crate::db::title_diary::{self as diary, DiaryEntry};
+use crate::db::title_lists::{self as lists, ListBackup};
 use crate::db::titles::{self as store, LibraryEntry};
 use crate::errors::AppResult;
 
@@ -15,6 +16,8 @@ pub const BACKUP_VERSION: u32 = 1;
 /// Records past these are left out of a restore rather than filling the database.
 const MAX_RECORDS: usize = 200_000;
 const MAX_TEXT_CHARS: usize = 2_048;
+const MAX_LISTS: usize = 200;
+const MAX_LIST_NAME_CHARS: usize = 100;
 
 /// One movie's or episode's progress, as `title_progress` keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
@@ -36,11 +39,15 @@ pub struct TrackerBackup {
     pub library: Vec<LibraryEntry>,
     pub progress: Vec<ProgressRecord>,
     pub diary: Vec<DiaryEntry>,
+    pub lists: Vec<ListBackup>,
 }
 
 impl TrackerBackup {
     pub fn is_empty(&self) -> bool {
-        self.library.is_empty() && self.progress.is_empty() && self.diary.is_empty()
+        self.library.is_empty()
+            && self.progress.is_empty()
+            && self.diary.is_empty()
+            && self.lists.is_empty()
     }
 }
 
@@ -56,6 +63,7 @@ pub async fn export(pool: &SqlitePool) -> AppResult<TrackerBackup> {
         library: store::library(pool).await?,
         progress,
         diary: diary::diary_all(pool).await?,
+        lists: lists::export(pool).await?,
     })
 }
 
@@ -106,11 +114,12 @@ pub struct Restored {
     pub titles: u64,
     pub progress: u64,
     pub diary: u64,
+    pub list_items: u64,
 }
 
 impl Restored {
     pub fn total(self) -> u64 {
-        self.titles + self.progress + self.diary
+        self.titles + self.progress + self.diary + self.list_items
     }
 }
 
@@ -237,6 +246,33 @@ async fn restore_diary(db: &mut SqliteConnection, backup: &TrackerBackup) -> App
     Ok(count)
 }
 
+/// Lists by name: a list already here gets the titles it lacks, at its end.
+async fn restore_lists(
+    db: &mut SqliteConnection,
+    backup: &TrackerBackup,
+    now: i64,
+) -> AppResult<u64> {
+    let mut count = 0;
+    for list in backup.lists.iter().take(MAX_LISTS) {
+        let name = list.name.trim();
+        if name.is_empty() || name.chars().count() > MAX_LIST_NAME_CHARS {
+            continue;
+        }
+        let items: Vec<_> = list
+            .items
+            .iter()
+            .take(MAX_RECORDS)
+            .filter(|i| {
+                i.checked_id().is_some() && short(&i.title) && i.poster.as_deref().is_none_or(short)
+            })
+            .cloned()
+            .collect();
+        let id = lists::find_or_create(&mut *db, name, list.created_at).await?;
+        count += lists::add(&mut *db, id, &items, now).await?;
+    }
+    Ok(count)
+}
+
 /// Merges a backup into this profile's tracker in one transaction.
 pub async fn restore(pool: &SqlitePool, backup: &TrackerBackup) -> AppResult<Restored> {
     let mut tx = pool.begin().await?;
@@ -244,6 +280,7 @@ pub async fn restore(pool: &SqlitePool, backup: &TrackerBackup) -> AppResult<Res
         titles: restore_library(&mut tx, backup).await?,
         progress: restore_progress(&mut tx, backup).await?,
         diary: restore_diary(&mut tx, backup).await?,
+        list_items: restore_lists(&mut tx, backup, chrono::Utc::now().timestamp_millis()).await?,
     };
     tx.commit().await?;
     Ok(restored)
@@ -312,6 +349,7 @@ mod tests {
                 },
             ],
             diary: Vec::new(),
+            lists: Vec::new(),
         };
         let restored = restore(&pool, &backup).await.unwrap();
         assert_eq!((restored.titles, restored.progress), (0, 1));
@@ -357,13 +395,42 @@ mod tests {
         )
         .await
         .unwrap();
+        let mut db = source.acquire().await.unwrap();
+        let list = lists::create(&mut db, "Weekend", 3).await.unwrap();
+        let matrix_item = lists::ListItem {
+            id: "title:m603".into(),
+            kind: TitleKind::Movie,
+            tmdb: 603,
+            title: "The Matrix".into(),
+            year: Some(1999),
+            poster: None,
+            added_at: 4,
+        };
+        lists::add(&mut db, list.id, std::slice::from_ref(&matrix_item), 4)
+            .await
+            .unwrap();
+        drop(db);
         let backup = export(&source).await.unwrap();
         let text = serde_json::to_string(&backup).unwrap();
         let read: TrackerBackup = serde_json::from_str(&text).unwrap();
 
         let target = pool().await;
-        assert_eq!(restore(&target, &read).await.unwrap().diary, 1);
-        assert_eq!(restore(&target, &read).await.unwrap().diary, 0);
+        let first = restore(&target, &read).await.unwrap();
+        assert_eq!((first.diary, first.list_items), (1, 1));
+        let again = restore(&target, &read).await.unwrap();
+        assert_eq!((again.diary, again.list_items), (0, 0));
+        let restored_lists = lists::lists(&target).await.unwrap();
+        assert_eq!(
+            restored_lists
+                .iter()
+                .map(|l| (l.name.as_str(), l.count))
+                .collect::<Vec<_>>(),
+            [("Weekend", 1)]
+        );
+        assert_eq!(
+            lists::items(&target, restored_lists[0].id).await.unwrap(),
+            [matrix_item]
+        );
         let lines = diary::diary_all(&target).await.unwrap();
         assert_eq!(
             (lines[0].rewatch, lines[0].rating, lines[0].note.as_deref()),

@@ -171,6 +171,8 @@ dir_site	src/commands/app_font.rs	DEVICE	-	fonts/custom.ttf or .otf, the custom 
 table	title_library	PROFILE	library	The profile's tracked Movies & TV titles: status, rating, notes; in master backups, never synced
 table	title_progress	PROFILE	library	Movies and episodes this profile watched, kept out of the shared watch history
 table	title_diary	PROFILE	library	The profile's dated Movies & TV diary; in master backups, never synced
+table	title_lists	PROFILE	library	The profile's own Movies & TV lists; in master backups, never synced
+table	title_list_items	PROFILE	library	The titles in each Movies & TV list, with a copy of their title and poster
 table	title_air_notified	PROFILE	-	New episode and release notifications already sent, so each goes out once; never synced
 table	ext_repo	DEVICE	-	Movies & TV source lists and their pinned signing keys; one set per install
 table	ext_stats	DEVICE	-	How often each extension found something, for ranking sources

@@ -57,6 +57,7 @@ import TitlesLibrary from "./pages/TitlesLibrary";
 import TitlesUpNext from "./pages/TitlesUpNext";
 import TitlesCalendar from "./pages/TitlesCalendar";
 import TitlesAnimeSeason from "./pages/TitlesAnimeSeason";
+import TitlesList from "./pages/TitlesList";
 import TitlePerson from "./pages/TitlePerson";
 import { TitlesOnly } from "./components/titles/TitlesOnly";
 import { TitlePlayerHost } from "./components/titles/player/TitlePlayerHost";
@@ -379,6 +380,7 @@ function App() {
             <Route path="titles/up-next" element={<TitlesUpNext />} />
             <Route path="titles/calendar" element={<TitlesCalendar />} />
             <Route path="titles/anime/season" element={<TitlesAnimeSeason />} />
+            <Route path="titles/lists/:id" element={<TitlesList />} />
             <Route path="library/titles" element={<TitlesLibrary />} />
             <Route path="titles/person/:id" element={<TitlePerson />} />
             <Route path="titles/person/anilist/:anilistId" element={<TitlePerson />} />

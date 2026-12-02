@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type MouseEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowDownToLine, BookmarkPlus, CircleCheck, Clapperboard, Film, Info, Link2, MoreVertical, Play, Trash2 } from "lucide-react";
+import { ArrowDownToLine, BookmarkPlus, CircleCheck, Clapperboard, Film, Info, Link2, ListPlus, MoreVertical, Play, Trash2 } from "lucide-react";
 
 import type { TitleKind } from "../../lib/api/titles";
 import { copyText } from "../../lib/clipboard";
@@ -10,10 +10,12 @@ import { IS_LINUX_RUNTIME, hoverMotion } from "../../lib/platform";
 import { cardPlayLabel, cardPlayRequest, cardSummary, cardTrailer, titleIdOf, tmdbLink } from "../../lib/titles/titleCardActions";
 import { titlePath } from "../../lib/titles/paths";
 import { posterColorSample } from "../../lib/titles/posterColor";
+import { listItemOf } from "../../lib/titles/titleLists";
 import { useOpenTrailer } from "../../lib/titles/useOpenTrailer";
 import { useDominantColor } from "../../lib/useDominantColor";
 import { useImageFallback } from "../../lib/useImageFallback";
 import { useTitlesStore, watchedIds } from "../../store/useTitlesStore";
+import { useTitleListsStore } from "../../store/useTitleListsStore";
 import { useTitleWatchStore } from "../../store/useTitleWatchStore";
 import { useUiStore } from "../../store/useUiStore";
 import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
@@ -44,6 +46,8 @@ interface TitlePosterCardProps {
   progress?: number;
   /** Replaces the year and kind under the title, such as the role someone played. */
   caption?: string | null;
+  /** Actions the page adds to the card's menu, such as taking it out of a list. */
+  extraActions?: MediaMenuAction[];
 }
 
 export function TitlePoster({ src, alt, className = "" }: { src: string | null; alt: string; className?: string }) {
@@ -73,6 +77,7 @@ function useCardActions(item: PosterItem, onStatus: () => void): MediaMenuAction
   const setWatched = useTitlesStore((s) => s.setWatched);
   const shelf = useTitlesStore((s) => s.continueItems?.find((c) => c.title.id === titleIdOf(item)));
   const watched = useTitlesStore((s) => watchedIds(s.progress[`${item.kind}:${item.tmdb}`]).has(titleIdOf(item)));
+  const openAddToList = useTitleListsStore((s) => s.openAdd);
   const toast = (message: string, variant: "info" | "error" = "info") => useUiStore.getState().showToast({ variant, message });
   const actions: MediaMenuAction[] = [
     {
@@ -122,6 +127,13 @@ function useCardActions(item: PosterItem, onStatus: () => void): MediaMenuAction
       },
     },
     {
+      id: "add-to-list",
+      label: getString("titles_add_to_custom_list"),
+      icon: <ListPlus size={18} />,
+      group: "library",
+      onSelect: () => openAddToList([listItemOf(item)]),
+    },
+    {
       id: "open",
       label: getString(item.kind === "movie" ? "titles_go_to_movie" : "titles_go_to_show"),
       icon: <Info size={18} />,
@@ -163,7 +175,7 @@ function useCardActions(item: PosterItem, onStatus: () => void): MediaMenuAction
 }
 
 /** A movie or show poster that opens its page, with YouTube cards' hover colour and menu. */
-export function TitlePosterCard({ item, saved = false, progress = 0, caption = null }: TitlePosterCardProps) {
+export function TitlePosterCard({ item, saved = false, progress = 0, caption = null, extraActions }: TitlePosterCardProps) {
   const meta = joinIsolated([item.year ? String(item.year) : null, getString(item.kind === "movie" ? "titles_kind_movie" : "titles_kind_tv")]);
   const [hovered, setHovered] = useState(false);
   const [primed, setPrimed] = useState(false);
@@ -177,7 +189,8 @@ export function TitlePosterCard({ item, saved = false, progress = 0, caption = n
   const { src: posterSrc } = useImageFallback([item.poster]);
   // The colour is read only once the pointer first reaches the card; Linux uses the neutral wash.
   const color = useDominantColor(primed && !IS_LINUX_RUNTIME ? posterColorSample(posterSrc) : null);
-  const actions = useCardActions(item, () => setStatusAnchor(lastAnchor.current));
+  const cardActions = useCardActions(item, () => setStatusAnchor(lastAnchor.current));
+  const actions = extraActions ? [...cardActions, ...extraActions] : cardActions;
 
   const openAt = useCallback((event: MouseEvent) => {
     event.preventDefault();

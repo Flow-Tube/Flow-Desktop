@@ -163,6 +163,40 @@ async fn a_hook_rewrites_each_playlist_before_it_is_resolved() {
 }
 
 #[tokio::test]
+async fn a_hooked_stream_with_subtitles_opens_and_its_playlist_is_hooked() {
+    let server = MockServer::start().await;
+    Mock::given(path("/master.m3u8"))
+        .respond_with(ResponseTemplate::new(200).set_body_string("#EXTM3U\nTOKEN\n"))
+        .mount(&server)
+        .await;
+    Mock::given(path("/en.vtt"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_string("WEBVTT\n\n00:01.000 --> 00:02.000\nHi\n"),
+        )
+        .mount(&server)
+        .await;
+    let hook: PlaylistHook =
+        Arc::new(|text: String, _| Box::pin(async move { Ok(text.replace("TOKEN", "seg.ts")) }));
+    let hooked = stream(
+        &format!("{}/master.m3u8", server.uri()),
+        &serde_json::json!({
+            "playback": {"hook": {"key": "k"}},
+            "subtitles": [{"url": format!("{}/en.vtt", server.uri()), "format": "vtt", "lang": "en"}]
+        }),
+    );
+    let opened = open_stream(&hooked, local_allow(), Some(hook), Fixes::default(), 4000)
+        .await
+        .unwrap();
+    assert_eq!(opened.subtitles.len(), 1);
+    let reply = get(&opened.token, None, None).await;
+    assert_eq!(
+        String::from_utf8(reply.body).unwrap(),
+        format!("#EXTM3U\n{}/seg.ts\n", server.uri())
+    );
+    revoke(&opened.token);
+}
+
+#[tokio::test]
 async fn the_real_extractor_hook_runs_in_the_sandbox() {
     let manifest: Manifest = serde_json::from_value(serde_json::json!({
         "id": "dev.test.extractor.hook", "name": "H", "version": "1.0.0", "api": "0.2", "kind": "extractor",

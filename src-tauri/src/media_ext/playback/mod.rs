@@ -557,6 +557,15 @@ pub struct Fixes {
     pub retag_hev1: bool,
 }
 
+/// The stream without its playlist hook, for fetches that never read its playlists.
+fn unhooked(stream: &Stream) -> Stream {
+    let mut copy = stream.clone();
+    if let Some(playback) = copy.playback.as_mut() {
+        playback.hook = None;
+    }
+    copy
+}
+
 /// Registers a stream for the player. `allow` is the extension's host list; `hook` runs its
 /// extractor's `playlist()` and is needed only when the stream carries `playback.hook`.
 pub async fn open_stream(
@@ -566,7 +575,9 @@ pub async fn open_stream(
     fixes: Fixes,
     proxy_port: u16,
 ) -> Result<OpenedStream, ExtError> {
-    let subtitle_session = Arc::new(Session::new(stream, allow.clone(), None)?);
+    // Subtitle files never go through the playlist hook, and a hooked stream without a runner is
+    // refused, so their session is made from a copy without it.
+    let subtitle_session = Arc::new(Session::new(&unhooked(stream), allow.clone(), None)?);
     let mut session = Session::new(stream, allow, hook)?;
     session.retag_hev1 = fixes.retag_hev1;
     let subtitles = subtitles::open_all(subtitle_session, &stream.subtitles, proxy_port).await;
@@ -627,11 +638,7 @@ const CHECK_TEXT_BYTES: usize = 2 * 1024 * 1024;
 
 impl Checker {
     pub(crate) fn new(stream: &Stream, allow: Allowlist) -> Option<Self> {
-        let mut unhooked = stream.clone();
-        if let Some(playback) = unhooked.playback.as_mut() {
-            playback.hook = None;
-        }
-        Session::new(&unhooked, allow, None)
+        Session::new(&unhooked(stream), allow, None)
             .ok()
             .map(|session| Self { session })
     }

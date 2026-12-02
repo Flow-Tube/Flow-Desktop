@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
-import { Clapperboard, ExternalLink, Play } from "lucide-react";
+import { Clapperboard, ExternalLink, Play, ShieldAlert } from "lucide-react";
 
 import { ShowSeasons } from "../components/titles/ShowSeasons";
 import { posterId } from "../components/titles/TitlePosterCard";
@@ -21,6 +21,7 @@ import { KeywordChips } from "../components/titles/details/KeywordChips";
 import { SectionNav, type DetailsSection } from "../components/titles/details/SectionNav";
 import { Button } from "../components/ui/Button";
 import { DetailRows } from "../components/ui/DetailRows";
+import { EmptyState } from "../components/ui/EmptyState";
 import type { AnimeDetails, MovieDetails, ShowDetails, TitleSummary } from "../lib/api/titles";
 import { joinIsolated } from "../lib/direction";
 import { getPlural, getString } from "../lib/i18n/index";
@@ -266,6 +267,21 @@ function looksLikeAnime(title: Details): boolean {
   return title.originalLanguage === "ja";
 }
 
+/** A title rated above the viewer's age limit waits behind a notice until shown anyway. */
+function AgeLimitGate({ title, children }: { title: Details; children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  if (!title.aboveLimit || shown) return <>{children}</>;
+  return (
+    <div className="mx-auto w-full max-w-[1600px] px-4 pt-10 sm:px-6 lg:px-8">
+      <EmptyState icon={ShieldAlert} title={getString("titles_above_limit_title")} body={getString("titles_above_limit_body", title.certification ?? "")}>
+        <Button variant="tonal" onClick={() => setShown(true)}>
+          {getString("titles_above_limit_show")}
+        </Button>
+      </EmptyState>
+    </div>
+  );
+}
+
 export default function TitleDetails() {
   const { kind, tmdb } = useTmdbParam();
   const movie = useMovie(kind === "movie" ? tmdb : null);
@@ -294,7 +310,9 @@ export default function TitleDetails() {
             <TitlesError error={query.error} onRetry={query.reload} />
           </div>
         ) : title ? (
-          <TitlePage title={title} isAnime={looksLikeAnime(title)} />
+          <AgeLimitGate title={title}>
+            <TitlePage title={title} isAnime={looksLikeAnime(title)} />
+          </AgeLimitGate>
         ) : (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-10 sm:px-6 lg:px-8">
             <TitlesLoading rows={1} />

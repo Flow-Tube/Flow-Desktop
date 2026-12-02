@@ -4676,5 +4676,13 @@
   "settings_titles_spoiler_blur_desc": "Blurs the title, picture and description of episodes you haven't watched, on show pages, Up next and the player's episode list. Click one to see it.",
   "titles_spoiler_reveal": "Hidden to avoid spoilers. Click to show",
   "titles_hide_watched": "Hide watched",
-  "titles_season_all_watched_hidden": "You've watched every episode of this season. Turn off Hide watched to see them."
+  "titles_season_all_watched_hidden": "You've watched every episode of this season. Turn off Hide watched to see them.",
+  "settings_titles_show_adult": "Show adult titles",
+  "settings_titles_show_adult_desc": "Include titles that TMDB and AniList mark as adult in lists, search and anime rows.",
+  "settings_titles_max_rating": "Maximum age rating",
+  "settings_titles_max_rating_desc": "Movie lists follow your content country's ratings. Shows and other titles are hidden only where their rating is known, so a show with no rating still appears.",
+  "settings_titles_max_rating_none": "No limit",
+  "titles_above_limit_title": "Above your age limit",
+  "titles_above_limit_body": "This title is rated %1$s, above the maximum age rating set in Settings.",
+  "titles_above_limit_show": "Show anyway"
 }

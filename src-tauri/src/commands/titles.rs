@@ -335,7 +335,14 @@ pub async fn titles_save_progress(
     Ok(saved.watched)
 }
 
-/// Anime rows from `AniList`, matched to TMDB titles; they arrive on `on_update` row by row.
+/// The content country's movie ratings, youngest first, for the age limit setting (Q8).
+#[tauri::command]
+pub async fn titles_certifications(
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<crate::titles::tmdb::Certification>> {
+    Ok(Tmdb::from_settings().certifications(&pool).await?)
+}
+
 /// A season's anime chart (this season when none is named), sent in batches as titles are matched.
 #[tauri::command]
 pub async fn titles_anime_chart(
@@ -352,6 +359,7 @@ pub async fn titles_anime_chart(
     Ok(())
 }
 
+/// Anime rows from `AniList`, matched to TMDB titles; they arrive on `on_update` row by row.
 #[tauri::command]
 pub async fn titles_anime_rows(
     on_update: tauri::ipc::Channel<crate::titles::anilist::AnimeRowsUpdate>,

@@ -193,7 +193,6 @@ async fn hits(
     let params = [
         ("query", query.trim().to_string()),
         ("page", page.clamp(1, MAX_PAGE).to_string()),
-        ("include_adult", "false".into()),
     ];
     Ok(serde_json::from_str(
         &tmdb.search_json(pool, path, &params).await?,

@@ -4,8 +4,10 @@
 use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
+use super::content_filter;
 use super::model::{MovieDetails, Season, ShowDetails, TitleKind, TitleSummary, raw};
 use crate::api::innertube::core::locale;
 use crate::db::titles as store;
@@ -48,12 +50,43 @@ pub fn has_token() -> bool {
     current_token().is_some()
 }
 
+/// One of a country's movie ratings, as TMDB lists them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Certification {
+    pub certification: String,
+    #[serde(default)]
+    pub meaning: String,
+    #[serde(default)]
+    pub order: i32,
+}
+
+/// A country's movie ratings from `/certification/movie/list`, youngest first; only the ones whose
+/// age is known, since a limit like "NR" couldn't be compared with a show's rating.
+fn certifications_for(body: &str, country: &str) -> AppResult<Vec<Certification>> {
+    #[derive(Deserialize)]
+    struct List {
+        #[serde(default)]
+        certifications: std::collections::HashMap<String, Vec<Certification>>,
+    }
+    let mut list = serde_json::from_str::<List>(body)?
+        .certifications
+        .remove(country)
+        .unwrap_or_default();
+    list.retain(|c| content_filter::rating_age(&c.certification).is_some());
+    list.sort_by_key(|c| c.order);
+    Ok(list)
+}
+
 #[derive(Clone)]
 pub struct Tmdb {
     base: String,
     token: Option<String>,
     language: String,
     region: String,
+    /// Adult titles in lists and searches (`include_adult`).
+    adult: bool,
+    /// The highest movie rating in the content country, for TMDB's discover lists.
+    max_rating: Option<String>,
 }
 
 fn now_secs() -> i64 {
@@ -69,6 +102,8 @@ impl Tmdb {
             token: current_token(),
             language: locale::content_language(),
             region: locale::content_country(),
+            adult: content_filter::show_adult(),
+            max_rating: content_filter::max_rating(),
         }
     }
 
@@ -79,6 +114,8 @@ impl Tmdb {
             token: token.map(str::to_string),
             language: "en".into(),
             region: "US".into(),
+            adult: false,
+            max_rating: None,
         }
     }
 
@@ -96,6 +133,7 @@ impl Tmdb {
             .as_deref()
             .ok_or_else(|| AppError::TitlesKeyMissing("This build has no TMDB key".into()))?;
         let mut query: Vec<(&str, String)> = params.to_vec();
+        self.filter_params(path, &mut query);
         query.push(("language", self.language.clone()));
         query.sort();
         let key = reqwest::Url::parse_with_params(&format!("{}{path}", self.base), &query)
@@ -223,6 +261,23 @@ impl Tmdb {
     }
 
     /// The content country, which streaming availability and release lists depend on.
+    /// The content filters (Q8) on every list and search: adult titles in or out, and the movie
+    /// rating limit, which TMDB applies by the content country's own order of ratings.
+    fn filter_params(&self, path: &str, query: &mut Vec<(&str, String)>) {
+        if path.starts_with("/discover/") || path.starts_with("/search/") {
+            query.retain(|(name, _)| *name != "include_adult");
+            query.push(("include_adult", self.adult.to_string()));
+        }
+        if let Some(max) = self
+            .max_rating
+            .as_ref()
+            .filter(|_| path == "/discover/movie")
+        {
+            query.push(("certification_country", self.region.clone()));
+            query.push(("certification.lte", max.clone()));
+        }
+    }
+
     pub(super) fn region(&self) -> &str {
         &self.region
     }
@@ -263,10 +318,7 @@ impl Tmdb {
         kind: TitleKind,
         year: Option<u16>,
     ) -> AppResult<Vec<TitleSummary>> {
-        let mut params = vec![
-            ("query", query.trim().to_string()),
-            ("include_adult", "false".into()),
-        ];
+        let mut params = vec![("query", query.trim().to_string())];
         let (path, year_param) = match kind {
             TitleKind::Movie => ("/search/movie", "year"),
             TitleKind::Tv => ("/search/tv", "first_air_date_year"),
@@ -332,6 +384,13 @@ impl Tmdb {
     }
 
     /// A TMDB answer kept as long as details are, for callers that read their own shape.
+    pub async fn certifications(&self, pool: &SqlitePool) -> AppResult<Vec<Certification>> {
+        let body = self
+            .get(pool, "/certification/movie/list", &[], DETAILS_TTL)
+            .await?;
+        certifications_for(&body, &self.region)
+    }
+
     pub(super) async fn details_json(&self, pool: &SqlitePool, path: &str) -> AppResult<String> {
         self.get(pool, path, &[], DETAILS_TTL).await
     }
@@ -359,6 +418,47 @@ mod tests {
         let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
         sqlx::migrate!("./migrations").run(&pool).await.unwrap();
         pool
+    }
+
+    #[test]
+    fn a_countrys_ratings_come_youngest_first() {
+        let body = r#"{"certifications": {"GB": [
+            {"certification": "18", "meaning": "Adults", "order": 6},
+            {"certification": "U", "meaning": "All", "order": 1},
+            {"certification": "", "order": 0},
+            {"certification": "NR", "order": 0},
+            {"certification": "12A", "meaning": "12 and over", "order": 3}
+        ], "US": [{"certification": "G", "order": 1}]}}"#;
+        let names: Vec<String> = certifications_for(body, "GB")
+            .unwrap()
+            .into_iter()
+            .map(|c| c.certification)
+            .collect();
+        assert_eq!(names, ["U", "12A", "18"]);
+        assert!(certifications_for(body, "FR").unwrap().is_empty());
+    }
+
+    #[test]
+    fn lists_and_searches_carry_the_content_filters() {
+        let mut tmdb = Tmdb::for_tests(String::new(), None);
+        tmdb.adult = true;
+        tmdb.max_rating = Some("15".into());
+        let mut movies = vec![("include_adult", "false".to_string())];
+        tmdb.filter_params("/discover/movie", &mut movies);
+        assert_eq!(
+            movies,
+            [
+                ("include_adult", "true".to_string()),
+                ("certification_country", "US".to_string()),
+                ("certification.lte", "15".to_string())
+            ]
+        );
+        let mut shows = Vec::new();
+        tmdb.filter_params("/discover/tv", &mut shows);
+        assert_eq!(shows, [("include_adult", "true".to_string())]);
+        let mut details = Vec::new();
+        tmdb.filter_params("/movie/603", &mut details);
+        assert!(details.is_empty());
     }
 
     #[tokio::test]

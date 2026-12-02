@@ -257,7 +257,7 @@ fn after_backend_setting_changed(app: &AppHandle, key: &str) {
 }
 
 /// Settings the backend acts on itself, applied at startup and whenever saved.
-pub(crate) const BACKEND_SETTINGS: [&str; 13] = [
+pub(crate) const BACKEND_SETTINGS: [&str; 15] = [
     remote_decoder::SETTING_KEY,
     audio_preference::STABLE_VOLUME_SETTING,
     locale::CONTENT_LANGUAGE_SETTING,
@@ -271,12 +271,15 @@ pub(crate) const BACKEND_SETTINGS: [&str; 13] = [
     ip_family::PREFER_IPV4_SETTING,
     ip_family::ENCRYPTED_DNS_SETTING,
     crate::titles::tmdb::TOKEN_SETTING,
+    crate::titles::content_filter::SHOW_ADULT_SETTING,
+    crate::titles::content_filter::MAX_RATING_SETTING,
 ];
 
 pub(crate) fn apply_backend_setting(key: &str, value: Option<&str>) {
     if app_proxy::apply_setting(key, value)
         || ip_family::apply_setting(key, value)
         || crate::titles::tmdb::apply_setting(key, value)
+        || crate::titles::content_filter::apply_setting(key, value)
     {
         return;
     }

@@ -75,6 +75,8 @@ pub struct MovieDetails {
     pub titles: Vec<AltTitle>,
     /// The age rating for the content country, or the US one when that country has none.
     pub certification: Option<String>,
+    /// The rating is above the viewer's age limit (Q8).
+    pub above_limit: bool,
     pub recommendations: Vec<TitleSummary>,
     #[serde(flatten)]
     pub extras: TitleExtras,
@@ -105,6 +107,8 @@ pub struct ShowDetails {
     pub seasons: Vec<SeasonSummary>,
     pub titles: Vec<AltTitle>,
     pub certification: Option<String>,
+    /// The rating is above the viewer's age limit (Q8).
+    pub above_limit: bool,
     pub recommendations: Vec<TitleSummary>,
     pub episode_count: Option<u32>,
     pub next_episode: Option<NextEpisode>,
@@ -386,7 +390,7 @@ pub mod raw {
 }
 
 impl raw::ListItem {
-    /// `None` for people and adult titles.
+    /// `None` for people, and for adult titles while they are turned off.
     pub fn summary(&self, kind: Option<TitleKind>) -> Option<TitleSummary> {
         let kind = match (kind, self.media_type.as_deref()) {
             (Some(kind), _) => kind,
@@ -394,7 +398,7 @@ impl raw::ListItem {
             (None, Some("tv")) => TitleKind::Tv,
             _ => return None,
         };
-        if self.adult {
+        if self.adult && !super::content_filter::show_adult() {
             return None;
         }
         let (title, original, date) = match kind {
@@ -505,11 +509,13 @@ impl raw::Details {
 
     pub fn movie(self, language: &str, country: &str) -> Option<MovieDetails> {
         let summary = self.item.summary(Some(TitleKind::Movie))?;
+        let certification = self
+            .movie_certification(country)
+            .or_else(|| self.movie_certification("US"));
         Some(MovieDetails {
             local_release: self.local_release(country),
-            certification: self
-                .movie_certification(country)
-                .or_else(|| self.movie_certification("US")),
+            above_limit: super::content_filter::held_back(certification.as_deref()),
+            certification,
             recommendations: self.recommendations(TitleKind::Movie),
             titles: self.titles(&summary),
             tagline: self.tagline,
@@ -528,10 +534,12 @@ impl raw::Details {
         let summary = self.item.summary(Some(TitleKind::Tv))?;
         let anime = self.genres.iter().any(|g| g.id == ANIMATION_GENRE)
             && (self.origin_country.iter().any(|c| c == "JP") || self.original_language == "ja");
+        let certification = self
+            .show_certification(country)
+            .or_else(|| self.show_certification("US"));
         Some(ShowDetails {
-            certification: self
-                .show_certification(country)
-                .or_else(|| self.show_certification("US")),
+            above_limit: super::content_filter::held_back(certification.as_deref()),
+            certification,
             recommendations: self.recommendations(TitleKind::Tv),
             episode_count: self.number_of_episodes.filter(|n| *n > 0),
             next_episode: self.next_episode_to_air.as_ref().map(raw::EpisodeAir::next),

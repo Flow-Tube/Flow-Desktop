@@ -112,7 +112,6 @@ fn twin(path: &str, kind: TitleKind, base: &Params, today: NaiveDate) -> Params 
     };
     let mut params: Params = vec![
         ("sort_by", sort.to_string()),
-        ("include_adult", "false".to_string()),
         ("vote_count.gte", votes.to_string()),
     ];
     if let Some(region) = get(base, "region") {

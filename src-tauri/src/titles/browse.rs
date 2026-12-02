@@ -88,7 +88,6 @@ fn discover(key: &'static str, kind: TitleKind, filters: &[(&'static str, &str)]
     };
     let mut params = vec![
         ("sort_by", "popularity.desc".to_string()),
-        ("include_adult", "false".to_string()),
         ("vote_count.gte", votes.to_string()),
     ];
     for &(name, value) in filters {
@@ -116,7 +115,6 @@ fn service(key: &'static str, name: &'static str, provider: u32, region: &str) -
         ],
         params: vec![
             ("sort_by", "popularity.desc".to_string()),
-            ("include_adult", "false".to_string()),
             ("with_watch_providers", provider.to_string()),
             ("watch_region", region.to_string()),
             ("with_watch_monetization_types", "flatrate".to_string()),
@@ -552,7 +550,6 @@ fn keyword_spec(id: u64) -> Spec {
         ],
         params: vec![
             ("sort_by", "popularity.desc".to_string()),
-            ("include_adult", "false".to_string()),
             ("with_keywords", id.to_string()),
         ],
     }

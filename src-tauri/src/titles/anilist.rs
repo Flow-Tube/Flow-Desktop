@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
 use super::catalog::{Reference, match_title};
+use super::content_filter;
 use super::model::{TitleKind, TitleSummary};
 use super::tmdb::Tmdb;
 use crate::db::titles as store;
@@ -163,6 +164,23 @@ pub(super) async fn graphql(
     body: &serde_json::Value,
 ) -> AppResult<String> {
     let (now, ..) = now();
+    // With adult titles shown the filter comes out, and the answer is kept apart from the other.
+    let adult = content_filter::show_adult();
+    let key = if adult {
+        format!("{key}+adult")
+    } else {
+        key.to_string()
+    };
+    let key = key.as_str();
+    let mut body = body.clone();
+    if adult
+        && let Some(query) = body
+            .get("query")
+            .and_then(|q| q.as_str())
+            .map(content_filter::without_adult_filter)
+    {
+        body["query"] = serde_json::Value::String(query);
+    }
     let cached = store::cache_get(pool, key).await?;
     if let Some(hit) = cached
         .as_ref()

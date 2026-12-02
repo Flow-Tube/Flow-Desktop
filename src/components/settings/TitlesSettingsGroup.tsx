@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 
 import { getString } from "../../lib/i18n/index";
 import { SETTINGS } from "../../lib/settings/schema";
+import { useCertifications } from "../../lib/titles/useCertifications";
 import { useTitlesKeyStatus } from "../../lib/titles/useTitlesKeyStatus";
 import { useBoolPref, usePreference } from "../../lib/usePreference";
+import { Select } from "../ui/Select";
 import { TextInput } from "../ui/TextInput";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { SettingItem } from "./SettingItem";
@@ -14,11 +16,20 @@ export function TitlesSettingsGroup() {
   const [savedKey, setSavedKey] = usePreference(SETTINGS.TITLES_TMDB_TOKEN, "");
   const [anilist, setAnilist] = useBoolPref(SETTINGS.TITLES_ANILIST, true);
   const [spoilers, setSpoilers] = useBoolPref(SETTINGS.TITLES_SPOILER_BLUR, false);
+  const [showAdult, setShowAdult] = useBoolPref(SETTINGS.TITLES_SHOW_ADULT, true);
+  const [maxRating, setMaxRating] = usePreference(SETTINGS.TITLES_MAX_RATING, "");
+  const ratings = useCertifications(enabled);
   const [draft, setDraft] = useState(savedKey);
   const hasKey = useTitlesKeyStatus(savedKey);
 
   useEffect(() => setDraft(savedKey), [savedKey]);
 
+  // A limit saved under another content country stays listed until it is changed.
+  const ratingChoices = [
+    { value: "", label: getString("settings_titles_max_rating_none") },
+    ...(maxRating && !ratings.some((r) => r.certification === maxRating) ? [{ value: maxRating, label: maxRating }] : []),
+    ...ratings.map((r) => ({ value: r.certification, label: r.certification })),
+  ];
   const keyDescription =
     hasKey === false ? getString("settings_titles_tmdb_token_needed") : getString("settings_titles_tmdb_token_desc");
 
@@ -45,6 +56,12 @@ export function TitlesSettingsGroup() {
       </SettingItem>
       <SettingItem title={getString("settings_titles_anilist")} description={getString("settings_titles_anilist_desc")} disabled={!enabled}>
         <ToggleSwitch checked={anilist} onChange={setAnilist} disabled={!enabled} />
+      </SettingItem>
+      <SettingItem title={getString("settings_titles_show_adult")} description={getString("settings_titles_show_adult_desc")} disabled={!enabled}>
+        <ToggleSwitch checked={showAdult} onChange={setShowAdult} disabled={!enabled} />
+      </SettingItem>
+      <SettingItem title={getString("settings_titles_max_rating")} description={getString("settings_titles_max_rating_desc")} disabled={!enabled}>
+        <Select value={maxRating} onChange={setMaxRating} options={ratingChoices} disabled={!enabled} className="w-40" />
       </SettingItem>
       <SettingItem title={getString("settings_titles_spoiler_blur")} description={getString("settings_titles_spoiler_blur_desc")} disabled={!enabled}>
         <ToggleSwitch checked={spoilers} onChange={setSpoilers} disabled={!enabled} />

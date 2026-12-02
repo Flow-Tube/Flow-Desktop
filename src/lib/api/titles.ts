@@ -80,6 +80,8 @@ export interface MovieDetails extends TitleSummary, TitleExtras {
   originCountries: string[];
   titles: AltTitle[];
   certification: string | null;
+  /** The rating is above the viewer's age limit. */
+  aboveLimit: boolean;
   recommendations: TitleSummary[];
 }
 
@@ -102,6 +104,8 @@ export interface ShowDetails extends TitleSummary, TitleExtras {
   seasons: SeasonSummary[];
   titles: AltTitle[];
   certification: string | null;
+  /** The rating is above the viewer's age limit. */
+  aboveLimit: boolean;
   recommendations: TitleSummary[];
   episodeCount: number | null;
   nextEpisode: { season: number; episode: number; airDate: string | null } | null;
@@ -324,6 +328,18 @@ export type AnimeRowKey = "trending" | "season" | "upcoming" | "popular" | "top"
 export interface AnimeRowsUpdate {
   rows: Array<{ key: AnimeRowKey; items: TitleSummary[] }>;
   done: boolean;
+}
+
+/** One of the content country's movie ratings. */
+export interface Certification {
+  certification: string;
+  meaning: string;
+  order: number;
+}
+
+/** The content country's movie ratings, youngest first, for the age limit setting. */
+export function getCertifications(): Promise<Certification[]> {
+  return invokeBackend<Certification[]>("titles_certifications");
 }
 
 export type AnimeSeason = "WINTER" | "SPRING" | "SUMMER" | "FALL";

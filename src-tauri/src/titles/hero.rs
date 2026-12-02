@@ -38,11 +38,16 @@ fn large(backdrop: Option<&str>) -> Option<String> {
     backdrop.map(|b| b.replacen("/w1280/", "/original/", 1))
 }
 
+/// A slide for a trending title; none for one without a backdrop or above the age limit.
 async fn slide(tmdb: &Tmdb, pool: &SqlitePool, item: TitleSummary) -> Option<HeroSlide> {
     item.backdrop.as_ref()?;
     Some(match item.kind {
         TitleKind::Movie => {
-            let m = tmdb.movie(pool, item.tmdb).await.ok()?;
+            let m = tmdb
+                .movie(pool, item.tmdb)
+                .await
+                .ok()
+                .filter(|m| !m.above_limit)?;
             HeroSlide {
                 backdrop_large: large(m.summary.backdrop.as_deref()),
                 logo: m.extras.logo,
@@ -56,7 +61,11 @@ async fn slide(tmdb: &Tmdb, pool: &SqlitePool, item: TitleSummary) -> Option<Her
             }
         }
         TitleKind::Tv => {
-            let s = tmdb.show(pool, item.tmdb).await.ok()?;
+            let s = tmdb
+                .show(pool, item.tmdb)
+                .await
+                .ok()
+                .filter(|s| !s.above_limit)?;
             HeroSlide {
                 backdrop_large: large(s.summary.backdrop.as_deref()),
                 logo: s.extras.logo,

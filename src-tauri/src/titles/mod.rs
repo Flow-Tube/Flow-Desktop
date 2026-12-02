@@ -14,6 +14,7 @@ pub mod browse_filters;
 pub mod calendar;
 pub mod catalog;
 pub mod collection;
+pub mod company;
 pub mod content_filter;
 pub mod continue_watching;
 pub mod extras;

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { UserRound } from "lucide-react";
+import { Building2, UserRound } from "lucide-react";
 
 import { getString } from "../../../lib/i18n/index";
 import { useImageFallback } from "../../../lib/useImageFallback";
@@ -13,21 +13,42 @@ interface PersonHeaderProps {
   lines: Array<string | null>;
   biography: string;
   links?: ReactNode;
+  /** The image is a studio's or network's logo: shown whole on a light field. */
+  logo?: boolean;
 }
 
 const BIO_CLAMP = 600;
 
-/** A person's photo, name, facts and biography. */
-export function PersonHeader({ name, native, photo, lines, biography, links }: PersonHeaderProps) {
+/** A person's photo, name, facts and biography; a studio's or network's logo and description. */
+export function PersonHeader({ name, native, photo, lines, biography, links, logo = false }: PersonHeaderProps) {
   const image = useImageFallback([photo]);
   const [expanded, setExpanded] = useState(false);
   const long = biography.length > BIO_CLAMP;
   return (
     <header className="grid grid-cols-12 gap-6">
       <div className="col-span-5 sm:col-span-4 md:col-span-3 xl:col-span-2">
-        <div className="grid aspect-[2/3] w-full place-items-center overflow-hidden rounded-3xl bg-surface-container-high text-chrome-neutral-500">
-          {image.src ? <img src={image.src} alt="" decoding="async" onError={image.onError} className="h-full w-full object-cover" /> : <UserRound className="h-14 w-14" />}
-        </div>
+        {logo ? (
+          // TMDB's logos are drawn for light backgrounds, often dark on transparent, so the shape is
+          // painted in the theme's text colour; the hidden image only reports a failed load.
+          <div className="grid aspect-[3/2] w-full place-items-center overflow-hidden rounded-3xl bg-surface-container-high p-6 text-chrome-neutral-500">
+            {image.src ? (
+              <>
+                <img src={image.src} alt="" decoding="async" onError={image.onError} className="hidden" />
+                <span
+                  aria-hidden
+                  className="h-full w-full bg-chrome-neutral-100"
+                  style={{ maskImage: `url("${image.src}")`, maskSize: "contain", maskRepeat: "no-repeat", maskPosition: "center", WebkitMaskImage: `url("${image.src}")`, WebkitMaskSize: "contain", WebkitMaskRepeat: "no-repeat", WebkitMaskPosition: "center" }}
+                />
+              </>
+            ) : (
+              <Building2 className="h-14 w-14" />
+            )}
+          </div>
+        ) : (
+          <div className="grid aspect-[2/3] w-full place-items-center overflow-hidden rounded-3xl bg-surface-container-high text-chrome-neutral-500">
+            {image.src ? <img src={image.src} alt="" decoding="async" onError={image.onError} className="h-full w-full object-cover" /> : <UserRound className="h-14 w-14" />}
+          </div>
+        )}
       </div>
       <div className="col-span-12 flex min-w-0 flex-col gap-3 sm:col-span-8 md:col-span-9 xl:col-span-10">
         <div>

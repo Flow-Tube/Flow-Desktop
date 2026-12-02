@@ -38,4 +38,14 @@ describe("titleFacts", () => {
     );
     expect([facts["AniList score"], facts["Season"], facts["Studios"]]).toEqual(["82%", "Fall 2021", "Studio A"]);
   });
+
+  it("links directors, studios and AniList studios that TMDB also lists", () => {
+    const parts = (rows: ReturnType<typeof titleFacts>, label: string) => rows.find((row) => row.label === label)?.parts;
+    const plain = titleFacts(movie, null);
+    expect(parts(plain, "Directed by")).toEqual([{ text: "Denis Villeneuve", to: "/titles/person/1" }]);
+    expect(parts(plain, "Studios")).toEqual([{ text: "Legendary Pictures", to: "/titles/company/1" }]);
+    const anime = titleFacts(movie, { anilist: 1, mal: null, format: null, status: null, episodes: null, durationMin: null, season: null, seasonYear: null,
+      source: null, score: null, popularity: null, studios: ["legendary pictures", "Studio B"], tags: [], characters: [], related: [], url: null });
+    expect(parts(anime, "Studios")).toEqual([{ text: "legendary pictures", to: "/titles/company/1" }, { text: "Studio B" }]);
+  });
 });

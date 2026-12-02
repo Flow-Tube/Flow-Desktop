@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
 use super::browse_filters::{BrowseFilters, Filtering, Params, discover_list};
+use super::company::CompanyKind;
 use super::model::{SearchPage, TitleKind, TitleSummary};
 use super::tmdb::Tmdb;
 use crate::db::titles as store;
@@ -534,9 +535,37 @@ pub async fn for_you(tmdb: &Tmdb, pool: &SqlitePool) -> AppResult<Vec<TitleRow>>
     Ok(rows)
 }
 
-/// The key of the list of titles tagged with a TMDB keyword.
-fn parse_keyword(key: &str) -> Option<u64> {
-    key.strip_prefix("keyword:")?.parse().ok()
+/// The TMDB id in a key like `keyword:4565`, `company:420` or `network:49`.
+fn id_after(key: &str, prefix: &str) -> Option<u64> {
+    key.strip_prefix(prefix)?.parse().ok()
+}
+
+/// A studio's movies and shows, or the shows a network airs, most popular first.
+fn company_spec(kind: CompanyKind, id: u64) -> Spec {
+    let (key, lists, param) = match kind {
+        CompanyKind::Company => (
+            "company",
+            vec![
+                ("/discover/movie", Some(TitleKind::Movie)),
+                ("/discover/tv", Some(TitleKind::Tv)),
+            ],
+            "with_companies",
+        ),
+        CompanyKind::Network => (
+            "network",
+            vec![("/discover/tv", Some(TitleKind::Tv))],
+            "with_networks",
+        ),
+    };
+    Spec {
+        key,
+        label: None,
+        lists,
+        params: vec![
+            ("sort_by", "popularity.desc".to_string()),
+            (param, id.to_string()),
+        ],
+    }
 }
 
 /// Shows and movies tagged with a keyword, most popular first.
@@ -613,9 +642,21 @@ pub async fn page(
             kinds: vec![kind],
         });
     }
-    let (spec, label) = if let Some(id) = parse_keyword(key) {
+    let company = [
+        ("company:", CompanyKind::Company),
+        ("network:", CompanyKind::Network),
+    ]
+    .into_iter()
+    .find_map(|(prefix, kind)| Some((kind, id_after(key, prefix)?)));
+    let (spec, label) = if let Some(id) = id_after(key, "keyword:") {
         let label = super::collection::keyword_name(tmdb, pool, id).await.ok();
         (keyword_spec(id), label.filter(|l| !l.is_empty()))
+    } else if let Some((kind, id)) = company {
+        let label = super::company::company(tmdb, pool, kind, id)
+            .await
+            .ok()
+            .map(|c| c.name);
+        (company_spec(kind, id), label.filter(|l| !l.is_empty()))
     } else {
         let spec = spec_for(key, tmdb.region())
             .ok_or_else(|| AppError::Validation(format!("No list is called {key}")))?;
@@ -674,9 +715,18 @@ mod tests {
 
     #[test]
     fn keyword_keys_name_a_number() {
-        assert_eq!(parse_keyword("keyword:4565"), Some(4565));
-        assert_eq!(parse_keyword("keyword:x"), None);
-        assert_eq!(parse_keyword("trending"), None);
+        assert_eq!(id_after("keyword:4565", "keyword:"), Some(4565));
+        assert_eq!(id_after("keyword:x", "keyword:"), None);
+        assert_eq!(id_after("network:49", "company:"), None);
+        let network = company_spec(CompanyKind::Network, 49);
+        assert_eq!(network.lists, [("/discover/tv", Some(TitleKind::Tv))]);
+        assert!(
+            network
+                .params
+                .contains(&("with_networks", "49".to_string()))
+        );
+        assert_eq!(company_spec(CompanyKind::Company, 420).lists.len(), 2);
+        assert_eq!(id_after("trending", "keyword:"), None);
     }
 
     #[test]

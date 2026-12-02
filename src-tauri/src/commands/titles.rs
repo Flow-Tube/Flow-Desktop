@@ -335,6 +335,16 @@ pub async fn titles_save_progress(
     Ok(saved.watched)
 }
 
+/// A studio's or network's header for its page.
+#[tauri::command]
+pub async fn titles_company(
+    kind: crate::titles::company::CompanyKind,
+    id: u64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<crate::titles::company::CompanyPage> {
+    Ok(crate::titles::company::company(&Tmdb::from_settings(), &pool, kind, id).await?)
+}
+
 /// The content country's movie ratings, youngest first, for the age limit setting (Q8).
 #[tauri::command]
 pub async fn titles_certifications(

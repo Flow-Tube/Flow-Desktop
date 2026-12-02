@@ -4691,5 +4691,9 @@
   "titles_watch_rent_buy": "Rent or buy",
   "titles_watch_none": "TMDB doesn't list a service for this title in your content country.",
   "titles_watch_open": "See all options on TMDB",
-  "titles_watch_credit": "Data from JustWatch"
+  "titles_watch_credit": "Data from JustWatch",
+  "titles_open_website": "Open website",
+  "titles_company_studio": "Studio",
+  "titles_company_network": "TV network",
+  "titles_company_part_of": "Part of"
 }

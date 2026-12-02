@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Navigate, useParams, useSearchParams } from "react-router-dom";
-import { Clapperboard, ExternalLink, Play, ShieldAlert } from "lucide-react";
+import { Clapperboard, Play, ShieldAlert } from "lucide-react";
 
 import { ShowSeasons } from "../components/titles/ShowSeasons";
 import { posterId } from "../components/titles/TitlePosterCard";
@@ -18,6 +18,7 @@ import { CharactersShelf } from "../components/titles/details/CharactersShelf";
 import { CollectionRow } from "../components/titles/details/CollectionRow";
 import { DetailsHero } from "../components/titles/details/DetailsHero";
 import { KeywordChips } from "../components/titles/details/KeywordChips";
+import { ExternalLinkButtons, type ExternalLinkItem } from "../components/titles/ExternalLinkButtons";
 import { SectionNav, type DetailsSection } from "../components/titles/details/SectionNav";
 import { WhereToWatch } from "../components/titles/details/WhereToWatch";
 import { Button } from "../components/ui/Button";
@@ -26,7 +27,6 @@ import { EmptyState } from "../components/ui/EmptyState";
 import type { AnimeDetails, MovieDetails, ShowDetails, TitleSummary } from "../lib/api/titles";
 import { joinIsolated } from "../lib/direction";
 import { getPlural, getString } from "../lib/i18n/index";
-import { openExternalOrOfferCopy } from "../lib/openExternal";
 import { formatAirDate } from "../lib/titles/format";
 import { titleFacts } from "../lib/titles/titleFacts";
 import { moviePlay, showPlay } from "../lib/titles/titlePlay";
@@ -92,17 +92,8 @@ function ExternalLinks({ title, anime }: { title: Details; anime: AnimeDetails |
     title.imdb ? { label: getString("titles_open_imdb"), url: `https://www.imdb.com/title/${title.imdb}/` } : null,
     { label: getString("titles_open_tmdb"), url: `https://www.themoviedb.org/${title.kind}/${title.tmdb}` },
     anime?.url ? { label: getString("titles_open_anilist"), url: anime.url } : null,
-  ].filter((link): link is { label: string; url: string } => link !== null);
-  return (
-    <div className="flex flex-wrap gap-2">
-      {links.map((link) => (
-        <Button key={link.url} type="button" variant="tonal" size="sm" onClick={() => void openExternalOrOfferCopy(link.url)} className="focus-visible:ring-2 focus-visible:ring-primary">
-          <ExternalLink size={14} />
-          {link.label}
-        </Button>
-      ))}
-    </div>
-  );
+  ].filter((link): link is ExternalLinkItem => link !== null);
+  return <ExternalLinkButtons links={links} />;
 }
 
 /** Facts, keywords and links. */

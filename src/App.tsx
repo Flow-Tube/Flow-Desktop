@@ -53,6 +53,7 @@ import LocalMedia from "./pages/LocalMedia";
 import Titles from "./pages/Titles";
 import TitleDetails from "./pages/TitleDetails";
 import TitlesBrowse from "./pages/TitlesBrowse";
+import TitlesCompany from "./pages/TitlesCompany";
 import TitlesLibrary from "./pages/TitlesLibrary";
 import TitlesUpNext from "./pages/TitlesUpNext";
 import TitlesCalendar from "./pages/TitlesCalendar";
@@ -383,6 +384,8 @@ function App() {
             <Route path="titles/lists/:id" element={<TitlesList />} />
             <Route path="library/titles" element={<TitlesLibrary />} />
             <Route path="titles/person/:id" element={<TitlePerson />} />
+            <Route path="titles/company/:id" element={<TitlesCompany kind="company" />} />
+            <Route path="titles/network/:id" element={<TitlesCompany kind="network" />} />
             <Route path="titles/person/anilist/:anilistId" element={<TitlePerson />} />
           </Route>
           <Route path="liked" element={

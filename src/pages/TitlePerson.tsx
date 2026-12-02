@@ -1,37 +1,21 @@
 import { useMemo } from "react";
 import { Navigate, useParams } from "react-router-dom";
-import { ExternalLink } from "lucide-react";
 
+import { ExternalLinkButtons } from "../components/titles/ExternalLinkButtons";
 import { posterId } from "../components/titles/TitlePosterCard";
 import { TitleShelf } from "../components/titles/TitleShelf";
 import { TitlesError, TitlesLoading, TmdbAttribution } from "../components/titles/TitleStates";
 import { Filmography } from "../components/titles/person/Filmography";
 import { PersonHeader } from "../components/titles/person/PersonHeader";
 import { VoiceRoles } from "../components/titles/person/VoiceRoles";
-import { Button } from "../components/ui/Button";
 import type { AnilistStaff, PersonPage } from "../lib/api/titles";
 import { joinIsolated } from "../lib/direction";
 import { getString } from "../lib/i18n/index";
-import { openExternalOrOfferCopy } from "../lib/openExternal";
 import { departmentLabel, lifeLine } from "../lib/titles/personFacts";
 import { useAnilistStaff, usePerson } from "../lib/titles/useTitles";
 import { useTitlesStore } from "../store/useTitlesStore";
 
 const today = () => new Date().toISOString().slice(0, 10);
-
-function Links({ links }: { links: Array<{ label: string; url: string }> }) {
-  if (links.length === 0) return null;
-  return (
-    <div className="flex flex-wrap gap-2">
-      {links.map((link) => (
-        <Button key={link.url} type="button" variant="tonal" size="sm" onClick={() => void openExternalOrOfferCopy(link.url)} className="focus-visible:ring-2 focus-visible:ring-primary">
-          <ExternalLink size={14} />
-          {link.label}
-        </Button>
-      ))}
-    </div>
-  );
-}
 
 function TmdbPerson({ person }: { person: PersonPage }) {
   const library = useTitlesStore((s) => s.library);
@@ -51,7 +35,7 @@ function TmdbPerson({ person }: { person: PersonPage }) {
           person.placeOfBirth ? getString("titles_person_from", person.placeOfBirth) : null,
         ]}
         biography={person.biography}
-        links={<Links links={links} />}
+        links={<ExternalLinkButtons links={links} />}
       />
       <TitleShelf title={getString("titles_known_for")} items={person.knownFor} savedIds={savedIds} idOf={posterId} />
       <Filmography credits={person.credits} initial={person.knownForDepartment} />
@@ -73,7 +57,7 @@ function AnilistPerson({ staff }: { staff: AnilistStaff }) {
           staff.alsoKnownAs.length > 0 ? getString("titles_also_known_as", staff.alsoKnownAs.join(", ")) : null,
         ]}
         biography={staff.biography}
-        links={<Links links={staff.url ? [{ label: getString("titles_open_anilist"), url: staff.url }] : []} />}
+        links={<ExternalLinkButtons links={staff.url ? [{ label: getString("titles_open_anilist"), url: staff.url }] : []} />}
       />
       <VoiceRoles roles={staff.roles} />
     </>

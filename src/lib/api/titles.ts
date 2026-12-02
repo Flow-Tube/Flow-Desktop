@@ -347,6 +347,26 @@ export interface AnimeRowsUpdate {
   done: boolean;
 }
 
+export type CompanyKind = "company" | "network";
+
+/** A studio's or TV network's header for its page. */
+export interface CompanyPage {
+  id: number;
+  kind: CompanyKind;
+  name: string;
+  logo: string | null;
+  /** An ISO 3166 country code. */
+  country: string | null;
+  headquarters: string | null;
+  description: string | null;
+  homepage: string | null;
+  parent: { id: number; name: string } | null;
+}
+
+export function getCompany(kind: CompanyKind, id: number): Promise<CompanyPage> {
+  return invokeBackend<CompanyPage>("titles_company", { kind, id });
+}
+
 /** One of the content country's movie ratings. */
 export interface Certification {
   certification: string;

@@ -3,6 +3,7 @@ import {
   getAnimeDetails,
   getBrowseRows,
   getCollection,
+  getCompany,
   getForYouRows,
   getHeroSlides,
   getMovie,
@@ -10,6 +11,7 @@ import {
   getSeason,
   getShow,
   type BrowseGroup,
+  type CompanyKind,
   type TitleKind,
 } from "../api/titles";
 import { useTitleQuery } from "./useTitleQuery";
@@ -46,6 +48,10 @@ export function useCollection(id: number | null) {
 /** AniList's extras for an anime; asks nothing for other titles. */
 export function useAnimeDetails(kind: TitleKind, tmdb: number, anime: boolean) {
   return useTitleQuery(anime ? `anime:${kind}:${tmdb}` : null, () => getAnimeDetails(kind, tmdb));
+}
+
+export function useCompany(kind: CompanyKind, id: number | null) {
+  return useTitleQuery(id ? `${kind}:${id}` : null, () => getCompany(kind, id ?? 0));
 }
 
 export function usePerson(id: number | null) {

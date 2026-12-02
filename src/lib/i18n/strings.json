@@ -4623,5 +4623,13 @@
   "titles_calendar_previous_week": "Previous week",
   "titles_calendar_next_week": "Next week",
   "titles_calendar_previous_days": "Earlier days",
-  "titles_calendar_next_days": "Later days"
+  "titles_calendar_next_days": "Later days",
+  "notifications_kind_new_episode": "New episode",
+  "notifications_kind_release": "Out now",
+  "titles_remind_me": "Remind me",
+  "titles_reminding": "Reminders on",
+  "titles_remind_show_on": "You'll get a notification when a new episode airs",
+  "titles_remind_movie_on": "You'll get a notification when it comes out",
+  "titles_remind_off": "Reminders off",
+  "titles_remind_needs_notifications": "Turn on notifications in Settings to get reminders"
 }

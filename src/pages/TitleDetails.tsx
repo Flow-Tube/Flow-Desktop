@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Navigate, useParams } from "react-router-dom";
+import { Navigate, useParams, useSearchParams } from "react-router-dom";
 import { Clapperboard, ExternalLink, Play } from "lucide-react";
 
 import { ShowSeasons } from "../components/titles/ShowSeasons";
@@ -8,6 +8,7 @@ import { TitleShelf } from "../components/titles/TitleShelf";
 import { WatchedButton } from "../components/titles/TitleActions";
 import { LogWatchDialog } from "../components/titles/tracker/LogWatchDialog";
 import { TitleTrackRow } from "../components/titles/tracker/TitleTrackRow";
+import { RemindButton } from "../components/titles/tracker/RemindButton";
 import { TrackStatusButton } from "../components/titles/tracker/TrackStatusButton";
 import { TitleDownloadButton } from "../components/titles/downloads/TitleDownloadButton";
 import { TitlesError, TitlesLoading, TmdbAttribution } from "../components/titles/TitleStates";
@@ -158,6 +159,12 @@ function sections(title: Details): DetailsSection[] {
   ].filter((s): s is DetailsSection => s !== null);
 }
 
+function linkedEpisode(query: URLSearchParams): { season: number; episode: number } | null {
+  const season = Number(query.get("season"));
+  const episode = Number(query.get("episode"));
+  return Number.isInteger(season) && season >= 0 && query.has("season") && Number.isInteger(episode) && episode > 0 ? { season, episode } : null;
+}
+
 function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
   const rows = useTitlesStore((s) => s.progress[titleKey(title.kind, title.tmdb)]);
   const setWatched = useTitlesStore((s) => s.setWatched);
@@ -168,6 +175,9 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
   const watched = movie ? watchedIds(rows).has(movie.id) : false;
   const regularSeasons = show ? show.seasons.filter((season) => season.number > 0).length : 0;
   const play = show ? showPlay(show, rows) : moviePlay(movie!, rows);
+  // A notification or link can point at one episode: ?season=2&episode=5.
+  const [query] = useSearchParams();
+  const linked = show ? linkedEpisode(query) : null;
   useStreamPrefetch(play?.request.mediaId ?? null, resumeAtSec(rows?.find((row) => row.mediaId === play?.request.mediaId)));
   const rating = title.rating ? `★ ${title.rating.toFixed(1)}` : null;
   const openDownload = useTitleDownloadDialogStore((s) => s.open);
@@ -210,6 +220,7 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
               <TitleDownloadButton mediaId={movie.id} title={movie.title} onDownload={() => openDownload({ kind: "one", target: movieTarget(movie) })} />
             ) : null}
             <TrackStatusButton title={title} onLogWatch={() => setLogging(false)} />
+            <RemindButton title={title} details={show ? { show } : { movie: movie! }} />
             {movie ? <WatchedButton watched={watched} onToggle={() => void setWatched("movie", movie.tmdb, [movie.id], !watched)} /> : null}
           </>
         }
@@ -222,7 +233,7 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
       <div className="flex flex-col gap-10 pt-8">
         {show ? (
           <div id="title-episodes" className={SECTION}>
-            <ShowSeasons show={show} startSeason={play?.request.episode?.season ?? null} />
+            <ShowSeasons show={show} startSeason={linked?.season ?? play?.request.episode?.season ?? null} focusEpisode={linked?.episode ?? null} />
           </div>
         ) : null}
         <div className={SECTION}>

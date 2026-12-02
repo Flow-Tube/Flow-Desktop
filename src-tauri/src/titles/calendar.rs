@@ -363,7 +363,11 @@ async fn mine(
         match kind {
             TitleKind::Movie => {
                 let movie = tmdb.movie(pool, id).await?;
-                let date = movie.release_date.clone().filter(|d| range.contains(d));
+                let date = movie
+                    .local_release
+                    .clone()
+                    .or_else(|| movie.release_date.clone())
+                    .filter(|d| range.contains(d));
                 Ok::<_, AppError>(
                     date.map(|d| event(EventKind::Movie, movie.summary, d, None))
                         .into_iter()

@@ -2,6 +2,8 @@
 //! and what has been watched. None of it is synced or read by the recommenders; the tracker's rows
 //! go into master backups (`db::title_tracker`).
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
@@ -665,6 +667,42 @@ pub async fn set_watched(
     }
     tx.commit().await?;
     Ok(changed)
+}
+
+/// Notifications kept this long are dropped; a release only counts for a few days anyway.
+const AIR_NOTIFIED_KEEP_MS: i64 = 60 * 24 * 3_600_000;
+
+/// Which of these movie or episode ids already had their notification.
+pub async fn air_notified(pool: &SqlitePool, ids: &[String]) -> AppResult<HashSet<String>> {
+    let mut told = HashSet::new();
+    for chunk in ids.chunks(500) {
+        let marks = vec!["?"; chunk.len()].join(",");
+        let sql = format!("SELECT id FROM title_air_notified WHERE id IN ({marks})");
+        let mut query = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql));
+        for id in chunk {
+            query = query.bind(id);
+        }
+        told.extend(query.fetch_all(pool).await?);
+    }
+    Ok(told)
+}
+
+/// Keeps these ids from being announced again, and forgets old ones.
+pub async fn mark_air_notified(pool: &SqlitePool, ids: &[String], now: i64) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    for id in ids {
+        sqlx::query("INSERT OR IGNORE INTO title_air_notified (id, notified_at) VALUES (?, ?)")
+            .bind(id)
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
+    }
+    sqlx::query("DELETE FROM title_air_notified WHERE notified_at < ?")
+        .bind(now - AIR_NOTIFIED_KEEP_MS)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
 }
 
 #[cfg(test)]

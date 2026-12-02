@@ -71,6 +71,8 @@ export interface TitleExtras {
 export interface MovieDetails extends TitleSummary, TitleExtras {
   tagline: string;
   releaseDate: string | null;
+  /** When it opens in cinemas in the content country, which the calendar and reminders go by. */
+  localRelease: string | null;
   runtimeMin: number | null;
   genres: string[];
   imdb: string | null;

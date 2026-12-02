@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CircleCheck, Circle, MoreVertical, Play, Tv } from "lucide-react";
 
 import type { Episode } from "../../lib/api/titles";
@@ -40,12 +40,18 @@ interface EpisodeListProps {
   extraAction?: (episode: Episode) => ReactNode;
   /** The episode's options menu. */
   menuActions?: (episode: Episode) => MediaMenuAction[];
+  /** An episode a link pointed at: scrolled to and outlined. */
+  focusId?: string | null;
 }
 
 const ROUND_BUTTON =
   "grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
-export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction, menuActions }: EpisodeListProps) {
+export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction, menuActions, focusId = null }: EpisodeListProps) {
+  const focusRef = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    focusRef.current?.scrollIntoView({ block: "center" });
+  }, [focusId, episodes]);
   const [menu, setMenu] = useState<{ episode: Episode; anchor: MenuAnchor } | null>(null);
   const openMenu = (event: MouseEvent<HTMLButtonElement>, episode: Episode) => {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -61,7 +67,11 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
           episode.runtimeMin ? getString("titles_runtime_minutes", episode.runtimeMin) : null,
         ]);
         return (
-          <li key={episode.id} className="surface-panel flex items-start gap-4 rounded-2xl p-3">
+          <li
+            key={episode.id}
+            ref={episode.id === focusId ? focusRef : undefined}
+            className={`surface-panel flex items-start gap-4 rounded-2xl p-3 ${episode.id === focusId ? "ring-2 ring-primary" : ""}`}
+          >
             <Still src={episode.still} percent={progress.get(episode.id) ?? 0} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-chrome-neutral-100">

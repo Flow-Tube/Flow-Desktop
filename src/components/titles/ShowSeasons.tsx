@@ -19,6 +19,7 @@ import { LogWatchDialog } from "./tracker/LogWatchDialog";
 import { RateEpisodeDialog } from "./tracker/RateEpisodeDialog";
 import type { MediaMenuAction } from "../ui/MediaMenu";
 import { SkeletonLoader } from "../ui/SkeletonLoader";
+import { episodeId } from "../../lib/titleId";
 
 /** The first regular season, or specials when that is all there is. */
 function firstSeason(show: ShowDetails): number | null {
@@ -26,8 +27,8 @@ function firstSeason(show: ShowDetails): number | null {
   return regular?.number ?? show.seasons[0]?.number ?? null;
 }
 
-/** `startSeason` is the season Play would start, shown first. */
-export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; startSeason?: number | null }) {
+/** `startSeason` is the season shown first: a linked one, or the one Play would start. */
+export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: { show: ShowDetails; startSeason?: number | null; focusEpisode?: number | null }) {
   const [picked, setPicked] = useState<number | null>(null);
   const seasonNumber = picked ?? startSeason ?? firstSeason(show);
   const season = useSeason(show.tmdb, seasonNumber);
@@ -150,6 +151,7 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
           onToggle={toggle}
           onPlay={play}
           menuActions={menuActions}
+          focusId={focusEpisode !== null && seasonNumber === startSeason ? episodeId(show.tmdb, seasonNumber, focusEpisode) : null}
           extraAction={(episode) => (
             <EpisodeDownloadButton mediaId={episode.id} title={`${show.title} · ${detailOf(episode)}`} onDownload={() => downloadOne(episode)} />
           )}

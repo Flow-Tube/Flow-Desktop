@@ -5,7 +5,8 @@ import { enumWords, titleFacts } from "./titleFacts";
 
 const movie = {
   id: "title:m438631", kind: "movie", tmdb: 438631, title: "Dune", originalTitle: "Dune", year: 2021, overview: "", poster: null, backdrop: null,
-  rating: 7.8, tagline: "", releaseDate: "2021-09-15", runtimeMin: 155, genres: [], imdb: null, originalLanguage: "en", originCountries: [],
+  rating: 7.8, tagline: "", releaseDate: "2021-09-15",
+    localRelease: null, runtimeMin: 155, genres: [], imdb: null, originalLanguage: "en", originCountries: [],
   titles: [], certification: null, recommendations: [], cast: [], logo: null, trailer: null, keywords: [], similar: [], collection: null,
   crew: [
     { id: 1, name: "Denis Villeneuve", job: "Director", department: "Directing", profile: null },

@@ -64,6 +64,9 @@ pub struct MovieDetails {
     pub summary: TitleSummary,
     pub tagline: String,
     pub release_date: Option<String>,
+    /// When it opens in cinemas in the content country, which the calendar and release
+    /// reminders go by; often later than `release_date`, the first anywhere.
+    pub local_release: Option<String>,
     pub runtime_min: Option<u32>,
     pub genres: Vec<String>,
     pub imdb: Option<String>,
@@ -219,6 +222,9 @@ pub mod raw {
     pub struct ReleaseDate {
         #[serde(default)]
         pub certification: String,
+        /// An ISO time, `2026-12-18T00:00:00.000Z`.
+        #[serde(default)]
+        pub release_date: String,
         #[serde(default, rename = "type")]
         pub kind: u8,
     }
@@ -451,6 +457,20 @@ impl raw::Details {
         out
     }
 
+    /// The country's first cinema date (limited or wide), as `YYYY-MM-DD`.
+    fn local_release(&self, country: &str) -> Option<String> {
+        self.release_dates
+            .results
+            .iter()
+            .find(|c| c.iso_3166_1 == country)?
+            .release_dates
+            .iter()
+            .filter(|d| matches!(d.kind, 2 | 3))
+            .filter_map(|d| d.release_date.get(..10))
+            .min()
+            .map(str::to_string)
+    }
+
     /// The theatrical rating first, as TMDB lists several per country.
     fn movie_certification(&self, country: &str) -> Option<String> {
         let dates = &self
@@ -486,6 +506,7 @@ impl raw::Details {
     pub fn movie(self, language: &str, country: &str) -> Option<MovieDetails> {
         let summary = self.item.summary(Some(TitleKind::Movie))?;
         Some(MovieDetails {
+            local_release: self.local_release(country),
             certification: self
                 .movie_certification(country)
                 .or_else(|| self.movie_certification("US")),
@@ -670,12 +691,17 @@ mod tests {
         let movie = serde_json::from_value::<raw::Details>(serde_json::json!({
             "id": 603, "title": "The Matrix", "genres": [{"id": 16, "name": "Animation"}],
             "release_dates": {"results": [{"iso_3166_1": "DE", "release_dates": [
-                {"certification": "", "type": 1}, {"certification": "18", "type": 5}, {"certification": "16", "type": 3}
+                {"certification": "", "type": 1, "release_date": "1999-03-01T00:00:00.000Z"},
+                {"certification": "18", "type": 5, "release_date": "1999-11-02T00:00:00.000Z"},
+                {"certification": "16", "type": 3, "release_date": "1999-06-17T00:00:00.000Z"},
+                {"certification": "", "type": 2, "release_date": "1999-06-10T00:00:00.000Z"}
             ]}]}
         }))
         .unwrap()
         .movie("de", "DE")
         .unwrap();
         assert_eq!(movie.certification.as_deref(), Some("16"));
+        // The first cinema date, limited or wide; premieres and home releases don't count.
+        assert_eq!(movie.local_release.as_deref(), Some("1999-06-10"));
     }
 }

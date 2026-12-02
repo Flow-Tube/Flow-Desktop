@@ -3,6 +3,7 @@
 
 #![allow(clippy::must_use_candidate)]
 
+pub mod air_notify;
 pub mod anilist;
 pub mod anilist_details;
 pub mod anime;

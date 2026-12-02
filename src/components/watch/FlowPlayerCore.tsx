@@ -37,6 +37,7 @@ import { usePaidPromotion } from "../../lib/usePaidPromotion";
 import { useAutoplayCountdown } from "../../lib/useAutoplayCountdown";
 import { UpNextCard } from "../player/UpNextCard";
 import { isLocalMediaId } from "../../lib/localMediaId";
+import { isTitleTrailer, teachesYoutube } from "../../lib/titles/trailerOrigin";
 import { useLocalMediaStore } from "../../store/useLocalMediaStore";
 
 /** How close to the end the next video is resolved. Long enough to cover a slow
@@ -112,10 +113,11 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
   const playbackSettled = usePlaybackSettled(currentVideo?.id);
   const isLocalFile = isLocalMediaId(currentVideo?.id);
   const category = useVideoCategory(currentVideo?.id, videoDetails?.category, playbackSettled && !isLocalFile);
-  // As on Android, a library file teaches the video engine nothing.
+  // As on Android, a library file teaches the video engine nothing, and neither does a trailer
+  // opened from Movies & TV.
   const watchSubject = useMemo(
     () =>
-      currentVideo && !isLocalFile
+      currentVideo && teachesYoutube(currentVideo)
         ? {
             videoId: currentVideo.id,
             // A video opened from a link carries only its id until its details load.
@@ -130,7 +132,6 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
         : null,
     [
       currentVideo,
-      isLocalFile,
       resolvedChannelId,
       videoDetails?.title,
       videoDetails?.channelName,
@@ -177,6 +178,7 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
         useLocalMediaStore.getState().notePlayback(currentVideo.id, time, nextDuration);
         return;
       }
+      if (isTitleTrailer(currentVideo)) return;
 
       // localStorage writes are synchronous main-thread IO; keep them behind
       // the 5s gate instead of every timeupdate tick. The history effect
@@ -228,6 +230,7 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
         useLocalMediaStore.getState().notePlayback(video.id, latest.time, latest.duration);
         return;
       }
+      if (isTitleTrailer(video)) return;
       saveLocalWatchProgress(video.id, latest.time, latest.duration);
       return addWatchRecord({
         videoId: video.id,
@@ -255,7 +258,7 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
       ? currentVideo
       : null;
   useEffect(() => {
-    if (resolvedVideo) void noteOpenedVideoResolved(resolvedVideo);
+    if (resolvedVideo && !isTitleTrailer(resolvedVideo)) void noteOpenedVideoResolved(resolvedVideo);
   }, [resolvedVideo]);
 
   const handleEnded = useCallback(() => {

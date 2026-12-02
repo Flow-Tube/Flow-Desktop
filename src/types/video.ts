@@ -34,6 +34,8 @@ export interface VideoSummary {
   snippet?: string | null;
   /** The channel's `/@handle` path when the card links to it, which the AI channel list matches. */
   channelHandle?: string | null;
+  /** Set when Movies & TV opened it: a trailer plays here but counts nowhere on the YouTube side. */
+  origin?: "titleTrailer";
 }
 
 /** One channel of a collaboration. */

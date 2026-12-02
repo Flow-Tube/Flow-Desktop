@@ -30,6 +30,7 @@ import { WatchSidePanels } from "../components/watch/WatchSidePanels";
 import type { RelatedContentItem, VideoSummary } from "../types/video";
 import { configuredProxyUrl } from "../lib/settings/appProxy";
 import { SETTINGS } from "../lib/settings/schema";
+import { isTitleTrailer } from "../lib/titles/trailerOrigin";
 
 const CommentsSection = lazy(() => import("../components/watch/CommentsSection"));
 
@@ -177,9 +178,11 @@ export function Watch() {
     [relatedLane.items, isHidden, unseen],
   );
   const autoplayVideoId = offlineRecord ? null : videoDetails?.autoplayVideoId;
+  // A trailer from Movies & TV ends there rather than running on into YouTube's suggestions.
+  const trailer = isTitleTrailer(currentVideo);
   useEffect(() => {
-    setAutoplayCandidates(autoplayCandidates(visibleRelated, autoplayVideoId));
-  }, [visibleRelated, autoplayVideoId, setAutoplayCandidates]);
+    setAutoplayCandidates(trailer ? [] : autoplayCandidates(visibleRelated, autoplayVideoId));
+  }, [visibleRelated, autoplayVideoId, setAutoplayCandidates, trailer]);
 
   const handleRelatedClick = useCallback(
     async (item: RelatedContentItem) => {
@@ -300,6 +303,7 @@ export function Watch() {
               onLoadMore={relatedLane.loadMore}
               onSelect={handleRelatedClick}
               onAddToQueue={addToQueue}
+              countSeen={!trailer}
             />
           )}
         </>

@@ -1,6 +1,8 @@
-//! The app icon picked in Settings > Appearance (#802): Flow for Android's launcher icons, shown
-//! while the app runs. The installed app's own icon never changes (rewriting a signed macOS
-//! bundle breaks its signature), so the default needs no file of its own.
+//! The app icon picked in Settings > Appearance (#802): Flow for Android's launcher icons. While
+//! the app runs it is the Dock or window icon; `launcher_icon` puts it on the Dock tile, the
+//! shortcuts or the app menu entry for while Flow is closed. The installed app's own icon never
+//! changes (rewriting a signed macOS bundle breaks its signature), so the default needs no file of
+//! its own.
 //!
 //! The PNGs come from `scripts/app_icons.py`: on macOS the Dock icon, drawn on Apple's icon grid;
 //! elsewhere the window icon, which Windows shows in the taskbar and Linux on X11.
@@ -9,6 +11,8 @@ use std::sync::{Mutex, PoisonError};
 
 use tauri::image::Image;
 use tauri::{AppHandle, Manager, Runtime, WebviewWindow};
+
+use super::launcher_icon::Picked;
 
 pub const SETTING_KEY: &str = "app_icon";
 
@@ -74,11 +78,21 @@ const ICONS: [AppIcon; 17] = icons![
 /// The picked icon's PNG for this build's channel, or `None` for the app's own icon.
 static CHOSEN: Mutex<Option<&'static [u8]>> = Mutex::new(None);
 
-/// The PNG for a saved setting value. Anything unknown, such as an id a newer version wrote,
+/// The picture for a saved setting value. Anything unknown, such as an id a newer version wrote,
 /// falls back to the app's own icon.
-fn png_for(value: Option<&str>, nightly: bool) -> Option<&'static [u8]> {
+fn picked(value: Option<&str>, nightly: bool) -> Option<Picked> {
     let icon = ICONS.iter().find(|icon| Some(icon.id) == value)?;
-    Some(if nightly { icon.nightly } else { icon.stable })
+    Some(if nightly {
+        Picked {
+            name: format!("{}-nightly", icon.id),
+            png: icon.nightly,
+        }
+    } else {
+        Picked {
+            name: icon.id.to_string(),
+            png: icon.stable,
+        }
+    })
 }
 
 fn is_nightly<R: Runtime>(app: &AppHandle<R>) -> bool {
@@ -87,7 +101,8 @@ fn is_nightly<R: Runtime>(app: &AppHandle<R>) -> bool {
 
 /// Shows the icon a saved setting value names, now and in windows opened later.
 pub fn apply<R: Runtime>(app: &AppHandle<R>, value: Option<&str>) {
-    let png = png_for(value, is_nightly(app));
+    let picked = picked(value, is_nightly(app));
+    let png = picked.as_ref().map(|picked| picked.png);
     *CHOSEN.lock().unwrap_or_else(PoisonError::into_inner) = png;
     tracing::info!(icon = value.unwrap_or("default"), "app_icon_applied");
 
@@ -100,6 +115,8 @@ pub fn apply<R: Runtime>(app: &AppHandle<R>, value: Option<&str>) {
     for window in app.webview_windows().values() {
         apply_to_window(window);
     }
+
+    super::launcher_icon::update(app, picked);
 }
 
 /// Gives a newly opened window the picked icon. macOS windows show none, so there it does nothing.
@@ -180,15 +197,23 @@ mod tests {
 
     #[test]
     fn picks_the_channel_s_picture() {
-        assert_eq!(png_for(Some("ghost"), false), Some(ICONS[5].stable));
-        assert_eq!(png_for(Some("ghost"), true), Some(ICONS[5].nightly));
+        let stable = picked(Some("ghost"), false).unwrap();
+        assert_eq!(
+            (stable.name.as_str(), stable.png),
+            ("ghost", ICONS[5].stable)
+        );
+        let nightly = picked(Some("ghost"), true).unwrap();
+        assert_eq!(
+            (nightly.name.as_str(), nightly.png),
+            ("ghost-nightly", ICONS[5].nightly)
+        );
     }
 
     #[test]
     fn the_default_and_unknown_ids_keep_the_app_s_own_icon() {
-        assert_eq!(png_for(None, false), None);
-        assert_eq!(png_for(Some("default"), false), None);
-        assert_eq!(png_for(Some("not_an_icon"), true), None);
+        assert!(picked(None, false).is_none());
+        assert!(picked(Some("default"), false).is_none());
+        assert!(picked(Some("not_an_icon"), true).is_none());
     }
 
     #[test]

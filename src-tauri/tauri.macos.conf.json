@@ -16,5 +16,12 @@
         "generalAutofillEnabled": false
       }
     ]
+  },
+  "bundle": {
+    "macOS": {
+      "files": {
+        "PlugIns/AppIconDockTile.docktileplugin": "gen/dock-tile/AppIconDockTile.docktileplugin"
+      }
+    }
   }
 }

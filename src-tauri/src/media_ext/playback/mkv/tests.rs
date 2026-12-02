@@ -162,6 +162,19 @@ async fn probes_and_plans_segments_from_the_seek_index() {
 }
 
 #[tokio::test]
+async fn a_seek_point_past_the_end_is_left_out() {
+    let source = Memory(file(10, "A_AAC"));
+    let mut probe = probe(&source, &wants()).await.unwrap();
+    let mut past = probe.layout.cues[0];
+    past.ticks = u64::MAX;
+    past.cluster = u64::MAX;
+    probe.layout.cues.push(past);
+    let segments = segments(&probe).unwrap();
+    assert!(segments.iter().all(|s| s.start < s.end));
+    assert_eq!(segments.last().unwrap().end, source.0.len() as u64);
+}
+
+#[tokio::test]
 async fn remuxes_segments_into_fragments() {
     let source = Memory(file(10, "A_AAC"));
     let probe = probe(&source, &wants()).await.unwrap();

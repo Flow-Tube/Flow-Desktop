@@ -257,6 +257,8 @@ pub fn segments(probe: &Probe) -> Result<Vec<Segment>, Unplayable> {
         .segment_end
         .or(probe.file_len)
         .ok_or_else(|| Unplayable::Unsupported("its length is unknown".into()))?;
+    // A seek point past the file's end is damage, and would end its neighbour there too.
+    cues.retain(|&(_, cluster)| layout.segment_start.saturating_add(cluster) < end);
     #[allow(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -268,7 +270,7 @@ pub fn segments(probe: &Probe) -> Result<Vec<Segment>, Unplayable> {
     let mut starts: Vec<(u64, u64)> = Vec::new();
     for (ns, cluster) in cues {
         match starts.last() {
-            Some(&(last_ns, _)) if ns < last_ns + TARGET_SEGMENT_NS => {}
+            Some(&(last_ns, _)) if ns < last_ns.saturating_add(TARGET_SEGMENT_NS) => {}
             _ => starts.push((ns, cluster)),
         }
     }
@@ -276,12 +278,16 @@ pub fn segments(probe: &Probe) -> Result<Vec<Segment>, Unplayable> {
     for (index, &(ns, cluster)) in starts.iter().enumerate() {
         let (next_ns, next_at) = starts
             .get(index + 1)
-            .map_or((total_ns.max(ns + 1), end), |&(n, c)| {
-                (n, layout.segment_start + c)
+            .map_or((total_ns.max(ns.saturating_add(1)), end), |&(n, c)| {
+                (n, layout.segment_start.saturating_add(c))
             });
+        let start = layout.segment_start.saturating_add(cluster);
+        if next_at <= start {
+            continue;
+        }
         #[allow(clippy::cast_precision_loss)] // Nanoseconds well within f64.
         out.push(Segment {
-            start: layout.segment_start + cluster,
+            start,
             end: next_at,
             seconds: (next_ns.saturating_sub(ns)) as f64 / 1e9,
         });

@@ -23,7 +23,7 @@ pub enum DiarySource {
 }
 
 impl DiarySource {
-    fn as_str(self) -> &'static str {
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Play => "play",
             Self::Manual => "manual",
@@ -196,7 +196,6 @@ pub async fn diary(
 }
 
 /// Every line, oldest first, for backups and the year in review.
-#[cfg(test)]
 pub async fn diary_all(pool: &SqlitePool) -> AppResult<Vec<DiaryEntry>> {
     let rows: Vec<DiaryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "SELECT {DIARY_COLUMNS} FROM title_diary ORDER BY created_at, id"

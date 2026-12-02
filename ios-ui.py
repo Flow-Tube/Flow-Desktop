@@ -1371,7 +1371,13 @@ replace(
     "src/components/player/Player.tsx",
     'import { openPopoutPlayer } from "../../lib/pipHandoff";\n',
     'import { openPopoutPlayer } from "../../lib/pipHandoff";\n'
-    'import { exitNativePip, nativePipActive, toggleNativePip } from "../../lib/nativePip";\n'
+    'import {\n'
+    '  exitNativePip,\n'
+    '  nativePipActive,\n'
+    '  nativePipPlatform,\n'
+    '  toggleNativePip,\n'
+    '  watchNativePipStart,\n'
+    '} from "../../lib/nativePip";\n'
     'import { NativePipPlaceholder } from "./NativePipPlaceholder";\n',
 )
 replace(
@@ -1388,21 +1394,30 @@ replace(
     '      window.dispatchEvent(new CustomEvent("flow-video-expand-request"));\n'
     "      return;\n"
     "    }\n"
-    "    // iOS has Picture in Picture of its own, so use that. It has to start from this tap, ahead of\n"
+    "    // iOS has Picture in Picture of its own, so use that, and say so when it cannot start rather\n"
+    "    // than quietly opening a window of ours instead. It has to start from this tap, ahead of\n"
     "    // anything else that could take a moment.\n"
-    "    if (IS_MOBILE_RUNTIME) {\n"
+    "    if (IS_MOBILE_RUNTIME && nativePipPlatform()) {\n"
     "      const video = videoRef.current;\n"
-    "      const result = video ? toggleNativePip(video) : null;\n"
-    "      if (result) {\n"
+    "      if (!video) return;\n"
+    "      const result = toggleNativePip(video);\n"
+    "      if (!result.ok) {\n"
+    '        useUiStore.getState().showToast({ variant: "error", message: `Picture in picture cannot start: ${result.reason}`, durationMs: 15000 });\n'
+    "        return;\n"
+    "      }\n"
+    '      if (result.action === "entered") {\n'
     "        // Entering from fullscreen: behind the floating window the app should be the watch page,\n"
     "        // not a fullscreen player with nothing in it.\n"
-    '        if (result === "entered" && isFullscreen) {\n'
+    "        if (isFullscreen) {\n"
     "          setIsFullscreen(false);\n"
     "          void syncNativeFullscreen(false);\n"
     "        }\n"
-    "        return;\n"
+    "        watchNativePipStart(video, (diagnosis) =>\n"
+    '          useUiStore.getState().showToast({ variant: "error", message: `Picture in picture did not start: ${diagnosis}`, durationMs: 15000 }),\n'
+    "        );\n"
     "      }\n"
-    "    }\n",
+    "      return;\n"
+    "    }\n"
 )
 # iOS reports the window coming and going with its own event, not the standard ones
 replace(
@@ -1441,14 +1456,14 @@ replace(
     PLAYER_FILE,
     'import { FILMSTRIP_NOMINAL_FRAME_WIDTH, SeekFilmstrip, type SeekFilmstripHandle } from "./SeekFilmstrip";\n',
     'import { FILMSTRIP_NOMINAL_FRAME_WIDTH, SeekFilmstrip, type SeekFilmstripHandle } from "./SeekFilmstrip";\n'
-    'import { nativePipAvailable } from "../../lib/nativePip";\n',
+    'import { nativePipPlatform } from "../../lib/nativePip";\n',
 )
 replace(
     PLAYER_FILE,
     '          <div className="flex items-center">\n'
     '            {"webkitShowPlaybackTargetPicker" in HTMLVideoElement.prototype && (\n',
     '          <div className="flex items-center">\n'
-    "            {nativePipAvailable() && (\n"
+    "            {nativePipPlatform() && (\n"
     "              <button\n"
     '                type="button"\n'
     '                title="Picture in picture"\n'
@@ -1469,13 +1484,13 @@ replace(
     "src/components/player/gesture/overlay.tsx",
     'import { LevelHud, type LevelHudHandle } from "./LevelHud";\n',
     'import { LevelHud, type LevelHudHandle } from "./LevelHud";\n'
-    'import { nativePipAvailable } from "../../../lib/nativePip";\n',
+    'import { nativePipPlatform } from "../../../lib/nativePip";\n',
 )
 replace(
     "src/components/player/gesture/overlay.tsx",
     '      { label: getString("player_menu_miniplayer"), icon: <PictureInPicture2 size={18} />, action: togglePictureInPicture },\n',
     "      {\n"
-    '        label: IS_MOBILE_RUNTIME && nativePipAvailable() ? "Picture in picture" : getString("player_menu_miniplayer"),\n'
+    '        label: IS_MOBILE_RUNTIME && nativePipPlatform() ? "Picture in picture" : getString("player_menu_miniplayer"),\n'
     "        icon: <PictureInPicture2 size={18} />,\n"
     "        action: togglePictureInPicture,\n"
     "      },\n",
@@ -1492,7 +1507,7 @@ replace(
     "    const video = videoRef.current;\n"
     "    if (!video || !document.pictureInPictureEnabled) return;\n",
     "    const video = videoRef.current;\n"
-    "    if (video && toggleNativePip(video)) return;\n"
+    "    if (video && toggleNativePip(video).ok) return;\n"
     "    if (!video || !document.pictureInPictureEnabled) return;\n",
 )
 

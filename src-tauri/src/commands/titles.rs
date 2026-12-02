@@ -335,6 +335,15 @@ pub async fn titles_save_progress(
     Ok(saved.watched)
 }
 
+/// An anime's prequels, sequels and side stories in watch order, matched to TMDB titles.
+#[tauri::command]
+pub async fn titles_anime_watch_order(
+    anilist: u64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<crate::titles::watch_order::OrderEntry>> {
+    Ok(crate::titles::watch_order::watch_order(&Tmdb::from_settings(), &pool, anilist).await?)
+}
+
 /// A studio's or network's header for its page.
 #[tauri::command]
 pub async fn titles_company(

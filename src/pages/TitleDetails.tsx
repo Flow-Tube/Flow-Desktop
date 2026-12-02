@@ -20,6 +20,7 @@ import { DetailsHero } from "../components/titles/details/DetailsHero";
 import { KeywordChips } from "../components/titles/details/KeywordChips";
 import { ExternalLinkButtons, type ExternalLinkItem } from "../components/titles/ExternalLinkButtons";
 import { SectionNav, type DetailsSection } from "../components/titles/details/SectionNav";
+import { WatchOrder } from "../components/titles/details/WatchOrder";
 import { WhereToWatch } from "../components/titles/details/WhereToWatch";
 import { Button } from "../components/ui/Button";
 import { DetailRows } from "../components/ui/DetailRows";
@@ -117,10 +118,18 @@ function DetailsSectionView({ id, title, anime }: { id: string; title: Details; 
   );
 }
 
+const IN_ORDER = new Set(["PREQUEL", "SEQUEL", "SIDE_STORY"]);
+
 function Rows({ title, anime, savedIds }: { title: Details; anime: AnimeDetails | null; savedIds: ReadonlySet<string> }) {
-  const related: TitleSummary[] = anime?.related.map((r) => r.title) ?? [];
+  // Prequels, sequels and side stories are in the watch order; the rest stay a row of their own.
+  const related: TitleSummary[] = anime?.related.filter((r) => !IN_ORDER.has(r.relation)).map((r) => r.title) ?? [];
   return (
     <>
+      {anime ? (
+        <div className={SECTION}>
+          <WatchOrder id="title-order" anilist={anime.anilist} pageId={title.id} />
+        </div>
+      ) : null}
       {related.length > 0 ? (
         <div className={SECTION}>
           <TitleShelf title={getString("titles_related_anime")} items={related} savedIds={savedIds} idOf={posterId} />

@@ -479,6 +479,26 @@ export function getAnimeDetails(kind: TitleKind, tmdb: number): Promise<AnimeDet
   return invokeBackend<AnimeDetails | null>("titles_anime_details", { kind, tmdb });
 }
 
+/** One entry of an anime's watch order. */
+export interface OrderEntry {
+  anilist: number;
+  name: string;
+  /** AniList's format: TV, MOVIE, OVA, ONA, SPECIAL, TV_SHORT. */
+  format: string | null;
+  year: number | null;
+  /** A side story, not needed to follow the main story. */
+  optional: boolean;
+  /** The entry whose page this is. */
+  current: boolean;
+  /** Its TMDB title, when one matches. */
+  title: TitleSummary | null;
+}
+
+/** An anime's prequels, sequels and side stories in watch order; empty when it has none. */
+export function getAnimeWatchOrder(anilist: number): Promise<OrderEntry[]> {
+  return invokeBackend<OrderEntry[]>("titles_anime_watch_order", { anilist });
+}
+
 export function getAnilistStaff(id: number): Promise<AnilistStaff> {
   return invokeBackend<AnilistStaff>("titles_anilist_staff", { id });
 }

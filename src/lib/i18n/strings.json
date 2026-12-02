@@ -4695,5 +4695,20 @@
   "titles_open_website": "Open website",
   "titles_company_studio": "Studio",
   "titles_company_network": "TV network",
-  "titles_company_part_of": "Part of"
+  "titles_company_part_of": "Part of",
+  "titles_format_tv": "TV",
+  "titles_format_tv_short": "TV short",
+  "titles_format_movie": "Movie",
+  "titles_format_ova": "OVA",
+  "titles_format_ona": "ONA",
+  "titles_format_special": "Special",
+  "titles_format_music": "Music video",
+  "titles_watch_order": "Watch order",
+  "titles_watch_order_side": "Side story",
+  "titles_watch_order_here": "You're here",
+  "titles_watch_order_credit": "Order from AniList's prequel and sequel links. Side stories are optional.",
+  "titles_collection": "Collection",
+  "titles_collection_in_order": "In release order",
+  "titles_collection_done": "You've finished %1$d of %2$d",
+  "titles_collection_open": "Watch in order"
 }

@@ -28,3 +28,4 @@ pub mod skips;
 pub mod tmdb;
 pub mod tracker;
 pub mod tracking;
+pub mod watch_order;

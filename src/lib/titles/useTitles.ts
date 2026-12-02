@@ -1,6 +1,7 @@
 import {
   getAnilistStaff,
   getAnimeDetails,
+  getAnimeWatchOrder,
   getBrowseRows,
   getCollection,
   getCompany,
@@ -52,6 +53,10 @@ export function useAnimeDetails(kind: TitleKind, tmdb: number, anime: boolean) {
 
 export function useCompany(kind: CompanyKind, id: number | null) {
   return useTitleQuery(id ? `${kind}:${id}` : null, () => getCompany(kind, id ?? 0));
+}
+
+export function useAnimeWatchOrder(anilist: number | null) {
+  return useTitleQuery(anilist ? `order:${anilist}` : null, () => getAnimeWatchOrder(anilist ?? 0));
 }
 
 export function usePerson(id: number | null) {

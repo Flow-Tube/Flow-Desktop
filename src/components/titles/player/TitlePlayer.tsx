@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, CircleAlert, Loader2, SkipForward } from "lucide-react";
 import type { SkipMark } from "../../../lib/api/titles";
 
@@ -28,6 +28,8 @@ import { AmbientGlow } from "../../player/AmbientGlow";
 import { useAmbientSettings } from "../../../lib/ambient/useAmbientSettings";
 import { useCueAdjust } from "../../../lib/titles/cueAdjust";
 import { TitleSourcePane } from "./TitleSourcePane";
+import { extraTrackIndex, OWN_AUDIO, startingExtraTrack, withExtraAudio } from "../../../lib/titles/extraAudio";
+import { useExtraAudio } from "../../../lib/titles/useExtraAudio";
 import { PlayerDownloadButton } from "../downloads/PlayerDownloadButton";
 import { useOpenTitleDownload } from "../../../lib/titles/useOpenTitleDownload";
 import { formatBytes } from "../../../lib/downloadOptions";
@@ -144,11 +146,26 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const [ambientSwitch, setAmbientSwitch] = useBoolPref(SETTINGS.AMBIENT_MODE_ENABLED);
   // Seconds the subtitles are moved; for this movie or episode only.
   const [subtitleOffset, setSubtitleOffset] = useState(0);
-  const { error, retry, tracks, setAudio, setSubtitle, qualities, setQuality, position } = useTitlePlayback(video, playback.stream, playback.startAtSec, {
+  // An extension's extra audio track (G29) plays from the start when it is the wanted language.
+  const startingExtra = useMemo(() => startingExtraTrack(playback.stream, playback.audioLang), [playback.stream, playback.audioLang]);
+  const [extra, setExtra] = useState<number | null>(startingExtra);
+  useEffect(() => setExtra(startingExtra), [startingExtra]);
+  const extraActive = useExtraAudio(video, extra !== null ? (playback.stream.audioTracks[extra]?.url ?? null) : null, { volume, muted });
+  const { error, retry, tracks: streamTracks, setAudio: setStreamAudio, setSubtitle, qualities, setQuality, position } = useTitlePlayback(video, playback.stream, playback.startAtSec, {
+    heard: startingExtra !== null ? (playback.stream.audioTracks[startingExtra]?.lang ?? null) : null,
     audio: playback.audioLang,
     subtitles: playback.subtitleLang,
     maxHeight: search.maxHeight,
   });
+  const tracks = useMemo(() => withExtraAudio(streamTracks, playback.stream, extra), [streamTracks, playback.stream, extra]);
+  const setAudio = useCallback(
+    (id: string) => {
+      const index = extraTrackIndex(id);
+      setExtra(index);
+      if (index === null && id !== OWN_AUDIO) setStreamAudio(id);
+    },
+    [setStreamAudio],
+  );
   const state = useTitleVideoState(video);
   const { fullscreen, toggle: toggleFullscreen } = useTitleFullscreen();
   const [menu, setMenu] = useState<{ open: boolean; pane: TitleSettingsPane }>({ open: false, pane: "root" });
@@ -296,9 +313,10 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   useEffect(() => {
     if (!video) return;
     video.volume = volume;
-    video.muted = muted;
+    // The extra track carries the sound; the video's own audio stays silent under it.
+    video.muted = muted || extraActive;
     video.playbackRate = speed;
-  }, [video, volume, muted, speed]);
+  }, [video, volume, muted, speed, extraActive]);
 
   // The YouTube player's keys and the viewer's own bindings, taken before the YouTube player sees
   // them: it may still be loaded behind this one.

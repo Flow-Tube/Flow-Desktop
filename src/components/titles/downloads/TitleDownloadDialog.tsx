@@ -11,6 +11,7 @@ import { defaultQuality, defaultSubtitleLangs, downloadRequest, type DownloadTar
 import { useDownloadSubtitleChoices, useTitleDownloadOptions } from "../../../lib/titles/useTitleDownloadOptions";
 import { useSearchOptions } from "../../../lib/titles/useSearchOptions";
 import { useTitleStreams } from "../../../lib/titles/useTitleStreams";
+import { languageName } from "../../../lib/titles/mediaLanguage";
 import { useBoolPref, usePreference } from "../../../lib/usePreference";
 import { useTitleDownloadDialogStore } from "../../../store/useTitleDownloadDialogStore";
 import { useTitleDownloadsStore } from "../../../store/useTitleDownloadsStore";
@@ -60,13 +61,8 @@ function ChoiceChip({ on, onToggle, children }: { on: boolean; onToggle: () => v
   );
 }
 
-function languageName(lang: string | null): string {
-  if (!lang) return getString("titles_download_language_unknown");
-  try {
-    return new Intl.DisplayNames(undefined, { type: "language" }).of(lang) ?? lang.toUpperCase();
-  } catch {
-    return lang.toUpperCase();
-  }
+function languageLabel(lang: string | null): string {
+  return languageName(lang) ?? getString("titles_download_language_unknown");
 }
 
 function useDownloadFolder(): [string | null, (folder: string) => void] {
@@ -242,7 +238,7 @@ function OneTitleDialog({ target, onClose }: { target: DownloadTarget; onClose: 
                 <div className="flex flex-wrap gap-1.5">
                   {audioLangs.map((lang) => (
                     <ChoiceChip key={lang} on={lang === shownAudio} onToggle={() => setAudio(lang)}>
-                      {languageName(lang)}
+                      {languageLabel(lang)}
                     </ChoiceChip>
                   ))}
                 </div>
@@ -263,7 +259,7 @@ function OneTitleDialog({ target, onClose }: { target: DownloadTarget; onClose: 
                         setSubtitles(next);
                       }}
                     >
-                      {languageName(lang)}
+                      {languageLabel(lang)}
                     </ChoiceChip>
                   ))}
                   {extraSubs.map((choice) => (
@@ -277,7 +273,7 @@ function OneTitleDialog({ target, onClose }: { target: DownloadTarget; onClose: 
                           setExternalIds(next);
                         }}
                       >
-                        {getString("titles_download_opensubtitles", languageName(choice.lang))}
+                        {getString("titles_download_opensubtitles", languageLabel(choice.lang))}
                       </ChoiceChip>
                     ))}
                 </div>

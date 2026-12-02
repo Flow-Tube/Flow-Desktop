@@ -22,6 +22,8 @@ export interface OpenedStream {
   height: number | null;
   audioLangs: string[];
   subtitles: OpenedSubtitle[];
+  /** Audio beyond what the stream carries, such as an English MP3 beside German video (G29). */
+  audioTracks: Array<{ url: string; lang: string | null }>;
 }
 
 export function closeStream(token: string): Promise<void> {

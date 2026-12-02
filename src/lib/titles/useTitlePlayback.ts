@@ -65,6 +65,8 @@ interface Preferences {
   subtitles: string | null;
   /** The viewer's Movies & TV quality, which Auto stays under. */
   maxHeight: number;
+  /** The language heard when an extra audio track plays instead of the stream's own. */
+  heard?: string | null;
 }
 
 /**
@@ -136,7 +138,7 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
     const chooseSubtitles = () => {
       window.clearTimeout(watchdog);
       const now = readTracks(video, engine);
-      const audioLang = now.audio.find((t) => t.id === now.audioId)?.lang ?? stream.audioLangs[0] ?? null;
+      const audioLang = languages.heard ?? now.audio.find((t) => t.id === now.audioId)?.lang ?? stream.audioLangs[0] ?? null;
       const markedDefault = stream.subtitles.findIndex((s) => s.default);
       setSubtitle(pickSubtitle(audioLang, now.subtitles, languages.subtitles, markedDefault >= 0 ? `x${markedDefault}` : null));
     };

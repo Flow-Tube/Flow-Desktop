@@ -10,6 +10,16 @@ export function primaryLanguage(tag: string | null | undefined): string {
   return THREE_LETTER[primary] ?? primary;
 }
 
+/** A language's name in the interface language, or its code when the system doesn't know it. */
+export function languageName(lang: string | null | undefined): string | null {
+  if (!lang) return null;
+  try {
+    return new Intl.DisplayNames(undefined, { type: "language" }).of(lang) ?? lang.toUpperCase();
+  } catch {
+    return lang.toUpperCase();
+  }
+}
+
 /** The index of the first track in `wanted`'s language, or -1. */
 export function trackFor(tracks: ReadonlyArray<{ lang?: string | null }>, wanted: string | null): number {
   if (!wanted) return -1;

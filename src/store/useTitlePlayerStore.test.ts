@@ -16,6 +16,7 @@ const opened = (token: string): OpenedStream => ({
   height: 720,
   audioLangs: [],
   subtitles: [],
+  audioTracks: [],
 });
 
 const ranked = (id: number): RankedStream => ({ id, label: `s${id}`, kind: "hls", height: 720, sizeBytes: null, audioLangs: [], subtitleLangs: [], burnedSubLangs: [], source: "x", host: null });

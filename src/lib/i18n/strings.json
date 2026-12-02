@@ -4524,5 +4524,7 @@
   "titles_download_error_disk": "Couldn't write the file",
   "titles_player_download": "Download",
   "titles_downloads_movies_count_one": "%d movie",
-  "titles_downloads_movies_count_other": "%d movies"
+  "titles_downloads_movies_count_other": "%d movies",
+  "titles_player_audio_in_video": "%s, in the video",
+  "titles_player_audio_original": "Original audio"
 }

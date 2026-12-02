@@ -12,6 +12,9 @@
 //! only public way to move the system volume; the view is in the window only while a swipe is
 //! under way, because while it is there the system's own volume pop-up is suppressed.
 //!
+//! And the audio session: WebKit offers Picture in Picture for a web view's video only while the app's
+//! session category is `playback`, and nothing else in the app sets it (`configure_audio_session`).
+//!
 //! Only compiled for iOS, and only from src-tauri/src/ (see ios-immersive.py).
 
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
@@ -27,8 +30,10 @@ static HIDE: AtomicBool = AtomicBool::new(false);
 /// Whether the controller's class already answers from `HIDE`.
 static ANSWERING: AtomicBool = AtomicBool::new(false);
 
-// `MPVolumeView` lives in MediaPlayer, which nothing else here pulls in.
+// `MPVolumeView` lives in MediaPlayer, and `AVAudioSession` in AVFoundation; nothing else here pulls
+// either in, and a class that is not loaded cannot be found by name.
 #[link(name = "MediaPlayer", kind = "framework")]
+#[link(name = "AVFoundation", kind = "framework")]
 unsafe extern "C" {}
 
 /// The brightness the screen had before a swipe changed it, as `f64` bits, if one did.
@@ -314,4 +319,30 @@ pub fn set_screen_brightness(app: AppHandle, value: f64) {
 #[tauri::command]
 pub fn set_system_volume(app: AppHandle, value: f64) {
     let _ = app.run_on_main_thread(move || set_system_volume_level(value));
+}
+
+/// Sets the audio session category to `playback`: what lets WebKit hand a video to Picture in Picture and
+/// lets sound carry on when the app is not in front. Only the category is set, not the session active,
+/// so music playing in another app is not cut until this app really plays something.
+fn set_playback_audio_session() {
+    // SAFETY: UIKit/AVFoundation calls on the main thread. `error` is only written to by the call.
+    unsafe {
+        let session: *mut AnyObject = msg_send![class!(AVAudioSession), sharedInstance];
+        if session.is_null() {
+            return;
+        }
+        // The constant's value is its own name.
+        let category: *mut AnyObject =
+            msg_send![class!(NSString), stringWithUTF8String: c"AVAudioSessionCategoryPlayback".as_ptr()];
+        let mut error: *mut AnyObject = std::ptr::null_mut();
+        let done: Bool = msg_send![session, setCategory: category, error: &mut error];
+        if !done.as_bool() {
+            tracing::warn!("Could not set the playback audio session category");
+        }
+    }
+}
+
+#[tauri::command]
+pub fn configure_audio_session(app: AppHandle) {
+    let _ = app.run_on_main_thread(set_playback_audio_session);
 }

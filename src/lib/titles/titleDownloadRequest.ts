@@ -1,5 +1,6 @@
 import type { Episode, MovieDetails, ShowDetails } from "../api/titles";
 import type { TitleDownloadInfo, TitleDownloadRequest } from "../api/titleDownloads";
+import { primaryLanguage } from "./mediaLanguage";
 import type { SearchOptions } from "./useSearchOptions";
 
 /** A movie or episode to download, with what its download keeps for offline use. */
@@ -10,6 +11,8 @@ export interface DownloadTarget {
   detail: string | null;
   /** The playing stream, when the player asked: saved as it is, with no search. */
   pick?: { resolveId: string; streamId: number } | null;
+  /** The audio language the player is playing, the dialog's first choice. */
+  audio?: string | null;
 }
 
 export function movieTarget(movie: MovieDetails): DownloadTarget {
@@ -88,6 +91,16 @@ export function downloadRequest(target: DownloadTarget, choice: DownloadChoice):
 export function defaultQuality(heights: number[], wanted: number): number | null {
   const sorted = [...heights].sort((a, b) => b - a);
   return sorted.find((height) => height <= wanted) ?? sorted[sorted.length - 1] ?? null;
+}
+
+/**
+ * The audio language to start on: the one the player is playing, else the viewer's usual one,
+ * else the first offered. Only one is saved, so a title downloads in the language it's watched in.
+ */
+export function defaultAudioLang(offered: string[], heard: string | null, preferred: string | null): string | null {
+  const playing = primaryLanguage(heard);
+  if (playing && offered.includes(playing)) return playing;
+  return preferred ?? offered[0] ?? null;
 }
 
 /** Subtitle languages saved by default: the viewer's, then English, without repeats. */

@@ -214,6 +214,9 @@ fn plain_type(path: &Path) -> &'static str {
     {
         Some("webm" | "mkv") => "video/webm",
         Some("mov") => "video/quicktime",
+        Some("mp3") => "audio/mpeg",
+        Some("m4a" | "aac") => "audio/mp4",
+        Some("ogg" | "opus") => "audio/ogg",
         _ => "video/mp4",
     }
 }
@@ -262,6 +265,18 @@ pub(crate) async fn open(
             StreamKind::Mp4
         },
     ))
+}
+
+/// Registers a saved audio file (an extra track kept beside a video) and returns its address.
+pub(crate) fn open_audio(path: &Path, proxy_port: u16) -> String {
+    let token = insert(
+        Entry::Saved(Saved::Plain {
+            path: path.to_path_buf(),
+            content_type: plain_type(path),
+        }),
+        DEFAULT_LIFETIME,
+    );
+    format!("http://127.0.0.1:{proxy_port}/mext/{token}")
 }
 
 fn playlist(token: &str, parts: &[Part]) -> String {

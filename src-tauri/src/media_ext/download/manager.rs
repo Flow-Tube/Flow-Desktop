@@ -15,6 +15,7 @@ use tokio::sync::Semaphore;
 use super::job::{self, Checkpoints, Control, Failure, Meter, Saved, SavedSubtitle, Stop};
 use super::paths;
 use super::request::{DownloadRequest, Progress, Status, TitleInfo};
+use super::sidecar;
 use crate::db::title_downloads::{self as store, TitleDownload};
 use crate::media_ext::playback::StreamKind;
 use crate::titles::id::TitleId;
@@ -422,6 +423,8 @@ impl TitleDownloads {
                 .await
                 .map_err(|e| Failure::Disk(e.to_string()))?;
         }
+        // A language only an extra track has is saved beside the video, before it.
+        let extra;
         let (
             final_path,
             layout,
@@ -436,6 +439,9 @@ impl TitleDownloads {
             StreamKind::Hls => {
                 let plan = job::plan_hls(&session, request, &candidate.stream.audio_langs, control)
                     .await?;
+                let own: Vec<String> = plan.audio_lang.iter().cloned().collect();
+                extra =
+                    sidecar::save_wanted(candidate, request, &own, stem, control, meter).await?;
                 let resume = match saved {
                     Some(Saved::Fragmented {
                         fingerprint,
@@ -490,6 +496,15 @@ impl TitleDownloads {
                     remove_part(stem).await;
                     candidate.stream.size_bytes
                 };
+                extra = sidecar::save_wanted(
+                    candidate,
+                    request,
+                    &candidate.stream.audio_langs,
+                    stem,
+                    control,
+                    meter,
+                )
+                .await?;
                 let size =
                     job::save_file(&session, &part, total, control, meter, checkpoints).await?;
                 meter.set_status(Status::Finishing);
@@ -542,6 +557,19 @@ impl TitleDownloads {
             }
             StreamKind::Dash => return Err(Failure::NoStream),
         };
+        let (audio_lang, size) = match &extra {
+            Some(extra) => (extra.lang.clone().or(audio_lang), size + extra.size),
+            None => (audio_lang, size),
+        };
+        // An audio file left from an earlier download of this title in another language goes.
+        for (_, path) in sidecar::beside(&final_path) {
+            if extra
+                .as_ref()
+                .is_none_or(|kept: &sidecar::Extra| kept.path != path)
+            {
+                let _ = tokio::fs::remove_file(&path).await;
+            }
+        }
         let art_dir = art_dir(&env.app, &request.media_id);
         let poster = save_art(request.info.poster.as_deref(), art_dir.as_deref(), "poster").await;
         let still = save_art(request.info.still.as_deref(), art_dir.as_deref(), "still").await;
@@ -757,9 +785,12 @@ async fn save_art(url: Option<&str>, dir: Option<&Path>, name: &str) -> Option<S
     Some(path.to_string_lossy().into_owned())
 }
 
-/// Deletes a saved title's file, its subtitles and its artwork, and folders left empty.
+/// Deletes a saved title's file, its audio files, subtitles and artwork, and folders left empty.
 pub async fn remove_files(record: &TitleDownload) {
     let file = Path::new(&record.file_path);
+    for (_, audio) in sidecar::beside(file) {
+        let _ = tokio::fs::remove_file(audio).await;
+    }
     let _ = tokio::fs::remove_file(file).await;
     if let Ok(subtitles) = serde_json::from_str::<Vec<SavedSubtitle>>(&record.subtitles_json) {
         for subtitle in subtitles {

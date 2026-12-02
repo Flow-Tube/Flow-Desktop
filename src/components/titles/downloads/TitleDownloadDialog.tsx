@@ -7,7 +7,7 @@ import { pickFolder } from "../../../lib/dialogs";
 import { formatBytes } from "../../../lib/downloadOptions";
 import { getPlural, getString } from "../../../lib/i18n/index";
 import { SETTINGS } from "../../../lib/settings/schema";
-import { defaultQuality, defaultSubtitleLangs, downloadRequest, type DownloadTarget } from "../../../lib/titles/titleDownloadRequest";
+import { defaultAudioLang, defaultQuality, defaultSubtitleLangs, downloadRequest, type DownloadTarget } from "../../../lib/titles/titleDownloadRequest";
 import { useDownloadSubtitleChoices, useTitleDownloadOptions } from "../../../lib/titles/useTitleDownloadOptions";
 import { useSearchOptions } from "../../../lib/titles/useSearchOptions";
 import { useTitleStreams } from "../../../lib/titles/useTitleStreams";
@@ -121,7 +121,8 @@ function OneTitleDialog({ target, onClose }: { target: DownloadTarget; onClose: 
   const shownHeight = height ?? defaultQuality(heights, Number(wantedHeight) || 1080);
   const quality = options?.qualities.find((q) => q.height === shownHeight) ?? options?.qualities[0] ?? null;
   const audioLangs = [...new Set((options?.audio ?? []).map((a) => a.lang).filter((l): l is string => !!l))];
-  const shownAudio = audio ?? streams.update?.preferredAudio ?? audioLangs[0] ?? null;
+  const shownAudio = audio ?? defaultAudioLang(audioLangs, target.audio ?? null, streams.update?.preferredAudio ?? null);
+  const separateAudio = options?.audio.some((a) => a.separate && a.lang === shownAudio) ?? false;
   const subtitleLangs = [...new Set((options?.subtitles ?? []).map((s) => s.lang).filter((l): l is string => !!l))];
   const wantedSubs = defaultSubtitleLangs(streams.update?.preferredSubtitles ?? null);
   const shownSubs = subtitles ?? new Set(saveSubtitles ? subtitleLangs.filter((l) => wantedSubs.includes(l)) : []);
@@ -242,6 +243,7 @@ function OneTitleDialog({ target, onClose }: { target: DownloadTarget; onClose: 
                     </ChoiceChip>
                   ))}
                 </div>
+                {separateAudio ? <p className="text-xs text-chrome-neutral-400">{getString("titles_download_audio_separate")}</p> : null}
               </div>
             ) : null}
             {subtitleLangs.length > 0 || extraSubs.length > 0 ? (

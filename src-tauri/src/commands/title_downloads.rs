@@ -286,6 +286,8 @@ pub struct Track {
     lang: Option<String>,
     name: String,
     forced: bool,
+    /// An audio language only an extra track has: saved as a file beside the video.
+    separate: bool,
 }
 
 /// What a stream offers a download: its qualities with sizes, audio and subtitle tracks, and the
@@ -337,9 +339,12 @@ pub async fn titles_download_options(
                 .map(crate::media_ext::language::primary_language),
             name: subtitle.label.clone().unwrap_or_default(),
             forced: subtitle.forced,
+            separate: false,
         });
     }
-    if candidate.stream.kind != StreamKind::Hls {
+    if candidate.stream.kind == StreamKind::Hls {
+        hls_options(&candidate, &mut out).await?;
+    } else {
         out.qualities = candidate
             .stream
             .height
@@ -349,10 +354,35 @@ pub async fn titles_download_options(
             })
             .into_iter()
             .collect();
-        return Ok(out);
     }
-    hls_options(&candidate, &mut out).await?;
+    audio_choices(&candidate.stream, &mut out.audio);
     Ok(out)
+}
+
+/// One choice per language: the stream's own audio, then the extra tracks in languages it lacks
+/// (saved beside the video, `download/sidecar.rs`).
+fn audio_choices(stream: &crate::media_ext::playback::Stream, audio: &mut Vec<Track>) {
+    use crate::media_ext::language::primary_language;
+    let mut push = |lang: &str, separate: bool| {
+        let lang = primary_language(lang);
+        let listed = audio
+            .iter()
+            .any(|t| t.lang.as_deref().map(primary_language).as_deref() == Some(lang.as_str()));
+        if !lang.is_empty() && !listed {
+            audio.push(Track {
+                lang: Some(lang),
+                name: String::new(),
+                forced: false,
+                separate,
+            });
+        }
+    };
+    for lang in &stream.audio_langs {
+        push(lang, false);
+    }
+    for lang in stream.audio_tracks.iter().filter_map(|t| t.lang.as_deref()) {
+        push(lang, true);
+    }
 }
 
 /// Reads an HLS stream's master playlist for its qualities and tracks.
@@ -409,6 +439,7 @@ async fn hls_options(
             lang: rendition.lang.clone(),
             name: rendition.name.clone(),
             forced: rendition.forced,
+            separate: false,
         };
         match rendition.kind {
             hls::RenditionKind::Audio => out.audio.push(track),
@@ -476,6 +507,18 @@ pub async fn titles_download_open(
             });
         }
     }
+    // An extra track saved beside the file plays as it does online; the file's own audio
+    // language isn't recorded then, since the record holds the language that was picked.
+    let audio_tracks: Vec<crate::media_ext::playback::OpenedAudioTrack> =
+        crate::media_ext::download::sidecar::beside(path)
+            .into_iter()
+            .map(
+                |(lang, file)| crate::media_ext::playback::OpenedAudioTrack {
+                    url: crate::media_ext::playback::saved::open_audio(&file, port),
+                    lang: Some(lang),
+                },
+            )
+            .collect();
     Ok(OpenedDownload {
         stream: crate::media_ext::playback::OpenedStream {
             token,
@@ -483,10 +526,13 @@ pub async fn titles_download_open(
             kind,
             label: "Downloaded".into(),
             height: record.height.and_then(|h| u32::try_from(h).ok()),
-            audio_langs: record.audio_lang.into_iter().collect(),
+            audio_langs: if audio_tracks.is_empty() {
+                record.audio_lang.into_iter().collect()
+            } else {
+                Vec::new()
+            },
             subtitles,
-            // A saved file carries the audio that was picked as its own.
-            audio_tracks: Vec::new(),
+            audio_tracks,
         },
         skips: serde_json::from_str(&record.skips_json)
             .unwrap_or(serde_json::Value::Array(Vec::new())),
@@ -509,4 +555,33 @@ pub async fn titles_download_cleanup_watched(pool: State<'_, SqlitePool>) -> Com
         }
     }
     Ok(deleted)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn audio_offers_one_choice_per_language_extra_tracks_last() {
+        let stream: crate::media_ext::playback::Stream = serde_json::from_value(serde_json::json!({
+            "url": "https://cdn.example/v.m3u8", "kind": "hls", "label": "x", "audioLangs": ["de"],
+            "audioTracks": [
+                {"url": "https://a.example/de.mp3", "lang": "deu"},
+                {"url": "https://a.example/en.mp3", "lang": "en-US"},
+            ],
+        }))
+        .unwrap();
+        let mut audio = vec![Track {
+            lang: Some("ger".into()),
+            name: "Deutsch".into(),
+            forced: false,
+            separate: false,
+        }];
+        audio_choices(&stream, &mut audio);
+        let listed: Vec<(Option<&str>, bool)> = audio
+            .iter()
+            .map(|t| (t.lang.as_deref(), t.separate))
+            .collect();
+        assert_eq!(listed, [(Some("ger"), false), (Some("en"), true)]);
+    }
 }

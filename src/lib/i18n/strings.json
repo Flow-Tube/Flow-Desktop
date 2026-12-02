@@ -4488,6 +4488,7 @@
   "titles_download_no_stream": "No source has a stream Flow can save for this one.",
   "titles_download_options_failed": "Couldn't read this stream's qualities. Pick another source.",
   "titles_download_quality_source": "Source quality",
+  "titles_download_audio_separate": "Saved as an audio file beside the video. Flow plays them together.",
   "titles_download_opensubtitles": "%s (OpenSubtitles)",
   "titles_download_language_unknown": "Unknown language",
   "titles_download_no_room": "Not enough room in this folder: %s free.",

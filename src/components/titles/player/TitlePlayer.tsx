@@ -585,7 +585,14 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
           playback.saved ? null : (
             <PlayerDownloadButton
               mediaId={playback.mediaId}
-              onDownload={() => openDownload(playback.mediaId, playback.tmdb, { resolveId: playback.resolveId, streamId: playback.streamId })}
+              onDownload={() =>
+                openDownload(
+                  playback.mediaId,
+                  playback.tmdb,
+                  { resolveId: playback.resolveId, streamId: playback.streamId },
+                  tracks.audio.find((t) => t.id === tracks.audioId)?.lang ?? playback.stream.audioLangs[0] ?? null,
+                )
+              }
             />
           )
         }

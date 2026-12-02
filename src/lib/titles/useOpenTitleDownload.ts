@@ -18,14 +18,22 @@ export async function targetForMedia(mediaId: string, tmdb: number): Promise<Dow
   return episodeTarget(show, episode.season, found, detail);
 }
 
-/** Opens the download dialog for a movie or episode by id; `pick` saves a stream already playing. */
-export function useOpenTitleDownload(): (mediaId: string, tmdb: number, pick?: { resolveId: string; streamId: number }) => void {
+/**
+ * Opens the download dialog for a movie or episode by id; `pick` saves a stream already playing,
+ * and `audio` is the language heard in it.
+ */
+export function useOpenTitleDownload(): (
+  mediaId: string,
+  tmdb: number,
+  pick?: { resolveId: string; streamId: number },
+  audio?: string | null,
+) => void {
   const open = useTitleDownloadDialogStore((s) => s.open);
   const showToast = useUiStore((s) => s.showToast);
   return useCallback(
-    (mediaId, tmdb, pick) => {
+    (mediaId, tmdb, pick, audio) => {
       targetForMedia(mediaId, tmdb)
-        .then((target) => open({ kind: "one", target: { ...target, pick: pick ?? null } }))
+        .then((target) => open({ kind: "one", target: { ...target, pick: pick ?? null, audio: audio ?? null } }))
         .catch(() => showToast({ variant: "error", message: getString("titles_download_start_failed") }));
     },
     [open, showToast],

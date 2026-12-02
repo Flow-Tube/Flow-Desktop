@@ -88,6 +88,8 @@ export interface DownloadTrack {
   lang: string | null;
   name: string;
   forced: boolean;
+  /** An audio language only an extra track has: saved as a file beside the video. */
+  separate: boolean;
 }
 
 /** What one found stream offers a download. */

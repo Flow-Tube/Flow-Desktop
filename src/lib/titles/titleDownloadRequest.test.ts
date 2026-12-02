@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultQuality, defaultSubtitleLangs, downloadRequest, episodeTarget } from "./titleDownloadRequest";
+import { defaultAudioLang, defaultQuality, defaultSubtitleLangs, downloadRequest, episodeTarget } from "./titleDownloadRequest";
 
 const search = { maxHeight: 1080, audio: "original" as const, maxSizeGb: 0, myLanguagesOnly: true, hevc: false, av1: false, ac3: false, eac3: false };
 
 describe("title download requests", () => {
+  it("starts on the audio the player is playing, else the viewer's usual language", () => {
+    // gupload: German in the video, English beside it, English playing.
+    expect(defaultAudioLang(["de", "en"], "en-US", "de")).toBe("en");
+    expect(defaultAudioLang(["de", "en"], "eng", null)).toBe("en");
+    // Opened from a title page, or playing a language the download can't have.
+    expect(defaultAudioLang(["de", "en"], null, "de")).toBe("de");
+    expect(defaultAudioLang(["de", "en"], "fr", null)).toBe("de");
+    expect(defaultAudioLang([], null, null)).toBeNull();
+  });
+
   it("keeps what an episode shows offline and the playing stream", () => {
     const target = episodeTarget(
       { title: "Severance", year: 2022, poster: "https://image.tmdb.org/t/p/w342/p.jpg" },

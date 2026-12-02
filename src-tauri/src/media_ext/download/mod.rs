@@ -10,6 +10,7 @@ pub mod media;
 pub mod nal;
 pub mod paths;
 pub mod request;
+pub mod sidecar;
 pub mod subtitles;
 pub mod ts;
 pub mod writer;

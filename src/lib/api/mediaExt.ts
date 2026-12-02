@@ -1,3 +1,4 @@
+import { knownBandwidth } from "../titles/bandwidth";
 import type { TitleDecoders } from "../titles/mediaLanguage";
 import { invokeBackend } from "./errors";
 import type { TitleSummary } from "./titles";
@@ -177,6 +178,8 @@ export interface RankedStream {
   source: string;
   /** The video host's name, when a host extension produced the stream. */
   host: string | null;
+  /** More than this device's connection carries, by the search's estimate. */
+  tooHeavy: boolean;
 }
 
 export interface ResolveUpdate {
@@ -269,7 +272,9 @@ export async function resolveStreams(
   const { Channel } = await import("@tauri-apps/api/core");
   const channel = new Channel<ResolveUpdate>();
   channel.onmessage = onUpdate;
-  return invokeBackend("media_ext_resolve", { id, options, onUpdate: channel });
+  // The speed playback last measured, so streams too heavy for it rank lower.
+  const connectionBps = knownBandwidth();
+  return invokeBackend("media_ext_resolve", { id, options: { ...options, connectionBps }, onUpdate: channel });
 }
 
 export function cancelResolve(resolveId: string): Promise<void> {

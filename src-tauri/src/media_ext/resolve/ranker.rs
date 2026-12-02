@@ -16,6 +16,28 @@ pub struct Prefs {
     /// The first audio language is the title's original. Sites rarely label original audio,
     /// so an unlabelled stream is then more likely right than one labelled with a dub.
     pub prefer_original: bool,
+    /// The speed playback last measured on this device, in bits per second, when known.
+    pub connection_bps: Option<u64>,
+}
+
+/// A stream may use this share of the connection; the player keeps the same headroom when it
+/// picks a starting quality (`bandwidth.ts`), so the buffer fills while it plays.
+const CONNECTION_SHARE: f64 = 0.7;
+
+/// The stream's estimated bitrate is more than the connection can carry with headroom.
+#[allow(clippy::cast_precision_loss)]
+pub fn too_heavy(bitrate: Option<u64>, prefs: &Prefs) -> bool {
+    match (bitrate, prefs.connection_bps) {
+        (Some(bitrate), Some(speed)) => bitrate as f64 > speed as f64 * CONNECTION_SHARE,
+        _ => false,
+    }
+}
+
+/// The weight of the first-choice language: a heavy stream in the viewer's language falls to an
+/// unlabelled one's place, below the streams that fit in that language but above any in a
+/// language the viewer doesn't want. It stays listed, since an estimate can be wrong.
+pub fn heavy_penalty(heavy: bool) -> f64 {
+    if heavy { -30.0 } else { 0.0 }
 }
 
 /// What the ranker knows about where a stream came from.
@@ -140,6 +162,7 @@ mod tests {
             audio: vec!["it".into(), "en".into()],
             subtitles: vec!["it".into()],
             prefer_original: false,
+            connection_bps: None,
         }
     }
 
@@ -193,6 +216,7 @@ mod tests {
             audio: vec!["ko".into(), "en".into()],
             subtitles: vec!["en".into()],
             prefer_original: true,
+            connection_bps: None,
         };
         let korean = score(
             &stream(Some(720), "hls", &["ko", "en"]),
@@ -237,6 +261,7 @@ mod tests {
             audio: vec!["ko".into(), "en".into()],
             subtitles: vec!["en".into()],
             prefer_original: true,
+            connection_bps: None,
         };
         let dub = score(
             &stream(Some(720), "hls", &["es-419"]),
@@ -245,5 +270,24 @@ mod tests {
         );
         let korean = score(&stream(None, "hls", &["ko"]), &origin(30), &original);
         assert!(korean > dub, "{korean} {dub}");
+    }
+
+    #[test]
+    fn a_stream_too_heavy_for_the_connection_falls_below_ones_that_fit() {
+        let slow = Prefs {
+            connection_bps: Some(2_000_000),
+            ..prefs()
+        };
+        assert!(too_heavy(Some(3_800_000), &slow));
+        assert!(!too_heavy(Some(1_200_000), &slow));
+        // Nothing known: ranked as before.
+        assert!(!too_heavy(None, &slow));
+        assert!(!too_heavy(Some(3_800_000), &prefs()));
+        let heavy =
+            score(&stream(Some(1080), "hls", &["it"]), &origin(0), &slow) + heavy_penalty(true);
+        let fits = score(&stream(Some(720), "hls", &["it"]), &origin(3), &slow);
+        let unwanted = score(&stream(Some(1080), "hls", &["de"]), &origin(0), &slow);
+        assert!(fits > heavy, "{fits} {heavy}");
+        assert!(heavy > unwanted, "{heavy} {unwanted}");
     }
 }

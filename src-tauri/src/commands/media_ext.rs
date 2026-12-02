@@ -189,6 +189,9 @@ pub struct ResolveOptions {
     /// Skip sources whose every language is one the search doesn't want.
     #[serde(default)]
     my_languages_only: bool,
+    /// The speed playback last measured, in bits per second; streams heavier than it rank lower.
+    #[serde(default)]
+    connection_bps: Option<u64>,
 }
 
 /// Audio in the title's original language (then the viewer's), unless the viewer prefers dubs;
@@ -217,6 +220,7 @@ pub(crate) fn language_prefs(content_language: &str, original: &str, dubbed: boo
         prefer_original: !dubbed && !original.is_empty(),
         audio,
         subtitles: viewer,
+        connection_bps: None,
     }
 }
 
@@ -252,9 +256,18 @@ pub(crate) async fn start_search(
 ) -> Result<String, AppError> {
     let title =
         TitleId::parse(id).ok_or_else(|| AppError::Validation("Invalid title ID".into()))?;
-    let (media, original_language) =
-        crate::titles::media::media_for(&crate::titles::tmdb::Tmdb::from_settings(), pool, title)
-            .await?;
+    let tmdb = crate::titles::tmdb::Tmdb::from_settings();
+    let (media, original_language) = crate::titles::media::media_for(&tmdb, pool, title).await?;
+    // Read from TMDB's cache, which `media_for` just filled.
+    let runtime_secs = match title {
+        TitleId::Movie(number) => tmdb
+            .movie(pool, number)
+            .await
+            .ok()
+            .and_then(|movie| movie.runtime_min)
+            .map(|minutes| minutes * 60),
+        _ => None,
+    };
     let extensions = crate::media_ext::repo::catalog::enabled(pool, sources_dir).await?;
     let addons = enabled_addons(pool).await?;
     let stats = store::stats(pool).await?;
@@ -274,6 +287,7 @@ pub(crate) async fn start_search(
             .then(|| u64::from(options.max_size_gb) * 1_000_000_000),
         prefs: Prefs {
             max_height: options.max_height.clamp(144, 4320),
+            connection_bps: options.connection_bps,
             ..prefs
         },
         decoders: Decoders {
@@ -282,6 +296,7 @@ pub(crate) async fn start_search(
             ac3: options.ac3,
             eac3: options.eac3,
         },
+        runtime_secs,
     };
     let stats_pool = pool.clone();
     let record = std::sync::Arc::new(

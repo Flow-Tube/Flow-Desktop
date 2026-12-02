@@ -32,6 +32,7 @@ fn prefs() -> Prefs {
         audio: vec!["en".into()],
         subtitles: vec!["en".into()],
         prefer_original: false,
+        connection_bps: None,
     }
 }
 
@@ -57,6 +58,7 @@ async fn resolve(media_id: &str, extensions: Vec<Loaded>) -> Run {
             max_size_bytes: None,
             prefs: prefs(),
             decoders: check::Decoders::default(),
+            runtime_secs: None,
         },
         Arc::new(AppCaller),
         Arc::new(move |_, _, _| {
@@ -237,6 +239,7 @@ async fn stremio_addons_add_streams_and_external_results() {
             max_size_bytes: Some(10_000_000_000),
             prefs: prefs(),
             decoders: check::Decoders::default(),
+            runtime_secs: None,
         },
         Arc::new(AppCaller),
         Arc::new(|_, _, _| {}),

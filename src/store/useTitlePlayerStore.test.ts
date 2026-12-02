@@ -19,7 +19,7 @@ const opened = (token: string): OpenedStream => ({
   audioTracks: [],
 });
 
-const ranked = (id: number): RankedStream => ({ id, label: `s${id}`, kind: "hls", height: 720, sizeBytes: null, audioLangs: [], subtitleLangs: [], burnedSubLangs: [], source: "x", host: null });
+const ranked = (id: number): RankedStream => ({ id, label: `s${id}`, kind: "hls", height: 720, sizeBytes: null, audioLangs: [], subtitleLangs: [], burnedSubLangs: [], source: "x", host: null, tooHeavy: false });
 const sources = (resolveId: string, ids: number[]) => ({ resolveId, streams: ids.map(ranked), external: [], done: true });
 
 const playback = (token: string, streamId = 0): TitlePlayback => ({

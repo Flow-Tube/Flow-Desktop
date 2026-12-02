@@ -95,6 +95,8 @@ struct FoundStream {
     stream: Stream,
     producer: Arc<Ext>,
     fixes: Fixes,
+    /// Estimated bits per second, when the check could tell.
+    bitrate: Option<u64>,
 }
 type Found = Vec<FoundStream>;
 
@@ -137,6 +139,8 @@ pub struct Candidate {
     /// What the proxy must fix while it plays.
     pub fixes: Fixes,
     pub score: f64,
+    /// More than the viewer's connection carries, by the check's estimate.
+    pub too_heavy: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -155,6 +159,8 @@ pub struct RankedStream {
     pub source: String,
     /// The video host's name, when a host extension produced the stream.
     pub host: Option<String>,
+    /// More than the viewer's connection carries, by the check's estimate.
+    pub too_heavy: bool,
 }
 
 /// A result for an external player, with the source that found it.
@@ -299,6 +305,7 @@ struct Chain<'a> {
     decoders: check::Decoders,
     /// Wanted audio languages, for picking an MKV's track.
     audio: &'a [String],
+    runtime_secs: Option<u32>,
     record: &'a Record,
     report: &'a Report,
 }
@@ -434,6 +441,7 @@ impl Chain<'_> {
                 stream,
                 producer,
                 fixes: Fixes::default(),
+                bitrate: None,
             }));
         }
         let Ok(_slot) = self.checks.acquire().await else {
@@ -449,11 +457,20 @@ impl Chain<'_> {
             size_bytes: stream.size_bytes,
             seeders: None,
         });
-        match check::check(stream, &producer.allow, self.decoders, self.audio).await {
-            Ok((stream, fixes)) => Checked::Kept(Box::new(FoundStream {
-                stream,
+        match check::check(
+            stream,
+            &producer.allow,
+            self.decoders,
+            self.audio,
+            self.runtime_secs,
+        )
+        .await
+        {
+            Ok(passed) => Checked::Kept(Box::new(FoundStream {
+                stream: passed.stream,
                 producer,
-                fixes,
+                fixes: passed.fixes,
+                bitrate: passed.bitrate,
             })),
             Err(check::Rejected::Unplayable(why)) if handed_on.is_some() => {
                 tracing::info!(target: "flow_desktop::media_ext", provider = %provider.id, %host, %why, "listed an MKV for another player");
@@ -545,6 +562,8 @@ pub struct Request {
     pub max_size_bytes: Option<u64>,
     pub prefs: Prefs,
     pub decoders: check::Decoders,
+    /// The movie's runtime, for a file's bitrate; unknown for episodes.
+    pub runtime_secs: Option<u32>,
 }
 
 /// Registers a resolution and starts it; `send` gets every update. Returns its id at once.
@@ -712,11 +731,13 @@ fn ask_order(
     ordered
 }
 
-/// What the check judges streams by: the device's decoders and the wanted audio languages.
+/// What the check judges streams by: the device's decoders, the wanted audio languages and the
+/// title's runtime.
 #[derive(Clone)]
 struct Judge {
     decoders: check::Decoders,
     audio: Arc<[String]>,
+    runtime_secs: Option<u32>,
 }
 
 fn spawn_providers(
@@ -768,6 +789,7 @@ fn spawn_providers(
                 checks: &checks,
                 decoders: judge.decoders,
                 audio: &judge.audio,
+                runtime_secs: judge.runtime_secs,
                 record: record.as_ref(),
                 report: &report,
             };
@@ -811,6 +833,7 @@ fn ranked(candidates: &[Candidate]) -> Vec<RankedStream> {
             burned_sub_langs: c.stream.sub_langs.clone(),
             source: c.provider.name.clone(),
             host: (!Arc::ptr_eq(&c.provider, &c.producer)).then(|| c.producer.name.clone()),
+            too_heavy: c.too_heavy,
         })
         .collect()
 }
@@ -871,11 +894,15 @@ fn take_event(
                 stream,
                 producer,
                 fixes,
+                bitrate,
             } = *found;
             if too_large(stream.size_bytes, max_size_bytes) {
                 return;
             }
-            let score = ranker::score(&stream, origin, prefs) + ranker::fixes_penalty(fixes);
+            let too_heavy = ranker::too_heavy(bitrate, prefs);
+            let score = ranker::score(&stream, origin, prefs)
+                + ranker::fixes_penalty(fixes)
+                + ranker::heavy_penalty(too_heavy);
             let mut candidates = lock(&resolution.candidates);
             candidates.push(Candidate {
                 id: next_id.fetch_add(1, Ordering::Relaxed),
@@ -884,6 +911,7 @@ fn take_event(
                 producer,
                 fixes,
                 score,
+                too_heavy,
             });
             candidates.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.id.cmp(&b.id)));
         }
@@ -936,6 +964,7 @@ async fn run(
         &Judge {
             decoders: request.decoders,
             audio: request.prefs.audio.clone().into(),
+            runtime_secs: request.runtime_secs,
         },
         &report,
     );

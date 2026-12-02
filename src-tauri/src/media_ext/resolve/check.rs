@@ -91,6 +91,50 @@ pub struct Looked {
     pub codecs: Vec<String>,
     /// A media file the stream names, checked after the playlist.
     pub sample: Option<Url>,
+    /// Declared bitrates of the video renditions, in bits per second.
+    pub bandwidths: Vec<u64>,
+    /// When `sample` is a segment: its length from `EXTINF`, in milliseconds.
+    pub sample_ms: Option<u64>,
+    /// When `sample` is a byte range of a larger file: that range's length.
+    pub sample_bytes: Option<u64>,
+}
+
+/// Below this a declared or measured bitrate is a placeholder, not a measurement.
+const MIN_BITRATE: u64 = 50_000;
+/// A segment shorter than this says too little about the stream's bitrate.
+const MIN_SAMPLE_MS: u64 = 500;
+
+/// Bits per second the stream needs: the lightest declared rendition (Auto can drop to it), else
+/// the first segment's size over its length. `sample_total` is that segment's size as the server
+/// gave it.
+pub fn stream_bitrate(looked: &Looked, sample_total: Option<u64>) -> Option<u64> {
+    if let Some(lightest) = looked
+        .bandwidths
+        .iter()
+        .copied()
+        .filter(|b| *b >= MIN_BITRATE)
+        .min()
+    {
+        return Some(lightest);
+    }
+    let ms = looked.sample_ms.filter(|ms| *ms >= MIN_SAMPLE_MS)?;
+    let bytes = looked.sample_bytes.or(sample_total)?;
+    Some(bytes.saturating_mul(8000) / ms).filter(|b| *b >= MIN_BITRATE)
+}
+
+/// Bits per second of a whole file played over the title's runtime.
+pub fn file_bitrate(total: Option<u64>, runtime_secs: Option<u32>) -> Option<u64> {
+    let secs = u64::from(runtime_secs.filter(|s| *s >= 60)?);
+    Some(total?.saturating_mul(8) / secs).filter(|b| *b >= MIN_BITRATE)
+}
+
+/// A stream that passed its check: what was learned, the proxy's fixes, and its estimated
+/// bitrate when the check could tell.
+#[derive(Debug)]
+pub struct Passed {
+    pub stream: Stream,
+    pub fixes: Fixes,
+    pub bitrate: Option<u64>,
 }
 
 fn attribute(tag: &str, name: &str) -> Option<String> {
@@ -111,12 +155,29 @@ fn push_unique(list: &mut Vec<String>, value: String) {
     }
 }
 
+/// A segment's length from its `EXTINF` value (`4.004,title`), in milliseconds.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // Finite, positive and small.
+fn extinf_ms(value: &str) -> Option<u64> {
+    let seconds: f64 = value.split(',').next()?.trim().parse().ok()?;
+    (seconds.is_finite() && seconds > 0.0 && seconds < 86_400.0)
+        .then_some((seconds * 1000.0) as u64)
+}
+
 /// Heights, audio languages and codecs from an HLS playlist, and the first file to check: the
 /// first variant of a master playlist, or the init or first segment of a media playlist.
 pub fn read_hls(text: &str, base: &Url) -> Looked {
     let mut looked = Looked::default();
+    let mut segment_ms = None;
+    let mut segment_bytes = None;
     for line in text.lines().map(str::trim) {
-        if let Some(info) = line.strip_prefix("#EXT-X-STREAM-INF:") {
+        if let Some(duration) = line.strip_prefix("#EXTINF:") {
+            segment_ms = extinf_ms(duration);
+        } else if let Some(range) = line.strip_prefix("#EXT-X-BYTERANGE:") {
+            segment_bytes = range.split('@').next().and_then(|n| n.trim().parse().ok());
+        } else if let Some(info) = line.strip_prefix("#EXT-X-STREAM-INF:") {
+            if let Some(bandwidth) = attribute(info, "BANDWIDTH").and_then(|b| b.parse().ok()) {
+                looked.bandwidths.push(bandwidth);
+            }
             if let Some(height) = attribute(info, "RESOLUTION")
                 .and_then(|r| r.split_once('x').and_then(|(_, h)| h.parse().ok()))
             {
@@ -137,6 +198,8 @@ pub fn read_hls(text: &str, base: &Url) -> Looked {
             }
         } else if !line.is_empty() && !line.starts_with('#') && looked.sample.is_none() {
             looked.sample = base.join(line).ok();
+            looked.sample_ms = segment_ms;
+            looked.sample_bytes = segment_bytes;
         }
     }
     looked
@@ -166,12 +229,13 @@ pub fn read_dash(text: &str) -> Looked {
         if let Some(codecs) = attribute(element, "codecs") {
             push_unique(&mut looked.codecs, codecs);
         }
-        if !is_set
-            && !audio_set
-            && !audio
-            && let Some(height) = attribute(element, "height").and_then(|h| h.parse().ok())
-        {
-            looked.heights.push(height);
+        if !is_set && !audio_set && !audio {
+            if let Some(height) = attribute(element, "height").and_then(|h| h.parse().ok()) {
+                looked.heights.push(height);
+            }
+            if let Some(bandwidth) = attribute(element, "bandwidth").and_then(|b| b.parse().ok()) {
+                looked.bandwidths.push(bandwidth);
+            }
         }
     }
     looked
@@ -183,6 +247,72 @@ fn variant_count(text: &str) -> usize {
 
 fn is_hevc(codec: &str) -> bool {
     codec.starts_with("hvc1") || codec.starts_with("hev1")
+}
+
+/// Reads an HLS playlist and, unless a hook resolves its files, one media file; a master inside a
+/// master becomes the stream. Returns what was read and the bitrate it showed.
+async fn look_at_hls(
+    stream: &mut Stream,
+    checker: &Checker,
+    url: &Url,
+    hooked: bool,
+) -> Result<(Looked, Option<u64>), Rejected> {
+    let mut measured = None;
+    let (text, base) = checker
+        .text(url)
+        .await
+        .map_err(|status| format!("answered {status}"))?;
+    if !super::super::playback::hls::looks_like_playlist(text.as_bytes()) {
+        return Err("its playlist isn't a playlist".into());
+    }
+    let mut looked = read_hls(&text, &base);
+    // Only the playlist answers for a hooked stream: its files need the hook to resolve.
+    if !hooked && let Some(variant) = looked.sample.take() {
+        if text.contains("#EXT-X-STREAM-INF") {
+            let (inner, inner_base) = checker
+                .text(&variant)
+                .await
+                .map_err(|status| format!("its variant answered {status}"))?;
+            let nested = read_hls(&inner, &inner_base);
+            if inner.contains("#EXT-X-STREAM-INF") {
+                // A master inside a master: hls.js can't read it, so the inner one becomes
+                // the stream. One that nests again is a decoy that loops.
+                let Some(media) = nested.sample.clone() else {
+                    return Err("its variant playlist is empty".into());
+                };
+                let (deeper, _) = checker
+                    .text(&media)
+                    .await
+                    .map_err(|status| format!("its variant answered {status}"))?;
+                if deeper.contains("#EXT-X-STREAM-INF") || variant_count(&text) > 1 {
+                    return Err("its playlists only lead to more playlists".into());
+                }
+                stream.url = variant.to_string();
+                let media_looked = read_hls(&deeper, &media);
+                looked = Looked {
+                    sample: media_looked.sample,
+                    sample_ms: media_looked.sample_ms,
+                    sample_bytes: media_looked.sample_bytes,
+                    ..nested
+                };
+            } else {
+                looked.sample = nested.sample;
+                looked.sample_ms = nested.sample_ms;
+                looked.sample_bytes = nested.sample_bytes;
+            }
+        } else {
+            looked.sample = Some(variant);
+        }
+        if let Some(sample) = &looked.sample {
+            let (_, total) = checker
+                .first_bytes(sample)
+                .await
+                .map_err(|status| format!("its first segment answered {status}"))?;
+            measured = stream_bitrate(&looked, total);
+        }
+    }
+    let bitrate = measured.or_else(|| stream_bitrate(&looked, None));
+    Ok((looked, bitrate))
 }
 
 /// The extra audio tracks that answer; a dead one is dropped and the stream plays on its own audio.
@@ -199,26 +329,29 @@ async fn live_tracks(checker: &Checker, tracks: Vec<AudioTrack>) -> Vec<AudioTra
 }
 
 /// The stream with what was learned filled in and the fixes the proxy must apply, or why it
-/// should be dropped.
+/// should be dropped. `runtime_secs`, the title's length, turns a file's size into a bitrate.
 pub async fn check(
     mut stream: Stream,
     allow: &Allowlist,
     decoders: Decoders,
     audio: &[String],
-) -> Result<(Stream, Fixes), Rejected> {
+    runtime_secs: Option<u32>,
+) -> Result<Passed, Rejected> {
     let checker = Checker::new(&stream, allow.clone()).ok_or("not a playable address")?;
     let url = Url::parse(&stream.url).map_err(|e| e.to_string())?;
     let hooked = stream.playback.as_ref().is_some_and(|p| p.hook.is_some());
+    let mut bitrate = None;
     let looked = match stream.kind {
         StreamKind::Matroska => {
             look_at_mkv(&mut stream, &checker, &url, decoders, audio).await?;
             Looked::default()
         }
         StreamKind::Mp4 => {
-            checker
+            let (_, total) = checker
                 .first_bytes(&url)
                 .await
                 .map_err(|status| format!("answered {status}"))?;
+            bitrate = file_bitrate(total.or(stream.size_bytes), runtime_secs);
             Looked::default()
         }
         StreamKind::Dash => {
@@ -226,56 +359,13 @@ pub async fn check(
                 .text(&url)
                 .await
                 .map_err(|status| format!("answered {status}"))?;
-            read_dash(&text)
+            let looked = read_dash(&text);
+            bitrate = stream_bitrate(&looked, None);
+            looked
         }
         StreamKind::Hls => {
-            let (text, base) = checker
-                .text(&url)
-                .await
-                .map_err(|status| format!("answered {status}"))?;
-            if !super::super::playback::hls::looks_like_playlist(text.as_bytes()) {
-                return Err("its playlist isn't a playlist".into());
-            }
-            let mut looked = read_hls(&text, &base);
-            // Only the playlist answers for a hooked stream: its files need the hook to resolve.
-            if !hooked && let Some(variant) = looked.sample.take() {
-                if text.contains("#EXT-X-STREAM-INF") {
-                    let (inner, inner_base) = checker
-                        .text(&variant)
-                        .await
-                        .map_err(|status| format!("its variant answered {status}"))?;
-                    let nested = read_hls(&inner, &inner_base);
-                    if inner.contains("#EXT-X-STREAM-INF") {
-                        // A master inside a master: hls.js can't read it, so the inner one becomes
-                        // the stream. One that nests again is a decoy that loops.
-                        let Some(media) = nested.sample.clone() else {
-                            return Err("its variant playlist is empty".into());
-                        };
-                        let (deeper, _) = checker
-                            .text(&media)
-                            .await
-                            .map_err(|status| format!("its variant answered {status}"))?;
-                        if deeper.contains("#EXT-X-STREAM-INF") || variant_count(&text) > 1 {
-                            return Err("its playlists only lead to more playlists".into());
-                        }
-                        stream.url = variant.to_string();
-                        looked = Looked {
-                            sample: read_hls(&deeper, &media).sample,
-                            ..nested
-                        };
-                    } else {
-                        looked.sample = nested.sample;
-                    }
-                } else {
-                    looked.sample = Some(variant);
-                }
-                if let Some(sample) = &looked.sample {
-                    checker
-                        .first_bytes(sample)
-                        .await
-                        .map_err(|status| format!("its first segment answered {status}"))?;
-                }
-            }
+            let (looked, measured) = look_at_hls(&mut stream, &checker, &url, hooked).await?;
+            bitrate = measured;
             looked
         }
     };
@@ -301,7 +391,11 @@ pub async fn check(
     let fixes = Fixes {
         retag_hev1: looked.codecs.iter().any(|c| c.starts_with("hev1")),
     };
-    Ok((stream, fixes))
+    Ok(Passed {
+        stream,
+        fixes,
+        bitrate,
+    })
 }
 
 #[cfg(test)]
@@ -346,6 +440,97 @@ mod tests {
         serde_json::from_value(serde_json::json!({"url": url, "kind": kind, "label": "x", "headers": {"Referer": "https://site.tld/"}})).unwrap()
     }
 
+    #[test]
+    fn a_bitrate_comes_from_the_lightest_rendition_or_the_first_segment() {
+        let base = Url::parse("https://cdn.example/v/master.m3u8").unwrap();
+        let master = read_hls(
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=3800000,RESOLUTION=1920x1080\n1080.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=1280x720\n720.m3u8\n",
+            &base,
+        );
+        assert_eq!(master.bandwidths, [3_800_000, 1_200_000]);
+        assert_eq!(stream_bitrate(&master, None), Some(1_200_000));
+        // A placeholder BANDWIDTH says nothing; the segment's size over its length does.
+        let media = read_hls(
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nv.m3u8\n#EXTINF:3.000,\nseg1.ts\n#EXTINF:3,\nseg2.ts\n",
+            &base,
+        );
+        assert_eq!(
+            media.sample_ms, None,
+            "the first line names a playlist, not a segment"
+        );
+        let media = read_hls("#EXTM3U\n#EXTINF:3.000,\nseg1.ts\n", &base);
+        assert_eq!(media.sample_ms, Some(3000));
+        assert_eq!(stream_bitrate(&media, Some(1_425_000)), Some(3_800_000));
+        assert_eq!(stream_bitrate(&media, None), None);
+        // A byte-range segment's own length, not the whole file's.
+        let ranged = read_hls(
+            "#EXTM3U\n#EXTINF:4,\n#EXT-X-BYTERANGE:1000000@0\nall.ts\n",
+            &base,
+        );
+        assert_eq!(stream_bitrate(&ranged, Some(900_000_000)), Some(2_000_000));
+        // An init segment is no measure of the bitrate.
+        let fmp4 = read_hls(
+            "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4,\nseg1.m4s\n",
+            &base,
+        );
+        assert_eq!(stream_bitrate(&fmp4, Some(900)), None);
+        let dash = read_dash(
+            r#"<MPD><AdaptationSet contentType="video"><Representation bandwidth="5000000" height="1080"/><Representation bandwidth="900000" height="480"/></AdaptationSet><AdaptationSet contentType="audio"><Representation bandwidth="128000"/></AdaptationSet></MPD>"#,
+        );
+        assert_eq!(stream_bitrate(&dash, None), Some(900_000));
+    }
+
+    #[test]
+    fn a_files_bitrate_is_its_size_over_the_runtime() {
+        // 2 GB over a 136-minute film.
+        assert_eq!(
+            file_bitrate(Some(2_000_000_000), Some(136 * 60)),
+            Some(1_960_784)
+        );
+        assert_eq!(file_bitrate(Some(2_000_000_000), None), None);
+        assert_eq!(file_bitrate(None, Some(8160)), None);
+        assert_eq!(
+            crate::media_ext::playback::range_total("bytes 0-4095/1048576"),
+            Some(1_048_576)
+        );
+        assert_eq!(
+            crate::media_ext::playback::range_total("bytes 0-4095/*"),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn the_check_reads_a_segments_size_from_its_range_answer() {
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        Mock::given(path("/slow.m3u8"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string("#EXTM3U\n#EXTINF:3,\nseg1.ts\n"),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(path("/seg1.ts"))
+            .respond_with(
+                ResponseTemplate::new(206)
+                    .insert_header("content-range", "bytes 0-4095/1425000")
+                    .set_body_bytes(vec![0x47; 4096]),
+            )
+            .mount(&server)
+            .await;
+        let allow = Allowlist::new_unchecked_for_tests(Vec::<String>::new());
+        let passed = check(
+            stream(&format!("{}/slow.m3u8", server.uri()), "hls"),
+            &allow,
+            Decoders::default(),
+            &[],
+            None,
+        )
+        .await
+        .unwrap();
+        assert_eq!(passed.bitrate, Some(3_800_000));
+    }
+
     #[tokio::test]
     async fn dead_streams_are_dropped_and_live_ones_described() {
         use wiremock::matchers::{header, path};
@@ -383,11 +568,16 @@ mod tests {
             .mount(&server)
             .await;
         let allow = Allowlist::new_unchecked_for_tests(Vec::<String>::new());
-        let (live, fixes) = check(
+        let Passed {
+            stream: live,
+            fixes,
+            ..
+        } = check(
             stream(&format!("{}/ok/master.m3u8", server.uri()), "hls"),
             &allow,
             Decoders::default(),
             &[],
+            None,
         )
         .await
         .unwrap();
@@ -400,6 +590,7 @@ mod tests {
             &allow,
             Decoders::default(),
             &[],
+            None,
         )
         .await;
         assert_eq!(
@@ -411,16 +602,23 @@ mod tests {
             &allow,
             Decoders::default(),
             &[],
+            None,
         )
         .await;
         assert_eq!(missing.unwrap_err().to_string(), "answered 404");
         let hevc = format!("{}/hevc.mpd", server.uri());
         assert!(
-            check(stream(&hevc, "dash"), &allow, Decoders::default(), &[])
-                .await
-                .is_err()
+            check(
+                stream(&hevc, "dash"),
+                &allow,
+                Decoders::default(),
+                &[],
+                None
+            )
+            .await
+            .is_err()
         );
-        let (_, fixes) = check(
+        let Passed { fixes, .. } = check(
             stream(&hevc, "dash"),
             &allow,
             Decoders {
@@ -428,6 +626,7 @@ mod tests {
                 ..Decoders::default()
             },
             &[],
+            None,
         )
         .await
         .unwrap();
@@ -459,11 +658,12 @@ mod tests {
             .mount(&server)
             .await;
         let allow = Allowlist::new_unchecked_for_tests(Vec::<String>::new());
-        let (flat, _) = check(
+        let Passed { stream: flat, .. } = check(
             stream(&format!("{}/a/master.m3u8", server.uri()), "hls"),
             &allow,
             Decoders::default(),
             &[],
+            None,
         )
         .await
         .unwrap();
@@ -474,6 +674,7 @@ mod tests {
             &allow,
             Decoders::default(),
             &[],
+            None,
         )
         .await;
         assert_eq!(
@@ -511,7 +712,9 @@ mod tests {
                 });
         }
         let allow = Allowlist::new_unchecked_for_tests(Vec::<String>::new());
-        let (checked, _) = check(input, &allow, Decoders::default(), &[])
+        let Passed {
+            stream: checked, ..
+        } = check(input, &allow, Decoders::default(), &[], None)
             .await
             .unwrap();
         assert_eq!(checked.audio_tracks.len(), 1);

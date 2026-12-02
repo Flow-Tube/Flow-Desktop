@@ -625,14 +625,24 @@ impl Checker {
         Ok((String::from_utf8_lossy(&body).into_owned(), final_url))
     }
 
-    /// The first few kilobytes of a media file, to see that it answers. Some CDNs refuse byte
-    /// ranges they would serve whole, so a refused range is asked again without one.
-    pub(crate) async fn first_bytes(&self, url: &Url) -> Result<Vec<u8>, u16> {
+    /// The first few kilobytes of a media file, to see that it answers, and the file's full size
+    /// where the answer says it. Some CDNs refuse byte ranges they would serve whole, so a refused
+    /// range is asked again without one.
+    pub(crate) async fn first_bytes(&self, url: &Url) -> Result<(Vec<u8>, Option<u64>), u16> {
         let (mut response, _) = match self.get(url, Some("bytes=0-4095")).await {
             Ok(answer) => answer,
             // Gone, refused or too slow: asking again without a range won't change that.
             Err(status @ (403 | 404 | 410 | 504)) => return Err(status),
             Err(_) => self.get(url, None).await?,
+        };
+        let total = if response.status() == reqwest::StatusCode::PARTIAL_CONTENT {
+            response
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(range_total)
+        } else {
+            response.content_length()
         };
         let mut body = Vec::new();
         while body.len() < 4096 {
@@ -641,8 +651,13 @@ impl Checker {
                 _ => break,
             }
         }
-        Ok(body)
+        Ok((body, total))
     }
+}
+
+/// The full size in a `Content-Range` such as `bytes 0-4095/1048576`; `*` means unknown.
+pub(crate) fn range_total(header: &str) -> Option<u64> {
+    header.rsplit_once('/')?.1.trim().parse().ok()
 }
 
 #[cfg(test)]

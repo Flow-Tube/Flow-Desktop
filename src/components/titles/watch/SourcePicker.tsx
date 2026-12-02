@@ -6,6 +6,7 @@ import type { RankedStream, ResolveUpdate } from "../../../lib/api/mediaExt";
 import { getPlural, getString } from "../../../lib/i18n/index";
 import { TitlesError } from "../TitleStates";
 import { ExternalResults } from "./ExternalResults";
+import { SlowStreamNote } from "./SlowStreamNote";
 import { streamDetails, streamOrigin } from "./streamDetails";
 
 interface SourcePickerProps {
@@ -101,6 +102,7 @@ export function SourcePicker({ title, detail, update, error, opening, autoplayPe
                         ) : null}
                       </span>
                       <span className="block truncate text-xs tabular-nums text-chrome-neutral-400">{streamDetails(stream)}</span>
+                      <SlowStreamNote show={stream.tooHeavy} />
                     </span>
                     <span className="max-w-[40%] shrink-0 truncate text-end text-xs text-chrome-neutral-500">
                       {streamOrigin(stream)}

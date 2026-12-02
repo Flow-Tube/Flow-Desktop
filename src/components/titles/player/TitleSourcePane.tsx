@@ -6,6 +6,7 @@ import { copyText } from "../../../lib/clipboard";
 import { getString } from "../../../lib/i18n/index";
 import type { TitleSources } from "../../../store/useTitlePlayerStore";
 import { useUiStore } from "../../../store/useUiStore";
+import { SlowStreamNote } from "../watch/SlowStreamNote";
 import { streamDetails, streamOrigin } from "../watch/streamDetails";
 
 const ROW =
@@ -73,6 +74,7 @@ export function TitleSourcePane({ sources, current, onPick, onSearchAgain, saved
               <span className="min-w-0 flex-1">
                 <bdi className="block truncate text-sm font-medium text-chrome-zinc-100">{stream.label}</bdi>
                 <span className="block truncate text-xs tabular-nums text-chrome-zinc-400">{streamDetails(stream)}</span>
+                <SlowStreamNote show={stream.tooHeavy} />
                 <bdi className="block truncate text-xs text-chrome-zinc-500">{streamOrigin(stream)}</bdi>
               </span>
               {opening === stream.id ? (

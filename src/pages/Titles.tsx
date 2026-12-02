@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from "react";
 
 import { AnimeRows } from "../components/titles/AnimeRows";
+import { BrandsShelf } from "../components/titles/BrandsShelf";
 import { ContinueWatchingShelf } from "../components/titles/ContinueWatchingShelf";
 import { TitlesHero } from "../components/titles/hero/TitlesHero";
 import { BrowseSection, ForYouSection } from "../components/titles/BrowseSection";
@@ -72,6 +73,7 @@ function BrowseSections({ savedIds }: { savedIds: ReadonlySet<string> }) {
       <JumpBar sections={sections} />
       {hasForYou && forYou.data ? <ForYouSection id="titles-for-you" rows={forYou.data} savedIds={savedIds} idOf={posterId} /> : null}
       <BrowseSection {...section("new")} group="highlights" eager />
+      <BrandsShelf />
       <AnimeRows id="titles-anime" savedIds={savedIds} idOf={posterId} />
       <BrowseSection {...section("movies")} group="movies" />
       <BrowseSection {...section("shows")} group="shows" />

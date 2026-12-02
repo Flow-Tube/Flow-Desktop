@@ -363,6 +363,21 @@ export interface CompanyPage {
   parent: { id: number; name: string } | null;
 }
 
+/** A card of the studios and franchises shelf. */
+export interface Brand {
+  kind: "company" | "network" | "collection";
+  id: number;
+  name: string;
+  /** A studio's or network's logo. */
+  logo: string | null;
+  /** A collection's backdrop. */
+  backdrop: string | null;
+}
+
+export function getBrands(): Promise<Brand[]> {
+  return invokeBackend<Brand[]>("titles_brands");
+}
+
 export function getCompany(kind: CompanyKind, id: number): Promise<CompanyPage> {
   return invokeBackend<CompanyPage>("titles_company", { kind, id });
 }

@@ -185,6 +185,7 @@ MOVIES AND TV
 - A title page now shows where to watch it in your content country, with the logos of every service TMDB lists: stream, free, free with ads, and rent or buy. A button opens TMDB's page with prices, and the data is credited to JustWatch.
 - Studios and TV networks have their own pages: the logo, where they are based and what they made, with the same filters as See all. On a title page, the director, creators, studios and network in the details now open their pages.
 - A movie collection has its own page with every film in release order and how many you have finished; open it with Watch in order on the collection row. An anime's page shows its watch order from AniList, with prequels and sequels numbered and side stories marked as optional.
+- A Studios and franchises row on the Movies and TV home: Marvel Studios, Pixar, Studio Ghibli, A24 and more, next to film series like Star Wars and Harry Potter. A studio opens its page and a series opens its films in release order.
 
 FIXES
 - Keyboard shortcuts now work with an Arabic, Persian, Urdu, Russian, Greek or other non-Latin keyboard layout. K, J, L, M, F, the tab keys and Ctrl or Cmd+K are read by where they sit on the keyboard, as on YouTube.

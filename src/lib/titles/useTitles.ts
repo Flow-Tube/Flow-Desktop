@@ -2,6 +2,7 @@ import {
   getAnilistStaff,
   getAnimeDetails,
   getAnimeWatchOrder,
+  getBrands,
   getBrowseRows,
   getCollection,
   getCompany,
@@ -49,6 +50,10 @@ export function useCollection(id: number | null) {
 /** AniList's extras for an anime; asks nothing for other titles. */
 export function useAnimeDetails(kind: TitleKind, tmdb: number, anime: boolean) {
   return useTitleQuery(anime ? `anime:${kind}:${tmdb}` : null, () => getAnimeDetails(kind, tmdb));
+}
+
+export function useBrands() {
+  return useTitleQuery("brands", getBrands);
 }
 
 export function useCompany(kind: CompanyKind, id: number | null) {

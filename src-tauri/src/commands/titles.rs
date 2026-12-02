@@ -344,6 +344,14 @@ pub async fn titles_anime_watch_order(
     Ok(crate::titles::watch_order::watch_order(&Tmdb::from_settings(), &pool, anilist).await?)
 }
 
+/// The studios and franchises shelf on the home page.
+#[tauri::command]
+pub async fn titles_brands(
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<crate::titles::brands::Brand>> {
+    Ok(crate::titles::brands::brands(&Tmdb::from_settings(), &pool).await)
+}
+
 /// A studio's or network's header for its page.
 #[tauri::command]
 pub async fn titles_company(

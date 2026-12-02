@@ -869,6 +869,7 @@ pub fn run() {
             commands::titles::titles_anime_chart,
             commands::titles::titles_certifications,
             commands::titles::titles_company,
+            commands::titles::titles_brands,
             commands::titles::titles_anime_watch_order,
             commands::titles::titles_anime_details,
             commands::titles::titles_anilist_staff,

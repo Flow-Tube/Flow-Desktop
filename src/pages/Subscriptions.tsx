@@ -29,6 +29,7 @@ import { useBoolPref, usePreference } from "../lib/usePreference";
 import { useShortsEnabled } from "../lib/useShortsContent";
 import { isVideoOfChannel } from "../lib/subscriptionFeedMerge";
 import { channelsByNewestUpload, sortSubscriptions } from "../lib/subscriptionSort";
+import { unsubscribeWithUndo } from "../lib/subscriptionActions";
 import { pinnedFirst } from "../lib/subscriptionPins";
 import { useSubscriptionOrder } from "../lib/useSubscriptionOrder";
 import { useChannelWatchCountsStore } from "../store/useChannelWatchCountsStore";
@@ -57,7 +58,6 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   const loadSubscriptions = useSubscriptionStore((s) => s.loadSubscriptions);
   const loadSubscriptionGroups = useSubscriptionStore((s) => s.loadSubscriptionGroups);
   const loading = useSubscriptionStore((s) => s.loading);
-  const unsubscribe = useSubscriptionStore((s) => s.unsubscribe);
   const subscribe = useSubscriptionStore((s) => s.subscribe);
   const mergeSubscriptions = useSubscriptionStore((s) => s.mergeSubscriptions);
   const createSubscriptionGroup = useSubscriptionStore((s) => s.createSubscriptionGroup);
@@ -325,7 +325,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
 
   return (
     <div ref={pageRef} className="flex-grow overflow-y-auto px-6 py-6 md:px-8">
-      <div className="space-y-6 pb-20">
+      <div className="space-y-6">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">
             {getString("top_bar_subscriptions_title")}
@@ -496,7 +496,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
                 channelNotifications={channelNotifications}
                 onSetNotification={setChannelNotification}
                 onOpenChannel={(channel) => navigate(subscriptionRoute(channel))}
-                onUnsubscribe={unsubscribe}
+                onUnsubscribe={(channelId) => void unsubscribeWithUndo(channelId)}
               />
             )}
           </>

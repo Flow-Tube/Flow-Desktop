@@ -546,6 +546,8 @@
   "player_debug_info_copied": "Debug info copied",
   "player_debug_info_copy_failed": "Couldn't copy debug info",
   "player_menu_settings": "Settings",
+  "player_menu_more": "More",
+  "player_menu_more_below": "Show more settings",
   "player_menu_captions": "Captions",
   "player_menu_speed": "Playback speed",
   "player_menu_speed_label": "Speed",

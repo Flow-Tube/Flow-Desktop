@@ -1,5 +1,6 @@
 import type { StringKey } from "../i18n/index";
 import { IS_LINUX_RUNTIME } from "../platform";
+import { APP_ICON_IDS } from "../appIcons";
 import { MINI_PLAYER_SIZES } from "../miniPlayerSize";
 import { PLAYER_WHEEL_ACTIONS } from "../player/wheelAction";
 import { CONTROLS_SHADES } from "../player/controlsShade";
@@ -47,6 +48,7 @@ export const SETTINGS = {
   APP_FONT: "app_font",
   INTERFACE_ZOOM: "interface_zoom",
   WINDOW_BUTTONS: "window_buttons",
+  APP_ICON: "app_icon",
   APP_FONT_CUSTOM_NAME: "app_font_custom_name",
   EXPRESSIVE_SLIDERS_ENABLED: "expressive_sliders_enabled",
   CUSTOM_THEMES: "custom_themes",
@@ -164,6 +166,8 @@ export const SETTINGS = {
   HIGHLIGHT_NEW_SETTINGS_DAYS: "highlight_new_settings_days",
   HOME_FEED_ENABLED: "home_feed_enabled",
   SHOW_APP_LOGO_ICON: "show_app_logo_icon",
+  SHOW_PROFILE_IN_TOP_BAR: "show_profile_in_top_bar",
+  SHOW_DEEP_FLOW_BUTTON: "show_deep_flow_button",
   SHORTS_CONTENT_ENABLED: "shorts_content_enabled",
   CHANNEL_SHORTS_TAB_WHEN_HIDDEN: "channel_shorts_tab_when_hidden",
   SHORTS_SHELF_ENABLED: "shorts_shelf_enabled",
@@ -364,6 +368,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.APP_FONT]: "profile",
   [SETTINGS.INTERFACE_ZOOM]: "device",
   [SETTINGS.WINDOW_BUTTONS]: "device",
+  [SETTINGS.APP_ICON]: "device",
   [SETTINGS.APP_FONT_CUSTOM_NAME]: "profile",
   [SETTINGS.EXPRESSIVE_SLIDERS_ENABLED]: "profile",
   [SETTINGS.CUSTOM_THEMES]: "profile",
@@ -479,6 +484,8 @@ export const SETTING_SCOPES = {
   [SETTINGS.HIGHLIGHT_NEW_SETTINGS_DAYS]: "device",
   [SETTINGS.HOME_FEED_ENABLED]: "profile",
   [SETTINGS.SHOW_APP_LOGO_ICON]: "profile",
+  [SETTINGS.SHOW_PROFILE_IN_TOP_BAR]: "profile",
+  [SETTINGS.SHOW_DEEP_FLOW_BUTTON]: "profile",
   [SETTINGS.SHORTS_CONTENT_ENABLED]: "profile",
   [SETTINGS.CHANNEL_SHORTS_TAB_WHEN_HIDDEN]: "profile",
   [SETTINGS.SHORTS_SHELF_ENABLED]: "profile",
@@ -757,6 +764,7 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.APP_FONT, "appearance", "inter", "wired", ["inter", "system", "condensed", "serif", "custom"]),
   num(SETTINGS.INTERFACE_ZOOM, "appearance", 1, "wired", 0.67, 2),
   str(SETTINGS.WINDOW_BUTTONS, "appearance", "titlebar", "wired", ["titlebar", "topbar", "none"]),
+  str(SETTINGS.APP_ICON, "appearance", "default", "wired", APP_ICON_IDS),
   str(SETTINGS.APP_FONT_CUSTOM_NAME, "appearance", "", "wired"),
   bool(SETTINGS.EXPRESSIVE_SLIDERS_ENABLED, "appearance", true, "wired"),
   json(SETTINGS.CUSTOM_THEMES, "appearance", "[]", "wired"),
@@ -875,6 +883,8 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.HIGHLIGHT_NEW_SETTINGS_DAYS, "appearance", "7", "wired", NEW_SETTING_DAYS),
   bool(SETTINGS.HOME_FEED_ENABLED, "content", true, "wired"),
   bool(SETTINGS.SHOW_APP_LOGO_ICON, "content", true, "wired"),
+  bool(SETTINGS.SHOW_PROFILE_IN_TOP_BAR, "content", true, "wired"),
+  bool(SETTINGS.SHOW_DEEP_FLOW_BUTTON, "content", true, "wired"),
   bool(SETTINGS.SHORTS_CONTENT_ENABLED, "content", true, "wired"),
   bool(SETTINGS.CHANNEL_SHORTS_TAB_WHEN_HIDDEN, "content", false, "wired"),
   bool(SETTINGS.SHORTS_SHELF_ENABLED, "content", true, "wired"),

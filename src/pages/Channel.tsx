@@ -207,7 +207,7 @@ export const Channel: React.FC<ChannelProps> = ({ onPlay, onAddToQueue }) => {
   const items = feed.feed?.items ?? [];
 
   return (
-    <div className="relative flex-grow bg-background pb-24">
+    <div className="relative flex-grow bg-background">
       <ChannelHero channelInfo={details} onOpenAbout={details.aboutToken ? () => setAboutOpen(true) : undefined} />
       <AiChannelNotice channel={details} />
 

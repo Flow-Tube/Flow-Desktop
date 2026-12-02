@@ -72,7 +72,7 @@ async function bootExtraWindow(): Promise<void> {
   if (handoff.stream) primeStreamInfo(video.id, handoff.stream.info, handoff.stream.resolvedAt);
   const player = usePlayerStore.getState();
   player.setQueue(handoff.queue, handoff.currentIndex, handoff.playlistContext);
-  player.setPipHandoff(video.id, handoff.positionSeconds, handoff.playing);
+  player.setPipHandoff(video.id, handoff.positionSeconds, handoff.playing, handoff.playbackRate);
   useTabsStore.getState().setPlayerTab(tab.id);
 }
 

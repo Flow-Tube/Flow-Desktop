@@ -54,7 +54,7 @@ export function DiscoverChannels() {
   const nothingToSuggest = !loading && neighbours.length === 0 && suggested.length === 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-6 pb-20 md:px-8">
+    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-6 md:px-8">
       <header>
         <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">{getString("discover_channels_title")}</h1>
         <p className="mt-1 text-sm text-chrome-neutral-400">{getString("discover_channels_summary")}</p>

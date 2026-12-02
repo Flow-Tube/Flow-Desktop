@@ -124,6 +124,11 @@ export function channelRoute(channelId: string, music: boolean): string {
   return music && musicEnabledNow() ? `/music/artist/${channelId}` : `/channel/${channelId}`;
 }
 
+/** Where a followed channel opens: an artist followed from YouTube Music opens its artist page. */
+export function subscriptionRoute(channel: { id: string; isMusic?: boolean }): string {
+  return channelRoute(channel.id, Boolean(channel.isMusic));
+}
+
 export function routeForYoutubeUrl(parsed: ParsedYoutubeUrl): string | null {
   // With Show Music off a music link opens its YouTube page; an album has none.
   const music = musicEnabledNow();

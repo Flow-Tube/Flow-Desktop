@@ -425,7 +425,7 @@ pub async fn get_music_stream(
         .next()
         .unwrap_or("audio/webm")
         .to_string();
-    streaming_manager.register_session(
+    streaming_manager.register_music_stream(
         token.clone(),
         info.audio_url.clone(),
         content_type,

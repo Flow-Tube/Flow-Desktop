@@ -543,6 +543,13 @@ pub fn run() {
                     .flatten();
                 commands::db::apply_backend_setting(key, value.as_deref());
             }
+            let app_icon = tauri::async_runtime::block_on(db::settings::get_setting(
+                &pool,
+                services::app_icon::SETTING_KEY,
+            ))
+            .ok()
+            .flatten();
+            services::app_icon::apply(app.handle(), app_icon.as_deref());
 
             // Manage database pool
             app.manage(pool.clone());

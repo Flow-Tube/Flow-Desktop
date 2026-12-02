@@ -182,3 +182,4 @@ table	stremio_addon	DEVICE	-	Stremio add-ons added as Movies & TV sources; their
 table	title_downloads	DEVICE	-	Saved movies and episodes are files on this computer, shared by every profile
 table	title_download_jobs	DEVICE	-	Unfinished Movies & TV downloads and how far their files got
 table	titles_cache	CACHE	-	Public TMDB responses; kept in each profile's file
+dir_site	src/services/launcher_icon/mod.rs	DEVICE	-	app-icons, the picked app icon for the Start menu shortcuts and the app menu entry

@@ -38,7 +38,7 @@ export async function openInNewWindow(route: string, handoff: WindowVideoHandoff
   }
 }
 
-function handoffFor(video: ParkedVideo, playing: boolean): WindowVideoHandoff {
+function handoffFor(video: ParkedVideo, playing: boolean, playbackRate: number | null): WindowVideoHandoff {
   const stream = readStreamInfoEntry(video.videoId);
   return {
     queue: video.queue,
@@ -46,6 +46,7 @@ function handoffFor(video: ParkedVideo, playing: boolean): WindowVideoHandoff {
     playlistContext: video.playlistContext,
     positionSeconds: video.positionSeconds,
     playing,
+    playbackRate,
     stream: stream ? { info: stream.info, resolvedAt: stream.resolvedAt } : null,
   };
 }
@@ -58,7 +59,7 @@ export async function moveVideoToNewWindow(): Promise<void> {
   const player = usePlayerStore.getState();
   const video = playerSnapshot(player);
   if (!video) return;
-  if (!(await openInNewWindow(`/watch/${video.videoId}`, handoffFor(video, player.isPlaying)))) return;
+  if (!(await openInNewWindow(`/watch/${video.videoId}`, handoffFor(video, player.isPlaying, player.playbackRate)))) return;
 
   usePlayerStore.getState().dismissVideoPlayer();
   const tabs = useTabsStore.getState();
@@ -76,7 +77,7 @@ export async function moveTabToNewWindow(tabId: string): Promise<void> {
   const player = usePlayerStore.getState();
   const owned = tabs.playerTabId === tabId ? playerSnapshot(player) : null;
   const video = owned ?? tabs.parked[tabId] ?? null;
-  const handoff = video && route.startsWith(`/watch/${video.videoId}`) ? handoffFor(video, owned ? player.isPlaying : false) : null;
+  const handoff = video && route.startsWith(`/watch/${video.videoId}`) ? handoffFor(video, owned ? player.isPlaying : false, owned ? player.playbackRate : null) : null;
   if (!(await openInNewWindow(route, handoff))) return;
 
   if (useTabsStore.getState().tabs.length > 1) {

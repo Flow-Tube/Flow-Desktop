@@ -28,18 +28,9 @@ export function PersonHeader({ name, native, photo, lines, biography, links, log
     <header className="grid grid-cols-12 gap-6">
       <div className="col-span-5 sm:col-span-4 md:col-span-3 xl:col-span-2">
         {logo ? (
-          // TMDB's logos are drawn for light backgrounds, often dark on transparent, so the shape is
-          // painted in the theme's text colour; the hidden image only reports a failed load.
           <div className="grid aspect-[3/2] w-full place-items-center overflow-hidden rounded-3xl bg-surface-container-high p-6 text-chrome-neutral-500">
             {image.src ? (
-              <>
-                <img src={image.src} alt="" decoding="async" onError={image.onError} className="hidden" />
-                <span
-                  aria-hidden
-                  className="h-full w-full bg-chrome-neutral-100"
-                  style={{ maskImage: `url("${image.src}")`, maskSize: "contain", maskRepeat: "no-repeat", maskPosition: "center", WebkitMaskImage: `url("${image.src}")`, WebkitMaskSize: "contain", WebkitMaskRepeat: "no-repeat", WebkitMaskPosition: "center" }}
-                />
-              </>
+              <img src={image.src} alt="" decoding="async" onError={image.onError} className="logo-ink max-h-full max-w-full object-contain" />
             ) : (
               <Building2 className="h-14 w-14" />
             )}

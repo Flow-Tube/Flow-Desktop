@@ -118,6 +118,17 @@
   --color-surface-container-highest: var(--color-surface-row-control-hover);
 }
 
+/*
+  A studio's or network's TMDB logo, drawn for light backgrounds and often dark on transparent,
+  recoloured to one ink that reads on the page: white on the dark variants, black on light.
+*/
+@utility logo-ink {
+  filter: brightness(0) invert(1);
+  :root[data-theme-variant="light"] & {
+    filter: brightness(0);
+  }
+}
+
 @layer base {
   :root {
     --color-secondary-val: #606060;

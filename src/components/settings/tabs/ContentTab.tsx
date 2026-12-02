@@ -21,6 +21,8 @@ export function ContentTab() {
   const [gridColumns, setGridColumns] = useNumberPref(SETTINGS.GRID_COLUMNS, GRID_COLUMNS_DEFAULT);
   const [homeFeed, setHomeFeed] = useBoolPref(SETTINGS.HOME_FEED_ENABLED, true);
   const [appLogo, setAppLogo] = useBoolPref(SETTINGS.SHOW_APP_LOGO_ICON, true);
+  const [topbarProfile, setTopbarProfile] = useBoolPref(SETTINGS.SHOW_PROFILE_IN_TOP_BAR, true);
+  const [topbarDeepFlow, setTopbarDeepFlow] = useBoolPref(SETTINGS.SHOW_DEEP_FLOW_BUTTON, true);
   const [shortsShelf, setShortsShelf] = useBoolPref(SETTINGS.SHORTS_SHELF_ENABLED, true);
   const [homeShortsShelf, setHomeShortsShelf] = useBoolPref(SETTINGS.HOME_SHORTS_SHELF_ENABLED, true);
   const [continueWatching, setContinueWatching] = useBoolPref(SETTINGS.CONTINUE_WATCHING_ENABLED, true);
@@ -99,6 +101,8 @@ export function ContentTab() {
       <SettingsGroup title={getString('settings_group_feed')}>
         <SettingItem title={getString('settings_home_feed')} description={getString('settings_home_feed_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.HOME_FEED_ENABLED)}><ToggleSwitch checked={homeFeed} onChange={setHomeFeed} disabled={isSettingDisabledUntilWired(SETTINGS.HOME_FEED_ENABLED)} /></SettingItem>
         <SettingItem title={getString('settings_app_logo')} description={getString('settings_app_logo_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.SHOW_APP_LOGO_ICON)}><ToggleSwitch checked={appLogo} onChange={setAppLogo} disabled={isSettingDisabledUntilWired(SETTINGS.SHOW_APP_LOGO_ICON)} /></SettingItem>
+        <SettingItem title={getString('settings_topbar_profile')} description={getString('settings_topbar_profile_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.SHOW_PROFILE_IN_TOP_BAR)}><ToggleSwitch checked={topbarProfile} onChange={setTopbarProfile} disabled={isSettingDisabledUntilWired(SETTINGS.SHOW_PROFILE_IN_TOP_BAR)} /></SettingItem>
+        <SettingItem title={getString('settings_topbar_deep_flow')} description={getString('settings_topbar_deep_flow_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.SHOW_DEEP_FLOW_BUTTON)}><ToggleSwitch checked={topbarDeepFlow} onChange={setTopbarDeepFlow} disabled={isSettingDisabledUntilWired(SETTINGS.SHOW_DEEP_FLOW_BUTTON)} /></SettingItem>
         <SettingItem title={getString('settings_shorts_shelf')} description={getString('settings_shorts_shelf_desc')} disabled={!shortsContent || isSettingDisabledUntilWired(SETTINGS.SHORTS_SHELF_ENABLED)}><ToggleSwitch checked={shortsShelf} onChange={setShortsShelf} disabled={!shortsContent || isSettingDisabledUntilWired(SETTINGS.SHORTS_SHELF_ENABLED)} /></SettingItem>
         <SettingItem title={getString('settings_home_shorts_shelf')} description={getString('settings_home_shorts_shelf_desc')} disabled={!shortsContent || isSettingDisabledUntilWired(SETTINGS.HOME_SHORTS_SHELF_ENABLED)}><ToggleSwitch checked={homeShortsShelf} onChange={setHomeShortsShelf} disabled={!shortsContent || isSettingDisabledUntilWired(SETTINGS.HOME_SHORTS_SHELF_ENABLED)} /></SettingItem>
         <SettingItem title={getString('settings_continue_watching')} description={getString('settings_continue_watching_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.CONTINUE_WATCHING_ENABLED)}><ToggleSwitch checked={continueWatching} onChange={setContinueWatching} disabled={isSettingDisabledUntilWired(SETTINGS.CONTINUE_WATCHING_ENABLED)} /></SettingItem>

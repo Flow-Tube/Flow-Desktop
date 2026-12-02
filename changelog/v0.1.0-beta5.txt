@@ -167,6 +167,7 @@ DESKTOP
 - YouTube links you click in your browser can open in Flow (#777). Turn on Open YouTube links in Flow in the Flow browser extension: videos, Shorts and songs then open here, the window comes to the front, and the browser tab goes back to where you were. Settings > Content > Links has the download link.
 - For Safari and other browsers without the extension, Settings > Content > Links has an Open in Flow bookmark that sends the YouTube page you are on to Flow.
 - A YouTube link opened in Flow now starts at the time it points to, such as youtu.be/...?t=90 or &t=1m30s.
+- Settings > Appearance > App icon has every launcher icon from Flow for Android, with the same names (#802). Flow Nightly shows them with its moon badge. The pick shows in the Dock on macOS and in the taskbar on Windows while Flow is open; the installed app keeps its usual icon.
 
 DOWNLOADS
 - The Downloads page no longer redraws every saved video and song four times a second while something is downloading.

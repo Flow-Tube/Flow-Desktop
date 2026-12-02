@@ -1,5 +1,6 @@
-//! Movies & TV rows in the active profile's database: the TMDB response cache, the watchlist
-//! and what has been watched. None of it is synced, backed up or read by the recommenders.
+//! Movies & TV rows in the active profile's database: the TMDB response cache, the tracked titles
+//! and what has been watched. None of it is synced or read by the recommenders; the tracker's rows
+//! go into master backups (`db::title_tracker`).
 
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
@@ -7,6 +8,7 @@ use sqlx::SqlitePool;
 use crate::errors::{AppError, AppResult};
 use crate::titles::id::TitleId;
 use crate::titles::model::TitleKind;
+use crate::titles::tracker::TrackStatus;
 
 /// Cached responses older than this go when new ones are stored.
 const CACHE_KEEP_SECS: i64 = 30 * 86_400;
@@ -60,6 +62,7 @@ pub async fn cache_touch(pool: &SqlitePool, url: &str, now: i64) -> AppResult<()
     Ok(())
 }
 
+/// A title the viewer tracks: its status (the watchlist is Plan to watch), rating and notes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryEntry {
@@ -71,66 +74,195 @@ pub struct LibraryEntry {
     pub poster: Option<String>,
     #[serde(default)]
     pub added_at: i64,
+    #[serde(default)]
+    pub status: TrackStatus,
+    /// 1 to 10, half stars on five.
+    #[serde(default)]
+    pub rating: Option<u8>,
+    #[serde(default)]
+    pub notes: Option<String>,
+    #[serde(default)]
+    pub rewatches: u32,
+    #[serde(default)]
+    pub started_at: Option<i64>,
+    #[serde(default)]
+    pub finished_at: Option<i64>,
+    /// The viewer's own reminder choice; `None` follows the status.
+    #[serde(default)]
+    pub remind: Option<bool>,
+    #[serde(default)]
+    pub updated_at: i64,
 }
 
-type LibraryRow = (
-    String,
-    String,
-    i64,
-    String,
-    Option<i64>,
-    Option<String>,
-    i64,
-);
+impl LibraryEntry {
+    /// A title not tracked yet, as Plan to watch with nothing set.
+    pub fn untracked(
+        kind: TitleKind,
+        tmdb: u64,
+        title: String,
+        year: Option<u16>,
+        poster: Option<String>,
+    ) -> Self {
+        let id = match kind {
+            TitleKind::Movie => TitleId::Movie(tmdb),
+            TitleKind::Tv => TitleId::Show(tmdb),
+        };
+        Self {
+            id: id.to_string(),
+            kind,
+            tmdb,
+            title,
+            year,
+            poster,
+            added_at: 0,
+            status: TrackStatus::Plan,
+            rating: None,
+            notes: None,
+            rewatches: 0,
+            started_at: None,
+            finished_at: None,
+            remind: None,
+            updated_at: 0,
+        }
+    }
 
-fn library_entry(
-    (id, kind, tmdb, title, year, poster, added_at): LibraryRow,
-) -> Option<LibraryEntry> {
+    /// The id this entry's kind and number make; a row is only written when its `id` matches.
+    pub fn title_id(&self) -> TitleId {
+        match self.kind {
+            TitleKind::Movie => TitleId::Movie(self.tmdb),
+            TitleKind::Tv => TitleId::Show(self.tmdb),
+        }
+    }
+}
+
+#[derive(sqlx::FromRow)]
+struct LibraryRow {
+    id: String,
+    kind: String,
+    tmdb_id: i64,
+    title: String,
+    year: Option<i64>,
+    poster: Option<String>,
+    added_at: i64,
+    status: String,
+    rating: Option<i64>,
+    notes: Option<String>,
+    rewatches: i64,
+    started_at: Option<i64>,
+    finished_at: Option<i64>,
+    remind: Option<bool>,
+    updated_at: i64,
+}
+
+const LIBRARY_COLUMNS: &str = "id, kind, tmdb_id, title, year, poster, added_at, status, rating, notes, rewatches, started_at, finished_at, remind, updated_at";
+
+fn library_entry(row: LibraryRow) -> Option<LibraryEntry> {
     Some(LibraryEntry {
-        kind: match kind.as_str() {
+        kind: match row.kind.as_str() {
             "movie" => TitleKind::Movie,
             "tv" => TitleKind::Tv,
             _ => return None,
         },
-        id,
-        tmdb: u64::try_from(tmdb).ok()?,
-        title,
-        year: year.and_then(|y| u16::try_from(y).ok()),
-        poster,
-        added_at,
+        id: row.id,
+        tmdb: u64::try_from(row.tmdb_id).ok()?,
+        title: row.title,
+        year: row.year.and_then(|y| u16::try_from(y).ok()),
+        poster: row.poster,
+        added_at: row.added_at,
+        status: TrackStatus::parse(&row.status).unwrap_or_default(),
+        rating: row.rating.and_then(|r| u8::try_from(r).ok()),
+        notes: row.notes,
+        rewatches: u32::try_from(row.rewatches).unwrap_or(0),
+        started_at: row.started_at,
+        finished_at: row.finished_at,
+        remind: row.remind,
+        updated_at: row.updated_at,
     })
 }
 
 pub async fn library(pool: &SqlitePool) -> AppResult<Vec<LibraryEntry>> {
-    let rows: Vec<LibraryRow> = sqlx::query_as("SELECT id, kind, tmdb_id, title, year, poster, added_at FROM title_library ORDER BY added_at DESC, id")
-        .fetch_all(pool)
-        .await?;
+    let rows: Vec<LibraryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {LIBRARY_COLUMNS} FROM title_library ORDER BY added_at DESC, id"
+    )))
+    .fetch_all(pool)
+    .await?;
     Ok(rows.into_iter().filter_map(library_entry).collect())
 }
 
-/// Adds the entry (keeping its first `added_at`) or removes it.
+/// One tracked title, or `None` when it isn't in the library.
+pub async fn library_get<'e>(
+    db: impl sqlx::SqliteExecutor<'e>,
+    id: TitleId,
+) -> AppResult<Option<LibraryEntry>> {
+    let row: Option<LibraryRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {LIBRARY_COLUMNS} FROM title_library WHERE id = ?"
+    )))
+    .bind(id.to_string())
+    .fetch_optional(db)
+    .await?;
+    Ok(row.and_then(library_entry))
+}
+
+/// Writes every column of the entry, keeping the row's first `added_at`.
+pub async fn library_put<'e>(
+    db: impl sqlx::SqliteExecutor<'e>,
+    entry: &LibraryEntry,
+    now: i64,
+) -> AppResult<()> {
+    if TitleId::parse(&entry.id) != Some(entry.title_id()) {
+        return Err(AppError::Validation("Invalid title ID".into()));
+    }
+    sqlx::query(
+        "INSERT INTO title_library (id, kind, tmdb_id, title, year, poster, added_at, updated_at, status, rating, notes, rewatches, started_at, finished_at, remind) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+         ON CONFLICT(id) DO UPDATE SET title = excluded.title, year = excluded.year, poster = excluded.poster, updated_at = excluded.updated_at, \
+         status = excluded.status, rating = excluded.rating, notes = excluded.notes, rewatches = excluded.rewatches, \
+         started_at = excluded.started_at, finished_at = excluded.finished_at, remind = excluded.remind",
+    )
+    .bind(&entry.id)
+    .bind(entry.kind.as_str())
+    .bind(i64::try_from(entry.tmdb).unwrap_or(i64::MAX))
+    .bind(&entry.title)
+    .bind(entry.year.map(i64::from))
+    .bind(&entry.poster)
+    .bind(now)
+    .bind(now)
+    .bind(entry.status.as_str())
+    .bind(entry.rating.map(i64::from))
+    .bind(&entry.notes)
+    .bind(i64::from(entry.rewatches))
+    .bind(entry.started_at)
+    .bind(entry.finished_at)
+    .bind(entry.remind)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn library_remove<'e>(db: impl sqlx::SqliteExecutor<'e>, id: TitleId) -> AppResult<()> {
+    sqlx::query("DELETE FROM title_library WHERE id = ?")
+        .bind(id.to_string())
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// Adds the entry as Plan to watch (keeping its first `added_at` and what the viewer set) or
+/// removes it.
 pub async fn set_saved(
     pool: &SqlitePool,
     entry: &LibraryEntry,
     saved: bool,
     now: i64,
 ) -> AppResult<()> {
-    let expected = match entry.kind {
-        TitleKind::Movie => TitleId::Movie(entry.tmdb),
-        TitleKind::Tv => TitleId::Show(entry.tmdb),
-    };
-    if TitleId::parse(&entry.id) != Some(expected) {
+    if TitleId::parse(&entry.id) != Some(entry.title_id()) {
         return Err(AppError::Validation("Invalid title ID".into()));
     }
     if !saved {
-        sqlx::query("DELETE FROM title_library WHERE id = ?")
-            .bind(&entry.id)
-            .execute(pool)
-            .await?;
-        return Ok(());
+        return library_remove(pool, entry.title_id()).await;
     }
     sqlx::query(
-        "INSERT INTO title_library (id, kind, tmdb_id, title, year, poster, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) \
+        "INSERT INTO title_library (id, kind, tmdb_id, title, year, poster, added_at, updated_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'plan') \
          ON CONFLICT(id) DO UPDATE SET title = excluded.title, year = excluded.year, poster = excluded.poster, updated_at = excluded.updated_at",
     )
     .bind(&entry.id)
@@ -156,9 +288,20 @@ pub struct Progress {
     pub duration_ms: i64,
     pub watched: bool,
     pub updated_at: i64,
+    /// The viewer's rating of this movie or episode, 1 to 10.
+    pub rating: Option<u8>,
 }
 
-type ProgressRow = (String, Option<i64>, Option<i64>, i64, i64, bool, i64);
+type ProgressRow = (
+    String,
+    Option<i64>,
+    Option<i64>,
+    i64,
+    i64,
+    bool,
+    i64,
+    Option<i64>,
+);
 
 /// The movie's row, or every episode row of the show. TMDB numbers movies and shows apart, so
 /// the kind is part of the key.
@@ -168,7 +311,7 @@ pub async fn progress_for(
     tmdb: u64,
 ) -> AppResult<Vec<Progress>> {
     let rows: Vec<ProgressRow> = sqlx::query_as(
-        "SELECT media_id, season, episode, position_ms, duration_ms, watched, updated_at FROM title_progress \
+        "SELECT media_id, season, episode, position_ms, duration_ms, watched, updated_at, rating FROM title_progress \
          WHERE tmdb_id = ? AND kind = ? ORDER BY season, episode",
     )
     .bind(i64::try_from(tmdb).unwrap_or(i64::MAX))
@@ -181,16 +324,64 @@ pub async fn progress_for(
     Ok(rows
         .into_iter()
         .map(
-            |(media_id, season, episode, position_ms, duration_ms, watched, updated_at)| Progress {
-                media_id,
-                season: season.and_then(|s| u32::try_from(s).ok()),
-                episode: episode.and_then(|e| u32::try_from(e).ok()),
-                position_ms,
-                duration_ms,
-                watched,
-                updated_at,
+            |(media_id, season, episode, position_ms, duration_ms, watched, updated_at, rating)| {
+                Progress {
+                    media_id,
+                    season: season.and_then(|s| u32::try_from(s).ok()),
+                    episode: episode.and_then(|e| u32::try_from(e).ok()),
+                    position_ms,
+                    duration_ms,
+                    watched,
+                    updated_at,
+                    rating: rating.and_then(|r| u8::try_from(r).ok()),
+                }
             },
         )
+        .collect())
+}
+
+/// A played title that isn't in the library yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlayedTitle {
+    pub kind: TitleKind,
+    pub tmdb: u64,
+    pub watched: bool,
+    pub first_played: i64,
+    pub last_played: i64,
+}
+
+/// Titles watched, or played at least `min_position_ms`, that aren't tracked; newest first.
+pub async fn untracked_played(
+    pool: &SqlitePool,
+    min_position_ms: i64,
+    limit: i64,
+) -> AppResult<Vec<PlayedTitle>> {
+    let rows: Vec<(String, i64, bool, i64, i64)> = sqlx::query_as(
+        "SELECT p.kind, p.tmdb_id, MAX(p.watched), MIN(p.updated_at), MAX(p.updated_at) FROM title_progress p \
+         WHERE NOT EXISTS (SELECT 1 FROM title_library l WHERE l.tmdb_id = p.tmdb_id \
+                           AND l.kind = CASE p.kind WHEN 'movie' THEN 'movie' ELSE 'tv' END) \
+         GROUP BY p.kind, p.tmdb_id HAVING MAX(p.watched) = 1 OR MAX(p.position_ms) >= ? \
+         ORDER BY MAX(p.updated_at) DESC LIMIT ?",
+    )
+    .bind(min_position_ms)
+    .bind(limit)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(kind, tmdb, watched, first_played, last_played)| {
+            Some(PlayedTitle {
+                kind: match kind.as_str() {
+                    "movie" => TitleKind::Movie,
+                    "episode" => TitleKind::Tv,
+                    _ => return None,
+                },
+                tmdb: u64::try_from(tmdb).ok()?,
+                watched,
+                first_played,
+                last_played,
+            })
+        })
         .collect())
 }
 
@@ -318,21 +509,44 @@ fn progress_key(id: TitleId) -> AppResult<(&'static str, u64, Option<u32>, Optio
 const WATCHED_SHARE: f64 = 0.9;
 const MAX_DURATION_MS: i64 = 24 * 3_600_000;
 
+/// What one progress save changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SavedProgress {
+    /// Watched now.
+    pub watched: bool,
+    /// This save crossed the 90% line, so the viewer just finished it.
+    pub finished_now: bool,
+    /// It was watched before this play.
+    pub was_watched: bool,
+}
+
+#[allow(clippy::cast_precision_loss)]
+fn past_watched_line(position_ms: i64, duration_ms: i64) -> bool {
+    duration_ms > 0 && position_ms as f64 >= duration_ms as f64 * WATCHED_SHARE
+}
+
 /// Saves where playback got to. Past 90% it also counts as watched, and stays watched when the
-/// title is played again from the start. Returns whether it is watched now.
+/// title is played again from the start.
 pub async fn save_progress(
     pool: &SqlitePool,
     id: TitleId,
     position_ms: i64,
     duration_ms: i64,
     now: i64,
-) -> AppResult<bool> {
+) -> AppResult<SavedProgress> {
     if !(1..=MAX_DURATION_MS).contains(&duration_ms) || !(0..=duration_ms).contains(&position_ms) {
         return Err(AppError::Validation("Invalid playback position".into()));
     }
     let (kind, tmdb, season, episode) = progress_key(id)?;
-    #[allow(clippy::cast_precision_loss)]
-    let finished = position_ms as f64 >= duration_ms as f64 * WATCHED_SHARE;
+    let finished = past_watched_line(position_ms, duration_ms);
+    let media_id = id.to_string();
+    let mut tx = pool.begin().await?;
+    let before: Option<(i64, i64, bool)> = sqlx::query_as(
+        "SELECT position_ms, duration_ms, watched FROM title_progress WHERE media_id = ?",
+    )
+    .bind(&media_id)
+    .fetch_optional(&mut *tx)
+    .await?;
     let watched: bool = sqlx::query_scalar(
         "INSERT INTO title_progress (media_id, kind, tmdb_id, season, episode, position_ms, duration_ms, watched, updated_at) \
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) \
@@ -340,7 +554,7 @@ pub async fn save_progress(
          watched = MAX(title_progress.watched, excluded.watched), updated_at = excluded.updated_at \
          RETURNING watched",
     )
-    .bind(id.to_string())
+    .bind(&media_id)
     .bind(kind)
     .bind(i64::try_from(tmdb).unwrap_or(i64::MAX))
     .bind(season.map(i64::from))
@@ -349,9 +563,43 @@ pub async fn save_progress(
     .bind(duration_ms)
     .bind(finished)
     .bind(now)
-    .fetch_one(pool)
+    .fetch_one(&mut *tx)
     .await?;
-    Ok(watched)
+    tx.commit().await?;
+    let was_past =
+        before.is_some_and(|(position, duration, _)| past_watched_line(position, duration));
+    Ok(SavedProgress {
+        watched,
+        finished_now: finished && !was_past,
+        was_watched: before.is_some_and(|(_, _, watched)| watched),
+    })
+}
+
+/// Sets or clears the viewer's rating of a movie or episode.
+pub async fn set_progress_rating(
+    pool: &SqlitePool,
+    id: TitleId,
+    rating: Option<u8>,
+    now: i64,
+) -> AppResult<()> {
+    if rating.is_some_and(|r| !(1..=10).contains(&r)) {
+        return Err(AppError::Validation("Ratings go from 1 to 10".into()));
+    }
+    let (kind, tmdb, season, episode) = progress_key(id)?;
+    sqlx::query(
+        "INSERT INTO title_progress (media_id, kind, tmdb_id, season, episode, rating, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) \
+         ON CONFLICT(media_id) DO UPDATE SET rating = excluded.rating",
+    )
+    .bind(id.to_string())
+    .bind(kind)
+    .bind(i64::try_from(tmdb).unwrap_or(i64::MAX))
+    .bind(season.map(i64::from))
+    .bind(episode.map(i64::from))
+    .bind(rating.map(i64::from))
+    .bind(now)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// Marks movies or episodes watched, or forgets them, in one transaction.
@@ -400,15 +648,7 @@ mod tests {
     }
 
     fn matrix() -> LibraryEntry {
-        LibraryEntry {
-            id: "title:m603".into(),
-            kind: TitleKind::Movie,
-            tmdb: 603,
-            title: "The Matrix".into(),
-            year: Some(1999),
-            poster: None,
-            added_at: 0,
-        }
+        LibraryEntry::untracked(TitleKind::Movie, 603, "The Matrix".into(), Some(1999), None)
     }
 
     #[tokio::test]
@@ -522,20 +762,28 @@ mod tests {
     async fn progress_saves_and_turns_watched_near_the_end() {
         let pool = pool().await;
         let id = TitleId::Movie(603);
-        assert!(
-            !save_progress(&pool, id, 60_000, 8_160_000, 1)
-                .await
-                .unwrap()
-        );
-        assert!(
-            save_progress(&pool, id, 7_400_000, 8_160_000, 2)
-                .await
-                .unwrap()
-        );
+        let first = save_progress(&pool, id, 60_000, 8_160_000, 1)
+            .await
+            .unwrap();
+        assert!(!first.watched && !first.finished_now && !first.was_watched);
+        let end = save_progress(&pool, id, 7_400_000, 8_160_000, 2)
+            .await
+            .unwrap();
+        assert!(end.watched && end.finished_now && !end.was_watched);
+        // Still in the credits: not finished a second time.
+        let credits = save_progress(&pool, id, 7_500_000, 8_160_000, 3)
+            .await
+            .unwrap();
+        assert!(!credits.finished_now);
         // Played again from the start: the position moves, the watched mark stays.
-        assert!(save_progress(&pool, id, 1_000, 8_160_000, 3).await.unwrap());
+        let again = save_progress(&pool, id, 1_000, 8_160_000, 4).await.unwrap();
+        assert!(again.watched && again.was_watched && !again.finished_now);
+        let rewatched = save_progress(&pool, id, 7_400_000, 8_160_000, 5)
+            .await
+            .unwrap();
+        assert!(rewatched.finished_now && rewatched.was_watched);
         let rows = progress_for(&pool, TitleKind::Movie, 603).await.unwrap();
-        assert_eq!((rows[0].position_ms, rows[0].watched), (1_000, true));
+        assert_eq!((rows[0].position_ms, rows[0].watched), (7_400_000, true));
         for (position, duration) in [(-1, 10), (11, 10), (0, 0)] {
             assert!(
                 save_progress(&pool, id, position, duration, 4)
@@ -547,6 +795,118 @@ mod tests {
             save_progress(&pool, TitleId::Show(1), 0, 10, 4)
                 .await
                 .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn played_titles_outside_the_library_are_found() {
+        let pool = pool().await;
+        save_progress(&pool, TitleId::Movie(603), 30_000, 8_000_000, 1)
+            .await
+            .unwrap();
+        save_progress(&pool, TitleId::Movie(27205), 300_000, 8_000_000, 2)
+            .await
+            .unwrap();
+        set_watched(
+            &pool,
+            &[TitleId::Episode {
+                show: 1399,
+                season: 1,
+                episode: 1,
+            }],
+            true,
+            3,
+        )
+        .await
+        .unwrap();
+        let found = untracked_played(&pool, 120_000, 10).await.unwrap();
+        assert_eq!(
+            found
+                .iter()
+                .map(|t| (t.kind, t.tmdb, t.watched))
+                .collect::<Vec<_>>(),
+            [
+                (TitleKind::Tv, 1399, true),
+                (TitleKind::Movie, 27205, false)
+            ]
+        );
+        set_saved(
+            &pool,
+            &LibraryEntry::untracked(TitleKind::Tv, 1399, "Game of Thrones".into(), None, None),
+            true,
+            4,
+        )
+        .await
+        .unwrap();
+        assert_eq!(untracked_played(&pool, 120_000, 10).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn saved_titles_migrate_to_a_status() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!("./migrations");
+        let count = before.migrations.iter().filter(|m| m.version < 53).count();
+        before.migrations = before.migrations[..count].to_vec().into();
+        before.run(&pool).await.unwrap();
+        for (id, kind, tmdb, title) in [
+            ("title:m603", "movie", 603, "The Matrix"),
+            ("title:m27205", "movie", 27205, "Inception"),
+            ("title:t1399", "tv", 1399, "Game of Thrones"),
+            ("title:t1396", "tv", 1396, "Breaking Bad"),
+        ] {
+            sqlx::query("INSERT INTO title_library (id, kind, tmdb_id, title, added_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)")
+                .bind(id)
+                .bind(kind)
+                .bind(tmdb)
+                .bind(title)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        for (media, kind, tmdb, watched, at) in [
+            ("title:m603", "movie", 603, 1, 50),
+            ("title:e1399:1:1", "episode", 1399, 0, 40),
+        ] {
+            sqlx::query("INSERT INTO title_progress (media_id, kind, tmdb_id, position_ms, duration_ms, watched, updated_at) VALUES (?, ?, ?, 1000, 2000, ?, ?)")
+                .bind(media)
+                .bind(kind)
+                .bind(tmdb)
+                .bind(watched)
+                .bind(at)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let mut statuses: Vec<_> = library(&pool)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|e| (e.id, e.status, e.started_at, e.finished_at))
+            .collect();
+        statuses.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            statuses,
+            [
+                ("title:m27205".to_string(), TrackStatus::Plan, None, None),
+                (
+                    "title:m603".to_string(),
+                    TrackStatus::Completed,
+                    None,
+                    Some(50)
+                ),
+                ("title:t1396".to_string(), TrackStatus::Plan, None, None),
+                (
+                    "title:t1399".to_string(),
+                    TrackStatus::Watching,
+                    Some(40),
+                    None
+                ),
+            ]
         );
     }
 

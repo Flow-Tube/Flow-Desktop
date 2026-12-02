@@ -866,6 +866,8 @@ pub fn run() {
             commands::titles::titles_person,
             commands::titles::titles_skips,
             commands::titles::titles_match_anilist,
+            commands::title_tracker::titles_track,
+            commands::title_tracker::titles_rate_progress,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_close_stream,
             #[cfg(feature = "media-ext")]

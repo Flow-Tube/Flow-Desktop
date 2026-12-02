@@ -13,7 +13,9 @@ import {
   type TitleProgress,
   type TitleSummary,
 } from "../lib/api/titles";
+import { rateTitleProgress, trackTitle, type TrackChange } from "../lib/api/titleTracker";
 import { getString } from "../lib/i18n/index";
+import { applyTrackChange, untrackedEntry, type TrackableTitle } from "../lib/titles/tracker";
 import { useUiStore } from "./useUiStore";
 
 interface TitlesState {
@@ -22,8 +24,12 @@ interface TitlesState {
   /** Watched rows per title (`titleKey`): a movie, or every episode of a show. */
   progress: Record<string, TitleProgress[]>;
   loadLibrary: () => Promise<void>;
-  /** Adds to or removes from the watchlist at once; goes back if the save fails. */
+  /** Adds to the watchlist (Plan to watch) or takes out of the tracker at once; goes back if the save fails. */
   toggleSaved: (title: TitleSummary) => Promise<void>;
+  /** Changes a title's status, rating, notes or reminder at once, adding it when untracked; goes back if the save fails. */
+  track: (title: TrackableTitle, change: TrackChange) => Promise<void>;
+  /** Rates one movie or episode at once; goes back if the save fails. */
+  rateProgress: (kind: TitleKind, tmdb: number, mediaId: string, rating: number | null) => Promise<void>;
   loadProgress: (kind: TitleKind, tmdb: number) => Promise<void>;
   /** Marks a movie or episodes of one show watched or not, at once; goes back if the save fails. */
   setWatched: (kind: TitleKind, tmdb: number, ids: string[], watched: boolean) => Promise<void>;
@@ -39,16 +45,8 @@ function failed(error: unknown, what: string) {
   useUiStore.getState().showToast({ variant: "error", message: getString("titles_save_failed") });
 }
 
-function entryFor(title: TitleSummary): LibraryEntry {
-  return {
-    id: title.id,
-    kind: title.kind,
-    tmdb: title.tmdb,
-    title: title.title,
-    year: title.year,
-    poster: title.poster,
-    addedAt: Date.now(),
-  };
+function replaceEntry(library: LibraryEntry[], entry: LibraryEntry): LibraryEntry[] {
+  return library.some((other) => other.id === entry.id) ? library.map((other) => (other.id === entry.id ? entry : other)) : [entry, ...library];
 }
 
 export const useTitlesStore = create<TitlesState>((set, get) => ({
@@ -85,13 +83,40 @@ export const useTitlesStore = create<TitlesState>((set, get) => ({
   toggleSaved: async (title) => {
     const previous = get().library;
     const saved = previous.some((entry) => entry.id === title.id);
-    const entry = entryFor(title);
+    const entry = untrackedEntry(title, Date.now());
     set({ library: saved ? previous.filter((other) => other.id !== title.id) : [entry, ...previous] });
     try {
       await setTitleSaved(entry, !saved);
     } catch (error) {
       set({ library: previous });
       failed(error, "Failed to save the watchlist");
+    }
+  },
+  track: async (title, change) => {
+    const previous = get().library;
+    const current = previous.find((entry) => entry.id === title.id) ?? null;
+    set({ library: replaceEntry(previous, applyTrackChange(current, title, change, Date.now())) });
+    try {
+      const stored = await trackTitle(current ?? untrackedEntry(title, Date.now()), change);
+      set({ library: replaceEntry(get().library, stored) });
+    } catch (error) {
+      set({ library: previous });
+      failed(error, "Failed to save the title's tracking");
+    }
+  },
+  rateProgress: async (kind, tmdb, mediaId, rating) => {
+    const key = titleKey(kind, tmdb);
+    const previous = get().progress[key] ?? [];
+    const row = previous.find((other) => other.mediaId === mediaId);
+    const rated: TitleProgress = row
+      ? { ...row, rating }
+      : { mediaId, season: null, episode: null, positionMs: 0, durationMs: 0, watched: false, updatedAt: Date.now(), rating };
+    set({ progress: { ...get().progress, [key]: [...previous.filter((other) => other.mediaId !== mediaId), rated] } });
+    try {
+      await rateTitleProgress(mediaId, rating);
+    } catch (error) {
+      set({ progress: { ...get().progress, [key]: previous } });
+      failed(error, "Failed to save the rating");
     }
   },
   loadProgress: async (kind, tmdb) => {
@@ -109,11 +134,13 @@ export const useTitlesStore = create<TitlesState>((set, get) => ({
     const kept = previous.filter((row) => !changing.has(row.mediaId));
     const now = Date.now();
     const added: TitleProgress[] = watched
-      ? ids.map((mediaId) => ({ mediaId, season: null, episode: null, positionMs: 0, durationMs: 0, watched: true, updatedAt: now }))
+      ? ids.map((mediaId) => ({ ...(previous.find((row) => row.mediaId === mediaId) ?? { mediaId, season: null, episode: null, positionMs: 0, durationMs: 0, rating: null }), watched: true, updatedAt: now }))
       : [];
     set({ progress: { ...get().progress, [key]: [...kept, ...added] } });
     try {
       await setTitlesWatched(ids, watched);
+      // Marking can move the title's status (Completed after a movie or a finished show's last episode).
+      if (watched && get().libraryLoaded) void get().loadLibrary();
     } catch (error) {
       set({ progress: { ...get().progress, [key]: previous } });
       failed(error, "Failed to save what was watched");

@@ -32,14 +32,14 @@ describe("titlePlay", () => {
 
 describe("details page play", () => {
   it("resumes a movie left part way", () => {
-    const row = { mediaId: "title:m603", season: null, episode: null, positionMs: 600_000, durationMs: 8_000_000, watched: false, updatedAt: 1 };
+    const row = { mediaId: "title:m603", season: null, episode: null, positionMs: 600_000, durationMs: 8_000_000, watched: false, updatedAt: 1, rating: null };
     expect(moviePlay({ tmdb: 603, title: "The Matrix", year: 1999 }, [row]).label).toBe("Resume");
     expect(moviePlay({ tmdb: 603, title: "The Matrix", year: 1999 }, undefined).label).toBe("Play");
   });
 
   it("plays a show's next episode by the play rule", () => {
     const seasons = [{ number: 1, name: "", episodeCount: 8, airDate: null, poster: null }];
-    const row = { mediaId: "title:e1:1:3", season: 1, episode: 3, positionMs: 0, durationMs: 0, watched: true, updatedAt: 1 };
+    const row = { mediaId: "title:e1:1:3", season: 1, episode: 3, positionMs: 0, durationMs: 0, watched: true, updatedAt: 1, rating: null };
     const play = showPlay({ tmdb: 1, title: "Show", seasons, nextEpisode: null }, [row])!;
     expect(play.label).toBe("Play S1 E4");
     expect(play.request.episode).toEqual({ season: 1, number: 4 });

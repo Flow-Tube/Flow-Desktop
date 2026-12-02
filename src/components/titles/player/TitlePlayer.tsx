@@ -195,6 +195,8 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const reloadProgress = useCallback(() => {
     const titles = useTitlesStore.getState();
     void titles.loadProgress(kind, tmdb);
+    // Playing moves the title's status (Plan to watch to Watching, the end to Completed).
+    if (titles.libraryLoaded) void titles.loadLibrary();
     // The shelf may have read before the last save landed.
     if (titles.continueItems) void titles.loadContinue();
   }, [kind, tmdb]);

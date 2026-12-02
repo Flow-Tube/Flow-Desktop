@@ -7,6 +7,8 @@ const api = vi.hoisted(() => ({
   setTitlesWatched: vi.fn(),
 }));
 vi.mock("../lib/api/titles", () => api);
+const tracker = vi.hoisted(() => ({ trackTitle: vi.fn(), rateTitleProgress: vi.fn() }));
+vi.mock("../lib/api/titleTracker", () => tracker);
 
 import { titleKey, useTitlesStore, watchedIds } from "./useTitlesStore";
 import type { TitleSummary } from "../lib/api/titles";
@@ -49,5 +51,25 @@ describe("useTitlesStore", () => {
     api.setTitlesWatched.mockRejectedValueOnce(new Error("disk"));
     await useTitlesStore.getState().setWatched("tv", 1399, ["title:e1399:1:1"], false);
     expect(watchedIds(useTitlesStore.getState().progress[titleKey("tv", 1399)]).has("title:e1399:1:1")).toBe(true);
+  });
+
+  it("tracks a title at once, keeps what the backend stored, and goes back on failure", async () => {
+    tracker.trackTitle.mockImplementationOnce(async (entry, change) => ({ ...entry, status: change.status, startedAt: 42 }));
+    await useTitlesStore.getState().track(matrix, { type: "status", status: "watching" });
+    expect(useTitlesStore.getState().library).toEqual([expect.objectContaining({ id: "title:m603", status: "watching", startedAt: 42 })]);
+
+    tracker.trackTitle.mockRejectedValueOnce(new Error("disk"));
+    await useTitlesStore.getState().track(matrix, { type: "rating", rating: 9 });
+    expect(useTitlesStore.getState().library[0]).toMatchObject({ status: "watching", rating: null });
+  });
+
+  it("rates an episode at once and goes back on failure", async () => {
+    tracker.rateTitleProgress.mockResolvedValueOnce(undefined);
+    await useTitlesStore.getState().rateProgress("tv", 1399, "title:e1399:1:1", 7);
+    expect(useTitlesStore.getState().progress[titleKey("tv", 1399)]).toEqual([expect.objectContaining({ mediaId: "title:e1399:1:1", rating: 7, watched: false })]);
+
+    tracker.rateTitleProgress.mockRejectedValueOnce(new Error("disk"));
+    await useTitlesStore.getState().rateProgress("tv", 1399, "title:e1399:1:1", 3);
+    expect(useTitlesStore.getState().progress[titleKey("tv", 1399)]?.[0]?.rating).toBe(7);
   });
 });

@@ -167,8 +167,9 @@ dir_site	src/commands/cache.rs	CACHE	-	Reports and clears the disposable caches
 file	profiles_local.json	DEVICE	-	Desktop-only profile state: keychain deletes to retry
 file	profile_avatars	DEVICE	-	Profile photos, <id>.webp
 dir_site	src/commands/app_font.rs	DEVICE	-	fonts/custom.ttf or .otf, the custom app font, never backed up
-table	title_library	PROFILE	library	The profile's Movies & TV watchlist; never synced or backed up
+table	title_library	PROFILE	library	The profile's tracked Movies & TV titles: status, rating, notes; in master backups, never synced
 table	title_progress	PROFILE	library	Movies and episodes this profile watched, kept out of the shared watch history
+table	title_diary	PROFILE	library	The profile's dated Movies & TV diary; in master backups, never synced
 table	ext_repo	DEVICE	-	Movies & TV source lists and their pinned signing keys; one set per install
 table	ext_stats	DEVICE	-	How often each extension found something, for ranking sources
 table	ext_installed	DEVICE	-	Extensions installed from those lists, with their on/off state and order

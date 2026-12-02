@@ -10,6 +10,7 @@ const show = {
   nextEpisode: { season: 2, episode: 6, airDate: "2027-01-01" },
 };
 const row = (s: number, e: number, positionMs: number, updatedAt: number, watched = false): TitleProgress => ({
+  rating: null,
   mediaId: `title:e127529:${s}:${e}`,
   season: s,
   episode: e,

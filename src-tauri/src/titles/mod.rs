@@ -20,3 +20,5 @@ pub mod person;
 pub mod search;
 pub mod skips;
 pub mod tmdb;
+pub mod tracker;
+pub mod tracking;

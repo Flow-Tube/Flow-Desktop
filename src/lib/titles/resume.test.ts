@@ -4,6 +4,7 @@ import type { TitleProgress } from "../api/titles";
 import { resumeAtSec } from "./resume";
 
 const row = (positionMs: number, durationMs: number, watched = false): TitleProgress => ({
+  rating: null,
   mediaId: "title:m1",
   season: null,
   episode: null,

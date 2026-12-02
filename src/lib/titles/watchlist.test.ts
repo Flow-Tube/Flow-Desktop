@@ -1,16 +1,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { LibraryEntry } from "../api/titles";
+import { untrackedEntry } from "./tracker";
 import { sortedWatchlist } from "./watchlist";
 
 const entry = (tmdb: number, kind: "movie" | "tv", title: string, year: number | null, addedAt: number): LibraryEntry => ({
-  id: `title:${kind === "movie" ? "m" : "t"}${tmdb}`,
-  kind,
-  tmdb,
-  title,
-  year,
-  poster: null,
-  addedAt,
+  ...untrackedEntry({ id: `title:${kind === "movie" ? "m" : "t"}${tmdb}`, kind, tmdb, title, year, poster: null }, addedAt),
 });
 
 const list = [entry(1, "movie", "Arrival", 2016, 3), entry(2, "tv", "Bloodhounds", 2023, 1), entry(3, "movie", "Dune", null, 2)];

@@ -20,6 +20,7 @@ use crate::titles::person::{self, PersonPage};
 use crate::titles::search::{self as title_search, Genre, SearchFilters, SearchResults};
 use crate::titles::skips::{self, SkipMark};
 use crate::titles::tmdb::{self, Tmdb};
+use crate::titles::tracking;
 
 type CommandResult<T> = Result<T, ErrorResponse>;
 
@@ -245,8 +246,12 @@ pub async fn titles_skips(
     Ok(skips::marks(&Tmdb::from_settings(), &pool, title, duration_ms).await?)
 }
 
+/// Every tracked title. Titles played before the tracker existed are added on the way.
 #[tauri::command]
 pub async fn titles_library(pool: State<'_, SqlitePool>) -> CommandResult<Vec<LibraryEntry>> {
+    if let Err(error) = tracking::adopt_played(&Tmdb::from_settings(), &pool, now_ms()).await {
+        tracing::warn!(%error, "[titles] adding played titles to the tracker failed");
+    }
     Ok(store::library(&pool).await?)
 }
 
@@ -281,7 +286,14 @@ pub async fn titles_set_watched(
         .iter()
         .map(|id| TitleId::parse(id).ok_or_else(|| AppError::Validation("Invalid title ID".into())))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(store::set_watched(&pool, &parsed, watched, now_ms()).await?)
+    let now = now_ms();
+    store::set_watched(&pool, &parsed, watched, now).await?;
+    if watched
+        && let Err(error) = tracking::after_marks(&Tmdb::from_settings(), &pool, &parsed, now).await
+    {
+        tracing::warn!(%error, "[titles] moving the status after marking failed");
+    }
+    Ok(())
 }
 
 /// Where the Movies & TV player got to; returns whether the title now counts as watched.
@@ -293,7 +305,15 @@ pub async fn titles_save_progress(
     pool: State<'_, SqlitePool>,
 ) -> CommandResult<bool> {
     let id = TitleId::parse(&id).ok_or_else(|| AppError::Validation("Invalid title ID".into()))?;
-    Ok(store::save_progress(&pool, id, position_ms, duration_ms, now_ms()).await?)
+    let now = now_ms();
+    let saved = store::save_progress(&pool, id, position_ms, duration_ms, now).await?;
+    // The position is saved either way; the tracker catches up on the next save if this fails.
+    if let Err(error) =
+        tracking::after_progress(&Tmdb::from_settings(), &pool, id, position_ms, saved, now).await
+    {
+        tracing::warn!(%error, media = %id, "[titles] updating the tracker after a save failed");
+    }
+    Ok(saved.watched)
 }
 
 /// Anime rows from `AniList`, matched to TMDB titles; they arrive on `on_update` row by row.

@@ -105,6 +105,8 @@ pub struct ShowDetails {
     pub recommendations: Vec<TitleSummary>,
     pub episode_count: Option<u32>,
     pub next_episode: Option<NextEpisode>,
+    /// The newest episode that has aired.
+    pub last_episode: Option<NextEpisode>,
     /// `TheTVDB` id, which the offline anime mapping lists key on (G17).
     pub tvdb: Option<u64>,
     /// Japanese animation, which anime sites number per cour (G17).
@@ -256,6 +258,16 @@ pub mod raw {
         pub air_date: Option<String>,
     }
 
+    impl EpisodeAir {
+        pub fn next(&self) -> super::NextEpisode {
+            super::NextEpisode {
+                season: self.season_number,
+                episode: self.episode_number,
+                air_date: self.air_date.clone().filter(|d| !d.is_empty()),
+            }
+        }
+    }
+
     #[derive(Deserialize)]
     pub struct AltTitle {
         #[serde(default)]
@@ -321,6 +333,7 @@ pub mod raw {
         pub origin_country: Vec<String>,
         pub number_of_episodes: Option<u32>,
         pub next_episode_to_air: Option<EpisodeAir>,
+        pub last_episode_to_air: Option<EpisodeAir>,
         #[serde(default)]
         pub status: String,
         #[serde(default)]
@@ -500,11 +513,8 @@ impl raw::Details {
                 .or_else(|| self.show_certification("US")),
             recommendations: self.recommendations(TitleKind::Tv),
             episode_count: self.number_of_episodes.filter(|n| *n > 0),
-            next_episode: self.next_episode_to_air.as_ref().map(|e| NextEpisode {
-                season: e.season_number,
-                episode: e.episode_number,
-                air_date: e.air_date.clone().filter(|d| !d.is_empty()),
-            }),
+            next_episode: self.next_episode_to_air.as_ref().map(raw::EpisodeAir::next),
+            last_episode: self.last_episode_to_air.as_ref().map(raw::EpisodeAir::next),
             tvdb: self.external_ids.tvdb_id.filter(|id| *id > 0),
             anime,
             titles: self.titles(&summary),

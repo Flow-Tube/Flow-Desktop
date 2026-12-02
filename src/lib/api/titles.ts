@@ -1,4 +1,5 @@
 import { invokeBackend } from "./errors";
+import type { TrackStatus } from "./titleTracker";
 
 export type TitleKind = "movie" | "tv";
 
@@ -165,6 +166,7 @@ export interface BrowseFilters {
   sort: BrowseSort | null;
 }
 
+/** A tracked title: its status (the watchlist is Plan to watch), rating and notes. */
 export interface LibraryEntry {
   id: string;
   kind: TitleKind;
@@ -173,6 +175,16 @@ export interface LibraryEntry {
   year: number | null;
   poster: string | null;
   addedAt: number;
+  status: TrackStatus;
+  /** 1 to 10, half stars on five. */
+  rating: number | null;
+  notes: string | null;
+  rewatches: number;
+  startedAt: number | null;
+  finishedAt: number | null;
+  /** The viewer's own reminder choice; null follows the status. */
+  remind: boolean | null;
+  updatedAt: number;
 }
 
 export interface TitleProgress {
@@ -183,6 +195,8 @@ export interface TitleProgress {
   durationMs: number;
   watched: boolean;
   updatedAt: number;
+  /** The viewer's own rating of this movie or episode, 1 to 10. */
+  rating: number | null;
 }
 
 export function getTitlesStatus(): Promise<{ hasKey: boolean }> {

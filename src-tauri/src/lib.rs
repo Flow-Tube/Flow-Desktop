@@ -866,6 +866,7 @@ pub fn run() {
             commands::titles::titles_set_watched,
             commands::titles::titles_save_progress,
             commands::titles::titles_anime_rows,
+            commands::titles::titles_anime_chart,
             commands::titles::titles_anime_details,
             commands::titles::titles_anilist_staff,
             commands::titles::titles_person,

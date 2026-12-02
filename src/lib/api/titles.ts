@@ -326,6 +326,35 @@ export interface AnimeRowsUpdate {
   done: boolean;
 }
 
+export type AnimeSeason = "WINTER" | "SPRING" | "SUMMER" | "FALL";
+
+/** One anime of a season's chart. */
+export interface ChartEntry {
+  title: TitleSummary;
+  /** AniList's format: TV, TV_SHORT, MOVIE, OVA, ONA, SPECIAL. */
+  format: string | null;
+  episodes: number | null;
+  nextEpisode: number | null;
+  /** When the next episode airs, in ms. */
+  nextAt: number | null;
+  studio: string | null;
+}
+
+export interface SeasonChart {
+  season: AnimeSeason;
+  year: number;
+  entries: ChartEntry[];
+  done: boolean;
+}
+
+/** A season's anime, most popular first; this season when none is named. Batches arrive as titles are matched. */
+export async function getAnimeChart(season: AnimeSeason | null, year: number | null, onUpdate: (update: SeasonChart) => void): Promise<void> {
+  const { Channel } = await import("@tauri-apps/api/core");
+  const channel = new Channel<SeasonChart>();
+  channel.onmessage = onUpdate;
+  return invokeBackend("titles_anime_chart", { season, year, onUpdate: channel });
+}
+
 /** AniList's anime rows matched to TMDB titles; rows arrive one by one as they are matched. */
 export async function getAnimeRows(onUpdate: (update: AnimeRowsUpdate) => void): Promise<void> {
   const { Channel } = await import("@tauri-apps/api/core");

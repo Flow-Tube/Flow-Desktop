@@ -4631,5 +4631,18 @@
   "titles_remind_show_on": "You'll get a notification when a new episode airs",
   "titles_remind_movie_on": "You'll get a notification when it comes out",
   "titles_remind_off": "Reminders off",
-  "titles_remind_needs_notifications": "Turn on notifications in Settings to get reminders"
+  "titles_remind_needs_notifications": "Turn on notifications in Settings to get reminders",
+  "titles_anime_chart": "Seasonal anime",
+  "titles_anime_chart_open": "Season chart",
+  "titles_season_year": "%1$s %2$d",
+  "titles_anime_previous_season": "Previous season",
+  "titles_anime_next_season": "Next season",
+  "titles_anime_formats": "Formats",
+  "titles_anime_format_all": "All",
+  "titles_anime_format_tv": "TV",
+  "titles_anime_format_other": "OVA, ONA and specials",
+  "titles_anime_chart_empty_title": "No anime here yet",
+  "titles_anime_chart_empty_body": "AniList has nothing for this season that's also on TMDB, or nothing in this format.",
+  "titles_anime_chart_failed": "Couldn't load the season from AniList",
+  "titles_anime_chart_off": "AniList is turned off in Settings, so there's no season chart."
 }

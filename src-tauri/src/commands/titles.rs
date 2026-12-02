@@ -336,6 +336,22 @@ pub async fn titles_save_progress(
 }
 
 /// Anime rows from `AniList`, matched to TMDB titles; they arrive on `on_update` row by row.
+/// A season's anime chart (this season when none is named), sent in batches as titles are matched.
+#[tauri::command]
+pub async fn titles_anime_chart(
+    season: Option<String>,
+    year: Option<u16>,
+    on_update: tauri::ipc::Channel<crate::titles::anime_chart::SeasonChart>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<()> {
+    let (season, year) = crate::titles::anime_chart::pick(season.as_deref(), year)?;
+    crate::titles::anime_chart::chart(&Tmdb::from_settings(), &pool, season, year, |update| {
+        let _ = on_update.send(update);
+    })
+    .await?;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn titles_anime_rows(
     on_update: tauri::ipc::Channel<crate::titles::anilist::AnimeRowsUpdate>,

@@ -12,6 +12,7 @@ import { progressPercent } from "../lib/titles/continueCard";
 import { useTitlesEnabled } from "../lib/titles/useTitlesEnabled";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
 import { useTitlesStore } from "../store/useTitlesStore";
+import type { TrackStatus } from "../lib/api/titleTracker";
 import {
   albumDetailPath,
   storedAlbumToItem,
@@ -159,9 +160,12 @@ function AlbumShelfRow({
   );
 }
 
-/** The Movies & TV watchlist, newest first, while Movies & TV is on. */
+const ACTIVE_STATUSES: ReadonlySet<TrackStatus> = new Set(["watching", "plan", "paused"]);
+
+/** Movies and shows still to finish (Watching, Plan to watch, Paused), newest first, while Movies & TV is on. */
 function TitlesWatchlistShelf() {
-  const library = useTitlesStore((s) => s.library);
+  const all = useTitlesStore((s) => s.library);
+  const library = useMemo(() => all.filter((entry) => ACTIVE_STATUSES.has(entry.status)), [all]);
   const loaded = useTitlesStore((s) => s.libraryLoaded);
   const loadLibrary = useTitlesStore((s) => s.loadLibrary);
   const continueItems = useTitlesStore((s) => s.continueItems);

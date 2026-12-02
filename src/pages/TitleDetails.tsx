@@ -1,11 +1,14 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { Clapperboard, ExternalLink, Play } from "lucide-react";
 
 import { ShowSeasons } from "../components/titles/ShowSeasons";
 import { posterId } from "../components/titles/TitlePosterCard";
 import { TitleShelf } from "../components/titles/TitleShelf";
-import { WatchedButton, WatchlistButton } from "../components/titles/TitleActions";
+import { WatchedButton } from "../components/titles/TitleActions";
+import { LogWatchDialog } from "../components/titles/tracker/LogWatchDialog";
+import { TitleTrackRow } from "../components/titles/tracker/TitleTrackRow";
+import { TrackStatusButton } from "../components/titles/tracker/TrackStatusButton";
 import { TitleDownloadButton } from "../components/titles/downloads/TitleDownloadButton";
 import { TitlesError, TitlesLoading, TmdbAttribution } from "../components/titles/TitleStates";
 import { CastShelf } from "../components/titles/details/CastShelf";
@@ -168,6 +171,8 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
   useStreamPrefetch(play?.request.mediaId ?? null, resumeAtSec(rows?.find((row) => row.mediaId === play?.request.mediaId)));
   const rating = title.rating ? `★ ${title.rating.toFixed(1)}` : null;
   const openDownload = useTitleDownloadDialogStore((s) => s.open);
+  // null: closed; otherwise whether the watch starts as a rewatch.
+  const [logging, setLogging] = useState<boolean | null>(null);
 
   return (
     <>
@@ -204,11 +209,15 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
             {movie ? (
               <TitleDownloadButton mediaId={movie.id} title={movie.title} onDownload={() => openDownload({ kind: "one", target: movieTarget(movie) })} />
             ) : null}
-            <WatchlistButton title={title} />
+            <TrackStatusButton title={title} onLogWatch={() => setLogging(false)} />
             {movie ? <WatchedButton watched={watched} onToggle={() => void setWatched("movie", movie.tmdb, [movie.id], !watched)} /> : null}
           </>
         }
+        tracker={<TitleTrackRow title={title} onRewatch={() => setLogging(true)} />}
       />
+      {logging !== null ? (
+        <LogWatchDialog target={{ mediaId: title.id, title: title.title, poster: title.poster }} rewatch={logging} onClose={() => setLogging(null)} />
+      ) : null}
       <SectionNav sections={sections(title)} />
       <div className="flex flex-col gap-10 pt-8">
         {show ? (

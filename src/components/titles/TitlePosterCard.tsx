@@ -1,6 +1,6 @@
-import { useCallback, useState, type MouseEvent } from "react";
+import { useCallback, useRef, useState, type MouseEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowDownToLine, Bookmark, BookmarkMinus, BookmarkPlus, CircleCheck, Clapperboard, Film, Info, Link2, MoreVertical, Play, Trash2 } from "lucide-react";
+import { ArrowDownToLine, BookmarkPlus, CircleCheck, Clapperboard, Film, Info, Link2, MoreVertical, Play, Trash2 } from "lucide-react";
 
 import type { TitleKind } from "../../lib/api/titles";
 import { copyText } from "../../lib/clipboard";
@@ -21,6 +21,8 @@ import { ColorWash, COLOR_WASH_HOST } from "../ui/ColorWash";
 import { useOpenTitleDownload } from "../../lib/titles/useOpenTitleDownload";
 import { useTitleDownloadActions, useTitleDownloadState } from "../../lib/titles/useTitleDownloadState";
 import { MediaMenu, type MediaMenuAction } from "../ui/MediaMenu";
+import { STATUS_ICONS, statusLabel } from "./tracker/trackStatus";
+import { useStatusActions, useTrackedEntry } from "./tracker/useStatusActions";
 
 export interface PosterItem {
   kind: TitleKind;
@@ -59,15 +61,15 @@ export function TitlePoster({ src, alt, className = "" }: { src: string | null; 
   );
 }
 
-/** Play, watchlist, watched, trailer, page and link, as YouTube cards offer theirs. */
-function useCardActions(item: PosterItem, saved: boolean): MediaMenuAction[] {
+/** Play, status, watched, trailer, page and link, as YouTube cards offer theirs. */
+function useCardActions(item: PosterItem, onStatus: () => void): MediaMenuAction[] {
   const navigate = useNavigate();
   const openDownload = useOpenTitleDownload();
   const downloads = useTitleDownloadActions();
   const download = useTitleDownloadState(titleIdOf(item));
   const openTrailer = useOpenTrailer();
   const watch = useTitleWatchStore((s) => s.watch);
-  const toggleSaved = useTitlesStore((s) => s.toggleSaved);
+  const entry = useTrackedEntry(titleIdOf(item));
   const setWatched = useTitlesStore((s) => s.setWatched);
   const shelf = useTitlesStore((s) => s.continueItems?.find((c) => c.title.id === titleIdOf(item)));
   const watched = useTitlesStore((s) => watchedIds(s.progress[`${item.kind}:${item.tmdb}`]).has(titleIdOf(item)));
@@ -85,15 +87,18 @@ function useCardActions(item: PosterItem, saved: boolean): MediaMenuAction[] {
         else navigate(titlePath(item.kind, item.tmdb));
       },
     },
-    {
-      id: "watchlist",
-      label: getString(saved ? "titles_remove_watchlist" : "titles_add_watchlist"),
-      tileLabel: getString("titles_tile_watchlist"),
-      icon: saved ? <BookmarkMinus size={18} /> : <BookmarkPlus size={18} />,
-      group: "quick",
-      active: saved,
-      onSelect: () => toggleSaved(cardSummary(item)),
-    },
+    (() => {
+      const StatusIcon = entry ? STATUS_ICONS[entry.status] : BookmarkPlus;
+      return {
+        id: "status",
+        label: entry ? statusLabel(entry.status) : getString("titles_add_to_list"),
+        tileLabel: entry ? statusLabel(entry.status) : getString("titles_tile_add"),
+        icon: <StatusIcon size={18} />,
+        group: "quick" as const,
+        active: entry !== null,
+        onSelect: onStatus,
+      };
+    })(),
     {
       id: "trailer",
       label: getString("titles_watch_trailer"),
@@ -163,21 +168,29 @@ export function TitlePosterCard({ item, saved = false, progress = 0, caption = n
   const [hovered, setHovered] = useState(false);
   const [primed, setPrimed] = useState(false);
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
+  // The status menu opens where the card's menu was, once that one has closed.
+  const lastAnchor = useRef<MenuAnchor | null>(null);
+  const [statusAnchor, setStatusAnchor] = useState<MenuAnchor | null>(null);
+  const status = useTrackedEntry(titleIdOf(item))?.status ?? null;
+  const StatusMark = saved && status ? STATUS_ICONS[status] : null;
+  const statusActions = useStatusActions(cardSummary(item));
   const { src: posterSrc } = useImageFallback([item.poster]);
   // The colour is read only once the pointer first reaches the card; Linux uses the neutral wash.
   const color = useDominantColor(primed && !IS_LINUX_RUNTIME ? posterColorSample(posterSrc) : null);
-  const actions = useCardActions(item, saved);
+  const actions = useCardActions(item, () => setStatusAnchor(lastAnchor.current));
 
   const openAt = useCallback((event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    setAnchor({ top: event.clientY, ...growFromPoint(event.clientX) });
+    lastAnchor.current = { top: event.clientY, ...growFromPoint(event.clientX) };
+    setAnchor(lastAnchor.current);
   }, []);
   const openFromButton = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
     const rect = event.currentTarget.getBoundingClientRect();
-    setAnchor((open) => (open ? null : { top: rect.bottom + 4, ...alignToEnd(rect) }));
+    lastAnchor.current = { top: rect.bottom + 4, ...alignToEnd(rect) };
+    setAnchor((open) => (open ? null : lastAnchor.current));
   }, []);
 
   return (
@@ -207,12 +220,12 @@ export function TitlePosterCard({ item, saved = false, progress = 0, caption = n
               <span className="block h-full bg-primary" style={{ width: `${progress}%` }} />
             </span>
           ) : null}
-          {saved ? (
+          {StatusMark && status ? (
             <span
               className="absolute end-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-chrome-black/70 text-chrome-white transition-opacity duration-200 ease-out group-hover:opacity-0"
-              title={getString("titles_in_watchlist")}
+              title={statusLabel(status)}
             >
-              <Bookmark className="h-4 w-4" fill="currentColor" />
+              <StatusMark className="h-4 w-4" />
             </span>
           ) : null}
         </div>
@@ -241,6 +254,14 @@ export function TitlePosterCard({ item, saved = false, progress = 0, caption = n
           onClose={() => setAnchor(null)}
           header={{ title: item.title, subtitle: meta, image: item.poster, imageShape: "portrait" }}
           actions={actions}
+        />
+      ) : null}
+      {statusAnchor ? (
+        <MediaMenu
+          anchor={statusAnchor}
+          onClose={() => setStatusAnchor(null)}
+          header={{ title: item.title, subtitle: meta, image: item.poster, imageShape: "portrait" }}
+          actions={statusActions}
         />
       ) : null}
     </div>

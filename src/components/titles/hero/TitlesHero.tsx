@@ -44,8 +44,6 @@ function Carousel({ slides }: { slides: HeroSlide[] }) {
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const hidden = useDocumentHidden();
-  const library = useTitlesStore((s) => s.library);
-  const toggleSaved = useTitlesStore((s) => s.toggleSaved);
   const continueItems = useTitlesStore((s) => s.continueItems);
   const watch = useTitleWatchStore((s) => s.watch);
   const openTrailer = useOpenTrailer();
@@ -54,7 +52,6 @@ function Carousel({ slides }: { slides: HeroSlide[] }) {
   const count = slides.length;
 
   const go = useCallback((step: number) => setCurrent((index) => (index + step + count) % count), [count]);
-  const saved = useMemo(() => new Set(library.map((entry) => entry.id)), [library]);
   const shelf = useMemo(() => new Map((continueItems ?? []).map((item) => [item.title.id, item])), [continueItems]);
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -84,12 +81,10 @@ function Carousel({ slides }: { slides: HeroSlide[] }) {
             slide={slide}
             current={index === current}
             large={large}
-            saved={saved.has(slide.id)}
             play={(() => {
               const play = titlePlay(slide, shelf.get(slide.id));
               return play ? { label: play.label, onPlay: () => watch(play.request) } : null;
             })()}
-            onToggleSaved={() => void toggleSaved(slide)}
             onTrailer={slide.trailer ? () => openTrailer(slide.trailer!, slide.title) : null}
           />
         ) : null,

@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Bookmark, Bug, CloudOff, Film, KeyRound, PackageX, SearchX, ShieldAlert, ShieldX, Timer } from "lucide-react";
+import { Bug, CloudOff, Film, KeyRound, PackageX, SearchX, ShieldAlert, ShieldX, Timer } from "lucide-react";
 
 import type { BackendApiError } from "../../lib/api/errors";
 import { getString, type StringKey } from "../../lib/i18n/index";
@@ -92,19 +92,6 @@ export function TmdbAttribution() {
     <div className="flex flex-wrap items-center gap-3">
       <img src="/tmdb-logo.svg" alt={getString("titles_tmdb_logo_alt")} className="h-3 w-auto shrink-0" />
       <p className="text-xs text-chrome-neutral-500">{getString("titles_tmdb_attribution")}</p>
-    </div>
-  );
-}
-
-/** Where the watchlist shelf goes while it is empty. */
-export function WatchlistEmpty() {
-  return (
-    <div className="surface-panel flex items-center gap-3 rounded-2xl px-4 py-3">
-      <Bookmark className="h-5 w-5 shrink-0 text-chrome-neutral-400" />
-      <div className="min-w-0">
-        <p className="text-sm font-medium text-chrome-neutral-100">{getString("titles_watchlist_empty_title")}</p>
-        <p className="text-xs text-chrome-neutral-400">{getString("titles_watchlist_empty_body")}</p>
-      </div>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowDownToLine, ListChecks } from "lucide-react";
+import { ArrowDownToLine, Circle, CircleCheck, ListChecks, NotebookPen, Star } from "lucide-react";
 
 import type { Episode, ShowDetails } from "../../lib/api/titles";
 import { getPlural, getString } from "../../lib/i18n/index";
@@ -14,7 +14,10 @@ import { EpisodeDownloadButton } from "./downloads/TitleDownloadButton";
 import { Select } from "../ui/Select";
 import { EpisodeList } from "./EpisodeList";
 import { TitlesError } from "./TitleStates";
-import { SeenShowButton, WatchedButton } from "./TitleActions";
+import { WatchedButton } from "./TitleActions";
+import { LogWatchDialog } from "./tracker/LogWatchDialog";
+import { RateEpisodeDialog } from "./tracker/RateEpisodeDialog";
+import type { MediaMenuAction } from "../ui/MediaMenu";
 import { SkeletonLoader } from "../ui/SkeletonLoader";
 
 /** The first regular season, or specials when that is all there is. */
@@ -31,7 +34,9 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
   const rows = useTitlesStore((s) => s.progress[titleKey("tv", show.tmdb)]);
   const setWatched = useTitlesStore((s) => s.setWatched);
   const markShow = useTitlesStore((s) => s.markShow);
-  const completed = useTitlesStore((s) => s.library.some((entry) => entry.id === show.id && entry.status === "completed"));
+  const loadProgress = useTitlesStore((s) => s.loadProgress);
+  const [rating, setRating] = useState<Episode | null>(null);
+  const [logging, setLogging] = useState<Episode | null>(null);
   const watched = useMemo(() => watchedIds(rows), [rows]);
   const progress = useMemo(
     () => new Map((rows ?? []).filter((row) => !row.watched && row.durationMs > 0).map((row) => [row.mediaId, (row.positionMs / row.durationMs) * 100])),
@@ -71,14 +76,26 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
       artwork: show.backdrop ?? show.poster,
       targets: toDownload.map((episode) => episodeTarget(show, seasonNumber, episode, detailOf(episode))),
     });
-  const menuActions = (episode: Episode) => [
-    {
-      id: "up-to-here",
-      label: getString("titles_mark_up_to_here"),
-      icon: <ListChecks size={18} />,
-      onSelect: () => markShow(show.tmdb, { season: seasonNumber, episode: episode.number }),
-    },
-  ];
+  const menuActions = (episode: Episode): MediaMenuAction[] => {
+    const done = watched.has(episode.id);
+    return [
+      {
+        id: "watched",
+        label: getString(done ? "titles_mark_unwatched" : "titles_mark_watched"),
+        icon: done ? <CircleCheck size={18} /> : <Circle size={18} />,
+        active: done,
+        onSelect: () => toggle(episode),
+      },
+      {
+        id: "up-to-here",
+        label: getString("titles_mark_up_to_here"),
+        icon: <ListChecks size={18} />,
+        onSelect: () => markShow(show.tmdb, { season: seasonNumber, episode: episode.number }),
+      },
+      { id: "rate", label: getString("titles_rate_episode"), icon: <Star size={18} />, group: "go", onSelect: () => setRating(episode) },
+      { id: "log-watch", label: getString("titles_log_watch"), icon: <NotebookPen size={18} />, group: "go", onSelect: () => setLogging(episode) },
+    ];
+  };
   const toggleSeason = () => void setWatched("tv", show.tmdb, episodes.map((episode) => episode.id), !allWatched);
   const seasonLabel = (number: number, name: string) =>
     number === 0 ? getString("titles_specials") : name || getString("titles_season_number", number);
@@ -112,7 +129,6 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
               onToggle={toggleSeason}
               label={{ on: getString("titles_season_watched"), off: getString("titles_mark_season_watched") }}
             />
-            {completed ? null : <SeenShowButton tmdb={show.tmdb} />}
           </div>
         ) : null}
       </div>
@@ -139,6 +155,14 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
           )}
         />
       )}
+      {rating ? <RateEpisodeDialog kind="tv" tmdb={show.tmdb} mediaId={rating.id} name={detailOf(rating)} onClose={() => setRating(null)} /> : null}
+      {logging ? (
+        <LogWatchDialog
+          target={{ mediaId: logging.id, title: show.title, poster: show.poster, subtitle: detailOf(logging) }}
+          onClose={() => setLogging(null)}
+          onSaved={() => void loadProgress("tv", show.tmdb)}
+        />
+      ) : null}
     </section>
   );
 }

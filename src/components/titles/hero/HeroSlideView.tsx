@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkCheck, Clapperboard, Info, Play } from "lucide-react";
+import { Clapperboard, Info, Play } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import type { HeroSlide } from "../../../lib/api/titles";
@@ -7,6 +7,7 @@ import { getPlural, getString } from "../../../lib/i18n/index";
 import { titlePath } from "../../../lib/titles/paths";
 import { useImageFallback } from "../../../lib/useImageFallback";
 import { Button } from "../../ui/Button";
+import { TrackStatusButton } from "../tracker/TrackStatusButton";
 
 const GENRES_SHOWN = 3;
 const FOCUS = "focus-visible:ring-2 focus-visible:ring-primary";
@@ -15,9 +16,7 @@ interface HeroSlideViewProps {
   slide: HeroSlide;
   current: boolean;
   large: boolean;
-  saved: boolean;
   play: { label: string; onPlay: () => void } | null;
-  onToggleSaved: () => void;
   onTrailer: (() => void) | null;
 }
 
@@ -34,7 +33,7 @@ function meta(slide: HeroSlide): string {
 }
 
 /** One slide: the backdrop, the title's logo (or its name), a line of facts and the actions. */
-export function HeroSlideView({ slide, current, large, saved, play, onToggleSaved, onTrailer }: HeroSlideViewProps) {
+export function HeroSlideView({ slide, current, large, play, onTrailer }: HeroSlideViewProps) {
   const backdrop = useImageFallback(large ? [slide.backdropLarge, slide.backdrop] : [slide.backdrop]);
   const logo = useImageFallback([slide.logo]);
   const navigate = useNavigate();
@@ -68,17 +67,7 @@ export function HeroSlideView({ slide, current, large, saved, play, onToggleSave
             <Info size={18} />
             {getString("titles_more_info")}
           </Button>
-          <Button
-            type="button"
-            variant="tonal"
-            onClick={onToggleSaved}
-            aria-pressed={saved}
-            aria-label={getString(saved ? "titles_in_watchlist" : "titles_add_watchlist")}
-            title={getString(saved ? "titles_in_watchlist" : "titles_add_watchlist")}
-            className={`${FOCUS} w-10 px-0`}
-          >
-            {saved ? <BookmarkCheck className="h-[18px] w-[18px] shrink-0" /> : <Bookmark className="h-[18px] w-[18px] shrink-0" />}
-          </Button>
+          <TrackStatusButton title={slide} iconOnly className={FOCUS} />
           {onTrailer ? (
             <Button type="button" variant="tonal" onClick={onTrailer} className={FOCUS}>
               <Clapperboard size={18} />

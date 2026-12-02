@@ -15,12 +15,14 @@ interface DetailsHeroProps {
   /** Who made it and what comes next, under the overview. */
   note: string | null;
   actions: ReactNode;
+  /** Under the actions, such as the viewer's rating and notes. */
+  tracker?: ReactNode;
 }
 
 const OVERVIEW_CLAMP = 260;
 
 /** The top of a title's page: its backdrop across the window, its logo or name, facts and actions. */
-export function DetailsHero({ title, backdrop, logo, meta, genres, tagline, overview, note, actions }: DetailsHeroProps) {
+export function DetailsHero({ title, backdrop, logo, meta, genres, tagline, overview, note, actions, tracker }: DetailsHeroProps) {
   const image = useImageFallback([backdrop ? backdrop.replace("/w1280/", "/original/") : null, backdrop]);
   const logoImage = useImageFallback([logo]);
   const [expanded, setExpanded] = useState(false);
@@ -58,6 +60,7 @@ export function DetailsHero({ title, backdrop, logo, meta, genres, tagline, over
           ) : null}
           {note ? <p dir="auto" className="text-xs text-chrome-white/70">{note}</p> : null}
           <div className="mt-2 flex flex-wrap items-center gap-2">{actions}</div>
+          {tracker}
         </div>
       </div>
     </header>

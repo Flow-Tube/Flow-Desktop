@@ -164,3 +164,4 @@ dir_site	src/commands/cache.rs	CACHE	-	Reports and clears the disposable caches
 file	profiles_local.json	DEVICE	-	Desktop-only profile state: keychain deletes to retry
 file	profile_avatars	DEVICE	-	Profile photos, <id>.webp
 dir_site	src/commands/app_font.rs	DEVICE	-	fonts/custom.ttf or .otf, the custom app font, never backed up
+dir_site	src/services/launcher_icon/mod.rs	DEVICE	-	app-icons, the picked app icon for the Start menu shortcuts and the app menu entry

@@ -36,7 +36,8 @@ replace(
     "            ios_chrome::begin_screen_levels,\n"
     "            ios_chrome::end_screen_levels,\n"
     "            ios_chrome::set_screen_brightness,\n"
-    "            ios_chrome::set_system_volume,\n",
+    "            ios_chrome::set_system_volume,\n"
+    "            ios_chrome::configure_audio_session,\n",
 )
 replace(
     "src-tauri/Cargo.toml",

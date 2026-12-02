@@ -128,6 +128,8 @@ MUSIC
 - Fixed the full music player sliding under the title bar on Windows and Linux and leaving a coloured strip along the bottom of the window (#693). It now opens just below the title bar and fills the rest of the window.
 - Album, song and artist cards on music shelves, and song rows, now load their artwork at the size they are drawn instead of at 1080 pixels. A song whose artwork is its video's thumbnail uses the 320 pixel picture in a row.
 - Pictures in channel posts load at the size of the post, where they always asked for 2048 pixels.
+- Songs start sooner, most of all on Linux (#806). Flow now fetches a song from YouTube in pieces of up to 1 MB ahead of the player and keeps it in memory, instead of as one long download that YouTube sends at about the song's own speed. In a test setup with WebKitGTK 2.52 and 2.54, songs started in about 0.75 seconds instead of 1.8. Files over 32 MB, such as hour-long mixes, load as before.
+- On Linux and Windows, AAC songs now play as a plain file. WebKitGTK cannot play them as a playlist, so on Linux a song that came as AAC did not play.
 
 KEYBOARD AND GESTURES
 - The keyboard shortcuts list (press ? or open Settings > Keyboard) now shows every key in Flow, including Shorts, tabs and windows, Back and Forward, and search. On macOS it shows keys the way the Mac menus do, such as ⇧⌘N.

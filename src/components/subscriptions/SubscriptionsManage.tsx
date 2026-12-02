@@ -26,7 +26,7 @@ interface SubscriptionsManageProps {
   onReorderManual: (shown: string[]) => void;
   channelNotifications: Record<string, boolean>;
   onSetNotification: (channelId: string, enabled: boolean) => void;
-  onOpenChannel: (channelId: string) => void;
+  onOpenChannel: (channel: SubscribedChannel) => void;
   onUnsubscribe: (channelId: string) => void;
 }
 

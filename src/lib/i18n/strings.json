@@ -28,6 +28,7 @@
   "subscriptions_manual_hint": "Drag a channel by its handle to move it, or focus the handle, press Space and use the arrow keys. The side rail follows this order.",
   "subscriptions_drag": "Move %s",
   "subscriptions_pinned": "Pinned",
+  "subscriptions_artist_badge": "Music artist",
   "subscriptions_all_channels": "All channels",
   "subscriptions_pin": "Pin to top",
   "subscriptions_unpin": "Unpin",

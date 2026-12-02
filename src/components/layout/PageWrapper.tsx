@@ -27,6 +27,7 @@ export function PageWrapper() {
     location.pathname.startsWith('/music/album/') ||
     location.pathname.startsWith('/music/playlist/');
   const isHistoryPage = location.pathname === '/history';
+  const isSettingsPage = location.pathname === '/settings';
 
   const mainRef = useRef<HTMLElement>(null);
   // The watch page only fades: its player is a separate frame that follows the page's slot.
@@ -95,8 +96,9 @@ export function PageWrapper() {
             isPlaylistDetailsPage
               || isMusicCollectionPage
               || isHistoryPage
+              || isSettingsPage
               ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-              : "flex-1 overflow-y-auto"
+              : "flex-1 overflow-y-auto pb-app-chrome"
           }
         >
           {/*

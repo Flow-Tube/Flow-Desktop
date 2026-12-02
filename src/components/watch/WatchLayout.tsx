@@ -30,7 +30,7 @@ export function WatchLayout({ player, metadata, description, comments, sidebar }
   usePageEnterMotion(sideRef, layoutKey, false);
 
   return (
-    <div className="min-h-screen bg-background pb-32 text-chrome-neutral-100">
+    <div className="min-h-screen bg-background text-chrome-neutral-100">
       <div
         className={cx(
           "mx-auto grid w-full grid-cols-1 items-start gap-x-6 gap-y-5 lg:grid-rows-[auto_1fr]",
@@ -63,7 +63,7 @@ export function WatchLayout({ player, metadata, description, comments, sidebar }
         <div
           ref={sideRef}
           className={cx(
-            "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain lg:sticky lg:top-6 lg:max-h-[calc(100vh-6.5rem)] lg:self-start lg:overflow-y-auto lg:p-2",
+            "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain lg:sticky lg:top-6 lg:max-h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:self-start lg:overflow-y-auto lg:p-2",
             isTheaterMode ? "lg:col-start-3 lg:row-start-2" : "lg:col-start-2 lg:row-span-2 lg:row-start-1",
           )}
         >

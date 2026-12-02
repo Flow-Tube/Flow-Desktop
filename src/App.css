@@ -118,6 +118,15 @@
   --color-surface-container-highest: var(--color-surface-row-control-hover);
 }
 
+/*
+  The end of a scrolling area clears the bars docked at the bottom of the window (#794). Scroll
+  padding keeps a row focused by keyboard clear of them as well. See src/lib/bottomChrome.ts.
+*/
+@utility pb-app-chrome {
+  padding-bottom: calc(var(--app-bottom-inset, 0px) + 1.5rem);
+  scroll-padding-bottom: calc(var(--app-bottom-inset, 0px) + 1.5rem);
+}
+
 @layer base {
   :root {
     --color-secondary-val: #606060;

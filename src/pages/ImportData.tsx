@@ -62,7 +62,7 @@ export const ImportData: React.FC = () => {
   ];
 
   return (
-    <div className="mx-auto w-full max-w-[1600px] px-6 py-8 pb-20 md:px-8">
+    <div className="mx-auto w-full max-w-[1600px] px-6 py-8 md:px-8">
       <header className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">{getString("import_title")}</h1>
         <p className="mt-1 text-sm text-chrome-neutral-400">{getString("import_subtitle")}</p>

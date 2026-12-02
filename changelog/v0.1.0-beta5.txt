@@ -171,6 +171,7 @@ DESKTOP
 - For Safari and other browsers without the extension, Settings > Content > Links has an Open in Flow bookmark that sends the YouTube page you are on to Flow.
 - A YouTube link opened in Flow now starts at the time it points to, such as youtu.be/...?t=90 or &t=1m30s.
 - Settings > Appearance > App icon has every launcher icon from Flow for Android, with the same names (#802). Flow Nightly shows them with its moon badge. The pick shows in the Dock on macOS and in the taskbar on Windows while Flow is open; the installed app keeps its usual icon.
+- The app icon you pick now also shows while Flow is closed, as on Flow for Android: on Flow's Dock tile on macOS when you keep Flow in the Dock, on Flow's Start menu, desktop and pinned taskbar shortcuts on Windows, and on Flow's entry in the app menu on Linux (not in the Flatpak). Picking the usual icon gives them their own icon back, and each start puts the pick back if an update replaced it.
 
 DOWNLOADS
 - The Downloads page no longer redraws every saved video and song four times a second while something is downloading.

@@ -60,6 +60,7 @@ SUBSCRIPTIONS AND CHANNELS
 - A new Your order sort in Subscriptions > Manage lets you drag every channel into your own order, and the side rail follows it. Channels you follow later go at the end.
 - Subscriptions > Manage has a Most watched sort, as in Flow for Android: the channels you have watched the most videos from come first, in Manage and in the side rail.
 - An artist you follow from its YouTube Music page now opens that artist page from the side rail and from Subscriptions > Manage, with Albums and Singles listed apart (#796). It used to open the artist's Topic channel. A small music note on the picture marks followed artists, as on Flow for Android.
+- Right-clicking a channel in the side menu now offers Notifications, Unsubscribe and Sort channels next to Pin to top (#795). Unsubscribe works at once and shows a toast with Undo, as the Subscribe button does, and so does Unsubscribe on the Subscriptions page. Picking a sort there changes the order in the side menu and on the Subscriptions page.
 
 CARDS
 - Upload dates on cards, such as "3 days ago", now follow the app's language instead of the computer's, and "Streamed" and "Premiered" can be translated.

@@ -55,6 +55,7 @@ import TitleDetails from "./pages/TitleDetails";
 import TitlesBrowse from "./pages/TitlesBrowse";
 import TitlesLibrary from "./pages/TitlesLibrary";
 import TitlesUpNext from "./pages/TitlesUpNext";
+import TitlesCalendar from "./pages/TitlesCalendar";
 import TitlePerson from "./pages/TitlePerson";
 import { TitlesOnly } from "./components/titles/TitlesOnly";
 import { TitlePlayerHost } from "./components/titles/player/TitlePlayerHost";
@@ -375,6 +376,7 @@ function App() {
             <Route path="titles/:kind/:tmdb" element={<TitleDetails />} />
             <Route path="titles/browse/:key" element={<TitlesBrowse />} />
             <Route path="titles/up-next" element={<TitlesUpNext />} />
+            <Route path="titles/calendar" element={<TitlesCalendar />} />
             <Route path="library/titles" element={<TitlesLibrary />} />
             <Route path="titles/person/:id" element={<TitlePerson />} />
             <Route path="titles/person/anilist/:anilistId" element={<TitlePerson />} />

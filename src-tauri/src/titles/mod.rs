@@ -9,6 +9,7 @@ pub mod anime;
 pub mod backup;
 pub mod browse;
 pub mod browse_filters;
+pub mod calendar;
 pub mod catalog;
 pub mod collection;
 pub mod continue_watching;

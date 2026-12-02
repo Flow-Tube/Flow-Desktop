@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Bookmark, NotebookPen } from "lucide-react";
 
 import { CategoryChips } from "../components/layout/CategoryChips";
@@ -9,6 +9,7 @@ import { TitlesLoading } from "../components/titles/TitleStates";
 import { DiaryView } from "../components/titles/tracker/DiaryView";
 import { STATUS_ICONS, statusLabel } from "../components/titles/tracker/trackStatus";
 import { EmptyState } from "../components/ui/EmptyState";
+import { ShelfActionButton } from "../components/ui/ShelfActionButton";
 import { Select } from "../components/ui/Select";
 import { UnderlineTabs } from "../components/ui/UnderlineTabs";
 import { TRACK_STATUSES, type TrackStatus } from "../lib/api/titleTracker";
@@ -43,6 +44,7 @@ export default function TitlesLibrary() {
   const loaded = useTitlesStore((s) => s.libraryLoaded);
   const loadLibrary = useTitlesStore((s) => s.loadLibrary);
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const tab = tabOf(params.get("tab"));
   const [order, setOrder] = useState<WatchlistOrder>("added");
   const [kind, setKind] = useState<WatchlistKind>("all");
@@ -65,7 +67,10 @@ export default function TitlesLibrary() {
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 pb-20">
-        <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">{getString("library_titles_label")}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">{getString("library_titles_label")}</h1>
+          <ShelfActionButton label={getString("titles_calendar")} onClick={() => navigate("/titles/calendar")} />
+        </div>
         <UnderlineTabs
           label={getString("library_titles_label")}
           active={tab}

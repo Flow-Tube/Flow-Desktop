@@ -86,7 +86,9 @@ use commands::downloads::{
     show_download_notification, start_download,
 };
 use commands::external::open_external;
-use commands::files::{save_recap_poster, write_backup_file, write_lyrics_file};
+use commands::files::{
+    save_recap_poster, write_backup_file, write_calendar_file, write_lyrics_file,
+};
 use commands::linked::{
     linked_accept_join, linked_add_device, linked_added_by, linked_answer,
     linked_answer_recovery_notice, linked_ask_to_join, linked_cancel, linked_cancel_login_change,
@@ -805,6 +807,7 @@ pub fn run() {
             write_backup_file,
             save_recap_poster,
             write_lyrics_file,
+            write_calendar_file,
             get_cached_lyrics,
             put_cached_lyrics,
             evict_cached_lyrics,
@@ -846,6 +849,7 @@ pub fn run() {
             commands::titles::titles_for_you,
             commands::titles::titles_continue,
             commands::titles::titles_up_next,
+            commands::titles::titles_calendar,
             commands::titles::titles_hero,
             commands::titles::titles_dismiss_continue,
             commands::titles::titles_browse_page,

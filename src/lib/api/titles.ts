@@ -431,6 +431,36 @@ export function getContinueWatching(): Promise<ContinueItem[]> {
   return invokeBackend<ContinueItem[]>("titles_continue");
 }
 
+export type CalendarEventKind = "movie" | "tv" | "anime";
+
+/** One release on one day of the Movies & TV calendar. */
+export interface CalendarEvent {
+  id: string;
+  kind: CalendarEventKind;
+  title: TitleSummary;
+  /** `YYYY-MM-DD`; for an exact time, its UTC day. */
+  date: string;
+  /** The exact airing time in ms, for anime. */
+  at: number | null;
+  season: number | null;
+  episode: number | null;
+  /** Plan to watch, Watching, or with a reminder. */
+  mine: boolean;
+  status: TrackStatus | null;
+  remind: boolean;
+}
+
+export interface CalendarRange {
+  events: CalendarEvent[];
+  /** A source couldn't be read, so some releases may be missing. */
+  incomplete: boolean;
+}
+
+/** What comes out from one day to another (`YYYY-MM-DD`, at most 62 days). */
+export function getTitleCalendar(from: string, to: string): Promise<CalendarRange> {
+  return invokeBackend<CalendarRange>("titles_calendar", { from, to });
+}
+
 /** The next episode of every show the viewer is Watching, last watched first. */
 export function getUpNext(): Promise<ContinueItem[]> {
   return invokeBackend<ContinueItem[]>("titles_up_next");

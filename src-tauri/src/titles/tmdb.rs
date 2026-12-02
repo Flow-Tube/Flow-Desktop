@@ -197,6 +197,31 @@ impl Tmdb {
         self.list(pool, path, params, kind, LIST_TTL).await
     }
 
+    /// A page of a TMDB list of one kind, with each entry's release or first air date, kept as
+    /// long as the browse rows are; also the number of pages.
+    pub(super) async fn dated_page(
+        &self,
+        pool: &SqlitePool,
+        path: &str,
+        params: &[(&str, String)],
+        kind: TitleKind,
+    ) -> AppResult<(Vec<(TitleSummary, Option<String>)>, u32)> {
+        let body = self.get(pool, path, params, LIST_TTL).await?;
+        let page: raw::ListPage = serde_json::from_str(&body)?;
+        let items = page
+            .results
+            .iter()
+            .filter_map(|item| {
+                let date = match kind {
+                    TitleKind::Movie => item.release_date.clone(),
+                    TitleKind::Tv => item.first_air_date.clone(),
+                };
+                Some((item.summary(Some(kind))?, date))
+            })
+            .collect();
+        Ok((items, page.total_pages))
+    }
+
     /// The content country, which streaming availability and release lists depend on.
     pub(super) fn region(&self) -> &str {
         &self.region

@@ -66,6 +66,17 @@ pub async fn titles_continue(pool: State<'_, SqlitePool>) -> CommandResult<Vec<C
     Ok(continue_watching::items(&Tmdb::from_settings(), &pool).await?)
 }
 
+/// What comes out between two days (`YYYY-MM-DD`, at most 62 days), the viewer's titles marked.
+#[tauri::command]
+pub async fn titles_calendar(
+    from: String,
+    to: String,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<crate::titles::calendar::CalendarRange> {
+    let range = crate::titles::calendar::Range::parse(&from, &to)?;
+    Ok(crate::titles::calendar::calendar(&Tmdb::from_settings(), &pool, range).await?)
+}
+
 /// The next episode of every show the viewer is Watching.
 #[tauri::command]
 pub async fn titles_up_next(pool: State<'_, SqlitePool>) -> CommandResult<Vec<ContinueItem>> {

@@ -2293,6 +2293,10 @@ export const Player: React.FC<PlayerProps> = ({
     const audio = audioRef.current;
     if (!audio || !video || !usesExternalAudio || isSourceSwitching) return;
 
+    if (audio.defaultPlaybackRate !== playbackRate) {
+      audio.defaultPlaybackRate = playbackRate;
+    }
+
     if (Math.abs(audio.playbackRate - playbackRate) > 0.001) {
       audio.playbackRate = playbackRate;
     }
@@ -2345,6 +2349,9 @@ export const Player: React.FC<PlayerProps> = ({
     const video = videoRef.current;
     const audio = audioRef.current;
     if (video) {
+      if (video.defaultPlaybackRate !== playbackRate) {
+        video.defaultPlaybackRate = playbackRate;
+      }
       if (Math.abs(video.playbackRate - playbackRate) > 0.001) {
         frameHold.around({ kind: "rate" }, () => {
           video.playbackRate = playbackRate;
@@ -2353,6 +2360,9 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
     if (audio) {
+      if (audio.defaultPlaybackRate !== playbackRate) {
+        audio.defaultPlaybackRate = playbackRate;
+      }
       if (Math.abs(audio.playbackRate - playbackRate) > 0.001) {
         audio.playbackRate = playbackRate;
         audio.preservesPitch = true;

@@ -4527,5 +4527,9 @@
   "titles_downloads_movies_count_other": "%d movies",
   "titles_player_audio_in_video": "%s, in the video",
   "titles_player_audio_original": "Original audio",
-  "titles_sources_may_be_slow": "May be slow on your connection"
+  "titles_sources_may_be_slow": "May be slow on your connection",
+  "titles_player_slow_source": "Slow source, %1$s of %2$s MB loaded",
+  "titles_player_slow_source_loaded": "Slow source, %s MB loaded",
+  "titles_player_slow_source_waiting": "Slow source, still loading",
+  "titles_player_try_another": "Try another source"
 }

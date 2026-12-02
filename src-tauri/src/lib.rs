@@ -891,6 +891,7 @@ pub fn run() {
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_open,
             commands::media_ext::media_ext_warm,
+            commands::media_ext::media_ext_stream_progress,
             commands::media_ext::media_ext_recent_searches,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_report_failed,

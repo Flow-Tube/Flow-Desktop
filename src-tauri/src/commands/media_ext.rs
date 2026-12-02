@@ -371,6 +371,17 @@ pub async fn media_ext_open(
     .map_err(AppError::from)?)
 }
 
+/// How much of an opened stream has arrived, for the player's start watchdog; `None` when the
+/// stream isn't counted.
+#[tauri::command]
+#[must_use]
+#[allow(clippy::needless_pass_by_value)] // Tauri hands commands owned arguments.
+pub fn media_ext_stream_progress(
+    token: String,
+) -> Option<crate::media_ext::playback::StreamProgress> {
+    crate::media_ext::playback::stream_progress(&token)
+}
+
 /// Fetches the beginning of an opened stream ahead of the player: its playlists and the first
 /// segments of the quality it will start on, from `start_sec`. Returns once they are in, or once
 /// they have taken longer than they play, with how they arrived.

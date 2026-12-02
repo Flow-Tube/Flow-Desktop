@@ -59,6 +59,17 @@ export interface WarmPace {
   keptUp: boolean;
 }
 
+/** Bytes an opened stream has received, and the sizes its hosts declared for them. */
+export interface StreamProgress {
+  received: number;
+  expected: number;
+}
+
+/** How much of an opened stream has arrived; `null` for streams the relay doesn't count. */
+export function streamProgress(token: string): Promise<StreamProgress | null> {
+  return invokeBackend("media_ext_stream_progress", { token });
+}
+
 /** Fetches the start of an opened stream ahead of the player, from `startSec`; resolves once it is in or has taken longer than it plays. */
 export function warmStream(token: string, startSec: number, maxHeight: number, bandwidthBps: number | null): Promise<WarmPace | null> {
   return invokeBackend("media_ext_warm", { token, startSec, maxHeight, bandwidthBps });

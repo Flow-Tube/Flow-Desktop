@@ -27,6 +27,7 @@ import { Button } from "../../ui/Button";
 import { AmbientGlow } from "../../player/AmbientGlow";
 import { useAmbientSettings } from "../../../lib/ambient/useAmbientSettings";
 import { useCueAdjust } from "../../../lib/titles/cueAdjust";
+import { SlowStartNotice } from "./SlowStartNotice";
 import { TitleSourcePane } from "./TitleSourcePane";
 import { extraTrackIndex, OWN_AUDIO, startingExtraTrack, withExtraAudio } from "../../../lib/titles/extraAudio";
 import { useExtraAudio } from "../../../lib/titles/useExtraAudio";
@@ -151,7 +152,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const [extra, setExtra] = useState<number | null>(startingExtra);
   useEffect(() => setExtra(startingExtra), [startingExtra]);
   const extraActive = useExtraAudio(video, extra !== null ? (playback.stream.audioTracks[extra]?.url ?? null) : null, { volume, muted });
-  const { error, retry, tracks: streamTracks, setAudio: setStreamAudio, setSubtitle, qualities, setQuality, position } = useTitlePlayback(video, playback.stream, playback.startAtSec, {
+  const { error, retry, giveUp, slow, tracks: streamTracks, setAudio: setStreamAudio, setSubtitle, qualities, setQuality, position } = useTitlePlayback(video, playback.stream, playback.startAtSec, {
     heard: startingExtra !== null ? (playback.stream.audioTracks[startingExtra]?.lang ?? null) : null,
     audio: playback.audioLang,
     subtitles: playback.subtitleLang,
@@ -522,6 +523,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
       </div>
 
       {state.waiting && !error && !switching ? <BufferingSpinner /> : null}
+      {slow && !error && !switching ? <SlowStartNotice slow={slow} onTryAnother={giveUp} /> : null}
       {showSwitched ? (
         <p role="status" className="absolute left-1/2 top-16 z-30 -translate-x-1/2 rounded-full bg-chrome-black/80 px-3.5 py-1 text-xs font-medium text-chrome-white">
           {getString("titles_player_switched")}

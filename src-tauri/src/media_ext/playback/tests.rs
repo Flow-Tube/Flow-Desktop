@@ -66,10 +66,26 @@ async fn segments_carry_the_stream_headers_and_its_own_user_agent() {
         local_allow(),
         None,
     );
+    assert_eq!(
+        stream_progress(&token),
+        Some(StreamProgress {
+            received: 0,
+            expected: 0
+        })
+    );
     let reply = get(&token, None, Some("bytes=0-3")).await;
     assert_eq!(reply.status, 206);
     assert!(reply.head.contains("Content-Range: bytes 0-3/10"));
     assert_eq!(reply.body, b"\x47abc");
+    // The start watchdog sees what arrived and what the host said was coming.
+    assert_eq!(
+        stream_progress(&token),
+        Some(StreamProgress {
+            received: 4,
+            expected: 4
+        })
+    );
+    assert_eq!(stream_progress("no-such-token"), None);
     // wiremock's header matcher splits on commas, which the browser UA contains.
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests[0].headers.get("user-agent").unwrap(), USER_AGENT);

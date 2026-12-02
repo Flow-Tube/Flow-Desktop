@@ -236,6 +236,51 @@ pub(crate) struct Session {
     pub retag_hev1: bool,
     /// Replies fetched ahead of the player, by address (`warm.rs`).
     warmed: Mutex<HashMap<String, warm::Warm>>,
+    /// Media bytes relayed so far, for the player's start watchdog.
+    pub(crate) progress: Progress,
+}
+
+/// Media bytes a session has relayed, and the sizes its hosts declared for them.
+#[derive(Default)]
+pub(crate) struct Progress {
+    received: std::sync::atomic::AtomicU64,
+    expected: std::sync::atomic::AtomicU64,
+}
+
+/// What a stream has received so far, in bytes; `expected` counts only replies that declared a size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StreamProgress {
+    pub received: u64,
+    pub expected: u64,
+}
+
+impl Progress {
+    pub(crate) fn expect(&self, bytes: u64) {
+        self.expected
+            .fetch_add(bytes, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    pub(crate) fn add(&self, bytes: usize) {
+        self.received
+            .fetch_add(bytes as u64, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn read(&self) -> StreamProgress {
+        StreamProgress {
+            received: self.received.load(std::sync::atomic::Ordering::Relaxed),
+            expected: self.expected.load(std::sync::atomic::Ordering::Relaxed),
+        }
+    }
+}
+
+/// How much of an opened stream has arrived; `None` for streams the relay doesn't count (MKV
+/// remuxes, saved files) and for unknown tokens.
+pub fn stream_progress(token: &str) -> Option<StreamProgress> {
+    match &*get(token)? {
+        Entry::Stream(session) => Some(session.progress.read()),
+        _ => None,
+    }
 }
 
 pub(crate) enum Entry {
@@ -438,6 +483,7 @@ impl Session {
             fallbacks,
             retag_hev1: false,
             warmed: Mutex::new(HashMap::new()),
+            progress: Progress::default(),
         })
     }
 

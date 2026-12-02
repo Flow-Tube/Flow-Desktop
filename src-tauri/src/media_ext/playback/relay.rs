@@ -258,7 +258,7 @@ pub(super) async fn relay_upstream<W: AsyncWrite + Unpin>(
         }
         hls::retag_hev1_init(&mut first);
     }
-    segment(out, response, first, strip, head_only).await
+    segment(out, response, first, strip, head_only, &session.progress).await
 }
 
 /// A playlist (after the hook) or DASH manifest, with its addresses absolute and its hosts learned.
@@ -301,6 +301,7 @@ async fn segment<W: AsyncWrite + Unpin>(
     first: Vec<u8>,
     strip: Option<(usize, &'static str)>,
     head_only: bool,
+    progress: &super::Progress,
 ) -> std::io::Result<()> {
     let status = response.status().as_u16();
     let passed = |name: reqwest::header::HeaderName| {
@@ -340,6 +341,10 @@ async fn segment<W: AsyncWrite + Unpin>(
     if head_only {
         return Ok(());
     }
+    if let Some(length) = length {
+        progress.expect(length);
+    }
+    progress.add(first.len());
     let mut skip = strip.map_or(0, |(skip, _)| skip);
     let mut chunk = first;
     loop {
@@ -352,7 +357,10 @@ async fn segment<W: AsyncWrite + Unpin>(
             out.write_all(&chunk).await?;
         }
         match tokio::time::timeout(STALL_TIMEOUT, response.chunk()).await {
-            Ok(Ok(Some(next))) => chunk = next.to_vec(),
+            Ok(Ok(Some(next))) => {
+                progress.add(next.len());
+                chunk = next.to_vec();
+            }
             // The client sees a short body and retries the segment; there is nothing to resume.
             Ok(Ok(None) | Err(_)) | Err(_) => return Ok(()),
         }

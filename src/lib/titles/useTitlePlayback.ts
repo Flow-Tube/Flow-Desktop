@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Hls from "hls.js";
 
-import type { OpenedStream } from "../api/mediaExt";
+import { streamProgress, type OpenedStream } from "../api/mediaExt";
 import {
   attachDash,
   attachFile,
@@ -13,6 +13,7 @@ import {
   type TrackOption,
 } from "./titleEngines";
 import { followPosition, startPosition, type PlaybackPosition } from "./playbackPosition";
+import { judgeStart } from "./startWatch";
 import { pickSubtitle } from "./titleTracks";
 
 export type { QualityList, QualityOption, TitlePlaybackError, TrackOption } from "./titleEngines";
@@ -32,8 +33,13 @@ export interface TitleTracks {
   subtitleId: string | null;
 }
 
-/** A stream that hasn't shown a frame by then counts as failed, so the next one can be tried. */
-const START_TIMEOUT_MS = 25_000;
+/** A start taking long enough to say so: bytes in so far and the sizes declared, when counted. */
+export interface SlowStart {
+  received: number | null;
+  expected: number | null;
+}
+
+const START_POLL_MS = 1_000;
 const NO_TRACKS: TitleTracks = { audio: [], audioId: null, subtitles: [], subtitleId: null };
 const NO_QUALITIES: QualityList = { options: [], selected: "auto", playing: null };
 
@@ -79,7 +85,9 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
   const [attempt, setAttempt] = useState(0);
   const [tracks, setTracks] = useState<TitleTracks>(NO_TRACKS);
   const [qualities, setQualities] = useState<QualityList>(NO_QUALITIES);
+  const [slow, setSlow] = useState<SlowStart | null>(null);
   const engineRef = useRef<Engine | null>(null);
+  const failRef = useRef<Fail | null>(null);
   const position = useRef<PlaybackPosition>(startPosition(startAtSec));
 
   const setSubtitle = useCallback(
@@ -107,6 +115,7 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
   useEffect(() => {
     if (!video) return;
     setError(null);
+    setSlow(null);
     setTracks(NO_TRACKS);
     setQualities(NO_QUALITIES);
     // A retry resumes where the viewer was, which is the start until playback got there.
@@ -119,6 +128,7 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
       failed = true;
       setError({ kind, detail });
     };
+    failRef.current = fail;
     const changed = () => {
       const engine = engineRef.current;
       if (!engine) return;
@@ -136,13 +146,30 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
 
     // Subtitles are chosen once, when the first frame shows and every track is known.
     const chooseSubtitles = () => {
-      window.clearTimeout(watchdog);
+      window.clearInterval(watchdog);
+      setSlow(null);
       const now = readTracks(video, engine);
       const audioLang = languages.heard ?? now.audio.find((t) => t.id === now.audioId)?.lang ?? stream.audioLangs[0] ?? null;
       const markedDefault = stream.subtitles.findIndex((s) => s.default);
       setSubtitle(pickSubtitle(audioLang, now.subtitles, languages.subtitles, markedDefault >= 0 ? `x${markedDefault}` : null));
     };
-    const watchdog = window.setTimeout(() => fail("network", "no picture after 25 s"), START_TIMEOUT_MS);
+    // A slow stream is given time while its data keeps arriving (`startWatch.ts`).
+    const attached = performance.now();
+    let lastReceived = -1;
+    let lastDataAt = attached;
+    const watch = async () => {
+      const progress = await streamProgress(stream.token).catch(() => null);
+      if (failed || video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return;
+      const now = performance.now();
+      if (progress && progress.received > lastReceived) {
+        lastReceived = progress.received;
+        lastDataAt = now;
+      }
+      const judged = judgeStart({ elapsedMs: now - attached, idleMs: progress ? now - lastDataAt : null });
+      if (judged.verdict === "fail") fail("network", judged.detail);
+      else if (judged.verdict === "slow") setSlow({ received: progress?.received ?? null, expected: progress?.expected || null });
+    };
+    const watchdog = window.setInterval(() => void watch(), START_POLL_MS);
     const onMediaError = () => {
       const code = video.error?.code;
       const decode = code === MediaError.MEDIA_ERR_DECODE || code === MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED;
@@ -152,7 +179,8 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
     // hls.js and dash.js report their own failures; a plain file reports through the element.
     if (stream.kind === "mp4") video.addEventListener("error", onMediaError);
     return () => {
-      window.clearTimeout(watchdog);
+      window.clearInterval(watchdog);
+      failRef.current = null;
       followed.stop();
       video.removeEventListener("loadeddata", chooseSubtitles);
       video.removeEventListener("error", onMediaError);
@@ -163,5 +191,7 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
   }, [video, stream, attempt]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  return { error, retry, tracks, setAudio, setSubtitle, qualities, setQuality, position };
+  // The viewer moves on from a slow start; the player falls back as it does for a failure.
+  const giveUp = useCallback(() => failRef.current?.("network", "the viewer moved on from a slow start"), []);
+  return { error, retry, giveUp, slow, tracks, setAudio, setSubtitle, qualities, setQuality, position };
 }

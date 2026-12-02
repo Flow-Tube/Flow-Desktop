@@ -7,6 +7,7 @@ import { getString } from "../../lib/i18n/index";
 import { SETTINGS } from "../../lib/settings/schema";
 import { continueLine, episodeLabel, progressPercent, seasonProgressLine, timeLeft } from "../../lib/titles/continueCard";
 import { titlePath } from "../../lib/titles/paths";
+import { useSpoilerGuard } from "../../lib/titles/spoilers";
 import { useBoolPref } from "../../lib/usePreference";
 import { useTitlesStore } from "../../store/useTitlesStore";
 import { useTitleWatchStore } from "../../store/useTitleWatchStore";
@@ -14,6 +15,7 @@ import type { MediaMenuAction } from "../ui/MediaMenu";
 import { ShelfActionButton } from "../ui/ShelfActionButton";
 import { ShelfScroller } from "../ui/ShelfScroller";
 import { VideoCard } from "../video/VideoCard";
+import { SpoilerCover } from "./Spoiler";
 
 const CARD_WIDTH = 320;
 /** The middle of a 16:9 thumbnail 280 or 320 wide, below the shelf's top padding. */
@@ -21,11 +23,12 @@ const THUMB_MIDDLE = "top-[91px] md:top-[102px]";
 
 const CHIP = "rounded-md bg-chrome-black/75 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-chrome-white";
 
-function Badges({ item }: { item: ContinueItem }) {
+function Badges({ item, hidden }: { item: ContinueItem; hidden: boolean }) {
   const episode = episodeLabel(item);
   const left = item.upNext ? getString("titles_continue_up_next") : timeLeft(item);
   return (
     <>
+      <SpoilerCover hidden={hidden && item.still !== null} />
       {episode || item.new ? (
         <span className="absolute start-2 top-2 z-10 flex gap-1">
           {episode ? <span className={CHIP}>{episode}</span> : null}
@@ -45,7 +48,9 @@ export function ContinueCard({ item, onChanged, className = "w-[280px] shrink-0 
   const setWatched = useTitlesStore((s) => s.setWatched);
   const loadContinue = useTitlesStore((s) => s.loadContinue);
   const { title } = item;
-  const line = continueLine(item);
+  // An episode not started yet could give the show away; one already started has been seen.
+  const hidden = useSpoilerGuard()(item.mediaId, !item.upNext || item.season === null);
+  const line = continueLine(item, hidden);
   const video = useMemo(
     () => ({
       id: item.mediaId,
@@ -102,7 +107,7 @@ export function ContinueCard({ item, onChanged, className = "w-[280px] shrink-0 
         thumbnailWidth={CARD_WIDTH}
         onPlay={play}
         menuActions={actions}
-        thumbnailOverlay={<Badges item={item} />}
+        thumbnailOverlay={<Badges item={item} hidden={hidden} />}
         reasonLine={seasonProgressLine(item) ?? undefined}
       />
     </div>

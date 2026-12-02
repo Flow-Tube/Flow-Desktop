@@ -25,6 +25,8 @@ describe("continue watching card", () => {
   it("names the episode and how much is left", () => {
     expect(continueLine(item({}))).toContain("S2 E1");
     expect(continueLine(item({}))).toContain("Episode 1");
+    expect(continueLine(item({ episodeName: "The Reveal" }), true)).not.toContain("The Reveal");
+    expect(continueLine(item({ episodeName: "The Reveal" }), true)).toContain("S2 E1");
     expect(timeLeft(item({}))).toBe("31 min left");
     expect(timeLeft(item({ positionMs: 0, durationMs: 7_200_000 }))).toBe("2 h 0 min left");
     expect(Math.round(progressPercent(item({})))).toBe(51);

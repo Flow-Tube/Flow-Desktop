@@ -8,8 +8,10 @@ import { formatAirDate } from "../../lib/titles/format";
 import { useImageFallback } from "../../lib/useImageFallback";
 import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { MediaMenu, type MediaMenuAction } from "../ui/MediaMenu";
+import { useSpoilerGuard } from "../../lib/titles/spoilers";
+import { SpoilerCover, SpoilerText } from "./Spoiler";
 
-function Still({ src, percent }: { src: string | null; percent: number }) {
+function Still({ src, percent, hidden }: { src: string | null; percent: number; hidden: boolean }) {
   const { src: displaySrc, onError } = useImageFallback([src]);
   return (
     <div className="relative aspect-video w-32 shrink-0 overflow-hidden rounded-xl bg-surface-container-high sm:w-44">
@@ -20,6 +22,7 @@ function Still({ src, percent }: { src: string | null; percent: number }) {
           <Tv className="h-6 w-6" />
         </div>
       )}
+      <SpoilerCover hidden={hidden && displaySrc !== null} />
       {percent > 0 ? (
         <span className="absolute inset-x-0 bottom-0 h-1 bg-chrome-white/30" aria-hidden="true">
           <span className="block h-full bg-primary" style={{ width: `${Math.min(100, percent)}%` }} />
@@ -53,6 +56,7 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
     focusRef.current?.scrollIntoView({ block: "center" });
   }, [focusId, episodes]);
   const [menu, setMenu] = useState<{ episode: Episode; anchor: MenuAnchor } | null>(null);
+  const isHidden = useSpoilerGuard();
   const openMenu = (event: MouseEvent<HTMLButtonElement>, episode: Episode) => {
     const rect = event.currentTarget.getBoundingClientRect();
     setMenu((open) => (open?.episode.id === episode.id ? null : { episode, anchor: { top: rect.bottom + 4, ...alignToEnd(rect) } }));
@@ -62,6 +66,7 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
     <ol className="flex flex-col gap-2">
       {episodes.map((episode) => {
         const done = watched.has(episode.id);
+        const hidden = isHidden(episode.id, done);
         const meta = joinIsolated([
           formatAirDate(episode.airDate),
           episode.runtimeMin ? getString("titles_runtime_minutes", episode.runtimeMin) : null,
@@ -72,15 +77,23 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
             ref={episode.id === focusId ? focusRef : undefined}
             className={`surface-panel flex items-start gap-4 rounded-2xl p-3 ${episode.id === focusId ? "ring-2 ring-primary" : ""}`}
           >
-            <Still src={episode.still} percent={progress.get(episode.id) ?? 0} />
+            <Still src={episode.still} percent={progress.get(episode.id) ?? 0} hidden={hidden} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-chrome-neutral-100">
                 <span className="tabular-nums text-chrome-neutral-400">{episode.number}. </span>
-                <bdi>{episode.name || getString("titles_episode_number", episode.number)}</bdi>
+                {hidden ? (
+                  getString("titles_episode_number", episode.number)
+                ) : (
+                  <bdi>{episode.name || getString("titles_episode_number", episode.number)}</bdi>
+                )}
               </p>
               {meta ? <p className="mt-0.5 text-xs tabular-nums text-chrome-neutral-400">{meta}</p> : null}
-              {episode.overview ? (
-                <p dir="auto" className="mt-1 line-clamp-2 text-sm text-chrome-neutral-400">{episode.overview}</p>
+              {episode.overview || (hidden && episode.name) ? (
+                <SpoilerText id={episode.id} hidden={hidden} className="mt-1">
+                  <span dir="auto" className="line-clamp-2 text-sm text-chrome-neutral-400">
+                    {hidden ? joinIsolated([episode.name, episode.overview]) : episode.overview}
+                  </span>
+                </SpoilerText>
               ) : null}
             </div>
             {extraAction?.(episode)}

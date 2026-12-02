@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowDownToLine, Circle, CircleCheck, ListChecks, NotebookPen, Star } from "lucide-react";
+import { ArrowDownToLine, Circle, CircleCheck, EyeOff, ListChecks, NotebookPen, Star } from "lucide-react";
 
 import type { Episode, ShowDetails } from "../../lib/api/titles";
 import { getPlural, getString } from "../../lib/i18n/index";
@@ -20,6 +20,9 @@ import { RateEpisodeDialog } from "./tracker/RateEpisodeDialog";
 import type { MediaMenuAction } from "../ui/MediaMenu";
 import { SkeletonLoader } from "../ui/SkeletonLoader";
 import { episodeId } from "../../lib/titleId";
+import { SETTINGS } from "../../lib/settings/schema";
+import { visibleEpisodes } from "../../lib/titles/spoilers";
+import { useBoolPref } from "../../lib/usePreference";
 
 /** The first regular season, or specials when that is all there is. */
 function firstSeason(show: ShowDetails): number | null {
@@ -38,6 +41,7 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
   const loadProgress = useTitlesStore((s) => s.loadProgress);
   const [rating, setRating] = useState<Episode | null>(null);
   const [logging, setLogging] = useState<Episode | null>(null);
+  const [hideWatched, setHideWatched] = useBoolPref(SETTINGS.TITLES_HIDE_WATCHED, false);
   const watched = useMemo(() => watchedIds(rows), [rows]);
   const progress = useMemo(
     () => new Map((rows ?? []).filter((row) => !row.watched && row.durationMs > 0).map((row) => [row.mediaId, (row.positionMs / row.durationMs) * 100])),
@@ -53,6 +57,7 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
 
   const episodes = season.data?.episodes ?? [];
   const allWatched = episodes.length > 0 && episodes.every((episode) => watched.has(episode.id));
+  const listed = visibleEpisodes(episodes, watched, hideWatched);
   const toggle = (episode: Episode) => void setWatched("tv", show.tmdb, [episode.id], !watched.has(episode.id));
   const detailOf = (episode: Episode) =>
     getString("titles_episode_detail", seasonNumber, episode.number, episode.name || getString("titles_episode_number", episode.number));
@@ -125,6 +130,16 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
                 {getString("titles_download_season", toDownload.length)}
               </Button>
             ) : null}
+            <Button
+              type="button"
+              variant="tonal"
+              aria-pressed={hideWatched}
+              onClick={() => setHideWatched(!hideWatched)}
+              className="focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <EyeOff size={16} className={hideWatched ? "text-primary" : undefined} />
+              {getString("titles_hide_watched")}
+            </Button>
             <WatchedButton
               watched={allWatched}
               onToggle={toggleSeason}
@@ -143,9 +158,11 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
         </div>
       ) : episodes.length === 0 ? (
         <p className="text-sm text-chrome-neutral-400">{getString("titles_no_episodes")}</p>
+      ) : listed.length === 0 ? (
+        <p className="text-sm text-chrome-neutral-400">{getString("titles_season_all_watched_hidden")}</p>
       ) : (
         <EpisodeList
-          episodes={episodes}
+          episodes={listed}
           watched={watched}
           progress={progress}
           onToggle={toggle}

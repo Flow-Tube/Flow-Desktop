@@ -7,10 +7,10 @@ export function episodeLabel(item: Pick<ContinueItem, "season" | "episode">): st
   return item.season !== null && item.episode !== null ? getString("titles_episode_short", item.season, item.episode) : null;
 }
 
-/** The line under the title: the episode and its name, or a movie's year. */
-export function continueLine(item: ContinueItem): string {
+/** The line under the title: the episode and its name (left out to avoid a spoiler), or a movie's year. */
+export function continueLine(item: ContinueItem, hideName = false): string {
   const episode = episodeLabel(item);
-  if (episode) return joinIsolated([episode, item.episodeName]);
+  if (episode) return joinIsolated([episode, hideName ? null : item.episodeName]);
   return joinIsolated([item.title.year ? String(item.title.year) : null, getString("titles_kind_movie")]);
 }
 

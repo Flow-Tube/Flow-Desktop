@@ -220,6 +220,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_titles_enabled", summary: "settings_titles_enabled_desc", keywords: ["movies", "tv", "shows", "series", "tmdb", "watchlist", "beta"] },
     { title: "settings_titles_tmdb_token", summary: "settings_titles_tmdb_token_desc", keywords: ["tmdb", "api key", "token"] },
     { title: "settings_titles_anilist", summary: "settings_titles_anilist_desc", keywords: ["anime", "anilist", "seasonal", "trending", "movies", "tv"] },
+    { title: "settings_titles_spoiler_blur", summary: "settings_titles_spoiler_blur_desc", keywords: ["spoiler", "blur", "episodes", "movies", "tv"] },
     { title: "settings_related_videos", summary: "settings_related_videos_desc" },
     { title: "settings_live_chat", summary: "settings_live_chat_desc" },
     { title: "settings_show_watch_progress", summary: "settings_show_watch_progress_desc", keywords: ["progress bar", "watched"] },

@@ -4671,5 +4671,10 @@
   "titles_list_gone": "This list is gone",
   "titles_list_failed": "Couldn't open this list",
   "titles_list_empty_title": "Nothing in this list",
-  "titles_list_empty_body": "Add titles from their page, a card's menu, or by selecting several in your Library."
+  "titles_list_empty_body": "Add titles from their page, a card's menu, or by selecting several in your Library.",
+  "settings_titles_spoiler_blur": "Hide episode spoilers",
+  "settings_titles_spoiler_blur_desc": "Blurs the title, picture and description of episodes you haven't watched, on show pages, Up next and the player's episode list. Click one to see it.",
+  "titles_spoiler_reveal": "Hidden to avoid spoilers. Click to show",
+  "titles_hide_watched": "Hide watched",
+  "titles_season_all_watched_hidden": "You've watched every episode of this season. Turn off Hide watched to see them."
 }

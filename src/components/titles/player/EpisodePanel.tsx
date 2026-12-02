@@ -8,12 +8,15 @@ import { useSeason, useShow } from "../../../lib/titles/useTitles";
 import { useImageFallback } from "../../../lib/useImageFallback";
 import { titleKey, useTitlesStore, watchedIds } from "../../../store/useTitlesStore";
 import { Select } from "../../ui/Select";
+import { useSpoilerGuard } from "../../../lib/titles/spoilers";
+import { SpoilerCover } from "../Spoiler";
 
-function Still({ src, percent }: { src: string | null; percent: number }) {
+function Still({ src, percent, hidden }: { src: string | null; percent: number; hidden: boolean }) {
   const image = useImageFallback([src]);
   return (
     <span className="relative grid aspect-video w-28 shrink-0 place-items-center overflow-hidden rounded-lg bg-chrome-white/10 text-chrome-white/50">
       {image.src ? <img src={image.src} alt="" loading="lazy" decoding="async" onError={image.onError} className="h-full w-full object-cover" /> : <Tv size={18} />}
+      <SpoilerCover hidden={hidden && image.src !== null} />
       {percent > 0 ? (
         <span className="absolute inset-x-0 bottom-0 h-1 bg-chrome-white/30" aria-hidden="true">
           <span className="block h-full bg-primary" style={{ width: `${Math.min(100, percent)}%` }} />
@@ -42,6 +45,7 @@ export function EpisodePanel({ show, season, episode, onPick, onClose }: Episode
     () => new Map((rows ?? []).filter((r) => !r.watched && r.durationMs > 0).map((r) => [r.mediaId, (r.positionMs / r.durationMs) * 100])),
     [rows],
   );
+  const isHidden = useSpoilerGuard();
   const current = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     current.current?.scrollIntoView({ block: "center" });
@@ -81,6 +85,8 @@ export function EpisodePanel({ show, season, episode, onPick, onClose }: Episode
         {(seasonData.data?.episodes ?? []).map((item) => {
           const playing = picked === season && item.number === episode;
           const done = watched.has(item.id);
+          // Picking an episode here plays it, which shows it anyway; the playing one is never hidden.
+          const hidden = !playing && isHidden(item.id, done);
           return (
             <li key={item.id}>
               <button
@@ -90,11 +96,11 @@ export function EpisodePanel({ show, season, episode, onPick, onClose }: Episode
                 onClick={() => !playing && onPick(picked, item)}
                 className={`flex w-full items-center gap-3 rounded-xl p-1.5 text-start transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${playing ? "bg-chrome-white/15" : "hover:bg-chrome-white/10"}`}
               >
-                <Still src={item.still} percent={playing ? 0 : (progress.get(item.id) ?? 0)} />
+                <Still src={item.still} percent={playing ? 0 : (progress.get(item.id) ?? 0)} hidden={hidden} />
                 <span className="min-w-0 flex-1">
                   <span dir="auto" className="line-clamp-2 text-sm font-medium">
                     <span className="tabular-nums text-chrome-white/60">{item.number}. </span>
-                    {item.name || getString("titles_episode_number", item.number)}
+                    {hidden ? getString("titles_episode_number", item.number) : item.name || getString("titles_episode_number", item.number)}
                   </span>
                   <span className="mt-0.5 flex items-center gap-1.5 text-xs text-chrome-white/60">
                     {playing ? <span className="font-semibold text-primary">{getString("titles_player_playing")}</span> : null}

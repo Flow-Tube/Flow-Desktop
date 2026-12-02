@@ -13,6 +13,7 @@ export function TitlesSettingsGroup() {
   const [enabled, setEnabled] = useBoolPref(SETTINGS.TITLES_ENABLED, false);
   const [savedKey, setSavedKey] = usePreference(SETTINGS.TITLES_TMDB_TOKEN, "");
   const [anilist, setAnilist] = useBoolPref(SETTINGS.TITLES_ANILIST, true);
+  const [spoilers, setSpoilers] = useBoolPref(SETTINGS.TITLES_SPOILER_BLUR, false);
   const [draft, setDraft] = useState(savedKey);
   const hasKey = useTitlesKeyStatus(savedKey);
 
@@ -44,6 +45,9 @@ export function TitlesSettingsGroup() {
       </SettingItem>
       <SettingItem title={getString("settings_titles_anilist")} description={getString("settings_titles_anilist_desc")} disabled={!enabled}>
         <ToggleSwitch checked={anilist} onChange={setAnilist} disabled={!enabled} />
+      </SettingItem>
+      <SettingItem title={getString("settings_titles_spoiler_blur")} description={getString("settings_titles_spoiler_blur_desc")} disabled={!enabled}>
+        <ToggleSwitch checked={spoilers} onChange={setSpoilers} disabled={!enabled} />
       </SettingItem>
       <p className="px-4 pb-3 text-xs text-chrome-neutral-500">{getString("titles_tmdb_attribution")}</p>
     </SettingsGroup>

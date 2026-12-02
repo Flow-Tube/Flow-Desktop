@@ -266,7 +266,7 @@ export default function MusicCollectionPage({ kind }: { kind: CollectionKind }) 
     <div
       ref={scrollRef}
       onScroll={handleScroll}
-      className="h-full min-h-0 overflow-y-auto pb-32"
+      className="h-full min-h-0 overflow-y-auto pb-app-chrome"
     >
       <div
         className={`sticky top-0 z-40 -mb-14 flex h-14 items-center border-b border-outline-soft bg-surface/95 px-8 transition-all duration-200 ease-out ${

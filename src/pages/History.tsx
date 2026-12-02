@@ -167,11 +167,13 @@ export const History: React.FC<HistoryProps> = ({ onPlay }) => {
         </div>,
       );
     }
+    // The list scrolls on its own, so it leaves the room under the player bar itself.
+    items.push(<div key="__bottom_space" aria-hidden className="pb-app-chrome" />);
     return items;
   }, [visibleGroups, filter, expandedGroups, hasMore, loadingMore]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden py-6">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-6">
       <div className="mx-auto w-full shrink-0 px-4 sm:px-6 lg:px-8">
         <header className="flex flex-col gap-5 border-b border-outline-soft pb-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">

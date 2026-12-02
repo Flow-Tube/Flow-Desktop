@@ -110,8 +110,8 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
   }, [highlight, searching]);
 
   return (
-    <div className="mx-auto w-full h-[calc(100vh-64px)] flex">
-      <nav className="w-56 shrink-0 border-e border-outline-soft overflow-y-auto py-6 px-3 flex flex-col gap-1">
+    <div className="mx-auto flex min-h-0 w-full flex-1">
+      <nav className="w-56 shrink-0 border-e border-outline-soft overflow-y-auto pt-6 pb-app-chrome px-3 flex flex-col gap-1">
         <h2 className="text-lg font-bold text-chrome-neutral-100 px-3 mb-4">{getString('settings_title')}</h2>
         {categories.map((cat) => (
           <button
@@ -135,7 +135,7 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
         ))}
       </nav>
 
-      <div ref={paneRef} className="flex-1 overflow-y-auto py-6 ps-10 pe-4">
+      <div ref={paneRef} className="flex-1 overflow-y-auto pt-6 pb-app-chrome ps-10 pe-4">
         {searching ? <SettingsSearchResults results={results} onOpen={openResult} /> : children(activeTab)}
       </div>
     </div>

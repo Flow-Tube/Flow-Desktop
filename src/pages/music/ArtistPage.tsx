@@ -338,7 +338,7 @@ export default function ArtistPage() {
   };
 
   return (
-    <div className="min-h-full bg-[var(--color-background)] pb-32">
+    <div className="min-h-full bg-[var(--color-background)]">
       <ArtistHeroScaffold
         title={header.title}
         thumbnail={header.thumbnail}

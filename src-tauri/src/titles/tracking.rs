@@ -1,6 +1,7 @@
 //! Keeps the tracker in step with the viewer: the changes they make by hand, and the status moves
 //! that playing and marking cause (Q3). Playing a title that isn't tracked yet adds it as
-//! Watching once it has been watched for a while, so Up next and the calendar know it.
+//! Watching once it has been watched for a while, so Up next and the calendar know it. Finishing
+//! or marking a movie or episode writes the diary.
 
 use serde::Deserialize;
 use sqlx::SqlitePool;
@@ -11,6 +12,7 @@ use super::tmdb::Tmdb;
 use super::tracker::{
     Activity, TrackStatus, check_rating, clean_note, ends_show, next_status, owner_of,
 };
+use crate::db::title_diary::{self as diary, DiarySource, NewDiary};
 use crate::db::titles::{self as store, LibraryEntry, SavedProgress};
 use crate::errors::{AppError, AppResult};
 
@@ -20,6 +22,8 @@ const MAX_REWATCHES: u32 = 999;
 /// Played titles adopted into the library per read, so a big history fills in over a few reads.
 const ADOPT_PER_READ: i64 = 40;
 const ADOPT_AT_ONCE: usize = 4;
+/// A second pass over the watched line this soon after a diary line is the same viewing.
+const SAME_VIEWING_MS: i64 = 3 * 3_600_000;
 
 /// One change the viewer makes to a tracked title.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -141,12 +145,12 @@ async fn apply_activity(
     add: bool,
     rewatched_movie: bool,
     now: i64,
-) -> AppResult<()> {
+) -> AppResult<Option<LibraryEntry>> {
     let current = store::library_get(pool, owner).await?;
     let mut next = match &current {
         Some(entry) => entry.clone(),
         None if add => untracked_from_tmdb(tmdb, pool, owner).await?,
-        None => return Ok(()),
+        None => return Ok(None),
     };
     if rewatched_movie && next.status == TrackStatus::Completed {
         next.rewatches = (next.rewatches + 1).min(MAX_REWATCHES);
@@ -159,11 +163,12 @@ async fn apply_activity(
     if current.as_ref() != Some(&next) {
         store::library_put(pool, &next, now).await?;
     }
-    Ok(())
+    Ok(Some(next))
 }
 
 /// After the player saved a position: Plan to watch becomes Watching, the end of a movie or of an
 /// ended show's last episode makes it Completed, and a finished movie seen before counts a rewatch.
+/// Crossing the watched line writes a dated diary line, once per viewing.
 pub async fn after_progress(
     tmdb: &Tmdb,
     pool: &SqlitePool,
@@ -182,7 +187,7 @@ pub async fn after_progress(
     let add = saved.finished_now || position_ms >= ADD_AFTER_MS;
     let rewatched_movie =
         saved.finished_now && saved.was_watched && matches!(id, TitleId::Movie(_));
-    apply_activity(
+    let entry = apply_activity(
         tmdb,
         pool,
         owner_of(id),
@@ -191,10 +196,35 @@ pub async fn after_progress(
         rewatched_movie,
         now,
     )
-    .await
+    .await?;
+    let Some(entry) = entry.filter(|_| saved.finished_now) else {
+        return Ok(());
+    };
+    if diary::diary_logged_since(pool, id, now - SAME_VIEWING_MS).await? {
+        return Ok(());
+    }
+    diary::diary_add(
+        pool,
+        &NewDiary {
+            media: id,
+            title: entry.title,
+            poster: entry.poster,
+            episodes: None,
+            watched_at: Some(now),
+            rewatch: saved.was_watched,
+            rating: None,
+            note: None,
+            source: DiarySource::Play,
+        },
+        now,
+    )
+    .await?;
+    Ok(())
 }
 
-/// After movies or episodes were marked watched by hand: the same moves as finishing them.
+/// After movies or episodes were newly marked watched by hand: the same status moves as finishing
+/// them, and a diary line per title. One mark is dated now; many at once ("I've seen this show")
+/// are one undated line, as their dates aren't known (Q4).
 pub async fn after_marks(
     tmdb: &Tmdb,
     pool: &SqlitePool,
@@ -209,14 +239,19 @@ pub async fn after_marks(
         }
     }
     for owner in owners {
+        let marked: Vec<TitleId> = ids
+            .iter()
+            .copied()
+            .filter(|id| owner_of(*id) == owner)
+            .collect();
         let mut ends_title = false;
-        for id in ids.iter().filter(|id| owner_of(**id) == owner) {
+        for id in &marked {
             if finishes_title(tmdb, pool, *id).await {
                 ends_title = true;
                 break;
             }
         }
-        apply_activity(
+        let Some(entry) = apply_activity(
             tmdb,
             pool,
             owner,
@@ -225,9 +260,54 @@ pub async fn after_marks(
             false,
             now,
         )
-        .await?;
+        .await?
+        else {
+            continue;
+        };
+        let line = match marked.as_slice() {
+            [one] => NewDiary {
+                media: *one,
+                episodes: None,
+                watched_at: Some(now),
+                source: DiarySource::Manual,
+                ..bulk_line(&entry, 0)
+            },
+            many => bulk_line(&entry, many.len()),
+        };
+        diary::diary_add(pool, &line, now).await?;
     }
     Ok(())
+}
+
+/// One undated line for many episodes of a show marked at once.
+fn bulk_line(entry: &LibraryEntry, episodes: usize) -> NewDiary {
+    NewDiary {
+        media: entry.title_id(),
+        title: entry.title.clone(),
+        poster: entry.poster.clone(),
+        episodes: u32::try_from(episodes).ok(),
+        watched_at: None,
+        rewatch: false,
+        rating: None,
+        note: None,
+        source: DiarySource::Bulk,
+    }
+}
+
+/// A line the viewer writes in the diary. A rewatch of a whole movie or show also counts on the
+/// tracked title.
+pub async fn log_watch(pool: &SqlitePool, line: &NewDiary, now: i64) -> AppResult<i64> {
+    let mut tx = pool.begin().await?;
+    if line.rewatch
+        && !matches!(line.media, TitleId::Episode { .. })
+        && let Some(mut entry) = store::library_get(&mut *tx, line.media).await?
+    {
+        entry.rewatches = (entry.rewatches + 1).min(MAX_REWATCHES);
+        store::library_put(&mut *tx, &entry, now).await?;
+    }
+    let id = diary::diary_add(&mut *tx, line, now).await?;
+    tx.commit().await?;
+    Ok(id)
 }
 
 /// Adds titles played before the tracker existed: a watched movie as Completed, the rest as
@@ -423,5 +503,106 @@ mod tests {
             .await
             .unwrap();
         assert!(store::library_get(&pool, id).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn finishing_writes_one_diary_line_per_viewing() {
+        let pool = pool().await;
+        let tmdb = Tmdb::from_settings();
+        store::set_saved(&pool, &matrix(), true, 1).await.unwrap();
+        let id = TitleId::Movie(603);
+        for (position, at) in [(7_500_000, 10), (100_000, 20), (7_600_000, 30)] {
+            let saved = store::save_progress(&pool, id, position, 8_000_000, at)
+                .await
+                .unwrap();
+            after_progress(&tmdb, &pool, id, position, saved, at)
+                .await
+                .unwrap();
+        }
+        // The second pass over the line came within the same viewing.
+        let lines = diary::diary_all(&pool).await.unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(
+            (
+                lines[0].watched_at,
+                lines[0].rewatch,
+                lines[0].title.as_str()
+            ),
+            (Some(10), false, "The Matrix")
+        );
+
+        let later = SAME_VIEWING_MS + 100;
+        store::save_progress(&pool, id, 100_000, 8_000_000, later)
+            .await
+            .unwrap();
+        let again = store::save_progress(&pool, id, 7_600_000, 8_000_000, later + 1)
+            .await
+            .unwrap();
+        after_progress(&tmdb, &pool, id, 7_600_000, again, later + 1)
+            .await
+            .unwrap();
+        let lines = diary::diary_all(&pool).await.unwrap();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[1].rewatch);
+    }
+
+    #[tokio::test]
+    async fn marks_write_a_dated_line_or_one_undated_bulk_line() {
+        let pool = pool().await;
+        let tmdb = Tmdb::from_settings();
+        store::set_saved(&pool, &matrix(), true, 1).await.unwrap();
+        let show = LibraryEntry::untracked(TitleKind::Tv, 1396, "Breaking Bad".into(), None, None);
+        store::set_saved(&pool, &show, true, 1).await.unwrap();
+        after_marks(&tmdb, &pool, &[TitleId::Movie(603)], 5)
+            .await
+            .unwrap();
+        let episodes: Vec<TitleId> = (1..=7)
+            .map(|episode| TitleId::Episode {
+                show: 1396,
+                season: 1,
+                episode,
+            })
+            .collect();
+        after_marks(&tmdb, &pool, &episodes, 6).await.unwrap();
+        let lines = diary::diary_all(&pool).await.unwrap();
+        assert_eq!(
+            lines
+                .iter()
+                .map(|l| (l.media_id.as_str(), l.watched_at, l.episodes, l.source))
+                .collect::<Vec<_>>(),
+            [
+                ("title:m603", Some(5), None, DiarySource::Manual),
+                ("title:t1396", None, Some(7), DiarySource::Bulk),
+            ]
+        );
+        let movie = store::library_get(&pool, TitleId::Movie(603))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(movie.status, TrackStatus::Completed);
+    }
+
+    #[tokio::test]
+    async fn a_logged_rewatch_counts_on_the_title() {
+        let pool = pool().await;
+        store::set_saved(&pool, &matrix(), true, 1).await.unwrap();
+        let line = NewDiary {
+            media: TitleId::Movie(603),
+            title: "The Matrix".into(),
+            poster: None,
+            episodes: None,
+            watched_at: Some(3),
+            rewatch: true,
+            rating: Some(10),
+            note: None,
+            source: DiarySource::Manual,
+        };
+        log_watch(&pool, &line, 4).await.unwrap();
+        let entry = store::library_get(&pool, TitleId::Movie(603))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(entry.rewatches, 1);
+        assert_eq!(diary::diary_all(&pool).await.unwrap()[0].rating, Some(10));
     }
 }

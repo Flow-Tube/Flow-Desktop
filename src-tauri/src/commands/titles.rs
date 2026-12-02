@@ -287,11 +287,13 @@ pub async fn titles_set_watched(
         .map(|id| TitleId::parse(id).ok_or_else(|| AppError::Validation("Invalid title ID".into())))
         .collect::<Result<Vec<_>, _>>()?;
     let now = now_ms();
-    store::set_watched(&pool, &parsed, watched, now).await?;
-    if watched
-        && let Err(error) = tracking::after_marks(&Tmdb::from_settings(), &pool, &parsed, now).await
-    {
-        tracing::warn!(%error, "[titles] moving the status after marking failed");
+    let changed = store::set_watched(&pool, &parsed, watched, now).await?;
+    if !watched {
+        // A mark taken back takes its diary line with it; lines from playing stay.
+        return Ok(crate::db::title_diary::diary_remove_manual(&pool, &changed).await?);
+    }
+    if let Err(error) = tracking::after_marks(&Tmdb::from_settings(), &pool, &changed, now).await {
+        tracing::warn!(%error, "[titles] updating the tracker after marking failed");
     }
     Ok(())
 }

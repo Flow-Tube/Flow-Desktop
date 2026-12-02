@@ -868,6 +868,10 @@ pub fn run() {
             commands::titles::titles_match_anilist,
             commands::title_tracker::titles_track,
             commands::title_tracker::titles_rate_progress,
+            commands::title_tracker::titles_diary,
+            commands::title_tracker::titles_diary_add,
+            commands::title_tracker::titles_diary_edit,
+            commands::title_tracker::titles_diary_remove,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_close_stream,
             #[cfg(feature = "media-ext")]

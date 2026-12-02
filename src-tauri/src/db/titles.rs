@@ -602,17 +602,27 @@ pub async fn set_progress_rating(
     Ok(())
 }
 
-/// Marks movies or episodes watched, or forgets them, in one transaction.
+/// Marks movies or episodes watched, or forgets them, in one transaction. Returns the ones that
+/// weren't watched before.
 pub async fn set_watched(
     pool: &SqlitePool,
     ids: &[TitleId],
     watched: bool,
     now: i64,
-) -> AppResult<()> {
+) -> AppResult<Vec<TitleId>> {
     let mut tx = pool.begin().await?;
+    let mut changed = Vec::new();
     for id in ids {
         let (kind, tmdb, season, episode) = progress_key(*id)?;
         let media_id = id.to_string();
+        let was_watched: Option<bool> =
+            sqlx::query_scalar("SELECT watched FROM title_progress WHERE media_id = ?")
+                .bind(&media_id)
+                .fetch_optional(&mut *tx)
+                .await?;
+        if watched != was_watched.unwrap_or(false) {
+            changed.push(*id);
+        }
         if watched {
             sqlx::query(
                 "INSERT INTO title_progress (media_id, kind, tmdb_id, season, episode, watched, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?) \
@@ -634,7 +644,7 @@ pub async fn set_watched(
         }
     }
     tx.commit().await?;
-    Ok(())
+    Ok(changed)
 }
 
 #[cfg(test)]
@@ -725,7 +735,14 @@ mod tests {
             season: 1,
             episode: n,
         };
-        set_watched(&pool, &[e(1), e(2)], true, 5).await.unwrap();
+        assert_eq!(
+            set_watched(&pool, &[e(1), e(2)], true, 5).await.unwrap(),
+            [e(1), e(2)]
+        );
+        assert_eq!(
+            set_watched(&pool, &[e(1), e(2)], true, 5).await.unwrap(),
+            []
+        );
         set_watched(&pool, &[e(1)], false, 6).await.unwrap();
         set_watched(&pool, &[TitleId::Movie(1399)], true, 5)
             .await

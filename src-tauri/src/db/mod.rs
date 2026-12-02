@@ -24,6 +24,7 @@ pub mod settings;
 #[cfg(feature = "media-ext")]
 pub mod stremio;
 #[cfg(feature = "media-ext")]
+pub mod title_diary;
 pub mod title_downloads;
 pub mod titles;
 pub mod unplayable_videos;

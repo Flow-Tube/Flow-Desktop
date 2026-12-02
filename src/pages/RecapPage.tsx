@@ -5,6 +5,7 @@ import { useSearchParams } from "react-router-dom";
 import { Button } from "../components/ui/Button";
 import { RecapControls } from "../components/recap/RecapControls";
 import { RecapStory } from "../components/recap/story/RecapStory";
+import { TitlesRecapCards } from "../components/recap/TitlesRecapCards";
 import {
   DiscoveriesCard,
   FormatsCard,
@@ -24,11 +25,14 @@ import {
   WeekdayCard,
 } from "../components/recap/RecapOverviewCards";
 import { getString } from "../lib/i18n/index";
-import { dateLabel, isEmptySummary, scopeOf } from "../lib/recap/recapFormat";
+import { ALL_TIME, dateLabel, isEmptySummary, scopeOf } from "../lib/recap/recapFormat";
 import { useRecap, type RecapState } from "../lib/recap/useRecap";
 import { useRecapLinks } from "../lib/recap/useRecapLinks";
 import type { VideoSummary } from "../types/video";
 import { useMusicEnabled } from "../lib/useMusicContent";
+import { SETTINGS } from "../lib/settings/schema";
+import { useBoolPref } from "../lib/usePreference";
+import { useTitlesRecap } from "../lib/titles/useTitles";
 
 function EmptyPanel({ title, body }: { title: string; body?: string }) {
   return (
@@ -56,7 +60,7 @@ function RecapCards({ recap, onPlay }: { recap: RecapState; onPlay: (video: Vide
   const musicEnabled = useMusicEnabled();
   const [storyOpen, setStoryOpen] = useState(false);
   const { summary, period, source, index } = recap;
-  if (!summary || !index) return null;
+  if (!summary || !index || source === "TITLES") return null;
   if (isEmptySummary(summary)) return <EmptyPanel title={getString("recap_period_empty")} />;
 
   const showVideo = source !== "MUSIC" && (summary.video.views > 0 || summary.video.activity.totalMs > 0);
@@ -108,10 +112,45 @@ function RecapCards({ recap, onPlay }: { recap: RecapState; onPlay: (video: Vide
   );
 }
 
+/** Movies & TV for the period picked, with its own months to pick from. */
+function TitlesView({ recap, period }: { recap: RecapState; period: string }) {
+  const titles = useTitlesRecap(period);
+  const months = titles.data?.months ?? [];
+  const controls = (
+    <RecapControls months={months} period={period} source="TITLES" titles onPeriod={recap.selectPeriod} onSource={recap.selectSource} />
+  );
+  if (titles.error && !titles.data) {
+    return (
+      <>
+        {controls}
+        <div className="col-span-12 flex flex-col items-center gap-3 rounded-3xl surface-panel px-6 py-16 text-center">
+          <h2 className="text-base font-medium text-on-surface">{getString("recap_load_failed")}</h2>
+          <Button variant="secondary" size="sm" onClick={titles.reload}>{getString("retry")}</Button>
+        </div>
+      </>
+    );
+  }
+  if (!titles.data) return <LoadingCards />;
+  if (months.length === 0) {
+    return <EmptyPanel title={getString("titles_recap_empty_title")} body={getString("titles_recap_empty_body")} />;
+  }
+  return (
+    <>
+      {controls}
+      {titles.data.activity.totalMs > 0 || titles.data.movies + titles.data.episodes > 0 ? (
+        <TitlesRecapCards recap={titles.data} period={period} />
+      ) : (
+        <EmptyPanel title={getString("recap_period_empty")} />
+      )}
+    </>
+  );
+}
+
 /** What was watched and listened to, month by month. Nothing here uses the network but portraits. */
 export default function RecapPage({ onPlay }: { onPlay: (video: VideoSummary) => void }) {
   const [params] = useSearchParams();
-  const recap = useRecap(params.get("period"));
+  const [titlesOn] = useBoolPref(SETTINGS.TITLES_ENABLED, false);
+  const recap = useRecap(params.get("period"), titlesOn);
   const months = recap.index?.months.map(([month]) => month) ?? [];
   const firstLoad = recap.loading && !recap.summary;
 
@@ -127,16 +166,26 @@ export default function RecapPage({ onPlay }: { onPlay: (video: VideoSummary) =>
             <h2 className="text-base font-medium text-on-surface">{getString("recap_load_failed")}</h2>
             <Button variant="secondary" size="sm" onClick={recap.retry}>{getString("retry")}</Button>
           </div>
-        ) : firstLoad ? (
+        ) : !recap.index ? (
+          <LoadingCards />
+        ) : recap.source === "TITLES" ? (
+          <TitlesView recap={recap} period={recap.period || ALL_TIME} />
+        ) : firstLoad && months.length > 0 ? (
           <LoadingCards />
         ) : months.length === 0 ? (
-          <EmptyPanel title={getString("recap_empty_title")} body={getString("recap_empty_body")} />
+          <>
+            {titlesOn && (
+              <RecapControls months={months} period={ALL_TIME} source={recap.source} titles onPeriod={recap.selectPeriod} onSource={recap.selectSource} />
+            )}
+            <EmptyPanel title={getString("recap_empty_title")} body={getString("recap_empty_body")} />
+          </>
         ) : (
           <>
             <RecapControls
               months={months}
               period={recap.period}
               source={recap.source}
+              titles={titlesOn}
               onPeriod={recap.selectPeriod}
               onSource={recap.selectSource}
             />

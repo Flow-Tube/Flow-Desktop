@@ -1,4 +1,5 @@
 import { invokeBackend } from "./errors";
+import type { ActivityPattern } from "./recap";
 import type { TrackStatus } from "./titleTracker";
 
 export type TitleKind = "movie" | "tv";
@@ -662,4 +663,54 @@ export interface SkipMark {
 
 export function getSkipMarks(id: string, durationMs: number | null): Promise<SkipMark[]> {
   return invokeBackend<SkipMark[]>("titles_skips", { id, durationMs });
+}
+
+/** A row of a Movies & TV recap ranking: a title, a person, a studio or a genre. */
+export interface TitlesRanked {
+  /** `title:m603`, `person:6384`, `company:420`, `network:49`; empty for a genre. */
+  id: string;
+  name: string;
+  image: string | null;
+  count: number;
+  /** A rating, for the top-rated rows. */
+  value: number | null;
+}
+
+export interface TitlesMoment {
+  title: TitlesRanked;
+  at: number;
+  season: number | null;
+  episode: number | null;
+}
+
+/** The Movies & TV part of Recap for one period. */
+export interface TitlesRecap {
+  /** Months with dated watches, newest first. */
+  months: string[];
+  activity: ActivityPattern;
+  previousTotalMs: number | null;
+  movies: number;
+  episodes: number;
+  shows: number;
+  rewatches: number;
+  busiestMonth: [string, number] | null;
+  genres: TitlesRanked[];
+  actors: TitlesRanked[];
+  directors: TitlesRanked[];
+  studios: TitlesRanked[];
+  topTitles: TitlesRanked[];
+  rewatched: TitlesRanked[];
+  finished: TitlesRanked[];
+  binge: { show: TitlesRanked; day: string; episodes: number } | null;
+  first: TitlesMoment | null;
+  last: TitlesMoment | null;
+  /** Out of 10. */
+  averageRating: number | null;
+  rated: number;
+  topRated: TitlesRanked[];
+  differed: { title: TitlesRanked; yours: number; tmdb: number }[];
+}
+
+export function getTitlesRecap(period: string): Promise<TitlesRecap> {
+  return invokeBackend<TitlesRecap>("titles_recap", { period });
 }

@@ -26,6 +26,7 @@ pub mod local_match;
 pub mod media;
 pub mod model;
 pub mod person;
+pub mod recap;
 pub mod search;
 pub mod skips;
 pub mod tmdb;

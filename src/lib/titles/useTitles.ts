@@ -12,6 +12,7 @@ import {
   getPerson,
   getSeason,
   getShow,
+  getTitlesRecap,
   type BrowseGroup,
   type CompanyKind,
   type TitleKind,
@@ -54,6 +55,11 @@ export function useAnimeDetails(kind: TitleKind, tmdb: number, anime: boolean) {
 
 export function useBrands() {
   return useTitleQuery("brands", getBrands);
+}
+
+/** The Movies & TV recap of "2026-11", "2026" or "all"; nothing is asked for `null`. */
+export function useTitlesRecap(period: string | null) {
+  return useTitleQuery(period ? `recap:${period}` : null, () => getTitlesRecap(period ?? ""));
 }
 
 export function useCompany(kind: CompanyKind, id: number | null) {

@@ -344,6 +344,17 @@ pub async fn titles_anime_watch_order(
     Ok(crate::titles::watch_order::watch_order(&Tmdb::from_settings(), &pool, anilist).await?)
 }
 
+/// The Movies & TV part of Recap for "2026-11", "2026" or "all".
+#[tauri::command]
+pub async fn titles_recap(
+    period: String,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<crate::titles::recap::TitlesRecap> {
+    let period = crate::recap::summary::RecapPeriod::parse(&period)
+        .ok_or_else(|| AppError::Validation("Invalid recap period".into()))?;
+    Ok(crate::titles::recap::recap(&Tmdb::from_settings(), &pool, &period).await?)
+}
+
 /// The studios and franchises shelf on the home page.
 #[tauri::command]
 pub async fn titles_brands(

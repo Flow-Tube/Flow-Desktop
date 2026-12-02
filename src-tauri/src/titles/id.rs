@@ -3,7 +3,7 @@
 
 const PREFIX: &str = "title:";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TitleId {
     Movie(u64),
     Show(u64),

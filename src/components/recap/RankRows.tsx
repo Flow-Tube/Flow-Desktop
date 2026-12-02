@@ -25,13 +25,15 @@ interface RankRowsProps {
   portraits?: boolean;
   images?: boolean;
   onOpen?: (item: RankedItem) => void;
+  /** Which rows open; by default Recap's own videos, channels, songs and artists. */
+  canOpen?: (item: RankedItem) => boolean;
 }
 
-export function RankRows({ items, value, portraits = false, images = true, onOpen }: RankRowsProps) {
+export function RankRows({ items, value, portraits = false, images = true, onOpen, canOpen = rankedItemOpens }: RankRowsProps) {
   return (
     <ol className="flex flex-col gap-0.5">
       {items.map((item, index) => {
-        const opens = onOpen && rankedItemOpens(item);
+        const opens = onOpen && canOpen(item);
         const content = (
           <>
             <span className="w-4 shrink-0 text-center text-sm font-semibold tabular-nums text-on-surface-variant">{index + 1}</span>

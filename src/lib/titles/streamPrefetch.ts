@@ -36,7 +36,7 @@ export function prefetchStreams(mediaId: string, options: SearchOptions, startSe
   // The stream autoplay would pick, opened and fetched ahead once the list has settled.
   const warmBest = () => {
     const best = entry.update?.streams[0];
-    if (!cancelled && best && entry.update) warmStreamAhead(entry.update.resolveId, best.id, startSec, options.maxHeight);
+    if (!cancelled && best && entry.update) void warmStreamAhead(entry.update.resolveId, best.id, startSec, options.maxHeight);
   };
   const entry: Prefetch = {
     resolveId: null,

@@ -52,8 +52,15 @@ export function recentSearches(): Promise<SearchReport[]> {
   return invokeBackend("media_ext_recent_searches");
 }
 
-/** Fetches the start of an opened stream ahead of the player, from `startSec`; returns at once. */
-export function warmStream(token: string, startSec: number, maxHeight: number, bandwidthBps: number | null): Promise<void> {
+/** How a warm-up's first segments arrived: within their own playing time, or not. */
+export interface WarmPace {
+  mediaSecs: number;
+  tookSecs: number;
+  keptUp: boolean;
+}
+
+/** Fetches the start of an opened stream ahead of the player, from `startSec`; resolves once it is in or has taken longer than it plays. */
+export function warmStream(token: string, startSec: number, maxHeight: number, bandwidthBps: number | null): Promise<WarmPace | null> {
   return invokeBackend("media_ext_warm", { token, startSec, maxHeight, bandwidthBps });
 }
 

@@ -1,10 +1,12 @@
 //! Fetching the start of a stream before the player asks, so pressing Play shows a picture at once.
 //! The replies are made by the `/mext/` relay itself (hook, header fixes, disguised segments and
 //! all) into memory, and the relay hands each to the player the first time it asks for that
-//! address. A reply still on its way is waited for rather than fetched twice.
+//! address. A reply still on its way is waited for rather than fetched twice. The warm-up also
+//! times the segments, so autoplay can pass over a stream that downloads slower than it plays.
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use futures_util::future::{BoxFuture, FutureExt as _, Shared};
 use reqwest::Url;
@@ -20,6 +22,22 @@ const MAX_WARM: usize = 24;
 const WARM_SEGMENTS: usize = 2;
 /// The player starts on a level that leaves this share of the measured speed free (`bandwidth.ts`).
 const HEADROOM: f64 = 0.7;
+/// Time for connecting and the first byte, on top of the segments' own length.
+const START_ALLOWANCE: Duration = Duration::from_secs(2);
+/// The longest the warm-up waits to judge a stream; its fetches go on when the player asks.
+const MAX_JUDGE: Duration = Duration::from_secs(20);
+
+/// How the warmed segments arrived: within their own playing time (plus a moment to connect), or
+/// not. A stream that misses it downloads slower than it plays.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pace {
+    /// Seconds of media the warmed segments hold.
+    pub media_secs: f64,
+    /// Seconds they took, or the time waited when they missed it.
+    pub took_secs: f64,
+    pub kept_up: bool,
+}
 
 fn key(url: &str) -> Option<String> {
     Url::parse(url).ok().map(|u| u.to_string())
@@ -179,8 +197,10 @@ fn start_variant(
 }
 
 /// What the player fetches from a media playlist to start at `start_sec`: the init section, the
-/// key and the segments from there. Byte-range segments are asked for in pieces and are skipped.
-fn start_of(text: &str, start_sec: f64) -> Vec<String> {
+/// key and the segments from there, and the seconds of media those segments hold. Byte-range
+/// segments are asked for in pieces and are skipped.
+fn start_of(text: &str, start_sec: f64) -> (Vec<String>, f64) {
+    let mut media_secs = 0.0;
     let mut map: Option<String> = None;
     let mut key: Option<String> = None;
     let mut at = 0.0;
@@ -211,6 +231,7 @@ fn start_of(text: &str, start_sec: f64) -> Vec<String> {
                 segments.extend(key.clone());
             }
             segments.push(line.to_string());
+            media_secs += length.max(0.0);
             if segments.len()
                 >= WARM_SEGMENTS + usize::from(map.is_some()) + usize::from(key.is_some())
             {
@@ -218,45 +239,66 @@ fn start_of(text: &str, start_sec: f64) -> Vec<String> {
             }
         }
     }
-    segments
+    (segments, media_secs)
 }
 
-async fn warm_media(entry: &Arc<Entry>, url: &str, start_sec: f64) {
-    let Some(text) = text_of(entry, url).await else {
-        return;
-    };
-    let fetches: Vec<Warm> = start_of(&text, start_sec)
-        .iter()
-        .filter_map(|uri| start(entry, uri))
-        .collect();
-    futures_util::future::join_all(fetches).await;
+/// How long to give segments holding `media_secs` of media before calling them slow.
+fn judge_within(media_secs: f64) -> Duration {
+    Duration::try_from_secs_f64(media_secs.max(0.0))
+        .unwrap_or(MAX_JUDGE)
+        .saturating_add(START_ALLOWANCE)
+        .min(MAX_JUDGE)
+}
+
+/// Warms the start of one media playlist and times it. A stream that misses its time is left
+/// paused, not cancelled: the player picks its fetches up if it plays the stream after all.
+async fn warm_media(entry: &Arc<Entry>, url: &str, start_sec: f64) -> Option<Pace> {
+    let text = text_of(entry, url).await?;
+    let (uris, media_secs) = start_of(&text, start_sec);
+    let fetches: Vec<Warm> = uris.iter().filter_map(|uri| start(entry, uri)).collect();
+    let all = futures_util::future::join_all(fetches);
+    if media_secs <= 0.0 {
+        all.await;
+        return None;
+    }
+    let started = Instant::now();
+    let within = judge_within(media_secs);
+    match tokio::time::timeout(within, all).await {
+        Ok(replies) => replies.iter().all(Option::is_some).then(|| Pace {
+            media_secs,
+            took_secs: started.elapsed().as_secs_f64(),
+            kept_up: true,
+        }),
+        Err(_) => Some(Pace {
+            media_secs,
+            took_secs: within.as_secs_f64(),
+            kept_up: false,
+        }),
+    }
 }
 
 /// Fetches what the player will ask for first: the playlists, then the init section, key and first
-/// segments of the variant and audio it will start on, from `start_sec`.
+/// segments of the variant and audio it will start on, from `start_sec`. Returns how the video's
+/// segments arrived, when there were any to time.
 pub(crate) async fn warm(
     entry: Arc<Entry>,
     start_sec: f64,
     max_height: u32,
     bandwidth: Option<u64>,
-) {
+) -> Option<Pace> {
     let Entry::Stream(session) = &*entry else {
-        return;
+        return None;
     };
     let url = session.url.clone();
-    let Some(text) = text_of(&entry, &url).await else {
-        return;
-    };
+    let text = text_of(&entry, &url).await?;
     if !text.contains("#EXT-X-STREAM-INF") {
         if text.contains("#EXTINF") {
-            warm_media(&entry, &url, start_sec).await;
+            return warm_media(&entry, &url, start_sec).await;
         }
-        return;
+        return None;
     }
     let (variants, audio) = variants(&text);
-    let Some(variant) = start_variant(&variants, max_height, bandwidth) else {
-        return;
-    };
+    let variant = start_variant(&variants, max_height, bandwidth)?;
     let rendition = variant.audio.as_ref().and_then(|group| {
         let in_group: Vec<_> = audio.iter().filter(|(g, _, _)| g == group).collect();
         in_group
@@ -268,7 +310,9 @@ pub(crate) async fn warm(
     let video = warm_media(&entry, &variant.uri, start_sec);
     match rendition {
         Some(audio) => {
-            futures_util::future::join(video, warm_media(&entry, &audio, start_sec)).await;
+            futures_util::future::join(video, warm_media(&entry, &audio, start_sec))
+                .await
+                .0
         }
         None => video.await,
     }
@@ -332,8 +376,9 @@ https://c.tld/s2.m4s
 #EXTINF:6.0,
 https://c.tld/s3.m4s
 ";
+        let (picked, media_secs) = start_of(media, 7.0);
         assert_eq!(
-            start_of(media, 7.0),
+            picked,
             [
                 "https://c.tld/init.mp4",
                 "https://c.tld/key",
@@ -341,7 +386,16 @@ https://c.tld/s3.m4s
                 "https://c.tld/s2.m4s"
             ]
         );
-        assert_eq!(start_of(media, 0.0)[2], "https://c.tld/s0.m4s");
+        assert!((media_secs - 12.0).abs() < 1e-9);
+        assert_eq!(start_of(media, 0.0).0[2], "https://c.tld/s0.m4s");
+    }
+
+    #[test]
+    fn a_stream_gets_its_segments_playing_time_to_arrive() {
+        assert_eq!(judge_within(6.0), Duration::from_secs(8));
+        assert_eq!(judge_within(60.0), MAX_JUDGE);
+        assert_eq!(judge_within(f64::NAN), START_ALLOWANCE);
+        assert_eq!(judge_within(-1.0), START_ALLOWANCE);
     }
 
     #[test]
@@ -371,7 +425,7 @@ https://c.tld/s3.m4s
                 finishes(move || {
                     let (variants, _) = variants(&text);
                     let _ = start_variant(&variants, cap, bps);
-                    let picked = start_of(&text, start);
+                    let (picked, _) = start_of(&text, start);
                     assert!(picked.len() <= WARM_SEGMENTS + 2);
                 });
             }

@@ -371,23 +371,24 @@ pub async fn media_ext_open(
     .map_err(AppError::from)?)
 }
 
-/// Starts fetching the beginning of an opened stream ahead of the player: its playlists and the
-/// first segments of the quality it will start on, from `start_sec`. Returns at once.
-/// Async so it runs on the app's runtime, which the background fetch is spawned on.
+/// Fetches the beginning of an opened stream ahead of the player: its playlists and the first
+/// segments of the quality it will start on, from `start_sec`. Returns once they are in, or once
+/// they have taken longer than they play, with how they arrived.
 #[tauri::command]
-#[allow(clippy::needless_pass_by_value, clippy::unused_async)] // Tauri hands commands owned arguments.
+#[allow(clippy::needless_pass_by_value)] // Tauri hands commands owned arguments.
 pub async fn media_ext_warm(
     token: String,
     start_sec: f64,
     max_height: u32,
     bandwidth_bps: Option<u64>,
-) {
-    crate::media_ext::playback::warm_stream(
+) -> CommandResult<Option<crate::media_ext::playback::warm::Pace>> {
+    Ok(crate::media_ext::playback::warm_stream(
         &token,
         start_sec.max(0.0),
         max_height.clamp(144, 4320),
         bandwidth_bps,
-    );
+    )
+    .await)
 }
 
 /// A stream that failed to play counts against the extension that returned it.

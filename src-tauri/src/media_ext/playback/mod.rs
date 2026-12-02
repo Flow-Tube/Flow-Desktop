@@ -301,10 +301,14 @@ pub(crate) fn get(token: &str) -> Option<Arc<Entry>> {
 
 /// Ends a stream's session, e.g. when the player closes.
 /// Fetches the start of an opened stream in the background (`warm.rs`); an unknown token is ignored.
-pub fn warm_stream(token: &str, start_sec: f64, max_height: u32, bandwidth_bps: Option<u64>) {
-    if let Some(entry) = get(token) {
-        tokio::spawn(warm::warm(entry, start_sec, max_height, bandwidth_bps));
-    }
+pub async fn warm_stream(
+    token: &str,
+    start_sec: f64,
+    max_height: u32,
+    bandwidth_bps: Option<u64>,
+) -> Option<warm::Pace> {
+    let entry = get(token)?;
+    warm::warm(entry, start_sec, max_height, bandwidth_bps).await
 }
 
 pub fn revoke(token: &str) {

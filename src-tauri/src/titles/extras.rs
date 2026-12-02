@@ -66,13 +66,27 @@ pub struct Trailer {
     pub name: String,
 }
 
-/// A subscription service the title streams on in the content country (`JustWatch` data).
+/// A service the title is on in the content country (`JustWatch` data).
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct WatchProvider {
     pub id: u64,
     pub name: String,
     pub logo: Option<String>,
+}
+
+/// Where the title can be watched in the content country, by TMDB's tiers; TMDB's terms ask
+/// for `JustWatch` to be credited wherever this is shown.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct WhereToWatch {
+    /// TMDB's watch page for the title in that country.
+    pub link: Option<String>,
+    pub stream: Vec<WatchProvider>,
+    pub free: Vec<WatchProvider>,
+    pub ads: Vec<WatchProvider>,
+    /// Rent and buy together, a service offering both listed once.
+    pub rent_or_buy: Vec<WatchProvider>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
@@ -91,7 +105,7 @@ pub struct TitleExtras {
     pub revenue: Option<u64>,
     pub collection: Option<Collection>,
     pub keywords: Vec<Keyword>,
-    pub providers: Vec<WatchProvider>,
+    pub watch: WhereToWatch,
     pub similar: Vec<TitleSummary>,
     pub season_count: Option<u32>,
     pub last_air_date: Option<String>,
@@ -248,12 +262,23 @@ pub mod raw {
         #[serde(default)]
         pub provider_name: String,
         pub logo_path: Option<String>,
+        #[serde(default)]
+        pub display_priority: i64,
     }
 
     #[derive(Deserialize, Default)]
     pub struct CountryProviders {
+        pub link: Option<String>,
         #[serde(default)]
         pub flatrate: Vec<Provider>,
+        #[serde(default)]
+        pub free: Vec<Provider>,
+        #[serde(default)]
+        pub ads: Vec<Provider>,
+        #[serde(default)]
+        pub rent: Vec<Provider>,
+        #[serde(default)]
+        pub buy: Vec<Provider>,
     }
 
     #[derive(Deserialize, Default)]
@@ -432,22 +457,11 @@ impl raw::Extras {
                 })
                 .collect()
         };
-        let providers = self
+        let watch = self
             .watch_providers
             .results
             .get(country)
-            .map(|p| {
-                p.flatrate
-                    .iter()
-                    .filter_map(|p| {
-                        Some(WatchProvider {
-                            id: p.provider_id,
-                            name: non_empty(&p.provider_name)?,
-                            logo: image(p.logo_path.as_deref(), "w92"),
-                        })
-                    })
-                    .collect()
-            })
+            .map(where_to_watch)
             .unwrap_or_default();
         TitleExtras {
             cast: self.cast(),
@@ -488,7 +502,7 @@ impl raw::Extras {
                 })
                 .take(KEYWORDS_KEPT)
                 .collect(),
-            providers,
+            watch,
             similar: self
                 .similar
                 .results
@@ -515,6 +529,35 @@ fn crew_rank(job: &str) -> u8 {
         "Producer" | "Executive Producer" => 6,
         "Editor" => 7,
         _ => 9,
+    }
+}
+
+/// TMDB's tiers for one country, each in TMDB's display order, rent and buy merged.
+fn where_to_watch(country: &raw::CountryProviders) -> WhereToWatch {
+    let tier = |lists: &[&Vec<raw::Provider>]| {
+        let mut all: Vec<&raw::Provider> = lists.iter().flat_map(|l| l.iter()).collect();
+        all.sort_by_key(|p| p.display_priority);
+        let mut seen = std::collections::HashSet::new();
+        all.into_iter()
+            .filter(|p| seen.insert(p.provider_id))
+            .filter_map(|p| {
+                Some(WatchProvider {
+                    id: p.provider_id,
+                    name: non_empty(&p.provider_name)?,
+                    logo: image(p.logo_path.as_deref(), "w92"),
+                })
+            })
+            .collect()
+    };
+    WhereToWatch {
+        link: country
+            .link
+            .clone()
+            .filter(|l| l.starts_with("https://www.themoviedb.org/")),
+        stream: tier(&[&country.flatrate]),
+        free: tier(&[&country.free]),
+        ads: tier(&[&country.ads]),
+        rent_or_buy: tier(&[&country.rent, &country.buy]),
     }
 }
 
@@ -557,7 +600,13 @@ mod tests {
             "revenue": 467_000_000u64,
             "belongs_to_collection": {"id": 2344, "name": "The Matrix Collection", "poster_path": "/p.jpg"},
             "keywords": {"keywords": [{"id": 4565, "name": "dystopia"}]},
-            "watch/providers": {"results": {"US": {"flatrate": [{"provider_id": 8, "provider_name": "Netflix", "logo_path": "/n.png"}]}}}
+            "watch/providers": {"results": {"US": {
+                "link": "https://www.themoviedb.org/movie/603-the-matrix/watch?locale=US",
+                "flatrate": [{"provider_id": 8, "provider_name": "Netflix", "logo_path": "/n.png"}],
+                "ads": [{"provider_id": 73, "provider_name": "Tubi", "logo_path": "/t.png"}],
+                "rent": [{"provider_id": 2, "provider_name": "Apple TV", "display_priority": 4}, {"provider_id": 3, "provider_name": "Google Play", "display_priority": 9}],
+                "buy": [{"provider_id": 3, "provider_name": "Google Play", "display_priority": 9}, {"provider_id": 10, "provider_name": "Amazon", "display_priority": 1}]
+            }}}
         }))
         .build(TitleKind::Movie, "en-US", "US");
         assert_eq!(
@@ -583,7 +632,22 @@ mod tests {
         assert_eq!((out.budget, out.revenue), (None, Some(467_000_000)));
         assert_eq!(out.collection.unwrap().id, 2344);
         assert_eq!(out.keywords[0].name, "dystopia");
-        assert_eq!(out.providers[0].name, "Netflix");
+        assert_eq!(out.watch.stream[0].name, "Netflix");
+        assert_eq!(out.watch.ads[0].name, "Tubi");
+        assert!(out.watch.free.is_empty());
+        let rent_or_buy: Vec<&str> = out
+            .watch
+            .rent_or_buy
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect();
+        assert_eq!(rent_or_buy, ["Amazon", "Apple TV", "Google Play"]);
+        assert!(
+            out.watch
+                .link
+                .as_deref()
+                .is_some_and(|l| l.contains("/watch?locale=US"))
+        );
     }
 
     #[test]
@@ -622,7 +686,9 @@ mod tests {
         assert_eq!(out.networks[0].name, "Apple TV");
         assert_eq!(out.keywords[0].name, "office");
         assert_eq!(out.season_count, Some(2));
-        assert!(out.logo.is_none() && out.trailer.is_none() && out.providers.is_empty());
+        assert!(
+            out.logo.is_none() && out.trailer.is_none() && out.watch == WhereToWatch::default()
+        );
     }
 
     #[test]

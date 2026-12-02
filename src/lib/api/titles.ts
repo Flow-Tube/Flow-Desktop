@@ -60,12 +60,29 @@ export interface TitleExtras {
   revenue: number | null;
   collection: { id: number; name: string; poster: string | null; backdrop: string | null } | null;
   keywords: Array<{ id: number; name: string }>;
-  /** Subscription services in the content country (JustWatch). */
-  providers: Company[];
+  /** Where the title can be watched in the content country (JustWatch data). */
+  watch: WhereToWatch;
   similar: TitleSummary[];
   seasonCount: number | null;
   lastAirDate: string | null;
   voteCount: number | null;
+}
+
+/** A service a title is on. */
+export interface WatchProvider {
+  id: number;
+  name: string;
+  logo: string | null;
+}
+
+/** TMDB's where-to-watch tiers for the content country. */
+export interface WhereToWatch {
+  /** TMDB's watch page for the title. */
+  link: string | null;
+  stream: WatchProvider[];
+  free: WatchProvider[];
+  ads: WatchProvider[];
+  rentOrBuy: WatchProvider[];
 }
 
 export interface MovieDetails extends TitleSummary, TitleExtras {

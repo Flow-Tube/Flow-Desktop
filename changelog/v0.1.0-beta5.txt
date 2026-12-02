@@ -182,6 +182,7 @@ MOVIES AND TV
 - Make your own lists of movies and shows in Library > Lists. Add a title from its page, its card menu or by selecting several, put a list in your own order by dragging, and rename or delete it. Lists go into master backups and are never synced.
 - A Hide watched button on a show's episode list keeps only the episodes you haven't seen. A new Hide episode spoilers setting, off by default, blurs the title, picture and description of unwatched episodes until you click one.
 - Adult titles now show in lists, search and anime rows. A new Show adult titles setting, on by default, turns them off. A Maximum age rating setting hides movies above it from movie lists, and hides other titles only where their rating is known.
+- A title page now shows where to watch it in your content country, with the logos of every service TMDB lists: stream, free, free with ads, and rent or buy. A button opens TMDB's page with prices, and the data is credited to JustWatch.
 
 FIXES
 - Keyboard shortcuts now work with an Arabic, Persian, Urdu, Russian, Greek or other non-Latin keyboard layout. K, J, L, M, F, the tab keys and Ctrl or Cmd+K are read by where they sit on the keyboard, as on YouTube.

@@ -4340,7 +4340,6 @@
   "titles_fact_format": "Format",
   "titles_fact_source": "Source",
   "titles_fact_season": "Season",
-  "titles_fact_stream_on": "Streaming on",
   "titles_resume": "Resume",
   "titles_resume_episode": "Resume %s",
   "titles_play_named": "Play %s",
@@ -4684,5 +4683,13 @@
   "settings_titles_max_rating_none": "No limit",
   "titles_above_limit_title": "Above your age limit",
   "titles_above_limit_body": "This title is rated %1$s, above the maximum age rating set in Settings.",
-  "titles_above_limit_show": "Show anyway"
+  "titles_above_limit_show": "Show anyway",
+  "titles_where_to_watch": "Where to watch",
+  "titles_watch_stream": "Stream",
+  "titles_watch_free": "Free",
+  "titles_watch_ads": "Free with ads",
+  "titles_watch_rent_buy": "Rent or buy",
+  "titles_watch_none": "TMDB doesn't list a service for this title in your content country.",
+  "titles_watch_open": "See all options on TMDB",
+  "titles_watch_credit": "Data from JustWatch"
 }

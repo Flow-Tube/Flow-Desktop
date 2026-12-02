@@ -75,7 +75,6 @@ export function titleFacts(title: MovieDetails | ShowDetails, anime: AnimeDetail
     ["titles_fact_format", enumWords(anime?.format ?? null)],
     ["titles_fact_source", enumWords(anime?.source ?? null)],
     ["titles_fact_season", anime?.season && anime.seasonYear ? `${enumWords(anime.season)} ${anime.seasonYear}` : null],
-    ["titles_fact_stream_on", list(title.providers.map((p) => p.name))],
   );
   return rows.filter((row): row is [StringKey, string] => !!row[1]).map(([label, value]) => ({ label: getString(label), value }));
 }

@@ -19,6 +19,7 @@ import { CollectionRow } from "../components/titles/details/CollectionRow";
 import { DetailsHero } from "../components/titles/details/DetailsHero";
 import { KeywordChips } from "../components/titles/details/KeywordChips";
 import { SectionNav, type DetailsSection } from "../components/titles/details/SectionNav";
+import { WhereToWatch } from "../components/titles/details/WhereToWatch";
 import { Button } from "../components/ui/Button";
 import { DetailRows } from "../components/ui/DetailRows";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -116,6 +117,7 @@ function DetailsSectionView({ id, title, anime }: { id: string; title: Details; 
           <DetailRows rows={facts.slice(Math.ceil(facts.length / 2))} />
         </div>
         <div className="col-span-12 flex flex-col gap-6 lg:col-span-5">
+          <WhereToWatch watch={title.watch} />
           <KeywordChips keywords={title.keywords} />
           <ExternalLinks title={title} anime={anime} />
         </div>

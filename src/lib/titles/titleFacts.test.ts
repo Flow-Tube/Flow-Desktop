@@ -15,7 +15,7 @@ const movie = {
     { id: 3, name: "Hans Zimmer", job: "Original Music Composer", department: "Sound", profile: null },
   ],
   companies: [{ id: 1, name: "Legendary Pictures", logo: null }], networks: [], spokenLanguages: ["English"], countries: ["United States of America"],
-  budget: 165_000_000, revenue: null, providers: [], seasonCount: null, lastAirDate: null, voteCount: 12_345,
+  budget: 165_000_000, revenue: null, watch: { link: null, stream: [], free: [], ads: [], rentOrBuy: [] }, seasonCount: null, lastAirDate: null, voteCount: 12_345,
 } as MovieDetails;
 
 describe("titleFacts", () => {

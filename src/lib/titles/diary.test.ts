@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { DiaryEntry } from "../api/titleTracker";
-import { diaryMonths, fromDateInput, toDateInput } from "./diary";
+import { diaryMonths, fromDateInput, ownerIdOf, toDateInput } from "./diary";
 
 const line = (id: number, watchedAt: number | null): DiaryEntry => ({
   id,
@@ -44,5 +44,11 @@ describe("diary", () => {
     expect(toDateInput(ms!)).toBe("2026-03-09");
     expect(fromDateInput("2026-02-31")).toBeNull();
     expect(fromDateInput("")).toBeNull();
+  });
+
+  it("finds the show an episode belongs to", () => {
+    expect(ownerIdOf("title:e127529:2:1")).toBe("title:t127529");
+    expect(ownerIdOf("title:m603")).toBe("title:m603");
+    expect(ownerIdOf("title:t1396")).toBe("title:t1396");
   });
 });

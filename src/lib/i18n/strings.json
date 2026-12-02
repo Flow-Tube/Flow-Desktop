@@ -4578,5 +4578,8 @@
   "titles_diary_failed": "Couldn't load your diary",
   "titles_diary_loading": "Loading more",
   "titles_diary_empty_title": "No watches yet",
-  "titles_diary_empty_body": "Movies and episodes you finish, and watches you log, show up here"
+  "titles_diary_empty_body": "Movies and episodes you finish, and watches you log, show up here",
+  "titles_log_another": "Log another watch",
+  "titles_logged_times_one": "In your diary once",
+  "titles_logged_times_other": "In your diary %d times"
 }

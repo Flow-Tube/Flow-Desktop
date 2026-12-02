@@ -41,3 +41,9 @@ export function fromDateInput(value: string): number | null {
 export function starsOf(rating: number): string {
   return (rating / 2).toLocaleString(undefined, { maximumFractionDigits: 1 });
 }
+
+/** The movie or show a movie, show or episode id belongs to: an episode's show. */
+export function ownerIdOf(mediaId: string): string {
+  const episode = /^title:e(\d+):\d+:\d+$/.exec(mediaId);
+  return episode ? `title:t${episode[1]}` : mediaId;
+}

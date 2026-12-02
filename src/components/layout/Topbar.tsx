@@ -35,6 +35,9 @@ export function Topbar() {
   const sidebarOpen = usesDrawer ? isWatchSidebarOpen : isSidebarExpanded;
   const showAppLogo = useAppSettingsStore((state) => state.values[SETTINGS.SHOW_APP_LOGO_ICON] !== 'false');
   const deepFlowActive = useAppSettingsStore((state) => state.values[SETTINGS.DEEP_FLOW_ACTIVE] === 'true');
+  const showProfile = useAppSettingsStore((state) => state.values[SETTINGS.SHOW_PROFILE_IN_TOP_BAR] !== 'false');
+  // The button is the only sign on screen that Deep Flow is on, so it stays while it is.
+  const showDeepFlow = useAppSettingsStore((state) => state.values[SETTINGS.SHOW_DEEP_FLOW_BUTTON] !== 'false') || deepFlowActive;
   const canGoBack = useTabsStore((state) => activeTab(state).index > 0);
   const tabCount = useTabsStore((state) => state.tabs.length);
   const canGoForward = useTabsStore((state) => {
@@ -108,20 +111,22 @@ export function Topbar() {
       {/* Right */}
       <div {...dragRegion} className="flex items-center gap-2">
         <NotificationsBell />
-        <IconButton
-          onClick={() => {
-            void toggleDeepFlow();
-          }}
-          title={getString(deepFlowActive ? 'deep_flow_topbar_disable' : 'deep_flow_topbar_enable')}
-          aria-pressed={deepFlowActive}
-          className={deepFlowActive ? 'deep-flow-topbar-active' : undefined}
-        >
-          <HatGlasses />
-        </IconButton>
+        {showDeepFlow && (
+          <IconButton
+            onClick={() => {
+              void toggleDeepFlow();
+            }}
+            title={getString(deepFlowActive ? 'deep_flow_topbar_disable' : 'deep_flow_topbar_enable')}
+            aria-pressed={deepFlowActive}
+            className={deepFlowActive ? 'deep-flow-topbar-active' : undefined}
+          >
+            <HatGlasses />
+          </IconButton>
+        )}
         <IconButton onClick={() => navigate('/settings')} title={getString('settings_title')} aria-label={getString('settings_title')}>
           <Settings />
         </IconButton>
-        <ProfileMenuButton />
+        {showProfile && <ProfileMenuButton />}
         {!IS_MACOS_RUNTIME && windowButtons === 'topbar' && (
           <div className="ms-1 border-s border-outline-soft ps-2">
             <WindowButtons variant="topbar" />

@@ -6,6 +6,7 @@ import { SubtitleCustomizer } from "../../player/SubtitleCustomizer";
 import { AmbientModeIcon } from "../../ui/AmbientModeIcon";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { interfaceDir } from "../../../lib/direction";
+import { PLAYER_MENU_ATTR, PLAYER_MENU_OWNER_ATTR } from "../../../lib/playerMenuDismiss";
 import { languageLabel } from "../../../lib/titles/searchFilters";
 import { getString, type StringKey } from "../../../lib/i18n/index";
 import { MOTION_EASE, motionMs } from "../../../lib/motion";
@@ -134,7 +135,7 @@ export function TitleSettingsMenu({
     if (!open) return;
     const away = (event: PointerEvent) => {
       const target = event.target as Element | null;
-      if (!root.current?.contains(target) && !target?.closest("[data-title-menu-owner]")) onClose();
+      if (!root.current?.contains(target) && !target?.closest(`[${PLAYER_MENU_OWNER_ATTR}]`)) onClose();
     };
     window.addEventListener("pointerdown", away);
     return () => window.removeEventListener("pointerdown", away);
@@ -159,6 +160,7 @@ export function TitleSettingsMenu({
   return (
     <div
       ref={root}
+      {...{ [PLAYER_MENU_ATTR]: "" }}
       role="menu"
       aria-label={getString("player_menu_settings")}
       dir={interfaceDir()}

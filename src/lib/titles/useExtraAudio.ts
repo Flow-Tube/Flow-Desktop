@@ -11,8 +11,9 @@ const SYNC_EVERY_MS = 250;
  * (`externalAudioSync.ts`): at most one correction per 1.2 s, and audio ahead of a stuck video is
  * held, not rewound. The rate is written only when the video's speed changes: each write makes the
  * element pause briefly (on macOS as on WebKitGTK), and trimming it to close drift kept the track
- * permanently behind. A jump lands ahead by what the last one took to start playing, so it ends
- * level with the video. Returns whether a track is playing.
+ * permanently behind, so a speed change (as holding the video does twice) lines the track up again
+ * instead. A jump lands ahead by what the last one took to start playing, so it ends level with the
+ * video. Returns whether a track is playing.
  */
 export function useExtraAudio(video: HTMLVideoElement | null, src: string | null, sound: { volume: number; muted: boolean }): boolean {
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -111,7 +112,7 @@ export function useExtraAudio(video: HTMLVideoElement | null, src: string | null
     video.addEventListener("playing", play);
     video.addEventListener("pause", onPause);
     video.addEventListener("seeked", hard);
-    video.addEventListener("ratechange", applyRate);
+    video.addEventListener("ratechange", hard);
     hard();
     const timer = window.setInterval(tick, SYNC_EVERY_MS);
     return () => {
@@ -120,7 +121,7 @@ export function useExtraAudio(video: HTMLVideoElement | null, src: string | null
       video.removeEventListener("playing", play);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("seeked", hard);
-      video.removeEventListener("ratechange", applyRate);
+      video.removeEventListener("ratechange", hard);
       audio.pause();
       audio.removeAttribute("src");
       audio.load();

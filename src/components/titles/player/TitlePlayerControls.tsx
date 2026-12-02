@@ -6,6 +6,7 @@ import { getString } from "../../../lib/i18n/index";
 import { controlsShade, controlsShadeClasses } from "../../../lib/player/controlsShade";
 import { SETTINGS } from "../../../lib/settings/schema";
 import { formatPlayerTime } from "../../../lib/titles/playerTime";
+import { PLAYER_MENU_OWNER_ATTR } from "../../../lib/playerMenuDismiss";
 import type { QualityList, TitleTracks } from "../../../lib/titles/useTitlePlayback";
 import type { TitleVideoState } from "../../../lib/titles/useTitleVideoState";
 import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
@@ -138,7 +139,7 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
               {props.qualities.options.length > 1 ? (
                 <button
                   type="button"
-                  data-title-menu-owner=""
+                  {...{ [PLAYER_MENU_OWNER_ATTR]: "" }}
                   title={getString("player_menu_quality")}
                   onClick={() => toggleMenu("quality")}
                   className="hidden h-7 items-center rounded-full px-2 text-xs font-bold hover:bg-chrome-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex"
@@ -165,7 +166,7 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
               {props.download}
               <button
                 type="button"
-                data-title-menu-owner=""
+                {...{ [PLAYER_MENU_OWNER_ATTR]: "" }}
                 title={getString("player_menu_captions")}
                 aria-label={getString("player_menu_captions")}
                 onClick={() => toggleMenu("subtitles")}
@@ -178,7 +179,7 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
               </button>
               <button
                 type="button"
-                data-title-menu-owner=""
+                {...{ [PLAYER_MENU_OWNER_ATTR]: "" }}
                 title={getString("player_menu_settings")}
                 aria-label={getString("player_menu_settings")}
                 aria-expanded={menu.open}

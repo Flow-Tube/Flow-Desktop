@@ -19,6 +19,10 @@ import { useTitleVideoState } from "../../../lib/titles/useTitleVideoState";
 import { parseEpisodeId } from "../../../lib/titleId";
 import { useBoolPref } from "../../../lib/usePreference";
 import { videoPlayerKeyAction } from "../../../lib/videoPlayerKeys";
+import { useSeekFeedback } from "../../../lib/useSeekFeedback";
+import { useVolumeFeedback } from "../../../lib/useVolumeFeedback";
+import { wheelVolumeChange } from "../../../lib/wheelVolume";
+import { titleDebugInfo } from "../../../lib/titles/titleDebugInfo";
 import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
 import { useTitlePlayerStore, type TitlePlayback } from "../../../store/useTitlePlayerStore";
 import { useTitlesStore } from "../../../store/useTitlesStore";
@@ -40,6 +44,7 @@ import { cueCss } from "../../../lib/titles/cueStyle";
 import { activeMark, useSkipMarks } from "../../../lib/titles/skipMarks";
 import { usePlayerStore } from "../../../store/usePlayerStore";
 import { EpisodePanel } from "./EpisodePanel";
+import { TitleGestures } from "./TitleGestures";
 import { TitlePlayerControls } from "./TitlePlayerControls";
 import { TITLE_SPEEDS, type TitleSettingsPane } from "./TitleSettingsMenu";
 
@@ -270,6 +275,36 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     return () => window.clearTimeout(timer);
   }, [skipped]);
 
+  const { feedback: seekFeedback, show: showSeekFeedback } = useSeekFeedback();
+  const { feedback: volumeFeedback, show: showVolumeFeedback } = useVolumeFeedback();
+  const seekBy = useCallback(
+    (delta: number) => {
+      if (!video) return;
+      seek(video.currentTime + delta);
+      showSeekFeedback(delta > 0 ? "forward" : "backward", Math.abs(delta));
+    },
+    [video, seek, showSeekFeedback],
+  );
+  const wheelVolume = useCallback(
+    (step: -1 | 1) => {
+      const store = useTitlePlayerStore.getState();
+      const change = wheelVolumeChange(store.volume, store.muted, step);
+      if (change.unmute) store.setMuted(false);
+      if (change.volume !== undefined) store.setVolume(change.volume);
+      showVolumeFeedback(change.volume ?? store.volume, change.unmute ? false : store.muted);
+    },
+    [showVolumeFeedback],
+  );
+  const [loop, setLoop] = useState(false);
+  useEffect(() => {
+    if (video) video.loop = loop;
+  }, [video, loop]);
+  // While the right-click menu is open, Escape closes it rather than the player.
+  const contextMenuOpen = useRef(false);
+  const onContextMenuChange = useCallback((open: boolean) => {
+    contextMenuOpen.current = open;
+  }, []);
+
   const togglePip = useCallback(() => {
     if (!video) return;
     if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => undefined);
@@ -342,7 +377,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
       }
       const store = useTitlePlayerStore.getState();
       const action = videoPlayerKeyAction(event);
-      if (!action) return;
+      if (!action || (action.kind === "exit-fullscreen" && contextMenuOpen.current)) return;
       switch (action.kind) {
         case "toggle-play":
           togglePlay();
@@ -462,6 +497,26 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     return () => window.clearTimeout(timer);
   }, [countdown, playNext]);
 
+  const canPip = typeof document !== "undefined" && document.pictureInPictureEnabled;
+  const toggleLoop = useCallback(() => setLoop((on) => !on), []);
+  const toggleEpisodes = useCallback(() => setEpisodesOpen((open) => !open), []);
+  const closeMenu = useCallback(() => setMenu({ open: false, pane: "root" }), []);
+  const openSources = useCallback(() => setMenu({ open: true, pane: "source" }), []);
+  const sourceLabel = playback.saved
+    ? getString("titles_download_source_saved")
+    : (playback.sources.streams.find((s) => playback.sources.resolveId === playback.resolveId && s.id === playback.streamId)?.label ?? playback.stream.label);
+  const debugInfo = useCallback(
+    () =>
+      titleDebugInfo({
+        title: playback.title,
+        detail: playback.detail,
+        mediaId: playback.mediaId,
+        source: sourceLabel,
+        speed: useTitlePlayerStore.getState().speed,
+        video: videoRef.current,
+      }),
+    [playback.title, playback.detail, playback.mediaId, sourceLabel],
+  );
   const fade = cx("transition-opacity duration-200", controls.shown ? "opacity-100" : "opacity-0");
   return (
     <div
@@ -481,8 +536,6 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         autoPlay
         playsInline
         crossOrigin="anonymous"
-        onClick={togglePlay}
-        onDoubleClick={toggleFullscreen}
         className={cx("title-player-video absolute inset-0 h-full w-full", ambient.enabled ? "bg-transparent" : "bg-chrome-black")}
       >
         {playback.stream.subtitles.map((subtitle, index) => (
@@ -505,6 +558,28 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
           />
         ))}
       </video>
+      <TitleGestures
+        videoRef={videoRef}
+        frameName={joinIsolated([playback.title, playback.detail])}
+        playing={state.playing}
+        seekStep={seekStep}
+        seekFeedback={seekFeedback}
+        volumeFeedback={volumeFeedback}
+        seekBy={seekBy}
+        onWheelVolume={wheelVolume}
+        loop={loop}
+        onToggleLoop={toggleLoop}
+        onTogglePlay={togglePlay}
+        onToggleFullscreen={toggleFullscreen}
+        onTogglePip={canPip ? togglePip : null}
+        onRevealControls={revealControls}
+        settingsOpen={menu.open}
+        onCloseSettings={closeMenu}
+        onSwitchSource={playback.saved ? null : openSources}
+        onEpisodes={episode ? toggleEpisodes : null}
+        debugInfo={debugInfo}
+        onContextMenuChange={onContextMenuChange}
+      />
 
       <div className={cx("pointer-events-none absolute inset-x-0 top-0 z-20 bg-gradient-to-b from-chrome-black/60 to-transparent px-3 pb-10 pt-3 sm:px-5", fade)}>
         <div className={cx("flex items-center gap-3", controls.shown && "pointer-events-auto")}>
@@ -545,11 +620,11 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         }}
         onToggleMute={() => useTitlePlayerStore.getState().setMuted(!muted)}
         onNext={playback.next ? playNext : null}
-        onEpisodes={episode ? () => setEpisodesOpen((open) => !open) : null}
+        onEpisodes={episode ? toggleEpisodes : null}
         episodesOpen={episodesOpen}
         fullscreen={fullscreen}
         onToggleFullscreen={toggleFullscreen}
-        onTogglePip={typeof document !== "undefined" && document.pictureInPictureEnabled ? togglePip : null}
+        onTogglePip={canPip ? togglePip : null}
         qualities={qualities}
         onQuality={setQuality}
         tracks={tracks}
@@ -560,9 +635,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         subtitleOffset={subtitleOffset}
         onSubtitleOffset={setSubtitleOffset}
         source={{
-          label: playback.saved
-            ? getString("titles_download_source_saved")
-            : (playback.sources.streams.find((s) => playback.sources.resolveId === playback.resolveId && s.id === playback.streamId)?.label ?? playback.stream.label),
+          label: sourceLabel,
           pane: (
             <TitleSourcePane
               sources={playback.sources}

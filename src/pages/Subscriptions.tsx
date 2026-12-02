@@ -29,6 +29,7 @@ import { useBoolPref, usePreference } from "../lib/usePreference";
 import { useShortsEnabled } from "../lib/useShortsContent";
 import { isVideoOfChannel } from "../lib/subscriptionFeedMerge";
 import { channelsByNewestUpload, sortSubscriptions } from "../lib/subscriptionSort";
+import { unsubscribeWithUndo } from "../lib/subscriptionActions";
 import { pinnedFirst } from "../lib/subscriptionPins";
 import { useSubscriptionOrder } from "../lib/useSubscriptionOrder";
 import { useChannelWatchCountsStore } from "../store/useChannelWatchCountsStore";
@@ -57,7 +58,6 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   const loadSubscriptions = useSubscriptionStore((s) => s.loadSubscriptions);
   const loadSubscriptionGroups = useSubscriptionStore((s) => s.loadSubscriptionGroups);
   const loading = useSubscriptionStore((s) => s.loading);
-  const unsubscribe = useSubscriptionStore((s) => s.unsubscribe);
   const subscribe = useSubscriptionStore((s) => s.subscribe);
   const mergeSubscriptions = useSubscriptionStore((s) => s.mergeSubscriptions);
   const createSubscriptionGroup = useSubscriptionStore((s) => s.createSubscriptionGroup);
@@ -496,7 +496,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
                 channelNotifications={channelNotifications}
                 onSetNotification={setChannelNotification}
                 onOpenChannel={(channel) => navigate(subscriptionRoute(channel))}
-                onUnsubscribe={unsubscribe}
+                onUnsubscribe={(channelId) => void unsubscribeWithUndo(channelId)}
               />
             )}
           </>

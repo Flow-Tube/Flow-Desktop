@@ -3,14 +3,15 @@
 //! Watching once it has been watched for a while, so Up next and the calendar know it. Finishing
 //! or marking a movie or episode writes the diary.
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 
 use super::id::TitleId;
-use super::model::TitleKind;
+use super::model::{ShowDetails, TitleKind};
 use super::tmdb::Tmdb;
 use super::tracker::{
     Activity, TrackStatus, check_rating, clean_note, ends_show, next_status, owner_of,
+    show_has_ended,
 };
 use crate::db::title_diary::{self as diary, DiarySource, NewDiary};
 use crate::db::titles::{self as store, LibraryEntry, SavedProgress};
@@ -291,6 +292,138 @@ fn bulk_line(entry: &LibraryEntry, episodes: usize) -> NewDiary {
         rating: None,
         note: None,
         source: DiarySource::Bulk,
+    }
+}
+
+/// What a bulk mark did, so it can be undone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BulkMark {
+    /// The episodes it marked that weren't watched before.
+    pub ids: Vec<String>,
+    pub diary_id: Option<i64>,
+    /// The show as it was tracked before, or `None` when it wasn't.
+    pub previous: Option<LibraryEntry>,
+    pub show: u64,
+}
+
+const SEASONS_AT_ONCE: usize = 4;
+
+/// The aired episodes of a show up to `up_to` (included), earlier seasons first; every aired
+/// regular episode when `up_to` is `None`. Specials count only when the mark is in specials.
+async fn aired_episodes(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    show: &ShowDetails,
+    up_to: Option<(u32, u32)>,
+) -> AppResult<Vec<TitleId>> {
+    let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let last_aired = show.last_episode.as_ref().map(|e| (e.season, e.episode));
+    let numbers: Vec<u32> = match up_to {
+        Some((0, _)) => vec![0],
+        _ => show
+            .seasons
+            .iter()
+            .filter(|s| s.number > 0 && s.episode_count > 0)
+            .filter(|s| up_to.is_none_or(|(season, _)| s.number <= season))
+            .map(|s| s.number)
+            .collect(),
+    };
+    let seasons = crate::api::http::bounded_join(numbers, SEASONS_AT_ONCE, |number| async move {
+        tmdb.season(pool, show.summary.tmdb, number).await
+    })
+    .await;
+    let mut ids = Vec::new();
+    for season in seasons {
+        let season = season?;
+        for episode in &season.episodes {
+            let at = (season.number, episode.number);
+            let aired = episode
+                .air_date
+                .as_deref()
+                .is_none_or(|d| d <= today.as_str())
+                && (season.number == 0 || last_aired.is_none_or(|last| at <= last));
+            if aired && up_to.is_none_or(|limit| at <= limit) {
+                ids.push(TitleId::Episode {
+                    show: show.summary.tmdb,
+                    season: at.0,
+                    episode: at.1,
+                });
+            }
+        }
+    }
+    ids.sort_by_key(|id| match id {
+        TitleId::Episode {
+            season, episode, ..
+        } => (*season, *episode),
+        _ => (0, 0),
+    });
+    Ok(ids)
+}
+
+/// Marks every aired episode up to `up_to`, or all of them ("I've seen this show"), in one
+/// transaction, with one undated diary line (Q4). The whole show of an ended series is Completed;
+/// a still airing one stays Watching, caught up.
+pub async fn mark_show(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    show: u64,
+    up_to: Option<(u32, u32)>,
+    now: i64,
+) -> AppResult<BulkMark> {
+    let details = tmdb.show(pool, show).await?;
+    let episodes = aired_episodes(tmdb, pool, &details, up_to).await?;
+    let previous = store::library_get(pool, TitleId::Show(show)).await?;
+    let marked = store::set_watched(pool, &episodes, true, now).await?;
+    let last = details.last_episode.as_ref().map(|e| (e.season, e.episode));
+    let ends_title = match up_to {
+        None => show_has_ended(&details.status),
+        Some((season, episode)) => ends_show(&details.status, last, season, episode),
+    };
+    let entry = apply_activity(
+        tmdb,
+        pool,
+        TitleId::Show(show),
+        Activity::Finished { ends_title },
+        true,
+        false,
+        now,
+    )
+    .await?;
+    let diary_id = match entry {
+        Some(entry) if !marked.is_empty() => {
+            Some(diary::diary_add(pool, &bulk_line(&entry, marked.len()), now).await?)
+        }
+        _ => None,
+    };
+    Ok(BulkMark {
+        ids: marked.iter().map(ToString::to_string).collect(),
+        diary_id,
+        previous,
+        show,
+    })
+}
+
+/// Takes a bulk mark back: its episodes, its diary line and the show's status.
+pub async fn undo_mark(pool: &SqlitePool, mark: &BulkMark, now: i64) -> AppResult<()> {
+    let ids = mark
+        .ids
+        .iter()
+        .map(|id| match TitleId::parse(id) {
+            Some(episode @ TitleId::Episode { show, .. }) if show == mark.show => Ok(episode),
+            _ => Err(AppError::Validation("Invalid episode ID".into())),
+        })
+        .collect::<AppResult<Vec<_>>>()?;
+    store::clear_watched(pool, &ids).await?;
+    if let Some(id) = mark.diary_id {
+        diary::diary_remove(pool, id).await?;
+    }
+    match &mark.previous {
+        Some(previous) if previous.title_id() == TitleId::Show(mark.show) => {
+            store::library_put(pool, previous, now).await
+        }
+        Some(_) => Err(AppError::Validation("Invalid title ID".into())),
+        None => store::library_remove(pool, TitleId::Show(mark.show)).await,
     }
 }
 
@@ -604,5 +737,143 @@ mod tests {
             .unwrap();
         assert_eq!(entry.rewatches, 1);
         assert_eq!(diary::diary_all(&pool).await.unwrap()[0].rating, Some(10));
+    }
+
+    async fn show_server(status: &str) -> wiremock::MockServer {
+        use wiremock::matchers::{method, path};
+        use wiremock::{Mock, ResponseTemplate};
+        let server = wiremock::MockServer::start().await;
+        let show = serde_json::json!({
+            "id": 1396, "name": "Breaking Bad", "status": status,
+            "seasons": [
+                {"season_number": 0, "episode_count": 1},
+                {"season_number": 1, "episode_count": 3},
+                {"season_number": 2, "episode_count": 3}
+            ],
+            "last_episode_to_air": {"season_number": 2, "episode_number": 2, "air_date": "2020-01-02"},
+            "next_episode_to_air": {"season_number": 2, "episode_number": 3, "air_date": "2999-01-01"}
+        });
+        Mock::given(method("GET"))
+            .and(path("/tv/1396"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(show))
+            .mount(&server)
+            .await;
+        for season in [1, 2] {
+            let episodes: Vec<_> = (1..=3)
+                .map(|n| {
+                    let air = if season == 2 && n == 3 {
+                        "2999-01-01"
+                    } else {
+                        "2019-01-01"
+                    };
+                    serde_json::json!({"episode_number": n, "air_date": air})
+                })
+                .collect();
+            Mock::given(method("GET"))
+                .and(path(format!("/tv/1396/season/{season}")))
+                .respond_with(ResponseTemplate::new(200).set_body_json(
+                    serde_json::json!({"season_number": season, "episodes": episodes}),
+                ))
+                .mount(&server)
+                .await;
+        }
+        server
+    }
+
+    fn episode(season: u32, episode: u32) -> String {
+        TitleId::Episode {
+            show: 1396,
+            season,
+            episode,
+        }
+        .to_string()
+    }
+
+    #[tokio::test]
+    async fn the_whole_show_is_marked_once_and_undone() {
+        let server = show_server("Returning Series").await;
+        let tmdb = Tmdb::for_tests(server.uri(), Some("tok"));
+        let pool = pool().await;
+        let mark = mark_show(&tmdb, &pool, 1396, None, 10).await.unwrap();
+        // Only aired episodes; specials stay out.
+        assert_eq!(
+            mark.ids,
+            [
+                episode(1, 1),
+                episode(1, 2),
+                episode(1, 3),
+                episode(2, 1),
+                episode(2, 2)
+            ]
+        );
+        let entry = store::library_get(&pool, TitleId::Show(1396))
+            .await
+            .unwrap()
+            .unwrap();
+        // Still airing: Watching, caught up.
+        assert_eq!(entry.status, TrackStatus::Watching);
+        let lines = diary::diary_all(&pool).await.unwrap();
+        assert_eq!(
+            (lines.len(), lines[0].episodes, lines[0].watched_at),
+            (1, Some(5), None)
+        );
+
+        undo_mark(&pool, &mark, 20).await.unwrap();
+        assert!(
+            store::progress_for(&pool, TitleKind::Tv, 1396)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(diary::diary_all(&pool).await.unwrap().is_empty());
+        assert!(
+            store::library_get(&pool, TitleId::Show(1396))
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn up_to_here_includes_earlier_seasons_and_an_ended_shows_end_completes_it() {
+        let server = show_server("Ended").await;
+        let tmdb = Tmdb::for_tests(server.uri(), Some("tok"));
+        let pool = pool().await;
+        store::set_watched(&pool, &[TitleId::parse(&episode(1, 1)).unwrap()], true, 1)
+            .await
+            .unwrap();
+        let mark = mark_show(&tmdb, &pool, 1396, Some((2, 1)), 10)
+            .await
+            .unwrap();
+        assert_eq!(mark.ids, [episode(1, 2), episode(1, 3), episode(2, 1)]);
+        let entry = store::library_get(&pool, TitleId::Show(1396))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(entry.status, TrackStatus::Watching);
+
+        let rest = mark_show(&tmdb, &pool, 1396, Some((2, 2)), 11)
+            .await
+            .unwrap();
+        assert_eq!(rest.ids, [episode(2, 2)]);
+        let entry = store::library_get(&pool, TitleId::Show(1396))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(entry.status, TrackStatus::Completed);
+        // Undo puts back the status it had.
+        undo_mark(&pool, &rest, 12).await.unwrap();
+        let entry = store::library_get(&pool, TitleId::Show(1396))
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(entry.status, TrackStatus::Watching);
+        let forged = BulkMark {
+            ids: vec!["title:e1399:1:1".into()],
+            diary_id: None,
+            previous: None,
+            show: 1396,
+        };
+        assert!(undo_mark(&pool, &forged, 13).await.is_err());
     }
 }

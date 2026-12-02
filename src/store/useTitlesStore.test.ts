@@ -7,10 +7,11 @@ const api = vi.hoisted(() => ({
   setTitlesWatched: vi.fn(),
 }));
 vi.mock("../lib/api/titles", () => api);
-const tracker = vi.hoisted(() => ({ trackTitle: vi.fn(), rateTitleProgress: vi.fn() }));
+const tracker = vi.hoisted(() => ({ trackTitle: vi.fn(), rateTitleProgress: vi.fn(), markShowWatched: vi.fn(), undoBulkMark: vi.fn() }));
 vi.mock("../lib/api/titleTracker", () => tracker);
 
 import { titleKey, useTitlesStore, watchedIds } from "./useTitlesStore";
+import { useUiStore } from "./useUiStore";
 import type { TitleSummary } from "../lib/api/titles";
 
 const matrix: TitleSummary = {
@@ -71,5 +72,19 @@ describe("useTitlesStore", () => {
     tracker.rateTitleProgress.mockRejectedValueOnce(new Error("disk"));
     await useTitlesStore.getState().rateProgress("tv", 1399, "title:e1399:1:1", 3);
     expect(useTitlesStore.getState().progress[titleKey("tv", 1399)]?.[0]?.rating).toBe(7);
+  });
+
+  it("marks a show at once and offers an Undo that takes it back", async () => {
+    const mark = { ids: ["title:e1396:1:1", "title:e1396:1:2"], diaryId: 4, previous: null, show: 1396 };
+    tracker.markShowWatched.mockResolvedValueOnce(mark);
+    tracker.undoBulkMark.mockResolvedValueOnce(undefined);
+    api.getTitleProgress.mockResolvedValue([]);
+    api.getTitleLibrary.mockResolvedValue([]);
+    await useTitlesStore.getState().markShow(1396, { season: 1, episode: 2 });
+    expect(tracker.markShowWatched).toHaveBeenCalledWith(1396, { season: 1, episode: 2 });
+    const toast = useUiStore.getState().toast;
+    expect(toast?.message).toBe("Marked 2 episodes watched");
+    toast?.actions[0]?.onSelect?.();
+    await vi.waitFor(() => expect(tracker.undoBulkMark).toHaveBeenCalledWith(mark));
   });
 });

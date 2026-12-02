@@ -602,6 +602,26 @@ pub async fn set_progress_rating(
     Ok(())
 }
 
+/// Takes the watched mark off, keeping where each was paused; rows with nothing else go.
+pub async fn clear_watched(pool: &SqlitePool, ids: &[TitleId]) -> AppResult<()> {
+    let mut tx = pool.begin().await?;
+    for id in ids {
+        let media_id = id.to_string();
+        sqlx::query("UPDATE title_progress SET watched = 0 WHERE media_id = ?")
+            .bind(&media_id)
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query(
+            "DELETE FROM title_progress WHERE media_id = ? AND position_ms = 0 AND rating IS NULL",
+        )
+        .bind(&media_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
 /// Marks movies or episodes watched, or forgets them, in one transaction. Returns the ones that
 /// weren't watched before.
 pub async fn set_watched(
@@ -766,6 +786,19 @@ mod tests {
                 .unwrap()
                 .len(),
             1
+        );
+        // Clearing keeps where an episode was paused; one with nothing else goes.
+        save_progress(&pool, e(3), 60_000, 3_000_000, 8)
+            .await
+            .unwrap();
+        set_watched(&pool, &[e(3)], true, 9).await.unwrap();
+        clear_watched(&pool, &[e(2), e(3)]).await.unwrap();
+        let rows = progress_for(&pool, TitleKind::Tv, 1399).await.unwrap();
+        assert_eq!(
+            rows.iter()
+                .map(|p| (p.media_id.as_str(), p.watched, p.position_ms))
+                .collect::<Vec<_>>(),
+            [("title:e1399:1:3", false, 60_000)]
         );
         // Nothing of this reaches watch_history.
         let history: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM watch_history")

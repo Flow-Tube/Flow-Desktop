@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkCheck, Check, CircleCheck } from "lucide-react";
+import { Bookmark, BookmarkCheck, Check, CheckCheck, CircleCheck } from "lucide-react";
 
 import type { TitleSummary } from "../../lib/api/titles";
 import { getString } from "../../lib/i18n/index";
@@ -39,6 +39,17 @@ export function WatchedButton({ watched, onToggle, label }: WatchedButtonProps) 
     >
       {watched ? <CircleCheck size={16} className="text-primary" /> : <Check size={16} />}
       {watched ? (label?.on ?? getString("titles_watched")) : (label?.off ?? getString("titles_mark_watched"))}
+    </Button>
+  );
+}
+
+/** Marks every aired episode of a show watched at once, with an Undo. */
+export function SeenShowButton({ tmdb }: { tmdb: number }) {
+  const markShow = useTitlesStore((s) => s.markShow);
+  return (
+    <Button type="button" variant="tonal" onClick={() => void markShow(tmdb, null)} className="focus-visible:ring-2 focus-visible:ring-primary">
+      <CheckCheck size={16} />
+      {getString("titles_seen_show")}
     </Button>
   );
 }

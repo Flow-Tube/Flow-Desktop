@@ -9,12 +9,14 @@ use crate::db::title_diary::{self as diary, DiaryEntry, DiaryKind, DiarySource, 
 use crate::db::titles::{self as store, LibraryEntry};
 use crate::errors::{AppError, ErrorResponse};
 use crate::titles::id::TitleId;
+use crate::titles::tmdb::Tmdb;
 use crate::titles::tracker::clean_note;
-use crate::titles::tracking::{self, TrackChange};
+use crate::titles::tracking::{self, BulkMark, TrackChange};
 
 type CommandResult<T> = Result<T, ErrorResponse>;
 
 const MAX_DIARY_PAGE: u32 = 200;
+const MAX_MARKED_AT_ONCE: usize = 5_000;
 const MAX_TITLE_CHARS: usize = 300;
 const MAX_POSTER_CHARS: usize = 2_048;
 /// A diary date may sit a day ahead, for time zones.
@@ -141,4 +143,37 @@ pub async fn titles_diary_edit(
 #[tauri::command]
 pub async fn titles_diary_remove(id: i64, pool: State<'_, SqlitePool>) -> CommandResult<()> {
     Ok(diary::diary_remove(&*pool, id).await?)
+}
+
+/// An episode to mark up to.
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct EpisodeNumber {
+    season: u32,
+    episode: u32,
+}
+
+/// Marks every aired episode up to one, or the whole show, watched at once.
+#[tauri::command]
+pub async fn titles_mark_show(
+    tmdb: u64,
+    up_to: Option<EpisodeNumber>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<BulkMark> {
+    Ok(tracking::mark_show(
+        &Tmdb::from_settings(),
+        &pool,
+        tmdb,
+        up_to.map(|n| (n.season, n.episode)),
+        now_ms(),
+    )
+    .await?)
+}
+
+/// Takes a bulk mark back, as its Undo.
+#[tauri::command]
+pub async fn titles_undo_mark(mark: BulkMark, pool: State<'_, SqlitePool>) -> CommandResult<()> {
+    if mark.ids.len() > MAX_MARKED_AT_ONCE {
+        return Err(AppError::Validation("Too many episodes at once".into()).into());
+    }
+    Ok(tracking::undo_mark(&pool, &mark, now_ms()).await?)
 }

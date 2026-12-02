@@ -872,6 +872,8 @@ pub fn run() {
             commands::title_tracker::titles_diary_add,
             commands::title_tracker::titles_diary_edit,
             commands::title_tracker::titles_diary_remove,
+            commands::title_tracker::titles_mark_show,
+            commands::title_tracker::titles_undo_mark,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_close_stream,
             #[cfg(feature = "media-ext")]

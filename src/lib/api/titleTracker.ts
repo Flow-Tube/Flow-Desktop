@@ -79,3 +79,20 @@ export function editDiaryLine(id: number, watchedAt: number | null, rating: numb
 export function removeDiaryLine(id: number): Promise<void> {
   return invokeBackend<void>("titles_diary_remove", { id });
 }
+
+/** What a bulk mark did, so its Undo can take it back. */
+export interface BulkMark {
+  ids: string[];
+  diaryId: number | null;
+  previous: LibraryEntry | null;
+  show: number;
+}
+
+/** Marks every aired episode up to one (earlier seasons included), or the whole show when `upTo` is null. */
+export function markShowWatched(tmdb: number, upTo: { season: number; episode: number } | null): Promise<BulkMark> {
+  return invokeBackend<BulkMark>("titles_mark_show", { tmdb, upTo });
+}
+
+export function undoBulkMark(mark: BulkMark): Promise<void> {
+  return invokeBackend<void>("titles_undo_mark", { mark });
+}

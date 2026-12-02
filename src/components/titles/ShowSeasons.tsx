@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowDownToLine } from "lucide-react";
+import { ArrowDownToLine, ListChecks } from "lucide-react";
 
 import type { Episode, ShowDetails } from "../../lib/api/titles";
 import { getPlural, getString } from "../../lib/i18n/index";
@@ -14,7 +14,7 @@ import { EpisodeDownloadButton } from "./downloads/TitleDownloadButton";
 import { Select } from "../ui/Select";
 import { EpisodeList } from "./EpisodeList";
 import { TitlesError } from "./TitleStates";
-import { WatchedButton } from "./TitleActions";
+import { SeenShowButton, WatchedButton } from "./TitleActions";
 import { SkeletonLoader } from "../ui/SkeletonLoader";
 
 /** The first regular season, or specials when that is all there is. */
@@ -30,6 +30,8 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
   const season = useSeason(show.tmdb, seasonNumber);
   const rows = useTitlesStore((s) => s.progress[titleKey("tv", show.tmdb)]);
   const setWatched = useTitlesStore((s) => s.setWatched);
+  const markShow = useTitlesStore((s) => s.markShow);
+  const completed = useTitlesStore((s) => s.library.some((entry) => entry.id === show.id && entry.status === "completed"));
   const watched = useMemo(() => watchedIds(rows), [rows]);
   const progress = useMemo(
     () => new Map((rows ?? []).filter((row) => !row.watched && row.durationMs > 0).map((row) => [row.mediaId, (row.positionMs / row.durationMs) * 100])),
@@ -69,6 +71,14 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
       artwork: show.backdrop ?? show.poster,
       targets: toDownload.map((episode) => episodeTarget(show, seasonNumber, episode, detailOf(episode))),
     });
+  const menuActions = (episode: Episode) => [
+    {
+      id: "up-to-here",
+      label: getString("titles_mark_up_to_here"),
+      icon: <ListChecks size={18} />,
+      onSelect: () => markShow(show.tmdb, { season: seasonNumber, episode: episode.number }),
+    },
+  ];
   const toggleSeason = () => void setWatched("tv", show.tmdb, episodes.map((episode) => episode.id), !allWatched);
   const seasonLabel = (number: number, name: string) =>
     number === 0 ? getString("titles_specials") : name || getString("titles_season_number", number);
@@ -102,6 +112,7 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
               onToggle={toggleSeason}
               label={{ on: getString("titles_season_watched"), off: getString("titles_mark_season_watched") }}
             />
+            {completed ? null : <SeenShowButton tmdb={show.tmdb} />}
           </div>
         ) : null}
       </div>
@@ -122,6 +133,7 @@ export function ShowSeasons({ show, startSeason = null }: { show: ShowDetails; s
           progress={progress}
           onToggle={toggle}
           onPlay={play}
+          menuActions={menuActions}
           extraAction={(episode) => (
             <EpisodeDownloadButton mediaId={episode.id} title={`${show.title} · ${detailOf(episode)}`} onDownload={() => downloadOne(episode)} />
           )}

@@ -13,8 +13,8 @@ import {
   type TitleProgress,
   type TitleSummary,
 } from "../lib/api/titles";
-import { rateTitleProgress, trackTitle, type TrackChange } from "../lib/api/titleTracker";
-import { getString } from "../lib/i18n/index";
+import { markShowWatched, rateTitleProgress, trackTitle, undoBulkMark, type TrackChange } from "../lib/api/titleTracker";
+import { getPlural, getString } from "../lib/i18n/index";
 import { applyTrackChange, untrackedEntry, type TrackableTitle } from "../lib/titles/tracker";
 import { useUiStore } from "./useUiStore";
 
@@ -28,6 +28,8 @@ interface TitlesState {
   toggleSaved: (title: TitleSummary) => Promise<void>;
   /** Changes a title's status, rating, notes or reminder at once, adding it when untracked; goes back if the save fails. */
   track: (title: TrackableTitle, change: TrackChange) => Promise<void>;
+  /** Marks every aired episode up to one, or the whole show when `upTo` is null, with an Undo. */
+  markShow: (tmdb: number, upTo: { season: number; episode: number } | null) => Promise<void>;
   /** Rates one movie or episode at once; goes back if the save fails. */
   rateProgress: (kind: TitleKind, tmdb: number, mediaId: string, rating: number | null) => Promise<void>;
   loadProgress: (kind: TitleKind, tmdb: number) => Promise<void>;
@@ -102,6 +104,29 @@ export const useTitlesStore = create<TitlesState>((set, get) => ({
     } catch (error) {
       set({ library: previous });
       failed(error, "Failed to save the title's tracking");
+    }
+  },
+  markShow: async (tmdb, upTo) => {
+    const reload = () => Promise.all([get().loadProgress("tv", tmdb), get().loadLibrary()]);
+    try {
+      const mark = await markShowWatched(tmdb, upTo);
+      await reload();
+      const toast = useUiStore.getState().showToast;
+      if (mark.ids.length === 0) {
+        toast({ message: getString("titles_marked_nothing") });
+        return;
+      }
+      const undo = async () => {
+        try {
+          await undoBulkMark(mark);
+          await reload();
+        } catch (error) {
+          failed(error, "Failed to undo the marks");
+        }
+      };
+      toast({ message: getPlural("titles_marked_episodes", mark.ids.length), actions: [{ label: getString("undo"), onSelect: () => void undo() }] });
+    } catch (error) {
+      failed(error, "Failed to mark the episodes");
     }
   },
   rateProgress: async (kind, tmdb, mediaId, rating) => {

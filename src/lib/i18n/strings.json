@@ -4532,5 +4532,11 @@
   "titles_player_slow_source": "Slow source, %1$s of %2$s MB loaded",
   "titles_player_slow_source_loaded": "Slow source, %s MB loaded",
   "titles_player_slow_source_waiting": "Slow source, still loading",
-  "titles_player_try_another": "Try another source"
+  "titles_player_try_another": "Try another source",
+  "titles_marked_nothing": "Every aired episode up to there is already watched",
+  "titles_marked_episodes_one": "Marked %d episode watched",
+  "titles_marked_episodes_other": "Marked %d episodes watched",
+  "titles_mark_up_to_here": "Mark everything up to here",
+  "titles_seen_show": "I've seen this show",
+  "titles_episode_options": "More for episode %d"
 }

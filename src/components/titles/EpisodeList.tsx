@@ -1,11 +1,13 @@
-import type { ReactNode } from "react";
-import { CircleCheck, Circle, Play, Tv } from "lucide-react";
+import { useState, type MouseEvent, type ReactNode } from "react";
+import { CircleCheck, Circle, MoreVertical, Play, Tv } from "lucide-react";
 
 import type { Episode } from "../../lib/api/titles";
-import { joinIsolated } from "../../lib/direction";
+import { alignToEnd, joinIsolated } from "../../lib/direction";
 import { getString } from "../../lib/i18n/index";
 import { formatAirDate } from "../../lib/titles/format";
 import { useImageFallback } from "../../lib/useImageFallback";
+import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
+import { MediaMenu, type MediaMenuAction } from "../ui/MediaMenu";
 
 function Still({ src, percent }: { src: string | null; percent: number }) {
   const { src: displaySrc, onError } = useImageFallback([src]);
@@ -36,10 +38,21 @@ interface EpisodeListProps {
   onPlay: (episode: Episode) => void;
   /** An extra button before Play, such as the episode's download. */
   extraAction?: (episode: Episode) => ReactNode;
+  /** The episode's options menu. */
+  menuActions?: (episode: Episode) => MediaMenuAction[];
 }
 
-export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction }: EpisodeListProps) {
+const ROUND_BUTTON =
+  "grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+
+export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction, menuActions }: EpisodeListProps) {
+  const [menu, setMenu] = useState<{ episode: Episode; anchor: MenuAnchor } | null>(null);
+  const openMenu = (event: MouseEvent<HTMLButtonElement>, episode: Episode) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    setMenu((open) => (open?.episode.id === episode.id ? null : { episode, anchor: { top: rect.bottom + 4, ...alignToEnd(rect) } }));
+  };
   return (
+    <>
     <ol className="flex flex-col gap-2">
       {episodes.map((episode) => {
         const done = watched.has(episode.id);
@@ -66,7 +79,7 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
               aria-label={getString("titles_play_episode", episode.number)}
               title={getString("titles_play")}
               onClick={() => onPlay(episode)}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className={ROUND_BUTTON}
             >
               <Play className="h-5 w-5" />
             </button>
@@ -76,13 +89,34 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
               aria-label={getString(done ? "titles_mark_unwatched" : "titles_mark_watched")}
               title={getString(done ? "titles_mark_unwatched" : "titles_mark_watched")}
               onClick={() => onToggle(episode)}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className={ROUND_BUTTON}
             >
               {done ? <CircleCheck className="h-5 w-5 text-primary" /> : <Circle className="h-5 w-5" />}
             </button>
+            {menuActions ? (
+              <button
+                type="button"
+                aria-label={getString("titles_episode_options", episode.number)}
+                aria-haspopup="menu"
+                aria-expanded={menu?.episode.id === episode.id}
+                onClick={(event) => openMenu(event, episode)}
+                className={ROUND_BUTTON}
+              >
+                <MoreVertical className="h-5 w-5" />
+              </button>
+            ) : null}
           </li>
         );
       })}
     </ol>
+    {menu && menuActions ? (
+      <MediaMenu
+        anchor={menu.anchor}
+        onClose={() => setMenu(null)}
+        header={{ title: menu.episode.name || getString("titles_episode_number", menu.episode.number), image: menu.episode.still, imageShape: "landscape" }}
+        actions={menuActions(menu.episode)}
+      />
+    ) : null}
+    </>
   );
 }

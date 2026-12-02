@@ -207,6 +207,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_hover_previews", summary: "settings_hover_previews_desc", keywords: ["hover", "preview", "thumbnail", "storyboard", "frames", "video", "inline", "autoplay"] },
     { title: "settings_home_feed", summary: "settings_home_feed_desc" },
     { title: "settings_app_logo", summary: "settings_app_logo_desc" },
+    { title: "settings_topbar_profile", summary: "settings_topbar_profile_desc", keywords: ["profile", "avatar", "account", "top bar", "header", "hide"] },
+    { title: "settings_topbar_deep_flow", summary: "settings_topbar_deep_flow_desc", keywords: ["deep flow", "incognito", "top bar", "header", "hide"] },
     { title: "settings_shorts_shelf", summary: "settings_shorts_shelf_desc" },
     { title: "settings_home_shorts_shelf", summary: "settings_home_shorts_shelf_desc" },
     { title: "settings_continue_watching", summary: "settings_continue_watching_desc" },

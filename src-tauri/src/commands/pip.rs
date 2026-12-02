@@ -180,6 +180,7 @@ pub async fn open_pip_window<R: Runtime>(
             "Failed to open the pop-out player window: {error}"
         )))
     })?;
+    crate::services::app_icon::apply_to_window(&window);
 
     #[cfg(target_os = "linux")]
     crate::web_process::watch(&window);

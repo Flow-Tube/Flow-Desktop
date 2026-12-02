@@ -66,6 +66,12 @@ pub async fn titles_continue(pool: State<'_, SqlitePool>) -> CommandResult<Vec<C
     Ok(continue_watching::items(&Tmdb::from_settings(), &pool).await?)
 }
 
+/// The next episode of every show the viewer is Watching.
+#[tauri::command]
+pub async fn titles_up_next(pool: State<'_, SqlitePool>) -> CommandResult<Vec<ContinueItem>> {
+    Ok(continue_watching::up_next(&Tmdb::from_settings(), &pool).await?)
+}
+
 /// Takes a title off the continue watching shelf until it is played again.
 #[tauri::command]
 pub async fn titles_dismiss_continue(

@@ -26,3 +26,9 @@ export function timeLeft(item: Pick<ContinueItem, "positionMs" | "durationMs">):
 export function progressPercent(item: Pick<ContinueItem, "positionMs" | "durationMs">): number {
   return item.durationMs > 0 ? Math.min(100, Math.max(0, (item.positionMs / item.durationMs) * 100)) : 0;
 }
+
+/** "4 of 10 in season 2", for an episode of a regular season. */
+export function seasonProgressLine(item: Pick<ContinueItem, "season" | "seasonProgress">): string | null {
+  if (item.season === null || !item.seasonProgress) return null;
+  return getString("titles_season_progress", item.seasonProgress.watched, item.seasonProgress.aired, item.season);
+}

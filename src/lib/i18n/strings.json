@@ -4581,5 +4581,12 @@
   "titles_diary_empty_body": "Movies and episodes you finish, and watches you log, show up here",
   "titles_log_another": "Log another watch",
   "titles_logged_times_one": "In your diary once",
-  "titles_logged_times_other": "In your diary %d times"
+  "titles_logged_times_other": "In your diary %d times",
+  "titles_up_next": "Up next",
+  "titles_up_next_all": "Up next",
+  "titles_season_progress": "%1$d of %2$d in season %3$d",
+  "titles_new_episode": "New",
+  "titles_up_next_empty_title": "Nothing up next",
+  "titles_up_next_empty_body": "Shows you're watching show their next episode here",
+  "titles_up_next_failed": "Couldn't load Up next"
 }

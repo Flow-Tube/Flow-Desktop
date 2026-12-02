@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ContinueItem, TitleSummary } from "../api/titles";
-import { continueLine, progressPercent, timeLeft } from "./continueCard";
+import { continueLine, progressPercent, seasonProgressLine, timeLeft } from "./continueCard";
 
 const show: TitleSummary = { id: "title:t127529", kind: "tv", tmdb: 127529, title: "Bloodhounds", originalTitle: "사냥개들", year: 2023, overview: "", poster: null, backdrop: null, rating: null };
 const item = (over: Partial<ContinueItem>): ContinueItem => ({
@@ -15,6 +15,8 @@ const item = (over: Partial<ContinueItem>): ContinueItem => ({
   positionMs: 1_948_124,
   durationMs: 3_797_719,
   upNext: false,
+  new: false,
+  seasonProgress: null,
   updatedAt: 0,
   ...over,
 });
@@ -36,5 +38,10 @@ describe("continue watching card", () => {
   it("gives a movie its year", () => {
     const movie = item({ season: null, episode: null, episodeName: null, title: { ...show, kind: "movie", year: 2024 } });
     expect(continueLine(movie)).toContain("2024");
+  });
+
+  it("says how far into the season an episode is", () => {
+    expect(seasonProgressLine(item({ seasonProgress: { watched: 4, aired: 10 } }))).toBe("4 of 10 in season 2");
+    expect(seasonProgressLine(item({ seasonProgress: null }))).toBeNull();
   });
 });

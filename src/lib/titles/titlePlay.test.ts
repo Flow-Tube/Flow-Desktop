@@ -7,7 +7,7 @@ const show = { kind: "tv" as const, tmdb: 127529, title: "Bloodhounds", year: 20
 const summary: TitleSummary = { id: "title:t127529", kind: "tv", tmdb: 127529, title: "Bloodhounds", originalTitle: "", year: 2023, overview: "", poster: null, backdrop: null, rating: null };
 const item = (over: Partial<ContinueItem>): ContinueItem => ({
   mediaId: "title:e127529:2:1", title: summary, season: 2, episode: 1, episodeName: null, still: null, runtimeMin: null,
-  positionMs: 1_948_124, durationMs: 3_797_719, upNext: false, updatedAt: 0, ...over,
+  positionMs: 1_948_124, durationMs: 3_797_719, upNext: false, new: false, seasonProgress: null, updatedAt: 0, ...over,
 });
 
 describe("titlePlay", () => {

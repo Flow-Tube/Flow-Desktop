@@ -420,11 +420,20 @@ export interface ContinueItem {
   durationMs: number;
   /** The episode after the one last finished. */
   upNext: boolean;
+  /** An up next episode that aired after the show was last watched. */
+  new: boolean;
+  /** The episode's season: its aired episodes, and how many are watched. */
+  seasonProgress: { watched: number; aired: number } | null;
   updatedAt: number;
 }
 
 export function getContinueWatching(): Promise<ContinueItem[]> {
   return invokeBackend<ContinueItem[]>("titles_continue");
+}
+
+/** The next episode of every show the viewer is Watching, last watched first. */
+export function getUpNext(): Promise<ContinueItem[]> {
+  return invokeBackend<ContinueItem[]>("titles_up_next");
 }
 
 /** Takes a title off the shelf until something of it is played again. */

@@ -5,12 +5,13 @@ import { Check, Info, X } from "lucide-react";
 import type { ContinueItem } from "../../lib/api/titles";
 import { getString } from "../../lib/i18n/index";
 import { SETTINGS } from "../../lib/settings/schema";
-import { continueLine, episodeLabel, progressPercent, timeLeft } from "../../lib/titles/continueCard";
+import { continueLine, episodeLabel, progressPercent, seasonProgressLine, timeLeft } from "../../lib/titles/continueCard";
 import { titlePath } from "../../lib/titles/paths";
 import { useBoolPref } from "../../lib/usePreference";
 import { useTitlesStore } from "../../store/useTitlesStore";
 import { useTitleWatchStore } from "../../store/useTitleWatchStore";
 import type { MediaMenuAction } from "../ui/MediaMenu";
+import { ShelfActionButton } from "../ui/ShelfActionButton";
 import { ShelfScroller } from "../ui/ShelfScroller";
 import { VideoCard } from "../video/VideoCard";
 
@@ -18,19 +19,26 @@ const CARD_WIDTH = 320;
 /** The middle of a 16:9 thumbnail 280 or 320 wide, below the shelf's top padding. */
 const THUMB_MIDDLE = "top-[91px] md:top-[102px]";
 
+const CHIP = "rounded-md bg-chrome-black/75 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-chrome-white";
+
 function Badges({ item }: { item: ContinueItem }) {
   const episode = episodeLabel(item);
   const left = item.upNext ? getString("titles_continue_up_next") : timeLeft(item);
-  const chip = "absolute z-10 rounded-md bg-chrome-black/75 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-chrome-white";
   return (
     <>
-      {episode ? <span className={`${chip} start-2 top-2`}>{episode}</span> : null}
-      {left ? <span className={`${chip} bottom-2.5 end-2`}>{left}</span> : null}
+      {episode || item.new ? (
+        <span className="absolute start-2 top-2 z-10 flex gap-1">
+          {episode ? <span className={CHIP}>{episode}</span> : null}
+          {item.new ? <span className="rounded-md bg-primary px-1.5 py-0.5 text-[11px] font-semibold text-on-primary">{getString("titles_new_episode")}</span> : null}
+        </span>
+      ) : null}
+      {left ? <span className={`absolute bottom-2.5 end-2 z-10 ${CHIP}`}>{left}</span> : null}
     </>
   );
 }
 
-function ContinueCard({ item }: { item: ContinueItem }) {
+/** One movie or episode to go on with; `onChanged` reads the list again after a mark or removal. */
+export function ContinueCard({ item, onChanged, className = "w-[280px] shrink-0 snap-start md:w-[320px]" }: { item: ContinueItem; onChanged?: () => void; className?: string }) {
   const navigate = useNavigate();
   const watch = useTitleWatchStore((s) => s.watch);
   const dismiss = useTitlesStore((s) => s.dismissContinue);
@@ -71,6 +79,7 @@ function ContinueCard({ item }: { item: ContinueItem }) {
       onSelect: async () => {
         await setWatched(title.kind, title.tmdb, [item.mediaId], true);
         await loadContinue();
+        onChanged?.();
       },
     },
     {
@@ -78,11 +87,14 @@ function ContinueCard({ item }: { item: ContinueItem }) {
       label: getString("titles_continue_remove"),
       icon: <X size={18} />,
       danger: true,
-      onSelect: () => dismiss(item),
+      onSelect: async () => {
+        await dismiss(item);
+        onChanged?.();
+      },
     },
   ];
   return (
-    <div className="w-[280px] shrink-0 snap-start md:w-[320px]">
+    <div className={className}>
       <VideoCard
         video={video}
         variant={item.upNext ? "default" : "continue"}
@@ -91,6 +103,7 @@ function ContinueCard({ item }: { item: ContinueItem }) {
         onPlay={play}
         menuActions={actions}
         thumbnailOverlay={<Badges item={item} />}
+        reasonLine={seasonProgressLine(item) ?? undefined}
       />
     </div>
   );
@@ -101,6 +114,7 @@ function ContinueCard({ item }: { item: ContinueItem }) {
  * a card plays it from where it stopped. Follows the same Continue watching switch.
  */
 export function ContinueWatchingShelf() {
+  const navigate = useNavigate();
   const [enabled] = useBoolPref(SETTINGS.CONTINUE_WATCHING_ENABLED, true);
   const items = useTitlesStore((s) => s.continueItems);
   const load = useTitlesStore((s) => s.loadContinue);
@@ -112,7 +126,10 @@ export function ContinueWatchingShelf() {
   if (!enabled || !items || items.length === 0) return null;
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_row_continue")}</h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_row_continue")}</h2>
+        <ShelfActionButton label={getString("titles_up_next_all")} onClick={() => navigate("/titles/up-next")} />
+      </div>
       <ShelfScroller navTopClassName={THUMB_MIDDLE} className="hide-scrollbar -mx-3 -mt-2 flex snap-x scroll-px-3 gap-4 px-3 pb-3 pt-3">
         {items.map((item) => (
           <ContinueCard key={item.title.id} item={item} />

@@ -66,26 +66,50 @@ fn is_lang_part(part: &str) -> bool {
         || ((2..=3).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_lowercase()))
 }
 
-/// The audio files saved beside `file`, with their languages.
-pub fn beside(file: &Path) -> Vec<(String, PathBuf)> {
-    let (Some(dir), Some(stem)) = (file.parent(), file.file_stem().and_then(|s| s.to_str())) else {
+/// Audio files named after `stem` (a path without its extension): `(lang, path, finished)`,
+/// where unfinished ones end in the part suffix.
+fn named_after(stem: &Path) -> Vec<(String, PathBuf, bool)> {
+    let (Some(dir), Some(stem)) = (stem.parent(), stem.file_name().and_then(|s| s.to_str())) else {
         return Vec::new();
     };
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
-    let mut found: Vec<(String, PathBuf)> = entries
+    let mut found: Vec<(String, PathBuf, bool)> = entries
         .filter_map(Result::ok)
         .filter_map(|entry| {
             let name = entry.file_name().into_string().ok()?;
             let rest = name.strip_prefix(stem)?.strip_prefix('.')?;
+            let (rest, finished) = match rest.strip_suffix(paths::PART_SUFFIX) {
+                Some(part) => (part.strip_suffix('.')?, false),
+                None => (rest, true),
+            };
             let (lang, ext) = rest.split_once('.')?;
             let audio = AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str());
-            (audio && is_lang_part(lang)).then(|| (lang.to_string(), entry.path()))
+            (audio && is_lang_part(lang)).then(|| (lang.to_string(), entry.path(), finished))
         })
         .collect();
     found.sort();
     found
+}
+
+/// The audio files saved beside `file`, with their languages.
+pub fn beside(file: &Path) -> Vec<(String, PathBuf)> {
+    named_after(&file.with_extension(""))
+        .into_iter()
+        .filter(|(_, _, finished)| *finished)
+        .map(|(lang, path, _)| (lang, path))
+        .collect()
+}
+
+/// Removes what a stopped download saved beside `stem`: half-saved audio always, finished audio
+/// unless it is in `keep`, the language a saved copy under the same name plays with it.
+pub async fn remove_after_cancel(stem: &Path, keep: Option<&str>) {
+    for (lang, path, finished) in named_after(stem) {
+        if !finished || keep != Some(lang.as_str()) {
+            let _ = tokio::fs::remove_file(path).await;
+        }
+    }
 }
 
 /// A sidecar keeps no resume state of its own: its part file is the state.
@@ -208,6 +232,7 @@ mod tests {
             "T (1999).en.srt",
             "T (1999).it.m4a",
             "T (1999).Part2.mp3",
+            "T (1999).fr.mp3.flowtitlepart",
             "Other.en.mp3",
         ] {
             std::fs::write(dir.join(name), b"x").unwrap();
@@ -217,6 +242,18 @@ mod tests {
             .map(|(l, _)| l)
             .collect();
         assert_eq!(found, ["en", "it"]);
+        let all: Vec<(String, bool)> = named_after(&dir.join("T (1999)"))
+            .into_iter()
+            .map(|(l, _, done)| (l, done))
+            .collect();
+        assert_eq!(
+            all,
+            [
+                ("en".into(), true),
+                ("fr".into(), false),
+                ("it".into(), true)
+            ]
+        );
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

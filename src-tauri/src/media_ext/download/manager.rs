@@ -198,6 +198,8 @@ impl TitleDownloads {
             }
             Err(Failure::Stopped(Stop::Cancelled)) => {
                 remove_part(&stem).await;
+                let kept = saved_audio_at(pool, &request.media_id, &stem).await;
+                sidecar::remove_after_cancel(&stem, kept.as_deref()).await;
                 let _ = store::delete_job(pool, &id).await;
                 self.emit(&env.app, progress(&id, &request, Status::Cancelled, None));
             }
@@ -675,9 +677,16 @@ impl TitleDownloads {
             .ok()
             .and_then(|jobs| jobs.into_iter().find(|j| j.id == id))
         {
-            remove_part(Path::new(&row.file_path)).await;
+            let stem = Path::new(&row.file_path);
+            remove_part(stem).await;
+            let request = serde_json::from_str::<DownloadRequest>(&row.request_json).ok();
+            let kept = match &request {
+                Some(request) => saved_audio_at(&env.pool, &request.media_id, stem).await,
+                None => None,
+            };
+            sidecar::remove_after_cancel(stem, kept.as_deref()).await;
             let _ = store::delete_job(&env.pool, id).await;
-            if let Ok(request) = serde_json::from_str::<DownloadRequest>(&row.request_json) {
+            if let Some(request) = request {
                 self.emit(&env.app, progress(id, &request, Status::Cancelled, None));
             }
         }
@@ -724,6 +733,15 @@ async fn finalize(part: &Path, final_path: &Path) -> Result<(), Failure> {
     Err(Failure::Disk(
         last.map_or_else(String::new, |e| e.to_string()),
     ))
+}
+
+/// The audio language of the title's saved copy when it lives under `stem`: an audio file in it
+/// beside that copy is in use.
+async fn saved_audio_at(pool: &sqlx::SqlitePool, media_id: &str, stem: &Path) -> Option<String> {
+    let saved = store::get(pool, media_id).await.ok()??;
+    (Path::new(&saved.file_path).with_extension("") == stem)
+        .then_some(saved.audio_lang)
+        .flatten()
 }
 
 async fn remove_part(stem: &Path) {

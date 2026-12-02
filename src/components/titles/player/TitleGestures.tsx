@@ -1,9 +1,11 @@
 import { useCallback, type RefObject } from "react";
-import { Bug, Camera, ImageDown, ListVideo, Repeat1, Server } from "lucide-react";
+import { Bug, Camera, ImageDown, ListVideo, Repeat1, RotateCcw, Server, ZoomIn, ZoomOut } from "lucide-react";
 
 import { copyText } from "../../../lib/clipboard";
 import { useTrackpadGesturesEnabled } from "../../../lib/gestures/trackpadGestures";
 import { getString } from "../../../lib/i18n/index";
+import type { VideoZoom } from "../../../lib/player/useVideoZoom";
+import { ZOOM_STEP } from "../../../lib/player/videoZoom";
 import { playerWheelAction } from "../../../lib/player/wheelAction";
 import { longPressRate } from "../../../lib/pointerGesture";
 import type { SeekFeedback } from "../../../lib/seekFeedback";
@@ -38,6 +40,8 @@ export interface TitleGesturesProps {
   /** Opens the episode list; null for a movie. */
   onEpisodes: (() => void) | null;
   debugInfo: () => string;
+  /** Free zoom and pan, as in the YouTube player. */
+  zoom: VideoZoom;
   onContextMenuChange: (open: boolean) => void;
 }
 
@@ -48,7 +52,7 @@ const NOTHING = () => undefined;
  * settings, with a right-click menu of this player's own: nothing in it leads back to YouTube.
  */
 export function TitleGestures(props: TitleGesturesProps) {
-  const { videoRef, frameName, onSwitchSource, onEpisodes, debugInfo } = props;
+  const { videoRef, frameName, onSwitchSource, onEpisodes, debugInfo, zoom } = props;
   const speed = useTitlePlayerStore((s) => s.speed);
   const longPress = useAppSettingsStore((s) => longPressRate(s.values[SETTINGS.LONG_PRESS_PLAYBACK_SPEED] ?? "2.0"));
   const doubleClickSeek = useAppSettingsStore((s) => s.values[SETTINGS.DOUBLE_CLICK_SEEK_ENABLED] !== "false");
@@ -69,8 +73,18 @@ export function TitleGestures(props: TitleGesturesProps) {
         ...(onEpisodes ? [{ label: getString("titles_player_episodes"), icon: <ListVideo size={18} />, action: onEpisodes }] : []),
       ],
       [
-        { label: getString("player_menu_copy_frame"), icon: <Camera size={18} />, action: () => copyVideoFrame(videoRef.current, null, say) },
-        { label: getString("player_menu_save_frame"), icon: <ImageDown size={18} />, action: () => saveVideoFrame(videoRef.current, null, frameName, say) },
+        { label: getString("player_menu_zoom_in"), icon: <ZoomIn size={18} />, action: () => zoom.zoomBy(ZOOM_STEP) },
+        ...(zoom.zoomed
+          ? [
+              { label: getString("player_menu_zoom_out"), icon: <ZoomOut size={18} />, action: () => zoom.zoomBy(1 / ZOOM_STEP) },
+              { label: getString("player_menu_zoom_reset"), icon: <RotateCcw size={18} />, action: zoom.reset },
+            ]
+          : []),
+      ],
+      // A zoomed video copies and saves the part on screen.
+      [
+        { label: getString("player_menu_copy_frame"), icon: <Camera size={18} />, action: () => copyVideoFrame(videoRef.current, zoom.visibleRect(), say) },
+        { label: getString("player_menu_save_frame"), icon: <ImageDown size={18} />, action: () => saveVideoFrame(videoRef.current, zoom.visibleRect(), frameName, say) },
       ],
       [
         {
@@ -80,7 +94,7 @@ export function TitleGestures(props: TitleGesturesProps) {
         },
       ],
     ],
-    [props.loop, props.onToggleLoop, onSwitchSource, onEpisodes, videoRef, frameName, debugInfo],
+    [props.loop, props.onToggleLoop, onSwitchSource, onEpisodes, videoRef, frameName, debugInfo, zoom],
   );
 
   return (
@@ -108,6 +122,7 @@ export function TitleGestures(props: TitleGesturesProps) {
       wheelAction={wheelAction}
       onWheelVolume={props.onWheelVolume}
       swipeToScrub={trackpadGestures}
+      zoom={zoom}
       clock={clock}
       menuGroups={menuGroups}
       onContextMenuChange={props.onContextMenuChange}

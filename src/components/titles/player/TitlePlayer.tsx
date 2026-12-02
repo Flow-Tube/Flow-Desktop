@@ -19,6 +19,8 @@ import { useTitleVideoState } from "../../../lib/titles/useTitleVideoState";
 import { parseEpisodeId } from "../../../lib/titleId";
 import { useBoolPref } from "../../../lib/usePreference";
 import { videoPlayerKeyAction } from "../../../lib/videoPlayerKeys";
+import { useVideoZoom } from "../../../lib/player/useVideoZoom";
+import { PAN_KEY_STEPS, ZOOM_STEP } from "../../../lib/player/videoZoom";
 import { useSeekFeedback } from "../../../lib/useSeekFeedback";
 import { useVolumeFeedback } from "../../../lib/useVolumeFeedback";
 import { wheelVolumeChange } from "../../../lib/wheelVolume";
@@ -146,6 +148,8 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   videoRef.current = video;
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const zoom = useVideoZoom({ videoRef, frameRef, enabled: true, videoFit: "fit", resetKey: playback.mediaId });
   // The YouTube player's look: ambient light in the bars around the picture, and its caption style.
   const ambient = useAmbientSettings();
   const captionStyle = usePlayerStore((s) => s.subtitleStyle);
@@ -442,6 +446,20 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         case "normal-speed":
           store.setSpeed(1);
           break;
+        case "zoom-in":
+          zoom.zoomBy(ZOOM_STEP);
+          break;
+        case "zoom-out":
+          zoom.zoomBy(1 / ZOOM_STEP);
+          break;
+        case "zoom-reset":
+          zoom.reset();
+          break;
+        case "look": {
+          const steps = PAN_KEY_STEPS[action.key];
+          if (steps) zoom.panStep(steps[0], steps[1]);
+          break;
+        }
         default:
           // The YouTube player's other keys mean nothing here, and mustn't reach it either.
           break;
@@ -452,7 +470,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [video, seek, seekBy, showVolumeFeedback, seekStep, togglePlay, toggleFullscreen, fullscreen, close, toggleSubtitles, togglePip, playNext, menu.open, revealControls, episode, episodesOpen]);
+  }, [video, zoom, seek, seekBy, showVolumeFeedback, seekStep, togglePlay, toggleFullscreen, fullscreen, close, toggleSubtitles, togglePip, playNext, menu.open, revealControls, episode, episodesOpen]);
 
   // A failed stream gives way to the next ranked one; the player remounts on the new stream.
   useEffect(() => {
@@ -527,6 +545,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const fade = cx("transition-opacity duration-200", controls.shown ? "opacity-100" : "opacity-0");
   return (
     <div
+      ref={frameRef}
       role="dialog"
       aria-modal="true"
       aria-label={playback.title}
@@ -585,6 +604,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         onSwitchSource={playback.saved ? null : openSources}
         onEpisodes={episode ? toggleEpisodes : null}
         debugInfo={debugInfo}
+        zoom={zoom}
         onContextMenuChange={onContextMenuChange}
       />
 

@@ -11,6 +11,9 @@ import type { QualityList, TitleTracks } from "../../../lib/titles/useTitlePlayb
 import type { TitleVideoState } from "../../../lib/titles/useTitleVideoState";
 import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
 import { Slider } from "../../ui/Slider";
+import { useTrackpadGesturesEnabled } from "../../../lib/gestures/trackpadGestures";
+import { useWheelSeek } from "../../../lib/useWheelSeek";
+import { useWheelVolume } from "../../../lib/useWheelVolume";
 import { TitleSeekBar } from "./TitleSeekBar";
 import { TitleSettingsMenu, qualityValue, type TitleSettingsPane } from "./TitleSettingsMenu";
 
@@ -24,6 +27,8 @@ export interface TitlePlayerControlsProps {
   onTogglePlay: () => void;
   onSeek: (time: number) => void;
   onScrubbing: (scrubbing: boolean) => void;
+  /** Seconds the wheel over the seek bar moves, the same as a seek key. */
+  seekStep: number;
   volume: number;
   muted: boolean;
   onVolume: (volume: number) => void;
@@ -69,6 +74,21 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
   const toggleMenu = (pane: TitleSettingsPane) =>
     onMenu(menu.open && menu.pane === pane ? { open: false, pane: "root" } : { open: true, pane });
   const level = props.muted ? 0 : props.volume;
+  // The wheel over the volume control and the seek bar, as in the YouTube player.
+  const volumeWheelRef = useWheelVolume({
+    volume: props.volume,
+    muted: props.muted,
+    onVolumeChange: props.onVolume,
+    onUnmute: props.onToggleMute,
+  });
+  const trackpadGestures = useTrackpadGesturesEnabled();
+  const seekWheelRef = useWheelSeek({
+    enabled: trackpadGestures,
+    step: props.seekStep,
+    duration: state.duration,
+    seekTo: props.onSeek,
+    currentTime: () => state.currentTime,
+  });
   const time = remaining && state.duration > 0 ? `-${formatPlayerTime(state.duration - state.currentTime)}` : formatPlayerTime(state.currentTime);
 
   return (
@@ -76,7 +96,7 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
       <div dir="ltr" className="pointer-events-none absolute inset-0 z-20 flex h-full w-full flex-col justify-end px-3 pb-3 pt-24 sm:px-5 sm:pb-4">
         {shade.scrim ? <div className={cx("absolute inset-x-0 bottom-0 -z-10 h-[clamp(7rem,38%,12rem)] max-h-full bg-gradient-to-t to-transparent", shade.scrim, fade)} /> : null}
         <div className={cx("pointer-events-auto", !shown && "pointer-events-none")} onClick={(event) => event.stopPropagation()}>
-          <div className={fade}>
+          <div ref={seekWheelRef} className={fade}>
             <TitleSeekBar
               currentTime={state.currentTime}
               duration={state.duration}
@@ -110,7 +130,7 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
                 </button>
               ) : null}
 
-              <div className={cx("group/volume hidden items-center rounded-full hover:pr-2 sm:flex", shade.pill)}>
+              <div ref={volumeWheelRef} className={cx("group/volume hidden items-center rounded-full hover:pr-2 sm:flex", shade.pill)}>
                 <button
                   type="button"
                   title={getString("music_mute")}

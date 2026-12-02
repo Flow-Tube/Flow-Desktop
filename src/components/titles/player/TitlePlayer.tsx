@@ -383,10 +383,10 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
           togglePlay();
           break;
         case "seek-back":
-          seek((video?.currentTime ?? 0) - seekStep);
+          seekBy(-seekStep);
           break;
         case "seek-forward":
-          seek((video?.currentTime ?? 0) + seekStep);
+          seekBy(seekStep);
           break;
         case "seek-start":
           seek(0);
@@ -397,15 +397,22 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         case "seek-to-fraction":
           seek((video?.duration ?? 0) * action.fraction);
           break;
-        case "volume-up":
-          store.setVolume(store.volume + VOLUME_STEP);
+        case "volume-up": {
+          const raised = Math.min(1, store.volume + VOLUME_STEP);
+          store.setVolume(raised);
           store.setMuted(false);
+          showVolumeFeedback(raised, false);
           break;
-        case "volume-down":
-          store.setVolume(store.volume - VOLUME_STEP);
+        }
+        case "volume-down": {
+          const lowered = Math.max(0, store.volume - VOLUME_STEP);
+          store.setVolume(lowered);
+          showVolumeFeedback(lowered, store.muted);
           break;
+        }
         case "toggle-mute":
           store.setMuted(!store.muted);
+          showVolumeFeedback(store.volume, !store.muted);
           break;
         case "toggle-fullscreen":
           toggleFullscreen();
@@ -445,7 +452,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [video, seek, seekStep, togglePlay, toggleFullscreen, fullscreen, close, toggleSubtitles, togglePip, playNext, menu.open, revealControls, episode, episodesOpen]);
+  }, [video, seek, seekBy, showVolumeFeedback, seekStep, togglePlay, toggleFullscreen, fullscreen, close, toggleSubtitles, togglePip, playNext, menu.open, revealControls, episode, episodesOpen]);
 
   // A failed stream gives way to the next ranked one; the player remounts on the new stream.
   useEffect(() => {
@@ -613,6 +620,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         onTogglePlay={togglePlay}
         onSeek={seek}
         onScrubbing={setScrubbing}
+        seekStep={seekStep}
         volume={volume}
         muted={muted}
         onVolume={(value) => {

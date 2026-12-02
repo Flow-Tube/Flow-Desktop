@@ -69,7 +69,8 @@ export default function TitlesCollection() {
                 ) : null
               }
             />
-            <section className="mx-auto mt-8 flex w-full max-w-[1600px] flex-col gap-4 px-4 sm:px-6 lg:px-8">
+            {/* Starts inside the hero's fade, as far up as the title page's section links. */}
+            <section className="relative z-10 mx-auto -mt-[9vh] flex w-full max-w-[1600px] flex-col gap-4 px-4 sm:px-6 lg:px-8">
               <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_collection_in_order")}</h2>
               <TitleGrid items={parts} savedIds={savedIds} idOf={posterId} captionOf={caption} />
             </section>

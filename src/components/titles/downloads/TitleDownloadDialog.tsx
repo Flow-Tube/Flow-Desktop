@@ -224,7 +224,7 @@ function OneTitleDialog({ target, onClose }: { target: DownloadTarget; onClose: 
                   {options.qualities.map((q) => (
                     <RadioRow
                       key={q.height}
-                      selected={q.height === shownHeight}
+                      selected={q === quality}
                       onSelect={() => setHeight(q.height)}
                       label={q.height ? getString("titles_quality_height", q.height) : getString("titles_download_quality_source")}
                       end={formatBytes(q.bytes) ? `≈ ${formatBytes(q.bytes)}` : null}

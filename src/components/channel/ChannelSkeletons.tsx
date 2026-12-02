@@ -3,7 +3,7 @@ import { useGridStyle } from "../../lib/useGridColumns";
 export function ChannelPageSkeleton() {
   const gridStyle = useGridStyle();
   return (
-    <div className="flex-grow pb-24 bg-background relative animate-pulse">
+    <div className="flex-grow bg-background relative animate-pulse">
       {/* Banner Skeleton */}
       <div className="relative w-full h-48 md:h-64 bg-chrome-zinc-900" />
       

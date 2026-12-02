@@ -60,6 +60,7 @@ SUBSCRIPTIONS AND CHANNELS
 - A new Your order sort in Subscriptions > Manage lets you drag every channel into your own order, and the side rail follows it. Channels you follow later go at the end.
 - Subscriptions > Manage has a Most watched sort, as in Flow for Android: the channels you have watched the most videos from come first, in Manage and in the side rail.
 - An artist you follow from its YouTube Music page now opens that artist page from the side rail and from Subscriptions > Manage, with Albums and Singles listed apart (#796). It used to open the artist's Topic channel. A small music note on the picture marks followed artists, as on Flow for Android.
+- Right-clicking a channel in the side menu now offers Notifications, Unsubscribe and Sort channels next to Pin to top (#795). Unsubscribe works at once and shows a toast with Undo, as the Subscribe button does, and so does Unsubscribe on the Subscriptions page. Picking a sort there changes the order in the side menu and on the Subscriptions page.
 
 CARDS
 - Upload dates on cards, such as "3 days ago", now follow the app's language instead of the computer's, and "Streamed" and "Premiered" can be translated.
@@ -127,6 +128,8 @@ MUSIC
 - Fixed the full music player sliding under the title bar on Windows and Linux and leaving a coloured strip along the bottom of the window (#693). It now opens just below the title bar and fills the rest of the window.
 - Album, song and artist cards on music shelves, and song rows, now load their artwork at the size they are drawn instead of at 1080 pixels. A song whose artwork is its video's thumbnail uses the 320 pixel picture in a row.
 - Pictures in channel posts load at the size of the post, where they always asked for 2048 pixels.
+- Songs start sooner, most of all on Linux (#806). Flow now fetches a song from YouTube in pieces of up to 1 MB ahead of the player and keeps it in memory, instead of as one long download that YouTube sends at about the song's own speed. In a test setup with WebKitGTK 2.52 and 2.54, songs started in about 0.75 seconds instead of 1.8. Files over 32 MB, such as hour-long mixes, load as before.
+- On Linux and Windows, AAC songs now play as a plain file. WebKitGTK cannot play them as a playlist, so on Linux a song that came as AAC did not play.
 
 KEYBOARD AND GESTURES
 - The keyboard shortcuts list (press ? or open Settings > Keyboard) now shows every key in Flow, including Shorts, tabs and windows, Back and Forward, and search. On macOS it shows keys the way the Mac menus do, such as ⇧⌘N.
@@ -173,6 +176,7 @@ DESKTOP
 - Settings > Appearance > App icon has every launcher icon from Flow for Android, with the same names (#802). Flow Nightly shows them with its moon badge. The pick shows in the Dock on macOS and in the taskbar on Windows while Flow is open; the installed app keeps its usual icon.
 - Settings > Content has two new switches next to App logo: Profile in the top bar, as on Flow for Android, and Deep Flow button (#783). While Deep Flow is on, its button stays in the top bar, since it is the only sign that Deep Flow is on.
 - The watch page now uses the width of a wide window (#783). It used to stop at 1800 pixels, which left empty space on both sides at 1920 pixels. It now grows as long as the player and the title under it still fit the window's height, so very wide screens still stop. Theater mode is unchanged.
+- Every page now leaves room at its end for the music player bar, the Play On bar and the Playing elsewhere bar, so the last row can scroll clear of them, as on Flow for Android (#794). Settings had no room at all, so its last setting sat under the bar. The room follows the bar's size and goes away when no bar shows, and toasts rise above the bar the same way.
 
 DOWNLOADS
 - The Downloads page no longer redraws every saved video and song four times a second while something is downloading.

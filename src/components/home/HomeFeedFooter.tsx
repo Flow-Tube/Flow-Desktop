@@ -15,7 +15,7 @@ interface HomeFeedFooterProps {
 export function HomeFeedFooter({ hasMore, loadingMore, loadMoreFailed, refreshing, onRefresh, onRetry }: HomeFeedFooterProps) {
   if (loadMoreFailed) {
     return (
-      <div className="flex flex-col items-center gap-3 pb-20 text-center">
+      <div className="flex flex-col items-center gap-3 text-center">
         <p className="text-sm text-chrome-zinc-300">{getString("home_load_more_failed")}</p>
         <p className="text-xs text-chrome-zinc-500">{getString("home_load_more_failed_body")}</p>
         <HomeFeedButton onClick={onRetry}>
@@ -27,7 +27,7 @@ export function HomeFeedFooter({ hasMore, loadingMore, loadMoreFailed, refreshin
   }
   if (!hasMore) {
     return (
-      <div className="flex flex-col items-center gap-3 pb-20">
+      <div className="flex flex-col items-center gap-3">
         <p className="text-sm text-chrome-zinc-400">{getString("home_feed_end_title")}</p>
         <HomeFeedButton onClick={onRefresh} disabled={refreshing}>
           <RefreshCw size={16} className={refreshing ? "animate-spin" : undefined} />
@@ -37,7 +37,7 @@ export function HomeFeedFooter({ hasMore, loadingMore, loadMoreFailed, refreshin
     );
   }
   return (
-    <div className="flex h-16 items-center justify-center gap-2 pb-20 text-sm text-chrome-zinc-400">
+    <div className="flex h-16 items-center justify-center gap-2 text-sm text-chrome-zinc-400">
       {loadingMore ? (
         <>
           <Loader2 size={16} className="animate-spin text-chrome-red-400" />

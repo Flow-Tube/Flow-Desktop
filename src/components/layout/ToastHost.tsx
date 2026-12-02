@@ -6,10 +6,10 @@ import { useProxiedImageUrl } from "../../lib/useProxiedImageUrl";
 import { useToastTimer } from "../../lib/useToastTimer";
 import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
 import { useUiStore, type ToastState } from "../../store/useUiStore";
+import { BOTTOM_INSET_VAR } from "../../lib/bottomChrome";
 
-// The music dock is 72 px tall and sits 24 px up; toasts clear it by 12 px.
-const BOTTOM_PX = 24;
-const ABOVE_DOCK_PX = 24 + 72 + 12;
+// Toasts rise above whichever bar is docked at the bottom, as pages leave room for it.
+const ABOVE_BARS = `max(24px, var(${BOTTOM_INSET_VAR}))`;
 
 function ToastItem({ toast }: { toast: ToastState }) {
   const dismissToast = useUiStore((s) => s.dismissToast);
@@ -56,14 +56,15 @@ function ToastItem({ toast }: { toast: ToastState }) {
 
 export function ToastHost() {
   const toast = useUiStore((s) => s.toast);
-  const dockVisible = useMusicPlayerStore((s) => s.currentTrack !== null && s.viewState === "dock");
+  // The full player covers the docked bars, so toasts go back to the window's edge over it.
+  const fullPlayerOpen = useMusicPlayerStore((s) => s.currentTrack !== null && s.viewState !== "dock");
   const reduceMotion = useReducedMotion();
 
   return (
     <div
       aria-live="polite"
       className="pointer-events-none fixed end-6 z-[100] w-[360px] max-w-[calc(100vw-3rem)] transition-[bottom] duration-200 ease-out"
-      style={{ bottom: dockVisible ? ABOVE_DOCK_PX : BOTTOM_PX }}
+      style={{ bottom: fullPlayerOpen ? 24 : ABOVE_BARS }}
     >
       <AnimatePresence initial={false}>
         {toast ? (

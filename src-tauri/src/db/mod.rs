@@ -27,6 +27,7 @@ pub mod stremio;
 pub mod title_diary;
 pub mod title_downloads;
 pub mod title_lists;
+pub mod title_local_matches;
 pub mod titles;
 pub mod unplayable_videos;
 pub mod video_kind_checks;

@@ -174,6 +174,7 @@ table	title_diary	PROFILE	library	The profile's dated Movies & TV diary; in mast
 table	title_lists	PROFILE	library	The profile's own Movies & TV lists; in master backups, never synced
 table	title_list_items	PROFILE	library	The titles in each Movies & TV list, with a copy of their title and poster
 table	title_air_notified	PROFILE	-	New episode and release notifications already sent, so each goes out once; never synced
+table	title_local_matches	PROFILE	library	Which movie or episode each local video file is; in master backups, never synced
 table	ext_repo	DEVICE	-	Movies & TV source lists and their pinned signing keys; one set per install
 table	ext_stats	DEVICE	-	How often each extension found something, for ranking sources
 table	ext_installed	DEVICE	-	Extensions installed from those lists, with their on/off state and order

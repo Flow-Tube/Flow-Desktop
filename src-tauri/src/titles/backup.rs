@@ -9,6 +9,7 @@ use super::id::TitleId;
 use super::tracker::{MAX_NOTE_CHARS, owner_of};
 use crate::db::title_diary::{self as diary, DiaryEntry};
 use crate::db::title_lists::{self as lists, ListBackup};
+use crate::db::title_local_matches::{self as local_matches, LocalMatch};
 use crate::db::titles::{self as store, LibraryEntry};
 use crate::errors::AppResult;
 
@@ -40,6 +41,9 @@ pub struct TrackerBackup {
     pub progress: Vec<ProgressRecord>,
     pub diary: Vec<DiaryEntry>,
     pub lists: Vec<ListBackup>,
+    /// Local files matched to titles (Phase 5). A file id is its path's hash, so these only apply
+    /// on the computer they came from.
+    pub matches: Vec<LocalMatch>,
 }
 
 impl TrackerBackup {
@@ -48,6 +52,7 @@ impl TrackerBackup {
             && self.progress.is_empty()
             && self.diary.is_empty()
             && self.lists.is_empty()
+            && self.matches.is_empty()
     }
 }
 
@@ -64,6 +69,7 @@ pub async fn export(pool: &SqlitePool) -> AppResult<TrackerBackup> {
         progress,
         diary: diary::diary_all(pool).await?,
         lists: lists::export(pool).await?,
+        matches: local_matches::all(pool).await?,
     })
 }
 
@@ -115,11 +121,12 @@ pub struct Restored {
     pub progress: u64,
     pub diary: u64,
     pub list_items: u64,
+    pub matches: u64,
 }
 
 impl Restored {
     pub fn total(self) -> u64 {
-        self.titles + self.progress + self.diary + self.list_items
+        self.titles + self.progress + self.diary + self.list_items + self.matches
     }
 }
 
@@ -273,6 +280,28 @@ async fn restore_lists(
     Ok(count)
 }
 
+/// File matches, where the backup's is newer.
+async fn restore_matches(db: &mut SqliteConnection, backup: &TrackerBackup) -> AppResult<u64> {
+    let mut count = 0;
+    for found in backup.matches.iter().take(MAX_RECORDS) {
+        let media_ok = found.media_id.as_deref().is_none_or(|id| {
+            matches!(
+                TitleId::parse(id),
+                Some(TitleId::Movie(_) | TitleId::Episode { .. })
+            )
+        });
+        if crate::local_media::is_local_id(&found.file_id)
+            && media_ok
+            && short(&found.title)
+            && found.poster.as_deref().is_none_or(short)
+            && local_matches::restore(&mut *db, found).await?
+        {
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
 /// Merges a backup into this profile's tracker in one transaction.
 pub async fn restore(pool: &SqlitePool, backup: &TrackerBackup) -> AppResult<Restored> {
     let mut tx = pool.begin().await?;
@@ -281,6 +310,7 @@ pub async fn restore(pool: &SqlitePool, backup: &TrackerBackup) -> AppResult<Res
         progress: restore_progress(&mut tx, backup).await?,
         diary: restore_diary(&mut tx, backup).await?,
         list_items: restore_lists(&mut tx, backup, chrono::Utc::now().timestamp_millis()).await?,
+        matches: restore_matches(&mut tx, backup).await?,
     };
     tx.commit().await?;
     Ok(restored)
@@ -350,6 +380,7 @@ mod tests {
             ],
             diary: Vec::new(),
             lists: Vec::new(),
+            matches: Vec::new(),
         };
         let restored = restore(&pool, &backup).await.unwrap();
         assert_eq!((restored.titles, restored.progress), (0, 1));
@@ -410,15 +441,31 @@ mod tests {
             .await
             .unwrap();
         drop(db);
+        local_matches::put(
+            &source,
+            &LocalMatch {
+                file_id: "local_0123456789abcdef".into(),
+                media_id: Some("title:m603".into()),
+                title: "The Matrix".into(),
+                year: Some(1999),
+                poster: None,
+                confidence: local_matches::Confidence::Sure,
+                confirmed: true,
+                modified_ms: 1,
+                matched_at: 5,
+            },
+        )
+        .await
+        .unwrap();
         let backup = export(&source).await.unwrap();
         let text = serde_json::to_string(&backup).unwrap();
         let read: TrackerBackup = serde_json::from_str(&text).unwrap();
 
         let target = pool().await;
         let first = restore(&target, &read).await.unwrap();
-        assert_eq!((first.diary, first.list_items), (1, 1));
+        assert_eq!((first.diary, first.list_items, first.matches), (1, 1, 1));
         let again = restore(&target, &read).await.unwrap();
-        assert_eq!((again.diary, again.list_items), (0, 0));
+        assert_eq!((again.diary, again.list_items, again.matches), (0, 0, 0));
         let restored_lists = lists::lists(&target).await.unwrap();
         assert_eq!(
             restored_lists

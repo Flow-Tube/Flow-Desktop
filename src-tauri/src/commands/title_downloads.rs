@@ -485,6 +485,8 @@ pub async fn titles_download_open(
             height: record.height.and_then(|h| u32::try_from(h).ok()),
             audio_langs: record.audio_lang.into_iter().collect(),
             subtitles,
+            // A saved file carries the audio that was picked as its own.
+            audio_tracks: Vec::new(),
         },
         skips: serde_json::from_str(&record.skips_json)
             .unwrap_or(serde_json::Value::Array(Vec::new())),

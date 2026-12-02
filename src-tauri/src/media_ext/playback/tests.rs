@@ -598,3 +598,27 @@ mod hostile {
         }
     }
 }
+
+#[test]
+fn a_session_may_fetch_the_hosts_named_for_subtitles_and_audio() {
+    let stream = stream(
+        "https://video.example/a.m3u8",
+        &serde_json::json!({
+            "subtitles": [{"url": "https://subs.example/en.vtt", "format": "vtt"}],
+            "audioTracks": [{"url": "https://audio.example/en.mp3", "lang": "en"}, {"url": "http://127.0.0.1/x.mp3"}]
+        }),
+    );
+    let session = Session::new(&stream, Allowlist::new(Vec::<String>::new()), None).unwrap();
+    for allowed in [
+        "https://subs.example/en.vtt",
+        "https://audio.example/en.mp3",
+        "https://video.example/b.ts",
+    ] {
+        assert!(
+            session.may_fetch(&reqwest::Url::parse(allowed).unwrap()),
+            "{allowed}"
+        );
+    }
+    assert!(!session.may_fetch(&reqwest::Url::parse("http://127.0.0.1/x.mp3").unwrap()));
+    assert!(!session.may_fetch(&reqwest::Url::parse("https://other.example/y").unwrap()));
+}

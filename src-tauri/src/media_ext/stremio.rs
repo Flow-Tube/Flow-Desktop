@@ -520,6 +520,7 @@ fn sort_one(raw: RawStream) -> Option<Result<Stream, External>> {
             .map(|h| h.request.into_iter().take(MAX_HEADERS).collect())
             .unwrap_or_default(),
         subtitles: raw.subtitles.into_iter().filter_map(subtitle).collect(),
+        audio_tracks: Vec::new(),
         expires_at_ms: None,
         playback: None,
         mkv_choice: None,

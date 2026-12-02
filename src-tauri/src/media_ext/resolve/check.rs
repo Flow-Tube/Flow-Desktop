@@ -11,7 +11,7 @@ use reqwest::Url;
 use crate::media_ext::language::primary_language;
 use crate::media_ext::permissions::Allowlist;
 use crate::media_ext::playback::mkv::{self, Unplayable};
-use crate::media_ext::playback::{Checker, Fixes, Stream, StreamKind};
+use crate::media_ext::playback::{AudioTrack, Checker, Fixes, Stream, StreamKind};
 
 /// What this device's player can decode beyond H.264 and AAC.
 #[derive(Debug, Clone, Copy, Default)]
@@ -185,6 +185,19 @@ fn is_hevc(codec: &str) -> bool {
     codec.starts_with("hvc1") || codec.starts_with("hev1")
 }
 
+/// The extra audio tracks that answer; a dead one is dropped and the stream plays on its own audio.
+async fn live_tracks(checker: &Checker, tracks: Vec<AudioTrack>) -> Vec<AudioTrack> {
+    let mut live = Vec::new();
+    for track in tracks {
+        if let Ok(url) = Url::parse(&track.url)
+            && checker.first_bytes(&url).await.is_ok()
+        {
+            live.push(track);
+        }
+    }
+    live
+}
+
 /// The stream with what was learned filled in and the fixes the proxy must apply, or why it
 /// should be dropped.
 pub async fn check(
@@ -284,6 +297,7 @@ pub async fn check(
         }
         stream.audio_langs = langs;
     }
+    stream.audio_tracks = live_tracks(&checker, std::mem::take(&mut stream.audio_tracks)).await;
     let fixes = Fixes {
         retag_hev1: looked.codecs.iter().any(|c| c.starts_with("hev1")),
     };
@@ -466,5 +480,41 @@ mod tests {
             looped.unwrap_err().to_string(),
             "its playlists only lead to more playlists"
         );
+    }
+
+    #[tokio::test]
+    async fn a_dead_extra_audio_track_is_dropped_and_the_stream_kept() {
+        use wiremock::matchers::path;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+        let server = MockServer::start().await;
+        Mock::given(path("/v.m3u8"))
+            .respond_with(
+                ResponseTemplate::new(200).set_body_string("#EXTM3U\n#EXTINF:4,\nseg.ts\n"),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(path("/seg.ts"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![0x47; 188]))
+            .mount(&server)
+            .await;
+        Mock::given(path("/eng.mp3"))
+            .respond_with(ResponseTemplate::new(206).set_body_bytes(vec![0xFF; 64]))
+            .mount(&server)
+            .await;
+        let mut input = stream(&format!("{}/v.m3u8", server.uri()), "hls");
+        for name in ["eng.mp3", "gone.mp3"] {
+            input
+                .audio_tracks
+                .push(crate::media_ext::playback::AudioTrack {
+                    url: format!("{}/{name}", server.uri()),
+                    lang: Some("en".into()),
+                });
+        }
+        let allow = Allowlist::new_unchecked_for_tests(Vec::<String>::new());
+        let (checked, _) = check(input, &allow, Decoders::default(), &[])
+            .await
+            .unwrap();
+        assert_eq!(checked.audio_tracks.len(), 1);
+        assert!(checked.audio_tracks[0].url.ends_with("/eng.mp3"));
     }
 }

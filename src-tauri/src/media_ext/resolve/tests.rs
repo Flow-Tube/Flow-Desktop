@@ -335,5 +335,41 @@ mod hostile {
                 let _ = stream_from(value, None);
             });
         }
+
+        // Extra audio tracks with any address and language (G29).
+        #[test]
+        fn odd_audio_tracks_never_panic(urls in proptest::collection::vec(any::<String>(), 0..20), langs in proptest::collection::vec(proptest::option::of(any::<String>()), 0..20)) {
+            finishes(move || {
+                let tracks: Vec<serde_json::Value> = urls
+                    .iter()
+                    .zip(langs.iter().chain(std::iter::repeat(&None)))
+                    .map(|(url, lang)| serde_json::json!({"url": url, "lang": lang}))
+                    .collect();
+                let item = serde_json::json!({"url": "https://cdn.example/a.m3u8", "kind": "hls", "label": "x", "audioTracks": tracks});
+                if let Some(stream) = stream_from(item, None) {
+                    assert!(stream.audio_tracks.len() <= 8);
+                    assert!(stream.audio_tracks.iter().all(|t| t.url.starts_with("http")));
+                    let _ = stream.all_audio_langs();
+                }
+            });
+        }
     }
+}
+
+#[test]
+fn extra_audio_tracks_are_tidied_and_counted_as_languages() {
+    let item = serde_json::json!({
+        "url": "https://cdn.example/v.m3u8", "kind": "hls", "label": "x", "audioLangs": ["de"],
+        "audioTracks": [
+            {"url": "https://cdn.example/eng.mp3", "lang": "eng"},
+            {"url": "https://cdn.example/eng.mp3", "lang": "en"},
+            {"url": "ftp://cdn.example/x.mp3"},
+            {"url": "https://cdn.example/und.mp3"}
+        ]
+    });
+    let stream = super::stream_from(item, None).unwrap();
+    assert_eq!(stream.audio_tracks.len(), 2);
+    assert_eq!(stream.audio_tracks[0].lang.as_deref(), Some("en"));
+    assert_eq!(stream.audio_tracks[1].lang, None);
+    assert_eq!(stream.all_audio_langs(), ["de", "en"]);
 }

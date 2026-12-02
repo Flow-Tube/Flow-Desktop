@@ -108,6 +108,17 @@ pub struct PlaybackSpec {
     pub fallbacks: Vec<FallbackSpec>,
 }
 
+/// Audio beyond what a stream carries itself, such as a full-length MP3 in another language (G29).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct AudioTrack {
+    pub url: String,
+    #[serde(default)]
+    pub lang: Option<String>,
+}
+
+/// Extra audio tracks a stream may name; more is a broken extension.
+const MAX_AUDIO_TRACKS: usize = 8;
+
 /// A `Stream` as an extractor returns it (`flow-ext.d.ts`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -126,11 +137,50 @@ pub struct Stream {
     pub headers: HashMap<String, String>,
     #[serde(default)]
     pub subtitles: Vec<Subtitle>,
+    /// Extra audio, fetched with the stream's headers (G29).
+    #[serde(default)]
+    pub audio_tracks: Vec<AudioTrack>,
     pub expires_at_ms: Option<f64>,
     pub playback: Option<PlaybackSpec>,
     /// The tracks an MKV's check picked, which the remux carries.
     #[serde(skip)]
     pub mkv_choice: Option<mkv::Choice>,
+}
+
+impl Stream {
+    /// Keeps the extra audio tracks the player can use: web addresses only, each once, at most
+    /// eight, with their languages as primary subtags.
+    pub fn tidy_audio_tracks(&mut self) {
+        let mut seen = HashSet::new();
+        let tracks = std::mem::take(&mut self.audio_tracks);
+        self.audio_tracks = tracks
+            .into_iter()
+            .filter(|track| {
+                Url::parse(&track.url).is_ok_and(|u| matches!(u.scheme(), "http" | "https"))
+                    && seen.insert(track.url.clone())
+            })
+            .map(|track| AudioTrack {
+                lang: track
+                    .lang
+                    .as_deref()
+                    .map(crate::media_ext::language::primary_language)
+                    .filter(|l| !l.is_empty()),
+                url: track.url,
+            })
+            .take(MAX_AUDIO_TRACKS)
+            .collect();
+    }
+
+    /// Every audio language the stream offers: its own, then its extra tracks'.
+    pub fn all_audio_langs(&self) -> Vec<String> {
+        let mut langs = self.audio_langs.clone();
+        for lang in self.audio_tracks.iter().filter_map(|t| t.lang.clone()) {
+            if !langs.contains(&lang) {
+                langs.push(lang);
+            }
+        }
+        langs
+    }
 }
 
 /// What the player gets: everything goes through `/mext/` on the media proxy port.
@@ -144,6 +194,14 @@ pub struct OpenedStream {
     pub height: Option<u32>,
     pub audio_langs: Vec<String>,
     pub subtitles: Vec<OpenedSubtitle>,
+    /// Extra audio tracks on the stream's own session, for a second audio element.
+    pub audio_tracks: Vec<OpenedAudioTrack>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OpenedAudioTrack {
+    pub url: String,
+    pub lang: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -350,8 +408,23 @@ impl Session {
                     .map_err(|e| ExtError::Host(format!("bad fallback pattern: {e}")))
             })
             .collect::<Result<Vec<_>, _>>()?;
+        // Hosts the extension named for this stream's subtitles and extra audio come from the same
+        // output as the stream itself, so they are fetched as its own host is (E1).
+        let mut learned = HashSet::from([host_of(&url)]);
+        for named in stream
+            .subtitles
+            .iter()
+            .map(|s| s.url.as_str())
+            .chain(stream.audio_tracks.iter().map(|t| t.url.as_str()))
+            .filter_map(|u| Url::parse(u).ok())
+            .filter(|u| matches!(u.scheme(), "http" | "https") && allow.reachable(&host_of(u)))
+        {
+            if learned.len() < MAX_LEARNED_HOSTS {
+                learned.insert(host_of(&named));
+            }
+        }
         Ok(Self {
-            learned: Mutex::new(HashSet::from([host_of(&url)])),
+            learned: Mutex::new(learned),
             url: url.to_string(),
             user_agent,
             headers,
@@ -463,6 +536,23 @@ pub async fn open_stream(
         let url = format!("http://127.0.0.1:{proxy_port}/mext/{token}?url={encoded}");
         (token, url, stream.kind)
     };
+    // A remuxed MKV's session serves only its parts; tracks ride on a plain stream session.
+    let audio_tracks = if stream.kind == StreamKind::Matroska {
+        Vec::new()
+    } else {
+        stream
+            .audio_tracks
+            .iter()
+            .map(|track| {
+                let encoded: String =
+                    url::form_urlencoded::byte_serialize(track.url.as_bytes()).collect();
+                OpenedAudioTrack {
+                    url: format!("http://127.0.0.1:{proxy_port}/mext/{token}?url={encoded}"),
+                    lang: track.lang.clone(),
+                }
+            })
+            .collect()
+    };
     Ok(OpenedStream {
         url,
         token,
@@ -471,6 +561,7 @@ pub async fn open_stream(
         height: stream.height,
         audio_langs: stream.audio_langs.clone(),
         subtitles,
+        audio_tracks,
     })
 }
 

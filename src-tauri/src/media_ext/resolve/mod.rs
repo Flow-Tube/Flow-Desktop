@@ -287,6 +287,7 @@ fn stream_from(item: serde_json::Value, source: Option<&serde_json::Value>) -> O
     if stream.sub_langs.is_empty() {
         stream.sub_langs = hint("subLangs");
     }
+    stream.tidy_audio_tracks();
     Some(stream)
 }
 
@@ -800,7 +801,7 @@ fn ranked(candidates: &[Candidate]) -> Vec<RankedStream> {
             kind: c.stream.kind,
             height: c.stream.height,
             size_bytes: c.stream.size_bytes,
-            audio_langs: c.stream.audio_langs.clone(),
+            audio_langs: c.stream.all_audio_langs(),
             subtitle_langs: c
                 .stream
                 .subtitles

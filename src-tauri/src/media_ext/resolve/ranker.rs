@@ -63,7 +63,12 @@ pub fn score(stream: &Stream, origin: &Origin, prefs: &Prefs) -> f64 {
         // Remuxed on the fly: every segment is rebuilt, so a ready-made format goes first.
         StreamKind::Dash | StreamKind::Matroska => 2.0,
     };
-    let labelled: Vec<String> = stream.audio_langs.iter().map(|l| primary(l)).collect();
+    // An extra audio track in a language counts as that language (G29).
+    let labelled: Vec<String> = stream
+        .all_audio_langs()
+        .iter()
+        .map(|l| primary(l))
+        .collect();
     let audio = match prefs.audio.iter().position(|want| labelled.contains(want)) {
         _ if labelled.is_empty() => {
             if prefs.prefer_original {
@@ -136,6 +141,26 @@ mod tests {
             subtitles: vec!["it".into()],
             prefer_original: false,
         }
+    }
+
+    #[test]
+    fn an_extra_audio_track_counts_as_its_language() {
+        let mut german: Stream = serde_json::from_value(serde_json::json!({
+            "url": "https://cdn.example/a", "kind": "hls", "label": "x", "height": 1080, "audioLangs": ["de"]
+        }))
+        .unwrap();
+        let wants_english = Prefs {
+            audio: vec!["en".into()],
+            ..prefs()
+        };
+        let without = score(&german, &origin(0), &wants_english);
+        german
+            .audio_tracks
+            .push(crate::media_ext::playback::AudioTrack {
+                url: "https://cdn.example/eng.mp3".into(),
+                lang: Some("en".into()),
+            });
+        assert!(score(&german, &origin(0), &wants_english) > without + 30.0);
     }
 
     #[test]

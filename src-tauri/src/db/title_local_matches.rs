@@ -51,6 +51,13 @@ pub struct LocalMatch {
     pub matched_at: i64,
 }
 
+impl LocalMatch {
+    /// Plays of this file count for its title: the viewer confirmed it or the match is sure.
+    pub fn counts(&self) -> bool {
+        self.media_id.is_some() && (self.confirmed || self.confidence == Confidence::Sure)
+    }
+}
+
 type Row = (
     String,
     Option<String>,
@@ -94,6 +101,18 @@ pub async fn all(pool: &SqlitePool) -> AppResult<Vec<LocalMatch>> {
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(from_row).collect())
+}
+
+pub async fn for_file(pool: &SqlitePool, file_id: &str) -> AppResult<Option<LocalMatch>> {
+    let row: Option<Row> = sqlx::query_as(concat!(
+        "SELECT ",
+        columns!(),
+        " FROM title_local_matches WHERE file_id = ?"
+    ))
+    .bind(file_id)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(from_row))
 }
 
 /// Writes a match. A confirmed row is only replaced by another confirmed one, so a rescan never
@@ -183,12 +202,19 @@ mod tests {
         put(&pool, &guess).await.unwrap();
         let kept = all(&pool).await.unwrap();
         assert_eq!(kept.len(), 1);
-        assert!(kept[0].confirmed && kept[0].media_id.is_some());
+        assert!(kept[0].confirmed && kept[0].counts());
+        assert!(
+            for_file(&pool, "local_0123456789abcdef")
+                .await
+                .unwrap()
+                .is_some()
+        );
         let mut db = pool.acquire().await.unwrap();
         assert!(
             !restore(&mut db, &row(Confidence::Likely, false, 1))
                 .await
                 .unwrap()
         );
+        assert!(!row(Confidence::Likely, false, 1).counts());
     }
 }

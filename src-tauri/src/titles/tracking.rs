@@ -178,6 +178,20 @@ pub async fn after_progress(
     saved: SavedProgress,
     now: i64,
 ) -> AppResult<()> {
+    after_playing(tmdb, pool, id, position_ms, saved, now, DiarySource::Play).await
+}
+
+/// `after_progress` for a play outside the Movies & TV player: a matched local file writes `file`
+/// diary lines.
+pub async fn after_playing(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    id: TitleId,
+    position_ms: i64,
+    saved: SavedProgress,
+    now: i64,
+    source: DiarySource,
+) -> AppResult<()> {
     let activity = if saved.finished_now {
         Activity::Finished {
             ends_title: finishes_title(tmdb, pool, id).await,
@@ -215,7 +229,7 @@ pub async fn after_progress(
             rewatch: saved.was_watched,
             rating: None,
             note: None,
-            source: DiarySource::Play,
+            source,
         },
         now,
     )

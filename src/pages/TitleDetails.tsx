@@ -5,6 +5,7 @@ import { Clapperboard, Play, ShieldAlert } from "lucide-react";
 import { ShowSeasons } from "../components/titles/ShowSeasons";
 import { posterId } from "../components/titles/TitlePosterCard";
 import { TitleShelf } from "../components/titles/TitleShelf";
+import { PlayFileButton } from "../components/titles/PlayFileButton";
 import { WatchedButton } from "../components/titles/TitleActions";
 import { LogWatchDialog } from "../components/titles/tracker/LogWatchDialog";
 import { TitleTrackRow } from "../components/titles/tracker/TitleTrackRow";
@@ -39,6 +40,7 @@ import { useAnimeDetails, useMovie, useShow } from "../lib/titles/useTitles";
 import { titleKey, useTitlesStore, watchedIds } from "../store/useTitlesStore";
 import { useTitleWatchStore } from "../store/useTitleWatchStore";
 import { useTitleDownloadDialogStore } from "../store/useTitleDownloadDialogStore";
+import { useMatchedFiles } from "../lib/titles/useMatchedFiles";
 
 type Details = MovieDetails | ShowDetails;
 
@@ -187,6 +189,8 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
   const openDownload = useTitleDownloadDialogStore((s) => s.open);
   // null: closed; otherwise whether the watch starts as a rewatch.
   const [logging, setLogging] = useState<boolean | null>(null);
+  const matchedFiles = useMatchedFiles();
+  const movieFile = movie ? matchedFiles.get(movie.id) : undefined;
 
   return (
     <>
@@ -219,6 +223,7 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
         actions={
           <>
             <PlayButton play={play} />
+            {movieFile ? <PlayFileButton file={movieFile} /> : null}
             <TrailerButton title={title} />
             {movie ? (
               <TitleDownloadButton mediaId={movie.id} title={movie.title} onDownload={() => openDownload({ kind: "one", target: movieTarget(movie) })} />

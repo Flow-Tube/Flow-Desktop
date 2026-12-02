@@ -291,6 +291,47 @@ pub async fn run(
     written
 }
 
+/// A matched file played in the local player: the position also goes to its title, so status,
+/// diary (as `file` lines) and Up next follow. Files that aren't confirmed or sure are left alone,
+/// and nothing happens while Movies & TV is off.
+pub async fn played(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    file_id: &str,
+    position_ms: i64,
+    duration_ms: i64,
+    now: i64,
+) -> AppResult<()> {
+    let titles_on = matches!(
+        crate::db::settings::get_setting(pool, "titles_enabled").await,
+        Ok(Some(ref value)) if value == "true"
+    );
+    if !titles_on || duration_ms <= 0 {
+        return Ok(());
+    }
+    let Some(media) = store::for_file(pool, file_id)
+        .await?
+        .filter(LocalMatch::counts)
+        .and_then(|m| m.media_id)
+        .and_then(|id| TitleId::parse(&id))
+    else {
+        return Ok(());
+    };
+    let position_ms = position_ms.clamp(0, duration_ms);
+    let saved =
+        crate::db::titles::save_progress(pool, media, position_ms, duration_ms, now).await?;
+    super::tracking::after_playing(
+        tmdb,
+        pool,
+        media,
+        position_ms,
+        saved,
+        now,
+        crate::db::title_diary::DiarySource::File,
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -308,6 +349,71 @@ mod tests {
             backdrop: None,
             rating: None,
         }
+    }
+
+    #[tokio::test]
+    async fn a_sure_file_moves_its_title_on_and_a_guess_does_not() {
+        let pool = SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let tmdb = Tmdb::from_settings();
+        let matrix = crate::db::titles::LibraryEntry::untracked(
+            TitleKind::Movie,
+            603,
+            "The Matrix".into(),
+            Some(1999),
+            None,
+        );
+        crate::db::titles::set_saved(&pool, &matrix, true, 1)
+            .await
+            .unwrap();
+        let mut found = LocalMatch {
+            file_id: "local_0123456789abcdef".into(),
+            media_id: Some("title:m603".into()),
+            title: "The Matrix".into(),
+            year: Some(1999),
+            poster: None,
+            confidence: Confidence::Likely,
+            confirmed: false,
+            modified_ms: 1,
+            matched_at: 1,
+        };
+        store::put(&pool, &found).await.unwrap();
+        let watched = || async {
+            sqlx::query_scalar::<_, bool>(
+                "SELECT watched FROM title_progress WHERE media_id = 'title:m603'",
+            )
+            .fetch_optional(&pool)
+            .await
+            .unwrap()
+        };
+
+        // Movies & TV off: nothing moves, even for a sure match.
+        found.confidence = Confidence::Sure;
+        store::put(&pool, &found).await.unwrap();
+        played(&tmdb, &pool, &found.file_id, 7_500_000, 8_000_000, 2)
+            .await
+            .unwrap();
+        assert_eq!(watched().await, None);
+
+        crate::db::settings::set_setting(&pool, "titles_enabled", "true")
+            .await
+            .unwrap();
+        found.confidence = Confidence::Likely;
+        store::put(&pool, &found).await.unwrap();
+        played(&tmdb, &pool, &found.file_id, 7_500_000, 8_000_000, 3)
+            .await
+            .unwrap();
+        assert_eq!(watched().await, None);
+
+        found.confidence = Confidence::Sure;
+        store::put(&pool, &found).await.unwrap();
+        played(&tmdb, &pool, &found.file_id, 7_500_000, 8_000_000, 4)
+            .await
+            .unwrap();
+        assert_eq!(watched().await, Some(true));
+        let lines = crate::db::title_diary::diary_all(&pool).await.unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].source, crate::db::title_diary::DiarySource::File);
     }
 
     #[test]

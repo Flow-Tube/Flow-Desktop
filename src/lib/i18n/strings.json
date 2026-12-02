@@ -4731,5 +4731,6 @@
   "local_matches_season": "Season",
   "local_matches_episode": "Episode",
   "local_matches_use": "Use this episode",
-  "local_matches_working": "Matching videos to movies and episodes"
+  "local_matches_working": "Matching videos to movies and episodes",
+  "titles_play_from_files": "Play from your files"
 }

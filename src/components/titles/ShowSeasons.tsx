@@ -13,6 +13,7 @@ import { Button } from "../ui/Button";
 import { EpisodeDownloadButton } from "./downloads/TitleDownloadButton";
 import { Select } from "../ui/Select";
 import { EpisodeList } from "./EpisodeList";
+import { PlayFileButton } from "./PlayFileButton";
 import { TitlesError } from "./TitleStates";
 import { WatchedButton } from "./TitleActions";
 import { LogWatchDialog } from "./tracker/LogWatchDialog";
@@ -23,6 +24,7 @@ import { episodeId } from "../../lib/titleId";
 import { SETTINGS } from "../../lib/settings/schema";
 import { visibleEpisodes } from "../../lib/titles/spoilers";
 import { useBoolPref } from "../../lib/usePreference";
+import { useMatchedFiles } from "../../lib/titles/useMatchedFiles";
 
 /** The first regular season, or specials when that is all there is. */
 function firstSeason(show: ShowDetails): number | null {
@@ -32,6 +34,7 @@ function firstSeason(show: ShowDetails): number | null {
 
 /** `startSeason` is the season shown first: a linked one, or the one Play would start. */
 export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: { show: ShowDetails; startSeason?: number | null; focusEpisode?: number | null }) {
+  const matchedFiles = useMatchedFiles();
   const [picked, setPicked] = useState<number | null>(null);
   const seasonNumber = picked ?? startSeason ?? firstSeason(show);
   const season = useSeason(show.tmdb, seasonNumber);
@@ -169,9 +172,15 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
           onPlay={play}
           menuActions={menuActions}
           focusId={focusEpisode !== null && seasonNumber === startSeason ? episodeId(show.tmdb, seasonNumber, focusEpisode) : null}
-          extraAction={(episode) => (
-            <EpisodeDownloadButton mediaId={episode.id} title={`${show.title} · ${detailOf(episode)}`} onDownload={() => downloadOne(episode)} />
-          )}
+          extraAction={(episode) => {
+            const file = matchedFiles.get(episode.id);
+            return (
+              <>
+                {file ? <PlayFileButton file={file} compact /> : null}
+                <EpisodeDownloadButton mediaId={episode.id} title={`${show.title} · ${detailOf(episode)}`} onDownload={() => downloadOne(episode)} />
+              </>
+            );
+          }}
         />
       )}
       {rating ? <RateEpisodeDialog kind="tv" tmdb={show.tmdb} mediaId={rating.id} name={detailOf(rating)} onClose={() => setRating(null)} /> : null}

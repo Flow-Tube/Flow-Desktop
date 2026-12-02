@@ -25,6 +25,8 @@ pub const MAX_DAYS: i64 = 62;
 const MOVIE_PAGES: u32 = 3;
 /// The most popular shows kept per day; TMDB lists hundreds, most of them daily programmes.
 const SHOWS_PER_DAY: usize = 8;
+/// The most popular releases kept per day; past these come small screenings few would look for.
+const MOVIES_PER_DAY: usize = 6;
 /// News, reality, soap and talk: daily programmes that would fill every day.
 const DAILY_GENRES: &str = "10763|10764|10766|10767";
 /// Leaves out the many small local programmes nobody outside their country follows.
@@ -198,7 +200,21 @@ async fn general_movies(
             break;
         }
     }
-    Ok(events)
+    Ok(most_popular_per_day(events, MOVIES_PER_DAY))
+}
+
+/// Releases with a poster, at most `per_day` a day, keeping the popularity order they came in.
+fn most_popular_per_day(events: Vec<CalendarEvent>, per_day: usize) -> Vec<CalendarEvent> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    events
+        .into_iter()
+        .filter(|e| e.title.poster.is_some())
+        .filter(|e| {
+            let count = counts.entry(e.date.clone()).or_default();
+            *count += 1;
+            *count <= per_day
+        })
+        .collect()
 }
 
 /// Each day's most popular shows with an episode airing, daily programmes left out.
@@ -510,6 +526,27 @@ mod tests {
             backdrop: None,
             rating: None,
         }
+    }
+
+    #[test]
+    fn each_day_keeps_its_most_popular_releases_with_a_poster() {
+        let movie = |tmdb: u64, date: &str, poster: bool| {
+            let mut title = summary(&format!("title:m{tmdb}"), TitleKind::Movie, tmdb, "M");
+            title.poster = poster.then(|| format!("/{tmdb}.jpg"));
+            event(EventKind::Movie, title, date.into(), None)
+        };
+        let events = vec![
+            movie(1, "2026-12-04", true),
+            movie(2, "2026-12-04", false),
+            movie(3, "2026-12-04", true),
+            movie(4, "2026-12-04", true),
+            movie(5, "2026-12-05", true),
+        ];
+        let kept: Vec<u64> = most_popular_per_day(events, 2)
+            .into_iter()
+            .map(|e| e.title.tmdb)
+            .collect();
+        assert_eq!(kept, [1, 3, 5]);
     }
 
     #[test]

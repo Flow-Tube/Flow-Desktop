@@ -29,6 +29,8 @@ export interface PipSession {
   currentIndex: number;
   positionSeconds: number;
   playing: boolean;
+  /** The speed the main window was playing at, so the pop-out does not restart at the default. */
+  playbackRate: number;
   alwaysOnTop: boolean;
   /** Settings the main window already read from SQLite. Carried so the pop-out
    * can pick a quality and buffer profile without one round trip per setting. */
@@ -63,6 +65,7 @@ export interface PipHandbackPayload {
   playing: boolean;
   volume: number;
   muted: boolean;
+  playbackRate: number;
   /** True when the user asked to return to the full player rather than just closing. */
   expand: boolean;
 }
@@ -72,6 +75,8 @@ export interface PipTakeoverPayload {
   positionSeconds: number;
   volume: number;
   muted: boolean;
+  /** Read at the swap: the speed can change while the pop-out warms up. */
+  playbackRate: number;
 }
 
 export const PIP_EVENTS = {

@@ -59,6 +59,7 @@ SUBSCRIPTIONS AND CHANNELS
 - Pin channels to the top with the pin button in Subscriptions > Manage, by right clicking a channel in the side rail, or from the Subscribed menu on a channel. Pinned channels lead the side rail and the channel row on Subscriptions, always show even past the first seven, and drag into the order you want. Pins sync with Flow for Android.
 - A new Your order sort in Subscriptions > Manage lets you drag every channel into your own order, and the side rail follows it. Channels you follow later go at the end.
 - Subscriptions > Manage has a Most watched sort, as in Flow for Android: the channels you have watched the most videos from come first, in Manage and in the side rail.
+- An artist you follow from its YouTube Music page now opens that artist page from the side rail and from Subscriptions > Manage, with Albums and Singles listed apart (#796). It used to open the artist's Topic channel. A small music note on the picture marks followed artists, as on Flow for Android.
 
 CARDS
 - Upload dates on cards, such as "3 days ago", now follow the app's language instead of the computer's, and "Streamed" and "Premiered" can be translated.
@@ -103,6 +104,7 @@ PLAYER
 - The backings behind the player's buttons, time and chapter pills are darker, so they stay readable over a bright video. Standard goes to 35%, Light to 45% and Off to 55%.
 - Loop in the player (right click, the R key, and a new switch in the gear menu) now repeats the video until you turn it off or close the player, as in Flow for Android. It used to turn on the saved Loop every video setting, which then looped every later video and reached your phone through sync. Loop every video stays in Settings > Player.
 - When Google blocks your network for unusual traffic, a video now says YouTube is blocking this network, how long that usually lasts and what to try, instead of saying it couldn't read the stream (#770). Flow also stops at the first block page, where it used to ask about ten more times from the same blocked address.
+- The pop-out player keeps the speed you were watching at, and so does the full player when the video comes back to it or moves to a new window (#807). It used to start over at the default speed.
 - The player's gear menu shows when it holds more than fits: the last rows fade out and a More button scrolls on to the rest, so settings near the bottom such as the Equalizer are easy to find in a small player (#803). Long lists like Quality and Subtitles fade at the edge too.
 
 COMMENTS

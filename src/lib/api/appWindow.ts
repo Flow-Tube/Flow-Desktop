@@ -12,6 +12,8 @@ export interface WindowVideoHandoff {
   playlistContext: PlaylistContext | null;
   positionSeconds: number;
   playing: boolean;
+  /** Only for the video that was playing; a parked one starts at the default as it would here. */
+  playbackRate: number | null;
   stream: { info: StreamInfo; resolvedAt: number } | null;
 }
 

@@ -88,6 +88,23 @@ describe("usePlaybackStartSpeed", () => {
     expect(usePlayerStore.getState().playbackRate).toBe(2);
   });
 
+  it("starts a video handed over from another window at its speed, over the channel's", () => {
+    video("known");
+    usePlayerStore.getState().setPipHandoff("v", 12, true, 2);
+    act(() => root.render(createElement(Probe, { id: "a", category: "Music" })));
+    expect(usePlayerStore.getState().playbackRate).toBe(2);
+
+    act(() => root.render(createElement(Probe, { id: "b" })));
+    expect(usePlayerStore.getState().playbackRate).toBe(1.75);
+  });
+
+  it("does not save a carried speed under the channel", () => {
+    video("other");
+    usePlayerStore.getState().setPipHandoff("v", 12, true, 2);
+    act(() => root.render(createElement(Probe, { id: "a" })));
+    expect(JSON.parse(useAppSettingsStore.getState().values[SETTINGS.CHANNEL_PLAYBACK_SPEEDS]!)).toEqual({ known: 1.75 });
+  });
+
   it("saves a picked speed under the channel, keeping the others", () => {
     video("other");
     act(() => root.render(createElement(Probe, { id: "a" })));

@@ -94,7 +94,7 @@ export function usePipController() {
           return;
         }
 
-        store.setPipHandoff(video.id, payload.positionSeconds, payload.playing);
+        store.setPipHandoff(video.id, payload.positionSeconds, payload.playing, payload.playbackRate);
         store.setCurrentTime(payload.positionSeconds);
         if (Number.isFinite(payload.volume)) store.setVolume(payload.volume);
         store.setMuted(payload.muted);

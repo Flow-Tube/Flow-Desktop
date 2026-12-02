@@ -1,3 +1,4 @@
+pub mod app_icon;
 pub mod blocked_channel_names;
 pub mod crash_report;
 pub mod discord_presence;

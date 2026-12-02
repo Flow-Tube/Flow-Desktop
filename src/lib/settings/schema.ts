@@ -1,5 +1,6 @@
 import type { StringKey } from "../i18n/index";
 import { IS_LINUX_RUNTIME } from "../platform";
+import { APP_ICON_IDS } from "../appIcons";
 import { MINI_PLAYER_SIZES } from "../miniPlayerSize";
 import { PLAYER_WHEEL_ACTIONS } from "../player/wheelAction";
 import { CONTROLS_SHADES } from "../player/controlsShade";
@@ -47,6 +48,7 @@ export const SETTINGS = {
   APP_FONT: "app_font",
   INTERFACE_ZOOM: "interface_zoom",
   WINDOW_BUTTONS: "window_buttons",
+  APP_ICON: "app_icon",
   APP_FONT_CUSTOM_NAME: "app_font_custom_name",
   EXPRESSIVE_SLIDERS_ENABLED: "expressive_sliders_enabled",
   CUSTOM_THEMES: "custom_themes",
@@ -344,6 +346,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.APP_FONT]: "profile",
   [SETTINGS.INTERFACE_ZOOM]: "device",
   [SETTINGS.WINDOW_BUTTONS]: "device",
+  [SETTINGS.APP_ICON]: "device",
   [SETTINGS.APP_FONT_CUSTOM_NAME]: "profile",
   [SETTINGS.EXPRESSIVE_SLIDERS_ENABLED]: "profile",
   [SETTINGS.CUSTOM_THEMES]: "profile",
@@ -715,6 +718,7 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.APP_FONT, "appearance", "inter", "wired", ["inter", "system", "condensed", "serif", "custom"]),
   num(SETTINGS.INTERFACE_ZOOM, "appearance", 1, "wired", 0.67, 2),
   str(SETTINGS.WINDOW_BUTTONS, "appearance", "titlebar", "wired", ["titlebar", "topbar", "none"]),
+  str(SETTINGS.APP_ICON, "appearance", "default", "wired", APP_ICON_IDS),
   str(SETTINGS.APP_FONT_CUSTOM_NAME, "appearance", "", "wired"),
   bool(SETTINGS.EXPRESSIVE_SLIDERS_ENABLED, "appearance", true, "wired"),
   json(SETTINGS.CUSTOM_THEMES, "appearance", "[]", "wired"),

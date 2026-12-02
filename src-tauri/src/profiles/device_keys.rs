@@ -5,7 +5,7 @@
 
 /// Device settings defined in `src/lib/settings/schema.ts` (`SETTING_SCOPES`); a test keeps the
 /// two lists equal.
-pub const SCHEMA_DEVICE_KEYS: [&str; 73] = [
+pub const SCHEMA_DEVICE_KEYS: [&str; 74] = [
     "allow_volume_boost",
     "player_volume",
     "player_volume_boost",
@@ -72,6 +72,7 @@ pub const SCHEMA_DEVICE_KEYS: [&str; 73] = [
     "keyboard_bindings",
     "interface_zoom",
     "window_buttons",
+    "app_icon",
     "single_key_shortcuts_enabled",
     "trackpad_gestures_enabled",
     "linked_auto_sync",

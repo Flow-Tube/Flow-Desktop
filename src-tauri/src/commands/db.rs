@@ -5,6 +5,7 @@ use crate::commands::linked::err as linked_err;
 use crate::db::settings;
 use crate::db::watch_history::{self, WatchHistoryRecord};
 use crate::errors::{AppError, ErrorResponse};
+use crate::services::app_icon;
 use crate::sync::error::SyncError;
 use crate::sync::local_edits;
 use crate::sync2::actions::{leave_if_linked, reset_local_data};
@@ -236,7 +237,7 @@ pub async fn set_setting(
         .map_err(ErrorResponse::from)?;
     apply_backend_setting(&key, Some(&value));
     if previous.as_deref() != Some(value.as_str()) {
-        after_backend_setting_changed(&app, &key);
+        after_backend_setting_changed(&app, &key, &value);
     }
     Ok(())
 }
@@ -244,8 +245,10 @@ pub async fn set_setting(
 /// What a changed setting leaves out of date. Home's searches and chips were asked for in the old
 /// country. A visitor identity carries the country of the network it was made on, so a new proxy
 /// route starts a new one.
-fn after_backend_setting_changed(app: &AppHandle, key: &str) {
-    if key == locale::CONTENT_COUNTRY_SETTING {
+fn after_backend_setting_changed(app: &AppHandle, key: &str, value: &str) {
+    if key == app_icon::SETTING_KEY {
+        app_icon::apply(app, Some(value));
+    } else if key == locale::CONTENT_COUNTRY_SETTING {
         app.state::<crate::services::home_feed::HomeFeedService>()
             .forget_country_pages();
     } else if app_proxy::changes_route(key) {

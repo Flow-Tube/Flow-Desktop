@@ -7,14 +7,13 @@ import { AmbientModeIcon } from "../../ui/AmbientModeIcon";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { interfaceDir } from "../../../lib/direction";
 import { PLAYER_MENU_ATTR, PLAYER_MENU_OWNER_ATTR } from "../../../lib/playerMenuDismiss";
+import { useTitleSpeeds } from "../../../lib/titles/titleSpeeds";
 import { languageLabel } from "../../../lib/titles/searchFilters";
 import { getString, type StringKey } from "../../../lib/i18n/index";
 import { MOTION_EASE, motionMs } from "../../../lib/motion";
 import type { QualityList, QualityOption, TitleTracks, TrackOption } from "../../../lib/titles/useTitlePlayback";
 
 export type TitleSettingsPane = "root" | "quality" | "audio" | "subtitles" | "subtitle-options" | "speed" | "source";
-
-export const TITLE_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
 const PANE_TITLE: Record<Exclude<TitleSettingsPane, "root">, StringKey> = {
   quality: "player_menu_quality",
@@ -102,6 +101,7 @@ export function TitleSettingsMenu({
   onSubtitleOffset,
   source,
 }: TitleSettingsMenuProps) {
+  const speeds = useTitleSpeeds();
   const panesRef = useRef<HTMLDivElement>(null);
   const shownPane = useRef(pane);
   const settledHeight = useRef<number | null>(null);
@@ -213,7 +213,25 @@ export function TitleSettingsMenu({
 
         {pane === "speed" && (
           <div className={LIST}>
-            {TITLE_SPEEDS.map((value) => (
+            {speeds.slider && (
+              <div className="rounded-lg px-3 py-3 text-sm text-chrome-zinc-100">
+                <div className="mb-2 flex items-center justify-between text-xs font-semibold text-chrome-zinc-300">
+                  <span>{getString("player_menu_speed_label")}</span>
+                  <span className="font-mono text-primary">{speed}x</span>
+                </div>
+                <input
+                  aria-label={getString("player_menu_speed")}
+                  type="range"
+                  min={0.25}
+                  max={4}
+                  step={0.05}
+                  value={speed}
+                  onChange={(event) => onSpeed(Number(event.target.value))}
+                  className="h-1 w-full accent-primary"
+                />
+              </div>
+            )}
+            {speeds.options.map((value) => (
               <button key={value} type="button" onClick={() => pick(() => onSpeed(value))} className={cx(ROW, "hover:bg-chrome-white/10")}>
                 <span>{speedName(value)}</span>
                 {check(speed === value)}

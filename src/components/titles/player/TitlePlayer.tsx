@@ -48,7 +48,8 @@ import { usePlayerStore } from "../../../store/usePlayerStore";
 import { EpisodePanel } from "./EpisodePanel";
 import { TitleGestures } from "./TitleGestures";
 import { TitlePlayerControls } from "./TitlePlayerControls";
-import { TITLE_SPEEDS, type TitleSettingsPane } from "./TitleSettingsMenu";
+import type { TitleSettingsPane } from "./TitleSettingsMenu";
+import { stepSpeed, useTitleSpeeds } from "../../../lib/titles/titleSpeeds";
 
 const ERROR_COPY: Record<TitlePlaybackError, { title: StringKey; body: StringKey }> = {
   network: { title: "titles_player_error_network_title", body: "titles_player_error_network_body" },
@@ -149,6 +150,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   videoRef.current = video;
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const speedOptions = useTitleSpeeds().options;
   const zoom = useVideoZoom({ videoRef, frameRef, enabled: true, videoFit: "fit", resetKey: playback.mediaId });
   // The YouTube player's look: ambient light in the bars around the picture, and its caption style.
   const ambient = useAmbientSettings();
@@ -438,9 +440,8 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
           break;
         case "slower":
         case "faster": {
-          const at = TITLE_SPEEDS.indexOf(store.speed as (typeof TITLE_SPEEDS)[number]);
-          const next = TITLE_SPEEDS[Math.min(TITLE_SPEEDS.length - 1, Math.max(0, (at < 0 ? 3 : at) + (action.kind === "faster" ? 1 : -1)))];
-          store.setSpeed(next ?? 1);
+          const next = stepSpeed(speedOptions, store.speed, action.kind === "faster" ? 1 : -1);
+          if (next !== null) store.setSpeed(next);
           break;
         }
         case "normal-speed":
@@ -470,7 +471,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [video, zoom, seek, seekBy, showVolumeFeedback, seekStep, togglePlay, toggleFullscreen, fullscreen, close, toggleSubtitles, togglePip, playNext, menu.open, revealControls, episode, episodesOpen]);
+  }, [video, zoom, speedOptions, seek, seekBy, showVolumeFeedback, seekStep, togglePlay, toggleFullscreen, fullscreen, close, toggleSubtitles, togglePip, playNext, menu.open, revealControls, episode, episodesOpen]);
 
   // A failed stream gives way to the next ranked one; the player remounts on the new stream.
   useEffect(() => {

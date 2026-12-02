@@ -10,12 +10,12 @@ import { titlePath } from "../../../lib/titles/paths";
 import { useTitleDiary } from "../../../lib/titles/useTitleDiary";
 import { useTitlesStore } from "../../../store/useTitlesStore";
 import { useUiStore } from "../../../store/useUiStore";
+import { CategoryChips } from "../../layout/CategoryChips";
 import type { MenuAnchor } from "../../ui/AnchoredPortalMenu";
 import { Button } from "../../ui/Button";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadMoreRow } from "../../ui/LoadMoreRow";
 import { MediaMenu } from "../../ui/MediaMenu";
-import { SegmentedControl } from "../../ui/SegmentedControl";
 import { SkeletonLoader } from "../../ui/SkeletonLoader";
 import { StarRating } from "../../ui/StarRating";
 import { TitlePoster } from "../TitlePosterCard";
@@ -106,15 +106,13 @@ export function DiaryView() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="w-full max-w-sm">
-        <SegmentedControl
-          value={kind}
-          onChange={setKind}
-          label={getString("titles_diary")}
-          options={KINDS.map((value) => ({ value, label: getString(KIND_LABELS[value]) }))}
-          stretch
-        />
-      </div>
+      <CategoryChips
+        categories={KINDS.map((value) => getString(KIND_LABELS[value]))}
+        activeCategory={getString(KIND_LABELS[kind])}
+        onCategoryChange={(label) => setKind(KINDS.find((value) => getString(KIND_LABELS[value]) === label) ?? "all")}
+        sticky={false}
+        className="py-0"
+      />
       {diary.loading ? (
         <div className="flex flex-col gap-2" aria-busy="true">
           {Array.from({ length: 5 }, (_, i) => (

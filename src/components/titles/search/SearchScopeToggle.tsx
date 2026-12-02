@@ -2,6 +2,7 @@ import { Clapperboard, PlaySquare } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { getString } from "../../../lib/i18n/index";
+import { scopeSwitchPath } from "../../../lib/titles/searchScope";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 
 export type SearchScope = "youtube" | "titles";
@@ -18,7 +19,7 @@ export function SearchScopeToggle({ scope, query }: { scope: SearchScope; query:
         { value: "youtube", label: getString("titles_search_youtube"), icon: <PlaySquare className="h-4 w-4" aria-hidden="true" /> },
         { value: "titles", label: getString("titles_search_scope"), icon: <Clapperboard className="h-4 w-4" aria-hidden="true" /> },
       ]}
-      onChange={(next) => navigate(`/search?q=${encodeURIComponent(query)}${next === "titles" ? "&scope=titles" : ""}`, { replace: true })}
+      onChange={(next) => navigate(scopeSwitchPath(query, next), { replace: true })}
     />
   );
 }

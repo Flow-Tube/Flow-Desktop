@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import type { VideoSummary } from "../types/video";
 import { useCombinedSearch } from "../lib/useCombinedSearch";
 import { currentFilterState, useSearchFilterMemory } from "../lib/useSearchFilterMemory";
@@ -12,6 +12,7 @@ import { SETTINGS } from "../lib/settings/schema";
 import { TitlesSearchResults } from "../components/titles/search/TitlesSearchResults";
 import { SearchScopeToggle } from "../components/titles/search/SearchScopeToggle";
 import { useTitlesEnabled } from "../lib/titles/useTitlesEnabled";
+import { searchTeaches } from "../lib/titles/searchScope";
 
 interface SearchProps {
   onPlay: (video: VideoSummary) => void;
@@ -40,7 +41,8 @@ export function Search(props: SearchProps) {
 /** YouTube and YouTube Music results, as before Movies & TV; `tabsEnd` sits at the end of the tabs. */
 function YoutubeSearch({ onPlay, onAddToQueue, query, tabsEnd }: SearchProps & { query: string; tabsEnd: ReactNode }) {
 
-  const search = useCombinedSearch({ query });
+  const location = useLocation();
+  const search = useCombinedSearch({ query, learn: searchTeaches(location.search) });
   const changeFilters = useSearchFilterMemory(search, query);
   const state = currentFilterState(search);
   const [storedLayout, setLayout] = usePreference(SETTINGS.SEARCH_RESULTS_LAYOUT);

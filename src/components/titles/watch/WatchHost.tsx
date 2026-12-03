@@ -6,6 +6,7 @@ import type { SkipMark } from "../../../lib/api/titles";
 import { openSavedTitle, type SavedTitle } from "../../../lib/api/titleDownloads";
 import { getString } from "../../../lib/i18n/index";
 import { SETTINGS } from "../../../lib/settings/schema";
+import { hidesFiller } from "../../../lib/titles/filler";
 import { nextEpisodeOf } from "../../../lib/titles/nextEpisode";
 import { resumeAtSec } from "../../../lib/titles/resume";
 import { useTitlesEnabled } from "../../../lib/titles/useTitlesEnabled";
@@ -22,7 +23,7 @@ import { SourcePicker } from "./SourcePicker";
 
 async function nextRequest(request: WatchRequest): Promise<WatchRequest | null> {
   if (!request.episode) return null;
-  const next = await nextEpisodeOf(request.tmdb, request.episode.season, request.episode.number).catch(() => null);
+  const next = await nextEpisodeOf(request.tmdb, request.episode.season, request.episode.number, hidesFiller()).catch(() => null);
   if (!next) return null;
   return {
     ...request,

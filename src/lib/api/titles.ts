@@ -320,6 +320,14 @@ export function getSeason(tmdb: number, season: number): Promise<Season> {
   return invokeBackend("titles_season", { tmdb, season });
 }
 
+/** What MyAnimeList says an anime episode is, when it isn't part of the main story. */
+export type EpisodeFlag = "filler" | "recap";
+
+/** A season's filler and recap episodes, by episode id; empty for a show that isn't anime. */
+export function getEpisodeFlags(tmdb: number, season: number): Promise<Record<string, EpisodeFlag>> {
+  return invokeBackend("titles_episode_flags", { tmdb, season });
+}
+
 export function getTitleLibrary(): Promise<LibraryEntry[]> {
   return invokeBackend("titles_library");
 }
@@ -547,8 +555,9 @@ export interface ContinueItem {
   updatedAt: number;
 }
 
-export function getContinueWatching(): Promise<ContinueItem[]> {
-  return invokeBackend<ContinueItem[]>("titles_continue");
+/** `skipFiller` moves a finished anime episode's next one past filler. */
+export function getContinueWatching(skipFiller: boolean): Promise<ContinueItem[]> {
+  return invokeBackend<ContinueItem[]>("titles_continue", { skipFiller });
 }
 
 export type CalendarEventKind = "movie" | "tv" | "anime";
@@ -582,8 +591,8 @@ export function getTitleCalendar(from: string, to: string): Promise<CalendarRang
 }
 
 /** The next episode of every show the viewer is Watching, last watched first. */
-export function getUpNext(): Promise<ContinueItem[]> {
-  return invokeBackend<ContinueItem[]>("titles_up_next");
+export function getUpNext(skipFiller: boolean): Promise<ContinueItem[]> {
+  return invokeBackend<ContinueItem[]>("titles_up_next", { skipFiller });
 }
 
 /** Takes a title off the shelf until something of it is played again. */

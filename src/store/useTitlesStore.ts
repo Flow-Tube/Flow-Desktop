@@ -17,6 +17,7 @@ import { markShowWatched, rateTitleProgress, trackTitle, undoBulkMark, type Trac
 import { getPlural, getString } from "../lib/i18n/index";
 import { applyTrackChange, untrackedEntry, type TrackableTitle } from "../lib/titles/tracker";
 import { useUiStore } from "./useUiStore";
+import { hidesFiller } from "../lib/titles/filler";
 
 interface TitlesState {
   library: LibraryEntry[];
@@ -58,7 +59,7 @@ export const useTitlesStore = create<TitlesState>((set, get) => ({
   continueItems: null,
   loadContinue: async () => {
     try {
-      set({ continueItems: await getContinueWatching() });
+      set({ continueItems: await getContinueWatching(hidesFiller()) });
     } catch (error) {
       console.warn("Failed to read continue watching", error);
       set({ continueItems: get().continueItems ?? [] });

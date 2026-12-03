@@ -10,6 +10,8 @@ import { titleKey, useTitlesStore, watchedIds } from "../../../store/useTitlesSt
 import { Select } from "../../ui/Select";
 import { useSpoilerGuard } from "../../../lib/titles/spoilers";
 import { SpoilerCover } from "../Spoiler";
+import { EpisodeFlagBadge } from "../EpisodeFlagBadge";
+import { useEpisodeFlags, useHideFiller } from "../../../lib/titles/filler";
 
 function Still({ src, percent, hidden }: { src: string | null; percent: number; hidden: boolean }) {
   const image = useImageFallback([src]);
@@ -39,6 +41,8 @@ export function EpisodePanel({ show, season, episode, onPick, onClose }: Episode
   const details = useShow(show);
   const [picked, setPicked] = useState(season);
   const seasonData = useSeason(show, picked);
+  const flags = useEpisodeFlags(show, picked, details.data?.anime ?? false);
+  const [hideFiller] = useHideFiller();
   const rows = useTitlesStore((s) => s.progress[titleKey("tv", show)]);
   const watched = useMemo(() => watchedIds(rows), [rows]);
   const progress = useMemo(
@@ -84,6 +88,8 @@ export function EpisodePanel({ show, season, episode, onPick, onClose }: Episode
       <ol className="hide-scrollbar -mx-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-1">
         {(seasonData.data?.episodes ?? []).map((item) => {
           const playing = picked === season && item.number === episode;
+          // Hide filler leaves filler out, but never the episode playing.
+          if (hideFiller && !playing && flags[item.id] === "filler") return null;
           const done = watched.has(item.id);
           // Picking an episode here plays it, which shows it anyway; the playing one is never hidden.
           const hidden = !playing && isHidden(item.id, done);
@@ -106,6 +112,7 @@ export function EpisodePanel({ show, season, episode, onPick, onClose }: Episode
                     {playing ? <span className="font-semibold text-primary">{getString("titles_player_playing")}</span> : null}
                     {!playing && done ? <CircleCheck size={13} className="text-primary" /> : null}
                     {item.runtimeMin ? <span className="tabular-nums">{getString("titles_runtime_minutes", item.runtimeMin)}</span> : null}
+                    {flags[item.id] ? <EpisodeFlagBadge flag={flags[item.id]!} /> : null}
                   </span>
                 </span>
               </button>

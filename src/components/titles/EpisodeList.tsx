@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "re
 import { CircleCheck, Circle, MoreVertical, Play, Tv } from "lucide-react";
 
 import type { Episode } from "../../lib/api/titles";
+import type { EpisodeFlags } from "../../lib/titles/filler";
 import { alignToEnd, joinIsolated } from "../../lib/direction";
 import { getString } from "../../lib/i18n/index";
 import { formatAirDate } from "../../lib/titles/format";
@@ -10,6 +11,7 @@ import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { MediaMenu, type MediaMenuAction } from "../ui/MediaMenu";
 import { useSpoilerGuard } from "../../lib/titles/spoilers";
 import { SelectableRow } from "../common/SelectableRow";
+import { EpisodeFlagBadge } from "./EpisodeFlagBadge";
 import { SpoilerCover, SpoilerText } from "./Spoiler";
 
 function Still({ src, percent, hidden }: { src: string | null; percent: number; hidden: boolean }) {
@@ -50,12 +52,14 @@ interface EpisodeListProps {
   stillPlays?: boolean;
   /** Rows become check boxes, as in the Downloads page's Select. */
   selection?: { selected: ReadonlySet<string>; onToggle: (episode: Episode) => void } | null;
+  /** Anime filler and recap episodes, badged. */
+  flags?: EpisodeFlags;
 }
 
 const ROUND_BUTTON =
   "grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
-export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction, menuActions, focusId = null, stillPlays = false, selection = null }: EpisodeListProps) {
+export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction, menuActions, focusId = null, stillPlays = false, selection = null, flags }: EpisodeListProps) {
   const focusRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
     focusRef.current?.scrollIntoView({ block: "center" });
@@ -100,6 +104,12 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
                 ) : (
                   <bdi>{episode.name || getString("titles_episode_number", episode.number)}</bdi>
                 )}
+                {flags?.[episode.id] ? (
+                  <>
+                    {" "}
+                    <EpisodeFlagBadge flag={flags[episode.id]!} />
+                  </>
+                ) : null}
               </p>
               {meta ? <p className="mt-0.5 text-xs tabular-nums text-chrome-neutral-400">{meta}</p> : null}
               {episode.overview || (hidden && episode.name) ? (

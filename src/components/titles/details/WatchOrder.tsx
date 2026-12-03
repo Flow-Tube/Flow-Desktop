@@ -4,6 +4,7 @@ import { Clapperboard } from "lucide-react";
 import type { OrderEntry } from "../../../lib/api/titles";
 import { joinIsolated } from "../../../lib/direction";
 import { getString } from "../../../lib/i18n/index";
+import { useHideFiller } from "../../../lib/titles/filler";
 import { useAnimeWatchOrder } from "../../../lib/titles/useTitles";
 import { formatLabel, storyNumbers } from "../../../lib/titles/watchOrder";
 import { useImageFallback } from "../../../lib/useImageFallback";
@@ -57,7 +58,10 @@ function Row({ entry, number, pageId }: { entry: OrderEntry; number: number | nu
 /** An anime's prequels, sequels and side stories in order; hidden when it stands alone or can't load. */
 export function WatchOrder({ id, anilist, pageId }: { id?: string; anilist: number; pageId: string }) {
   const order = useAnimeWatchOrder(anilist);
-  const entries = order.data ?? [];
+  const [hideFiller] = useHideFiller();
+  const all = order.data ?? [];
+  // Hide filler leaves side stories out too, but never the page's own entry.
+  const entries = hideFiller ? all.filter((entry) => !entry.optional || entry.current) : all;
   if (entries.length < 2) return null;
   const numbers = storyNumbers(entries);
   return (

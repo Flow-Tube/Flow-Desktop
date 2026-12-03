@@ -25,6 +25,7 @@ import { SETTINGS } from "../../lib/settings/schema";
 import { visibleEpisodes } from "../../lib/titles/spoilers";
 import { useBoolPref } from "../../lib/usePreference";
 import { useMatchedFiles } from "../../lib/titles/useMatchedFiles";
+import { hasFiller, useEpisodeFlags, useHideFiller, withoutFiller } from "../../lib/titles/filler";
 
 /** The first regular season, or specials when that is all there is. */
 function firstSeason(show: ShowDetails): number | null {
@@ -45,6 +46,8 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
   const [rating, setRating] = useState<Episode | null>(null);
   const [logging, setLogging] = useState<Episode | null>(null);
   const [hideWatched, setHideWatched] = useBoolPref(SETTINGS.TITLES_HIDE_WATCHED, false);
+  const [hideFiller, setHideFiller] = useHideFiller();
+  const flags = useEpisodeFlags(show.tmdb, seasonNumber, show.anime);
   const watched = useMemo(() => watchedIds(rows), [rows]);
   const progress = useMemo(
     () => new Map((rows ?? []).filter((row) => !row.watched && row.durationMs > 0).map((row) => [row.mediaId, (row.positionMs / row.durationMs) * 100])),
@@ -60,7 +63,13 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
 
   const episodes = season.data?.episodes ?? [];
   const allWatched = episodes.length > 0 && episodes.every((episode) => watched.has(episode.id));
-  const listed = visibleEpisodes(episodes, watched, hideWatched);
+  const unwatched = visibleEpisodes(episodes, watched, hideWatched);
+  const listed = withoutFiller(unwatched, flags, hideFiller);
+  const toggleFiller = () => {
+    setHideFiller(!hideFiller);
+    // Continue watching's next episode moves past filler, or back onto it.
+    if (useTitlesStore.getState().continueItems) void useTitlesStore.getState().loadContinue();
+  };
   const toggle = (episode: Episode) => void setWatched("tv", show.tmdb, [episode.id], !watched.has(episode.id));
   const detailOf = (episode: Episode) =>
     getString("titles_episode_detail", seasonNumber, episode.number, episode.name || getString("titles_episode_number", episode.number));
@@ -133,6 +142,12 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
                 {getString("titles_download_season", toDownload.length)}
               </Button>
             ) : null}
+            {hasFiller(flags) ? (
+              <Button type="button" variant="tonal" aria-pressed={hideFiller} onClick={toggleFiller} className="focus-visible:ring-2 focus-visible:ring-primary">
+                <EyeOff size={16} className={hideFiller ? "text-primary" : undefined} />
+                {getString("titles_hide_filler")}
+              </Button>
+            ) : null}
             <Button
               type="button"
               variant="tonal"
@@ -162,12 +177,13 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
       ) : episodes.length === 0 ? (
         <p className="text-sm text-chrome-neutral-400">{getString("titles_no_episodes")}</p>
       ) : listed.length === 0 ? (
-        <p className="text-sm text-chrome-neutral-400">{getString("titles_season_all_watched_hidden")}</p>
+        <p className="text-sm text-chrome-neutral-400">{getString(unwatched.length > 0 ? "titles_season_all_filler_hidden" : "titles_season_all_watched_hidden")}</p>
       ) : (
         <EpisodeList
           episodes={listed}
           watched={watched}
           progress={progress}
+          flags={flags}
           onToggle={toggle}
           onPlay={play}
           menuActions={menuActions}

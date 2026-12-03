@@ -26,6 +26,7 @@ import { MediaMenu, type MediaMenuAction } from "../ui/MediaMenu";
 import { STATUS_ICONS, statusLabel } from "./tracker/trackStatus";
 import { useStatusActions, useTrackedEntry } from "./tracker/useStatusActions";
 import { usePoster } from "../../lib/titles/posters";
+import { posterAtWidth } from "../../lib/titles/tmdbImages";
 
 export interface PosterItem {
   kind: TitleKind;
@@ -54,7 +55,7 @@ interface TitlePosterCardProps {
 }
 
 export function TitlePoster({ src, alt, className = "" }: { src: string | null; alt: string; className?: string }) {
-  const { src: displaySrc, onError } = useImageFallback([src]);
+  const { src: displaySrc, onError } = useImageFallback([posterAtWidth(src)]);
   return (
     <div className={`relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-surface-container-high ${className}`}>
       {displaySrc ? (

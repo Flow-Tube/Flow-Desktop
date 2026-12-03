@@ -3,11 +3,16 @@ import { Film } from "lucide-react";
 import type { TitleSummary } from "../../../lib/api/titles";
 import { joinIsolated } from "../../../lib/direction";
 import { getString } from "../../../lib/i18n/index";
+import { posterAtWidth } from "../../../lib/titles/tmdbImages";
+import { useImageFallback } from "../../../lib/useImageFallback";
+
+const SMALL_POSTER_WIDTH = 36;
 
 /** A small poster, or a film icon where there is none. */
 export function SmallPoster({ src }: { src: string | null }) {
-  return src ? (
-    <img src={src} alt="" decoding="async" className="h-[54px] w-9 shrink-0 rounded-md object-cover" />
+  const image = useImageFallback([posterAtWidth(src, SMALL_POSTER_WIDTH)]);
+  return image.src ? (
+    <img src={image.src} alt="" decoding="async" onError={image.onError} className="h-[54px] w-9 shrink-0 rounded-md object-cover" />
   ) : (
     <span className="grid h-[54px] w-9 shrink-0 place-items-center rounded-md bg-surface-container-high text-chrome-neutral-500">
       <Film size={16} />

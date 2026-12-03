@@ -5,6 +5,7 @@ import type { HeroSlide } from "../../../lib/api/titles";
 import { inlineSign } from "../../../lib/direction";
 import { getString } from "../../../lib/i18n/index";
 import { titlePlay } from "../../../lib/titles/titlePlay";
+import { wantsLargeBackdrop } from "../../../lib/titles/tmdbImages";
 import { useHeroSlides } from "../../../lib/titles/useTitles";
 import { useOpenTrailer } from "../../../lib/titles/useOpenTrailer";
 import { useTitlesStore } from "../../../store/useTitlesStore";
@@ -13,8 +14,6 @@ import { HeroSlideView } from "./HeroSlideView";
 import { useHideWatchedRows } from "../../../lib/titles/hiddenTitles";
 
 const SLIDE_MS = 8_000;
-/** A backdrop drawn wider than this, in device pixels, loads the full-size file. */
-const LARGE_BACKDROP_PX = 1600;
 
 const CONTROL =
   "grid h-9 w-9 place-items-center rounded-full bg-chrome-black/55 text-chrome-white transition-colors duration-200 ease-out hover:bg-chrome-black/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
@@ -48,7 +47,7 @@ function Carousel({ slides }: { slides: HeroSlide[] }) {
   const continueItems = useTitlesStore((s) => s.continueItems);
   const watch = useTitleWatchStore((s) => s.watch);
   const openTrailer = useOpenTrailer();
-  const large = window.innerWidth * window.devicePixelRatio > LARGE_BACKDROP_PX;
+  const large = wantsLargeBackdrop();
   const paused = stopped || hovered || focused || hidden;
   const count = slides.length;
 

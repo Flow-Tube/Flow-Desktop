@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 
+import { RollingNumber } from "./RollingNumber";
+
 /** When a part enters, in ms after its page appears. */
 export const at = (delay: number) => ({ "--story-delay": `${delay}ms` }) as CSSProperties;
 
@@ -32,12 +34,19 @@ export function Headline({ delay, size = "l", name = false, children }: { delay:
   );
 }
 
+/** How long after its line appears a figure's digits start to roll. */
+const ROLL_AFTER_MS = 60;
+
+/** Text and numbers roll their digits into place; anything else is shown as it is. */
+const rolled = (value: ReactNode, delay: number) =>
+  typeof value === "string" || typeof value === "number" ? <RollingNumber text={String(value)} delay={delay + ROLL_AFTER_MS} /> : value;
+
 /** A figure in the condensed face, with an optional smaller unit after it. */
 export function Figure({ delay, size = "xl", unit, children }: { delay: number; size?: Size; unit?: string; children: ReactNode }) {
   return (
     <Reveal delay={delay} className={`story-figure story-size-${size} text-on-surface`}>
       <span className="flex flex-wrap items-baseline gap-x-[0.18em]">
-        <span>{children}</span>
+        <span>{rolled(children, delay)}</span>
         {unit && <span className="text-[0.42em] font-semibold text-on-surface-variant">{unit}</span>}
       </span>
     </Reveal>
@@ -61,7 +70,7 @@ export function StoryTile({ delay, value, label, strong = false }: { delay: numb
   return (
     <Reveal delay={delay}>
       <span className={`flex min-w-36 flex-col gap-1.5 rounded-3xl px-6 pb-4 pt-5 text-start ${strong ? "bg-primary text-on-primary" : "bg-surface-container-high text-on-surface"}`}>
-        <span className="story-figure story-size-m">{value}</span>
+        <span className="story-figure story-size-m">{rolled(value, delay)}</span>
         <span className={`story-label ${strong ? "text-on-primary" : "text-on-surface-variant"}`}>{label}</span>
       </span>
     </Reveal>

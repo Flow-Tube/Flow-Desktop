@@ -2,7 +2,6 @@ import type { RankedItem, RecapSummary } from "../../../../lib/api/recap";
 import { joinIsolated } from "../../../../lib/direction";
 import { getPlural, getString } from "../../../../lib/i18n/index";
 import { spentTimeLabel } from "../../../../lib/recap/recapFormat";
-import { useCountUp } from "../../../../lib/recap/useCountUp";
 import { Artwork, Portrait } from "../StoryArtwork";
 import { Body, Column, Figure, Headline, Label, Reveal, Rule, Split, StoryChip, StoryTile } from "../StoryType";
 
@@ -82,7 +81,7 @@ export function OnRepeatPage({ video, more }: { video: RankedItem; more: RankedI
       </Reveal>
       <Column>
         <Label delay={160}>{getString("recap_story_repeat")}</Label>
-        <Figure delay={300} size="xl">×{video.count}</Figure>
+        <Figure delay={300} size="xl">{`×${video.count}`}</Figure>
         <Headline delay={240} name>{video.name || getString("recap_unnamed_item")}</Headline>
         {video.detail && (
           <Label delay={420}>
@@ -172,11 +171,10 @@ export function PassedOnPage({ summary }: { summary: RecapSummary }) {
 }
 
 export function SponsorPage({ summary }: { summary: RecapSummary }) {
-  const saved = useCountUp(summary.video.sponsorSavedMs);
   return (
     <Column>
       <Label delay={140}>{getString("recap_story_sponsor")}</Label>
-      <Figure delay={220} size="hero">{spentTimeLabel(saved)}</Figure>
+      <Figure delay={220} size="hero">{spentTimeLabel(summary.video.sponsorSavedMs)}</Figure>
       <Body delay={320}>{getString("recap_sponsor_label")}</Body>
     </Column>
   );

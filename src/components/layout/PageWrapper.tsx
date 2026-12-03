@@ -9,6 +9,7 @@ import { usePageEnterMotion } from '../../lib/usePageEnterMotion';
 import { SIDEBAR_MENU_BUTTON_ID } from './Topbar';
 import { recalledScroll, rememberScroll, restoreScroll } from '../../lib/tabs/scrollMemory';
 import { useSidebarDrawer } from '../../lib/useSidebarDrawer';
+import { PAGE_PANE_ID } from '../../lib/gestures/swipeBadge';
 
 export function PageWrapper() {
   const location = useLocation();
@@ -92,6 +93,7 @@ export function PageWrapper() {
         <Sidebar />
         <main
           ref={mainRef}
+          id={PAGE_PANE_ID}
           className={
             isPlaylistDetailsPage
               || isMusicCollectionPage

@@ -7,7 +7,7 @@ import { advanceStory, hasFinished, storyPageAt } from "./storyClock";
  * page never re-renders. It stops while the page is held or paused and while Flow isn't the window
  * in front, and resumes from where it was. The last page waits, and `replay` starts over.
  */
-export function useStoryAutoplay(durations: readonly number[], onFrame?: (fraction: number) => void) {
+export function useStoryAutoplay(durations: readonly number[]) {
   const [page, setPage] = useState(0);
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
@@ -16,14 +16,11 @@ export function useStoryAutoplay(durations: readonly number[], onFrame?: (fracti
   const elapsed = useRef(0);
   const shownPage = useRef(0);
   const progressBar = useRef<HTMLDivElement | null>(null);
-  const frameListener = useRef(onFrame);
-  frameListener.current = onFrame;
   const pageCount = durations.length;
 
   const paint = useCallback(() => {
     const fraction = Math.min(1, elapsed.current / (durations[shownPage.current] ?? 1));
     if (progressBar.current) progressBar.current.style.transform = `scaleX(${fraction})`;
-    frameListener.current?.(fraction);
   }, [durations]);
 
   const show = useCallback((next: number) => {
@@ -84,5 +81,6 @@ export function useStoryAutoplay(durations: readonly number[], onFrame?: (fracti
     return () => cancelAnimationFrame(frame);
   }, [page, paused, held, away, finished, durations, paint, show]);
 
-  return { page, paused, finished, setPaused, setHeld, goTo, replay, progressBar };
+  const running = !paused && !held && !away && !finished;
+  return { page, paused, finished, running, setPaused, setHeld, goTo, replay, progressBar };
 }

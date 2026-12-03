@@ -58,7 +58,7 @@ export interface PosterPalette {
 export function posterPalette(tint: CSSProperties): PosterPalette {
   const variables = Object.fromEntries(Object.entries(tint).map(([name, value]) => [name, String(value)]));
   const [ground, ink, tile, tileInk] = resolveCssColors(
-    ["var(--story-accent)", "var(--story-ground)", "var(--story-raised)", "var(--color-on-surface)"],
+    ["var(--story-accent)", "var(--story-ground)", "var(--story-raised)", "var(--story-ink)"],
     variables,
   );
   return { ground: ground!, ink: ink!, tile: tile!, tileInk: tileInk!, font: getComputedStyle(document.body).fontFamily };

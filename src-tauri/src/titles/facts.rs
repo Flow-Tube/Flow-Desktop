@@ -34,6 +34,27 @@ pub struct TitleFacts {
     pub providers: Vec<u64>,
 }
 
+fn median(mut minutes: Vec<u32>) -> Option<u32> {
+    minutes.retain(|m| *m > 0);
+    minutes.sort_unstable();
+    minutes.get(minutes.len() / 2).copied()
+}
+
+/// A show's usual episode when TMDB no longer fills `episode_run_time`: the middle length of
+/// its newest season, since a finale often runs double.
+async fn newest_season_length(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    show: u64,
+    details: &raw::Details,
+) -> Option<u32> {
+    let newest = details.last_episode_to_air.as_ref()?;
+    let season = tmdb.season(pool, show, newest.season_number).await.ok();
+    season
+        .and_then(|s| median(s.episodes.iter().filter_map(|e| e.runtime_min).collect()))
+        .or(newest.runtime)
+}
+
 fn year(date: Option<&str>) -> Option<u16> {
     date.and_then(|d| d.get(..4)).and_then(|y| y.parse().ok())
 }
@@ -42,11 +63,7 @@ impl TitleFacts {
     fn read(details: &raw::Details, kind: TitleKind, region: &str) -> Self {
         let runtime = match kind {
             TitleKind::Movie => details.runtime,
-            TitleKind::Tv => {
-                let mut lengths = details.episode_run_time.clone();
-                lengths.sort_unstable();
-                lengths.get(lengths.len() / 2).copied()
-            }
+            TitleKind::Tv => median(details.episode_run_time.clone()),
         }
         .filter(|m| *m > 0);
         let extras = &details.extras;
@@ -116,7 +133,10 @@ async fn cached(
 async fn fetch(tmdb: &Tmdb, pool: &SqlitePool, id: TitleId, now: i64) -> Option<TitleFacts> {
     let (kind, number) = kind_of(id)?;
     let details = tmdb.raw_details(pool, kind, number).await.ok()?;
-    let facts = TitleFacts::read(&details, kind, tmdb.region());
+    let mut facts = TitleFacts::read(&details, kind, tmdb.region());
+    if kind == TitleKind::Tv && facts.runtime.is_none() {
+        facts.runtime = newest_season_length(tmdb, pool, number, &details).await;
+    }
     let json = serde_json::to_string(&facts).ok()?;
     let saved = sqlx::query(
         "INSERT INTO title_facts (title_id, region, facts, fetched_at) VALUES (?, ?, ?, ?) \
@@ -190,6 +210,12 @@ mod tests {
         assert_eq!(facts.companies, vec![6]);
         assert_eq!(facts.year, Some(2005));
         assert_eq!(facts.providers, vec![2], "buying isn't streaming");
+    }
+
+    #[test]
+    fn the_middle_length_skips_a_double_finale_and_zeros() {
+        assert_eq!(median(vec![22, 0, 21, 44, 22]), Some(22));
+        assert_eq!(median(vec![0]), None);
     }
 
     #[test]

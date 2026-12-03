@@ -275,6 +275,7 @@ pub mod raw {
         pub season_number: u32,
         pub episode_number: u32,
         pub air_date: Option<String>,
+        pub runtime: Option<u32>,
     }
 
     impl EpisodeAir {

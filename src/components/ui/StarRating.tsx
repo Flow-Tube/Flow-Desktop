@@ -13,6 +13,8 @@ interface StarRatingProps {
   size?: "sm" | "md";
   /** On artwork, where the empty stars need to show against the picture. */
   onMedia?: boolean;
+  /** Inside a filled button-like pill, where neither the page's nor the artwork's tone reads. */
+  onPill?: boolean;
 }
 
 const STARS = [1, 2, 3, 4, 5];
@@ -33,7 +35,7 @@ export function valueAtPointer(clientX: number, stars: { left: number; width: nu
  * Five stars with halves, like Letterboxd. Stars stay left to right in every language, as a meter
  * does. Arrow keys move by half a star, Home and Delete clear it.
  */
-export function StarRating({ value, onChange, label, valueText, size = "md", onMedia = false }: StarRatingProps) {
+export function StarRating({ value, onChange, label, valueText, size = "md", onMedia = false, onPill = false }: StarRatingProps) {
   const [hover, setHover] = useState<number | null>(null);
   // Measured on the stars, not the control, which a column layout may stretch.
   const starsRef = useRef<HTMLSpanElement>(null);
@@ -41,7 +43,7 @@ export function StarRating({ value, onChange, label, valueText, size = "md", onM
     valueAtPointer(event.clientX, (starsRef.current ?? event.currentTarget).getBoundingClientRect());
   const shown = hover ?? value ?? 0;
   const icon = size === "sm" ? "h-3.5 w-3.5" : "h-5 w-5";
-  const empty = onMedia ? "text-chrome-white/40" : "text-chrome-neutral-700";
+  const empty = onPill ? "text-chrome-neutral-500" : onMedia ? "text-chrome-white/40" : "text-chrome-neutral-700";
   const stars = (
     <span ref={starsRef} className="flex items-center gap-0.5" aria-hidden="true">
       {STARS.map((n) => {

@@ -1,4 +1,5 @@
 import type { StoryStageKind } from "../../../../lib/recap/storyStage";
+import { AnimeStage } from "./AnimeStage";
 import { AudioStage } from "./AudioStage";
 import { BroadcastStage } from "./BroadcastStage";
 import { CinemaStage } from "./CinemaStage";
@@ -14,6 +15,8 @@ export function StoryStage({ stage, art, strip }: { stage: StoryStageKind; art?:
         <AudioStage />
       ) : stage === "cinema" ? (
         <CinemaStage art={art} strip={strip} />
+      ) : stage === "anime" ? (
+        <AnimeStage />
       ) : (
         <RecapStage />
       )}

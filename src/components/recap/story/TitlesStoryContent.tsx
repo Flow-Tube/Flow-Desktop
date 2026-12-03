@@ -221,7 +221,7 @@ function Anime({ recap }: { recap: TitlesRecap }) {
       </Column>
       {top && (
         <Reveal delay={260} className="justify-self-center">
-          <Poster row={top.title} className="block w-[min(30vmin,17rem)]" />
+          <Poster row={top.title} className="story-cut block w-[min(30vmin,17rem)]" />
         </Reveal>
       )}
     </Split>
@@ -236,7 +236,7 @@ function AnimeTop({ recap }: { recap: TitlesRecap }) {
       <div className="flex w-full justify-center gap-5">
         {recap.anime!.titles.slice(0, 3).map(({ title, original }, index) => (
           <Reveal key={title.id} delay={320 + index * 110}>
-            <span className="flex h-full w-[min(26vh,14rem)] flex-col gap-3 rounded-3xl bg-surface-container-high p-5 text-start">
+            <span className="story-cut flex h-full w-[min(26vh,14rem)] flex-col gap-3 bg-surface-container-high p-5 text-start">
               <Poster row={title} className="block w-full" />
               <span className="story-label text-on-surface-variant">{String(index + 1).padStart(2, "0")}</span>
               <span dir="auto" className="story-headline story-size-m line-clamp-2 text-on-surface">{title.name}</span>

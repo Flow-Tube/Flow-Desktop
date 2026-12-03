@@ -1,71 +1,46 @@
-import { useEffect, useState } from "react";
+import { useMemo, useRef } from "react";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 
-import { SWIPE_COMMIT_PX, swipeHistoryDelta, swipeMayNavigate } from "../../lib/gestures/swipeNav";
-import { GESTURE_GAP_MS, newWheelGestureState, trackWheelGesture } from "../../lib/gestures/wheelAxis";
+import { useSwipeNavigation, type SwipeView } from "../../lib/gestures/useSwipeNavigation";
 import { useTrackpadGesturesEnabled } from "../../lib/gestures/trackpadGestures";
-import { activeTab, useTabsStore } from "../../store/useTabsStore";
 
-type Hint = { delta: -1 | 1; progress: number };
-
-function canGo(delta: -1 | 1): boolean {
-  const tab = activeTab(useTabsStore.getState());
-  return delta < 0 ? tab.index > 0 : tab.index < tab.entries.length - 1;
-}
-
-/**
- * A two-finger sideways swipe goes back or forward in the tab's history, as in Safari and Edge. An
- * arrow fills in at the edge as the fingers travel; past the line the page changes, and the rest of
- * that swipe's momentum does nothing.
- */
+/** An arrow at the edge fills in as the fingers travel; lifting past the line changes the page. */
 export function SwipeNavigationHost() {
   const enabled = useTrackpadGesturesEnabled();
-  const [hint, setHint] = useState<Hint | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const view = useMemo(
+    () => ({
+      current: {
+        update: (delta, progress) => {
+          const el = ref.current;
+          if (!el) return;
+          const shown = Math.min(1, progress);
+          el.dataset.dir = delta < 0 ? "back" : "forward";
+          el.dataset.ready = String(progress >= 1);
+          el.hidden = false;
+          el.style.opacity = String(0.3 + shown * 0.7);
+          el.style.transform = `translateY(-50%) scale(${0.7 + shown * 0.3})`;
+        },
+        end: () => {
+          if (ref.current) ref.current.hidden = true;
+        },
+      } satisfies SwipeView,
+    }),
+    [],
+  );
+  useSwipeNavigation(enabled, view);
 
-  useEffect(() => {
-    if (!enabled) return;
-    const state = newWheelGestureState();
-    let allowed = false;
-    let hide: number | undefined;
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const wasLocked = state.axis !== null && event.timeStamp - state.lastAt <= GESTURE_GAP_MS;
-      trackWheelGesture(state, event.deltaX, event.deltaY, event.deltaMode, event.timeStamp);
-      window.clearTimeout(hide);
-      hide = window.setTimeout(() => setHint(null), GESTURE_GAP_MS);
-      if (state.axis !== "x" || state.done) return;
-      if (!wasLocked) allowed = swipeMayNavigate(event.target, event.deltaX);
-      const delta = swipeHistoryDelta(state.travel, document.documentElement.dir === "rtl");
-      if (!allowed || !canGo(delta)) {
-        setHint(null);
-        return;
-      }
-      const progress = Math.min(1, Math.abs(state.travel) / SWIPE_COMMIT_PX);
-      setHint({ delta, progress });
-      if (progress < 1) return;
-      state.done = true;
-      useTabsStore.getState().go(delta);
-    };
-    window.addEventListener("wheel", onWheel, { passive: true });
-    return () => {
-      window.removeEventListener("wheel", onWheel);
-      window.clearTimeout(hide);
-    };
-  }, [enabled]);
-
-  if (!hint) return null;
-  const back = hint.delta < 0;
-  const Icon = back ? ArrowLeft : ArrowRight;
   return (
     <div
+      ref={ref}
+      hidden
       aria-hidden="true"
+      data-dir="back"
       // Placed with an inline transform only: Tailwind's translate classes would multiply with it.
-      className={`pointer-events-none fixed top-1/2 z-[90] grid h-11 w-11 place-items-center rounded-full border border-chrome-neutral-800 ${
-        back ? "start-3" : "end-3"
-      } ${hint.progress >= 1 ? "bg-primary text-on-primary" : "bg-surface-container-high text-chrome-neutral-100"}`}
-      style={{ opacity: 0.3 + hint.progress * 0.7, transform: `translateY(-50%) scale(${0.7 + hint.progress * 0.3})` }}
+      className="group pointer-events-none fixed top-1/2 z-[90] grid h-11 w-11 place-items-center rounded-full border border-chrome-neutral-800 bg-surface-container-high text-chrome-neutral-100 data-[dir=back]:start-3 data-[dir=forward]:end-3 data-[ready=true]:bg-primary data-[ready=true]:text-on-primary [&[hidden]]:hidden"
     >
-      <Icon size={20} className="rtl:-scale-x-100" />
+      <ArrowLeft size={20} className="hidden group-data-[dir=back]:block rtl:-scale-x-100" />
+      <ArrowRight size={20} className="hidden group-data-[dir=forward]:block rtl:-scale-x-100" />
     </div>
   );
 }

@@ -4,12 +4,11 @@ import { ArrowLeft, ArrowRight } from "lucide-react";
 import { BADGE_COMMIT_PX, BADGE_HIDDEN_PX, PAGE_PANE_ID, badgeFrame, badgeSide } from "../../lib/gestures/swipeBadge";
 import type { SwipeView } from "../../lib/gestures/useSwipeNavigation";
 import { prefersReducedMotion } from "../../lib/motion";
-import { IS_LINUX_RUNTIME } from "../../lib/platform";
 
 /** Longest end transition in App.css, plus a frame. */
 const END_MS = 240;
 
-/** Covers the page pane, so the badge and glow are clipped by it and never sit on the side rail. */
+/** Covers the page pane, so the badge is clipped by it and never sit on the side rail. */
 function coverPane(el: HTMLElement) {
   const rect = document.getElementById(PAGE_PANE_ID)?.getBoundingClientRect();
   el.style.left = `${rect?.left ?? 0}px`;
@@ -18,10 +17,9 @@ function coverPane(el: HTMLElement) {
   el.style.height = rect ? `${rect.height}px` : "100vh";
 }
 
-function writeFrame(el: HTMLElement, inward: number, entry: number, opacity: number) {
+function writeFrame(el: HTMLElement, inward: number, opacity: number) {
   const towardMiddle = el.dataset.side === "left" ? 1 : -1;
   el.style.setProperty("--swipe-x", `${inward * towardMiddle}px`);
-  el.style.setProperty("--swipe-entry", String(entry));
   el.style.setProperty("--swipe-opacity", String(opacity));
 }
 
@@ -50,7 +48,7 @@ export function SwipeEdgeBadge({ ref }: { ref: Ref<SwipeView> }) {
         const reduced = prefersReducedMotion();
         el.dataset.side = badgeSide(delta, document.documentElement.dir === "rtl");
         const frame = badgeFrame(progress, reduced);
-        writeFrame(el, frame.inward, frame.entry, frame.opacity);
+        writeFrame(el, frame.inward, frame.opacity);
         el.style.setProperty("--swipe-ring", String(frame.ring));
         const ready = String(progress >= 1);
         if (ready === el.dataset.ready) return;
@@ -70,7 +68,7 @@ export function SwipeEdgeBadge({ ref }: { ref: Ref<SwipeView> }) {
           el.style.setProperty("--swipe-ring", "100");
         }
         const inward = reduced ? 0 : outcome === "commit" ? BADGE_COMMIT_PX : -BADGE_HIDDEN_PX;
-        writeFrame(el, inward, 0, 0);
+        writeFrame(el, inward, 0);
         hideTimer.current = window.setTimeout(() => {
           el.hidden = true;
           delete el.dataset.end;
@@ -83,7 +81,6 @@ export function SwipeEdgeBadge({ ref }: { ref: Ref<SwipeView> }) {
 
   return (
     <div ref={rootRef} hidden aria-hidden="true" data-side="left" data-ready="false" className="swipe-edge">
-      {!IS_LINUX_RUNTIME && <div className="swipe-edge-glow" />}
       <div className="swipe-edge-badge">
         <div ref={innerRef} className="relative grid h-10 w-10 place-items-center rounded-full bg-surface-container-high shadow-[0_1px_8px_rgb(0_0_0/0.4)]">
           <span className="swipe-edge-fill absolute inset-0 rounded-full bg-primary" />

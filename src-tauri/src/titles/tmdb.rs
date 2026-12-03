@@ -134,7 +134,10 @@ impl Tmdb {
             .ok_or_else(|| AppError::TitlesKeyMissing("This build has no TMDB key".into()))?;
         let mut query: Vec<(&str, String)> = params.to_vec();
         self.filter_params(path, &mut query);
-        query.push(("language", self.language.clone()));
+        // An image list asked with a language holds only that language's images.
+        if !path.ends_with("/images") {
+            query.push(("language", self.language.clone()));
+        }
         query.sort();
         let key = reqwest::Url::parse_with_params(&format!("{}{path}", self.base), &query)
             .map_err(|e| AppError::Internal(format!("TMDB URL: {e}")))?;
@@ -393,6 +396,17 @@ impl Tmdb {
 
     pub(super) async fn details_json(&self, pool: &SqlitePool, path: &str) -> AppResult<String> {
         self.get(pool, path, &[], DETAILS_TTL).await
+    }
+
+    /// Every image of a movie or show, in all languages.
+    pub async fn images(&self, pool: &SqlitePool, kind: TitleKind, tmdb: u64) -> AppResult<String> {
+        self.get(
+            pool,
+            &format!("/{}/{tmdb}/images", kind.as_str()),
+            &[],
+            DETAILS_TTL,
+        )
+        .await
     }
 
     pub async fn season(&self, pool: &SqlitePool, tmdb: u64, season: u32) -> AppResult<Season> {

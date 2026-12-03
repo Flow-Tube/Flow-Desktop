@@ -42,6 +42,7 @@ import { useTitleWatchStore } from "../store/useTitleWatchStore";
 import { useTitleDownloadDialogStore } from "../store/useTitleDownloadDialogStore";
 import { useMatchedFiles } from "../lib/titles/useMatchedFiles";
 import { creditScenes, creditScenesFact } from "../lib/titles/creditScenes";
+import { changePosterAction } from "../lib/titles/posters";
 
 type Details = MovieDetails | ShowDetails;
 
@@ -230,7 +231,7 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
             {movie ? (
               <TitleDownloadButton mediaId={movie.id} title={movie.title} onDownload={() => openDownload({ kind: "one", target: movieTarget(movie) })} />
             ) : null}
-            <TrackStatusButton title={title} onLogWatch={() => setLogging(false)} />
+            <TrackStatusButton title={title} onLogWatch={() => setLogging(false)} extraActions={[changePosterAction(title)]} />
             <RemindButton title={title} details={show ? { show } : { movie: movie! }} />
             <ListsButton title={title} />
             {movie ? <WatchedButton watched={watched} onToggle={() => void setWatched("movie", movie.tmdb, [movie.id], !watched)} /> : null}

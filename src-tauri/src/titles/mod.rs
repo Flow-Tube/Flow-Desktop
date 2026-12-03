@@ -23,6 +23,7 @@ pub mod filename;
 pub mod filler;
 pub mod hero;
 pub mod id;
+pub mod images;
 pub mod local_match;
 pub mod media;
 pub mod model;

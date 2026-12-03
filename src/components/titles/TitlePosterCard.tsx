@@ -25,6 +25,7 @@ import { useTitleDownloadActions, useTitleDownloadState } from "../../lib/titles
 import { MediaMenu, type MediaMenuAction } from "../ui/MediaMenu";
 import { STATUS_ICONS, statusLabel } from "./tracker/trackStatus";
 import { useStatusActions, useTrackedEntry } from "./tracker/useStatusActions";
+import { usePoster } from "../../lib/titles/posters";
 
 export interface PosterItem {
   kind: TitleKind;
@@ -188,7 +189,9 @@ export function TitlePosterCard({ item, saved = false, progress = 0, caption = n
   const status = useTrackedEntry(titleIdOf(item))?.status ?? null;
   const StatusMark = saved && status ? STATUS_ICONS[status] : null;
   const statusActions = useStatusActions(cardSummary(item));
-  const { src: posterSrc } = useImageFallback([item.poster]);
+  // The viewer's own pick, where there is one, everywhere the card is drawn.
+  const poster = usePoster(item.kind, item.tmdb, item.poster);
+  const { src: posterSrc } = useImageFallback([poster]);
   // The colour is read only once the pointer first reaches the card; Linux uses the neutral wash.
   const color = useDominantColor(primed && !IS_LINUX_RUNTIME ? posterColorSample(posterSrc) : null);
   const cardActions = useCardActions(item, () => setStatusAnchor(lastAnchor.current));
@@ -232,7 +235,7 @@ export function TitlePosterCard({ item, saved = false, progress = 0, caption = n
         className="flex min-w-0 flex-col gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <div className="relative">
-          <TitlePoster src={item.poster} alt={item.title} className={hoverMotion("transition-opacity duration-200 ease-out group-hover:opacity-90")} />
+          <TitlePoster src={poster} alt={item.title} className={hoverMotion("transition-opacity duration-200 ease-out group-hover:opacity-90")} />
           {item.badge ? (
             <span className="absolute start-2 top-2 max-w-[calc(100%-3rem)] truncate rounded-full bg-chrome-black/75 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-chrome-white">
               {item.badge}
@@ -275,7 +278,7 @@ export function TitlePosterCard({ item, saved = false, progress = 0, caption = n
         <MediaMenu
           anchor={anchor}
           onClose={() => setAnchor(null)}
-          header={{ title: item.title, subtitle: meta, image: item.poster, imageShape: "portrait" }}
+          header={{ title: item.title, subtitle: meta, image: poster, imageShape: "portrait" }}
           actions={actions}
         />
       ) : null}
@@ -283,7 +286,7 @@ export function TitlePosterCard({ item, saved = false, progress = 0, caption = n
         <MediaMenu
           anchor={statusAnchor}
           onClose={() => setStatusAnchor(null)}
-          header={{ title: item.title, subtitle: meta, image: item.poster, imageShape: "portrait" }}
+          header={{ title: item.title, subtitle: meta, image: poster, imageShape: "portrait" }}
           actions={statusActions}
         />
       ) : null}

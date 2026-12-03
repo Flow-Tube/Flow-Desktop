@@ -20,6 +20,7 @@ import { SkeletonLoader } from "../../ui/SkeletonLoader";
 import { StarRating } from "../../ui/StarRating";
 import { TitlePoster } from "../TitlePosterCard";
 import { LogWatchDialog } from "./LogWatchDialog";
+import { usePoster } from "../../../lib/titles/posters";
 
 const KINDS: DiaryKind[] = ["all", "movies", "episodes"];
 const KIND_LABELS = { all: "history_filter_all", movies: "titles_section_movies", episodes: "titles_diary_episodes" } as const;
@@ -36,6 +37,7 @@ function lineDetail(entry: DiaryEntry): string | null {
 }
 
 function DiaryRow({ entry, onMenu }: { entry: DiaryEntry; onMenu: (event: MouseEvent<HTMLButtonElement>, entry: DiaryEntry) => void }) {
+  const poster = usePoster(entry.kind, entry.tmdb, entry.poster);
   const day = entry.watchedAt === null ? null : new Date(entry.watchedAt);
   return (
     <li className="flex items-center gap-4 rounded-2xl px-2 py-2 transition-colors duration-200 ease-out hover:bg-surface-container">
@@ -52,7 +54,7 @@ function DiaryRow({ entry, onMenu }: { entry: DiaryEntry; onMenu: (event: MouseE
         className="flex min-w-0 flex-1 items-center gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <div className="w-10 shrink-0">
-          <TitlePoster src={entry.poster} alt="" />
+          <TitlePoster src={poster} alt="" />
         </div>
         <div className="min-w-0 flex-1">
           <p dir="auto" className="truncate text-sm font-medium text-chrome-neutral-100">{entry.title}</p>

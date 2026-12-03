@@ -25,6 +25,7 @@ import { useListItems } from "../lib/titles/useListItems";
 import type { WatchlistKind } from "../lib/titles/watchlist";
 import { useTitleListsStore } from "../store/useTitleListsStore";
 import { useTitlesStore } from "../store/useTitlesStore";
+import { changePosterAction } from "../lib/titles/posters";
 
 const ORDERS: ListOrder[] = ["manual", "added", "title", "year"];
 const ORDER_LABELS = {
@@ -114,6 +115,7 @@ export default function TitlesList() {
     if (await removeItems(listId, ids)) drop(new Set(ids));
   };
   const actionsOf = (item: PosterItem): MediaMenuAction[] => [
+    changePosterAction(item),
     {
       id: "remove-from-list",
       label: getString("titles_list_remove_from"),

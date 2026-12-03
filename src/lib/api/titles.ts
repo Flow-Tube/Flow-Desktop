@@ -320,6 +320,31 @@ export function getSeason(tmdb: number, season: number): Promise<Season> {
   return invokeBackend("titles_season", { tmdb, season });
 }
 
+/** A poster TMDB has for a movie or show. */
+export interface PosterChoice {
+  /** TMDB's image path, what a pick stores. */
+  path: string;
+  url: string;
+  /** The language of its text; null for a poster without words. */
+  language: string | null;
+  votes: number;
+}
+
+/** Every poster TMDB has for a movie or show, most liked first. */
+export function getPosterChoices(kind: TitleKind, tmdb: number): Promise<PosterChoice[]> {
+  return invokeBackend("titles_poster_choices", { kind, tmdb });
+}
+
+/** The posters the viewer picked, as URLs by `kind:tmdb`. */
+export function getPickedPosters(): Promise<Record<string, string>> {
+  return invokeBackend("titles_picked_posters");
+}
+
+/** Picks a poster for a movie or show; `null` goes back to TMDB's own. */
+export function pickPoster(kind: TitleKind, tmdb: number, path: string | null): Promise<void> {
+  return invokeBackend("titles_pick_poster", { kind, tmdb, path });
+}
+
 /** What MyAnimeList says an anime episode is, when it isn't part of the main story. */
 export type EpisodeFlag = "filler" | "recap";
 

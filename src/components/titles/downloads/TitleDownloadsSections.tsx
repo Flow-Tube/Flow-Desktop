@@ -19,6 +19,7 @@ import { MediaMenu, type MediaMenuAction } from "../../ui/MediaMenu";
 import { EpisodeList } from "../EpisodeList";
 import { TitlePoster, TitlePosterCard } from "../TitlePosterCard";
 import { downloadMenuActions } from "./downloadMenu";
+import { usePoster } from "../../../lib/titles/posters";
 
 export interface ShowGroup {
   tmdb: number;
@@ -81,6 +82,7 @@ function SavedShow({ show, selection }: { show: ShowGroup; selection: TitleSelec
   const rows = useTitlesStore((s) => s.progress[titleKey("tv", show.tmdb)]);
   const setWatched = useTitlesStore((s) => s.setWatched);
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
+  const poster = usePoster("tv", show.tmdb, show.poster);
   useEffect(() => {
     void useTitlesStore.getState().loadProgress("tv", show.tmdb).catch(() => undefined);
   }, [show.tmdb]);
@@ -104,7 +106,7 @@ function SavedShow({ show, selection }: { show: ShowGroup; selection: TitleSelec
   const header = (
     <div className="flex items-center gap-4">
       <div className="w-12 shrink-0">
-        <TitlePoster src={show.poster} alt="" className="rounded-lg" />
+        <TitlePoster src={poster} alt="" className="rounded-lg" />
       </div>
       <div className="min-w-0 flex-1">
         <Link to={titlePath("tv", show.tmdb)} dir="auto" className="line-clamp-1 font-semibold text-chrome-neutral-100 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
@@ -147,7 +149,7 @@ function SavedShow({ show, selection }: { show: ShowGroup; selection: TitleSelec
         </div>
       ))}
       {anchor ? (
-        <MediaMenu anchor={anchor} onClose={() => setAnchor(null)} header={{ title: show.title, image: show.poster, imageShape: "portrait" }} actions={showActions} />
+        <MediaMenu anchor={anchor} onClose={() => setAnchor(null)} header={{ title: show.title, image: poster, imageShape: "portrait" }} actions={showActions} />
       ) : null}
     </div>
   );

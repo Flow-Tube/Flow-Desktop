@@ -21,6 +21,7 @@ import { listItemOf } from "../lib/titles/titleLists";
 import { sortedWatchlist, type WatchlistKind, type WatchlistOrder } from "../lib/titles/watchlist";
 import { useTitleListsStore } from "../store/useTitleListsStore";
 import { useTitlesStore } from "../store/useTitlesStore";
+import { changePosterAction } from "../lib/titles/posters";
 
 type LibraryTab = "all" | TrackStatus | "lists" | "diary";
 
@@ -159,7 +160,7 @@ export default function TitlesLibrary() {
             ) : shown.length === 0 ? (
               <EmptyState icon={EmptyIcon} title={getString("titles_status_empty_title")} body={getString(EMPTY_BODIES[tab])} />
             ) : (
-              <TitleGrid items={shown} savedIds={marked} idOf={posterId} selection={selected ? { selected, onToggle: toggle } : null} />
+              <TitleGrid items={shown} savedIds={marked} idOf={posterId} selection={selected ? { selected, onToggle: toggle } : null} actionsOf={(item) => [changePosterAction(item)]} />
             )}
           </>
         )}

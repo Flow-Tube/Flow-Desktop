@@ -287,6 +287,35 @@ pub async fn titles_episode_flags(
     Ok(crate::titles::filler::season_flags(&Tmdb::from_settings(), &pool, tmdb, season).await?)
 }
 
+/// Every poster TMDB has for a movie or show, most liked first, for the poster picker.
+#[tauri::command]
+pub async fn titles_poster_choices(
+    kind: TitleKind,
+    tmdb: u64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<crate::titles::images::PosterChoice>> {
+    Ok(crate::titles::images::posters(&Tmdb::from_settings(), &pool, kind, tmdb).await?)
+}
+
+/// The posters the viewer picked, as URLs by `kind:tmdb`.
+#[tauri::command]
+pub async fn titles_picked_posters(
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<std::collections::HashMap<String, String>> {
+    Ok(crate::titles::images::picked(&pool).await?)
+}
+
+/// Picks a poster (a TMDB image path) for a movie or show; `null` goes back to TMDB's own.
+#[tauri::command]
+pub async fn titles_pick_poster(
+    kind: TitleKind,
+    tmdb: u64,
+    path: Option<String>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<()> {
+    Ok(crate::titles::images::pick(&pool, kind, tmdb, path.as_deref()).await?)
+}
+
 /// Every tracked title. Titles played before the tracker existed are added on the way.
 #[tauri::command]
 pub async fn titles_library(pool: State<'_, SqlitePool>) -> CommandResult<Vec<LibraryEntry>> {

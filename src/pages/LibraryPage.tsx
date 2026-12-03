@@ -36,6 +36,7 @@ import { joinIsolated } from "../lib/direction";
 import { NotesShelf } from "../components/note/NotesShelf";
 import { ShortsIcon } from "../components/ui/ShortsIcon";
 import type { ShortVideoSummary } from "../types/video";
+import { changePosterAction } from "../lib/titles/posters";
 
 const videoIdOf = (item: { videoId?: string | null; id: string }) => item.videoId ?? item.id;
 
@@ -192,7 +193,7 @@ function TitlesWatchlistShelf() {
     >
       {library.map((entry) => (
         <div key={entry.id} className="w-[150px] shrink-0 md:w-[176px]">
-          <TitlePosterCard item={entry} progress={progress.get(entry.id)} />
+          <TitlePosterCard item={entry} progress={progress.get(entry.id)} extraActions={[changePosterAction(entry)]} />
         </div>
       ))}
     </LibraryShelf>

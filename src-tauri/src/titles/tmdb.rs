@@ -380,22 +380,41 @@ impl Tmdb {
         )?)
     }
 
+    /// A title's details as TMDB sent them, through the same cache entry as `movie` and `show`.
+    pub(super) async fn raw_details(
+        &self,
+        pool: &SqlitePool,
+        kind: TitleKind,
+        tmdb: u64,
+    ) -> AppResult<raw::Details> {
+        match kind {
+            TitleKind::Movie => {
+                self.details(pool, &format!("/movie/{tmdb}"), "credits,release_dates")
+                    .await
+            }
+            TitleKind::Tv => {
+                self.details(
+                    pool,
+                    &format!("/tv/{tmdb}"),
+                    "aggregate_credits,content_ratings",
+                )
+                .await
+            }
+        }
+    }
+
     pub async fn movie(&self, pool: &SqlitePool, tmdb: u64) -> AppResult<MovieDetails> {
-        self.details(pool, &format!("/movie/{tmdb}"), "credits,release_dates")
+        self.raw_details(pool, TitleKind::Movie, tmdb)
             .await?
             .movie(&self.language, &self.region)
             .ok_or_else(|| AppError::ContentNotAvailable("TMDB returned no movie".into()))
     }
 
     pub async fn show(&self, pool: &SqlitePool, tmdb: u64) -> AppResult<ShowDetails> {
-        self.details(
-            pool,
-            &format!("/tv/{tmdb}"),
-            "aggregate_credits,content_ratings",
-        )
-        .await?
-        .show(&self.language, &self.region)
-        .ok_or_else(|| AppError::ContentNotAvailable("TMDB returned no show".into()))
+        self.raw_details(pool, TitleKind::Tv, tmdb)
+            .await?
+            .show(&self.language, &self.region)
+            .ok_or_else(|| AppError::ContentNotAvailable("TMDB returned no show".into()))
     }
 
     /// A search answer, kept an hour, for callers that read their own shape.
@@ -414,6 +433,16 @@ impl Tmdb {
             .get(pool, "/certification/movie/list", &[], DETAILS_TTL)
             .await?;
         certifications_for(&body, &self.region)
+    }
+
+    /// Like `details_json`, with query parameters.
+    pub(super) async fn details_json_with(
+        &self,
+        pool: &SqlitePool,
+        path: &str,
+        params: &[(&str, String)],
+    ) -> AppResult<String> {
+        self.get(pool, path, params, DETAILS_TTL).await
     }
 
     pub(super) async fn details_json(&self, pool: &SqlitePool, path: &str) -> AppResult<String> {

@@ -344,6 +344,9 @@ pub mod raw {
         #[serde(default)]
         pub tagline: String,
         pub runtime: Option<u32>,
+        /// A show's usual episode lengths, in minutes.
+        #[serde(default)]
+        pub episode_run_time: Vec<u32>,
         #[serde(default)]
         pub genres: Vec<Genre>,
         #[serde(default)]

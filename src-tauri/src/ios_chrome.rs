@@ -393,17 +393,19 @@ fn register_lifecycle_observer() {
             let Some(mut builder) = ClassBuilder::new(c"FlowLifecycleObserver", class!(NSObject)) else {
                 return;
             };
+            // The parameter types are left to inference (`_`): spelled out, the `&AnyObject` would pin one
+            // lifetime, and registering a method needs the function to work for any.
             builder.add_method(
                 sel!(flowAppWillResignActive:),
-                app_will_resign_active as extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject),
+                app_will_resign_active as extern "C-unwind" fn(_, _, _),
             );
             builder.add_method(
                 sel!(flowAppDidEnterBackground:),
-                app_did_enter_background as extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject),
+                app_did_enter_background as extern "C-unwind" fn(_, _, _),
             );
             builder.add_method(
                 sel!(flowAppDidBecomeActive:),
-                app_did_become_active as extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject),
+                app_did_become_active as extern "C-unwind" fn(_, _, _),
             );
             let class = builder.register();
             let allocated: Allocated<AnyObject> = msg_send![class, alloc];

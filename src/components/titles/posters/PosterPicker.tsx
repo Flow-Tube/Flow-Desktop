@@ -76,7 +76,8 @@ function PosterPicker({ target, onClose }: { target: PosterTarget; onClose: () =
           {getString("titles_posters_reset")}
         </Button>
       </div>
-      <div className="max-h-[60vh] overflow-y-auto pe-1">
+      {/* Room inside the scroll area, so a tile's outline isn't clipped along its edges. */}
+      <div className="-m-1 max-h-[60vh] overflow-y-auto p-1 pe-2">
         {choices.error && !choices.data ? (
           <TitlesError error={choices.error} onRetry={choices.reload} />
         ) : !choices.data ? (

@@ -76,7 +76,7 @@ describe("SwipeNavigationHost", () => {
   });
 
   it("shows the badge at the start edge, then ends it as a commit", () => {
-    swipe(steady(-12, 12));
+    swipe(steady(-12, 16));
     act(() => {
       vi.advanceTimersByTime(20);
     });

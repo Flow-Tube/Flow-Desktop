@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, CircleAlert, Loader2, SkipForward } from "lucide-react";
+import { ChevronLeft, CircleAlert, Clapperboard, Loader2, SkipForward } from "lucide-react";
 import type { SkipMark } from "../../../lib/api/titles";
 
 import { resolveStreams } from "../../../lib/api/mediaExt";
@@ -52,6 +52,8 @@ import { TitleGestures } from "./TitleGestures";
 import { TitlePlayerControls } from "./TitlePlayerControls";
 import type { TitleSettingsPane } from "./TitleSettingsMenu";
 import { stepSpeed, useTitleSpeeds } from "../../../lib/titles/titleSpeeds";
+import { creditScenes, stayForScenes } from "../../../lib/titles/creditScenes";
+import { useMovie } from "../../../lib/titles/useTitles";
 
 const ERROR_COPY: Record<TitlePlaybackError, { title: StringKey; body: StringKey }> = {
   network: { title: "titles_player_error_network_title", body: "titles_player_error_network_body" },
@@ -199,6 +201,9 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const openDownload = useOpenTitleDownload();
   const savedCopy = useTitleDownloadsStore((s) => savedTitleOf(s.saved, playback.mediaId));
   const mark = activeMark(marks, state.currentTime * 1000, state.duration * 1000);
+  // A movie with a scene in or after its credits says so instead of offering to skip them.
+  const movieDetails = useMovie(playback.kind === "movie" ? playback.tmdb : null).data;
+  const scenes = movieDetails ? creditScenes(movieDetails.keywords) : null;
   // Marks already skipped or turned down by Undo, so they don't skip again.
   const handled = useRef(new Set<SkipMark>());
   const [skipped, setSkipped] = useState<{ mark: SkipMark; from: number } | null>(null);
@@ -752,7 +757,12 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
           onClose={close}
         />
       ) : null}
-      {mark && !handled.current.has(mark) && !(mark.kind === "credits" && playback.next) ? (
+      {mark?.kind === "credits" && scenes ? (
+        <div role="status" className="absolute bottom-24 end-6 z-30 flex items-center gap-2 rounded-full border border-chrome-toast-border bg-chrome-toast/95 px-4 py-2 text-sm font-semibold text-chrome-neutral-100 shadow-2xl">
+          <Clapperboard size={16} />
+          {stayForScenes(scenes)}
+        </div>
+      ) : mark && !handled.current.has(mark) && !(mark.kind === "credits" && playback.next) ? (
         <SkipButton mark={mark} onSkip={() => skip(mark)} />
       ) : null}
       {skipped ? (

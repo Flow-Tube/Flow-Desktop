@@ -41,6 +41,7 @@ import { titleKey, useTitlesStore, watchedIds } from "../store/useTitlesStore";
 import { useTitleWatchStore } from "../store/useTitleWatchStore";
 import { useTitleDownloadDialogStore } from "../store/useTitleDownloadDialogStore";
 import { useMatchedFiles } from "../lib/titles/useMatchedFiles";
+import { creditScenes, creditScenesFact } from "../lib/titles/creditScenes";
 
 type Details = MovieDetails | ShowDetails;
 
@@ -218,6 +219,7 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
                 movie!.certification,
                 movie!.runtimeMin ? getString("titles_runtime_minutes", movie!.runtimeMin) : null,
                 rating,
+                creditScenesFact(creditScenes(movie!.keywords)),
               ]
         }
         actions={

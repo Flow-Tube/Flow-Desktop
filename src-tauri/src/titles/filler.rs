@@ -3,6 +3,7 @@
 //! show that isn't anime, or any failure, gives no flags.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,7 @@ use sqlx::SqlitePool;
 use super::media::episode_media;
 use super::skips::{cached_get_for, mal_id};
 use super::tmdb::Tmdb;
+use crate::db::titles as store;
 use crate::errors::AppResult;
 
 const JIKAN: &str = "https://api.jikan.moe/v4/anime";
@@ -20,6 +22,31 @@ const ENDED_CACHE_SECS: i64 = 7 * 24 * 3_600;
 const AIRING_CACHE_SECS: i64 = 24 * 3_600;
 /// Jikan allows a few requests a second; pages it hasn't cached are asked one at a time.
 const BETWEEN_PAGES: Duration = Duration::from_millis(400);
+/// After Jikan fails to answer it is left alone this long, so Up next and autoplay don't wait on
+/// a timeout for every anime; pages already cached are still read.
+const REST_AFTER_FAILURE_SECS: i64 = 600;
+static FAILED_AT: AtomicI64 = AtomicI64::new(i64::MIN);
+
+const fn resting(failed_at: i64, now: i64) -> bool {
+    now.saturating_sub(failed_at) < REST_AFTER_FAILURE_SECS
+}
+
+/// A page of Jikan's episode list: asked while Jikan is answering, else only from the cache.
+async fn jikan_page(pool: &SqlitePool, url: &str, fresh: i64) -> Option<String> {
+    let now = chrono::Utc::now().timestamp();
+    if resting(FAILED_AT.load(Ordering::Relaxed), now) {
+        return store::cache_get(pool, url)
+            .await
+            .ok()
+            .flatten()
+            .map(|hit| hit.body);
+    }
+    let body = cached_get_for(pool, url, fresh).await;
+    if body.is_none() {
+        FAILED_AT.store(now, Ordering::Relaxed);
+    }
+    body
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -108,7 +135,7 @@ pub async fn season_flags(
                 tokio::time::sleep(BETWEEN_PAGES).await;
             }
             let url = format!("{JIKAN}/{mal}/episodes?page={page}");
-            if let Some(body) = cached_get_for(pool, &url, fresh).await {
+            if let Some(body) = jikan_page(pool, &url, fresh).await {
                 found.extend(page_flags(&body));
             }
         }
@@ -146,6 +173,14 @@ mod tests {
         );
         assert!(page_flags("not json").is_empty());
         assert!(page_flags("{}").is_empty());
+    }
+
+    #[test]
+    fn jikan_rests_ten_minutes_after_a_failure() {
+        assert!(!resting(i64::MIN, 1_000));
+        assert!(resting(1_000, 1_000));
+        assert!(resting(1_000, 1_599));
+        assert!(!resting(1_000, 1_600));
     }
 
     #[test]

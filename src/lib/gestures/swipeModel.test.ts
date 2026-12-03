@@ -16,7 +16,7 @@ function swipe(startPx: number, px: number, steps: number, ms = 16, detectMoment
 
 describe("swipe model", () => {
   it("commits a slow drag past the line", () => {
-    const { model } = swipe(-12, -4, 40, 16);
+    const { model } = swipe(-12, -4, 50, 16);
     expect(model.amount * SWIPE_FULL_PX).toBeGreaterThan(SWIPE_LINE * SWIPE_FULL_PX);
     model.speed = 0;
     expect(swipeCommits(model)).toBe(true);
@@ -29,9 +29,17 @@ describe("swipe model", () => {
   });
 
   it("commits a fast short flick", () => {
-    const { model } = swipe(-12, -14, 3, 8);
-    expect(model.amount * SWIPE_FULL_PX).toBeLessThan(60);
+    const { model } = swipe(-12, -24, 4, 8);
+    expect(model.amount * SWIPE_FULL_PX).toBeLessThan(120);
     expect(swipeCommits(model)).toBe(true);
+  });
+
+  it("cancels a 125 px swipe at an ordinary speed", () => {
+    // From a test on a MacBook trackpad: 125 px with little speed at lift went back at 120 px.
+    const { model } = swipe(-13, -8, 14, 16);
+    expect(Math.round(model.amount * SWIPE_FULL_PX)).toBe(125);
+    model.speed = 0.06 * (480 / SWIPE_FULL_PX);
+    expect(swipeCommits(model)).toBe(false);
   });
 
   it("cancels when the fingers slide back before lifting", () => {

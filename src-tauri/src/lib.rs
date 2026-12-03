@@ -909,6 +909,8 @@ pub fn run() {
             commands::title_lists::titles_list_items,
             commands::title_lists::titles_list_create,
             commands::title_lists::titles_list_rename,
+            commands::title_lists::titles_list_set_rules,
+            commands::title_lists::titles_dynamic_page,
             commands::title_lists::titles_list_delete,
             commands::title_lists::titles_lists_order,
             commands::title_lists::titles_list_add,

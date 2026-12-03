@@ -351,7 +351,7 @@ async fn read(tmdb: &Tmdb, pool: &SqlitePool, spec: &Spec, page: u32) -> AppResu
     read_lists(tmdb, pool, lists, page).await
 }
 
-async fn read_lists(
+pub(super) async fn read_lists(
     tmdb: &Tmdb,
     pool: &SqlitePool,
     lists: Vec<(&'static str, Option<TitleKind>, Params)>,

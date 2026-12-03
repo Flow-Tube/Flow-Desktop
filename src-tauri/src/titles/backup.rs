@@ -33,7 +33,7 @@ pub struct ProgressRecord {
     pub dismissed_at: Option<i64>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TrackerBackup {
     pub version: u32,
@@ -275,6 +275,9 @@ async fn restore_lists(
             .cloned()
             .collect();
         let id = lists::find_or_create(&mut *db, name, list.created_at).await?;
+        if let Some(rules) = list.rules.as_ref().filter(|r| r.validate().is_ok()) {
+            lists::set_rules(&mut *db, id, Some(rules), now).await?;
+        }
         count += lists::add(&mut *db, id, &items, now).await?;
     }
     Ok(count)

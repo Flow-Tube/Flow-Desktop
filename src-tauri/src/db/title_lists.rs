@@ -8,11 +8,12 @@ use serde::{Deserialize, Serialize};
 use sqlx::{SqliteConnection, SqlitePool};
 
 use crate::errors::{AppError, AppResult};
+use crate::titles::dynamic_lists::ListRules;
 use crate::titles::id::TitleId;
 use crate::titles::model::TitleKind;
 
 /// A list as Library shows it: its name, how many titles it holds and the first few posters.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TitleList {
     pub id: i64,
@@ -21,6 +22,12 @@ pub struct TitleList {
     pub covers: Vec<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    /// A dynamic list's rules; its titles are worked out when it opens, so it holds none.
+    pub rules: Option<ListRules>,
+}
+
+fn read_rules(json: Option<&str>) -> Option<ListRules> {
+    json.and_then(|j| serde_json::from_str(j).ok())
 }
 
 /// A movie or show in a list.
@@ -59,6 +66,7 @@ struct ListRow {
     count: i64,
     created_at: i64,
     updated_at: i64,
+    rules: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -91,7 +99,7 @@ fn list_item(row: ItemRow) -> Option<ListItem> {
 /// Every list in the viewer's order.
 pub async fn lists(pool: &SqlitePool) -> AppResult<Vec<TitleList>> {
     let rows: Vec<ListRow> = sqlx::query_as(
-        "SELECT l.id, l.name, l.created_at, l.updated_at, \
+        "SELECT l.id, l.name, l.created_at, l.updated_at, l.rules, \
          (SELECT COUNT(*) FROM title_list_items i WHERE i.list_id = l.id) AS count \
          FROM title_lists l ORDER BY l.position, l.id",
     )
@@ -118,6 +126,7 @@ pub async fn lists(pool: &SqlitePool) -> AppResult<Vec<TitleList>> {
             count: u32::try_from(row.count).unwrap_or(0),
             created_at: row.created_at,
             updated_at: row.updated_at,
+            rules: read_rules(row.rules.as_deref()),
         })
         .collect())
 }
@@ -170,7 +179,38 @@ pub async fn create(db: &mut SqliteConnection, name: &str, now: i64) -> AppResul
         covers: Vec::new(),
         created_at: now,
         updated_at: now,
+        rules: None,
     })
+}
+
+/// Whether the list works its titles out from rules, so titles can't be added to it.
+pub async fn is_dynamic(db: &mut SqliteConnection, list: i64) -> AppResult<bool> {
+    let rules: Option<Option<String>> =
+        sqlx::query_scalar("SELECT rules FROM title_lists WHERE id = ?")
+            .bind(list)
+            .fetch_optional(&mut *db)
+            .await?;
+    Ok(matches!(rules, Some(Some(_))))
+}
+
+/// Makes a list dynamic with `rules`, or ordinary again with `None`.
+pub async fn set_rules(
+    db: &mut SqliteConnection,
+    list: i64,
+    rules: Option<&ListRules>,
+    now: i64,
+) -> AppResult<()> {
+    let json = rules.map(serde_json::to_string).transpose()?;
+    let done = sqlx::query("UPDATE title_lists SET rules = ?, updated_at = ? WHERE id = ?")
+        .bind(json)
+        .bind(now)
+        .bind(list)
+        .execute(&mut *db)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Err(AppError::Validation("This list is gone".into()));
+    }
+    Ok(())
 }
 
 pub async fn rename(pool: &SqlitePool, list: i64, name: &str, now: i64) -> AppResult<()> {
@@ -310,12 +350,14 @@ pub async fn memberships(pool: &SqlitePool, id: TitleId) -> AppResult<Vec<i64>> 
 }
 
 /// A list with its titles, as master backups keep it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListBackup {
     pub name: String,
     pub created_at: i64,
     pub items: Vec<ListItem>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<ListRules>,
 }
 
 pub async fn export(pool: &SqlitePool) -> AppResult<Vec<ListBackup>> {
@@ -325,6 +367,7 @@ pub async fn export(pool: &SqlitePool) -> AppResult<Vec<ListBackup>> {
             items: items(pool, list.id).await?,
             name: list.name,
             created_at: list.created_at,
+            rules: list.rules,
         });
     }
     Ok(out)
@@ -454,5 +497,28 @@ mod tests {
         assert!(wrong.checked_id().is_none());
         wrong.id = "title:e1:1:1".into();
         assert!(wrong.checked_id().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_dynamic_lists_rules_are_kept_and_backed_up() {
+        let pool = pool().await;
+        let mut db = pool.acquire().await.unwrap();
+        let plain = create(&mut db, "Weekend", 1).await.unwrap();
+        let smart = create(&mut db, "90s sci-fi", 2).await.unwrap();
+        let rules = ListRules {
+            hide_finished: true,
+            ..ListRules::default()
+        };
+        set_rules(&mut db, smart.id, Some(&rules), 3).await.unwrap();
+        assert!(!is_dynamic(&mut db, plain.id).await.unwrap());
+        assert!(is_dynamic(&mut db, smart.id).await.unwrap());
+        drop(db);
+        let all = lists(&pool).await.unwrap();
+        assert_eq!(all[0].rules, None);
+        assert_eq!(all[1].rules.as_ref(), Some(&rules));
+        let backup = export(&pool).await.unwrap();
+        assert_eq!(backup[1].rules.as_ref(), Some(&rules));
+        let json = serde_json::to_string(&backup[0]).unwrap();
+        assert!(!json.contains("rules"), "ordinary lists back up as before");
     }
 }

@@ -11,7 +11,7 @@ use crate::errors::{AppError, AppResult};
 
 pub type Params = Vec<(&'static str, String)>;
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum BrowseSort {
     Popularity,
@@ -19,7 +19,7 @@ pub enum BrowseSort {
     Newest,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct BrowseFilters {
     pub genres: Vec<u32>,

@@ -6,7 +6,10 @@ use tauri::State;
 
 use crate::db::title_lists::{self as lists, ListItem, TitleList};
 use crate::errors::{AppError, ErrorResponse};
+use crate::titles::dynamic_lists::{self, ListRules};
 use crate::titles::id::TitleId;
+use crate::titles::model::SearchPage;
+use crate::titles::tmdb::Tmdb;
 
 type CommandResult<T> = Result<T, ErrorResponse>;
 
@@ -76,11 +79,18 @@ pub async fn titles_list_items(
 pub async fn titles_list_create(
     name: String,
     items: Option<Vec<ListItem>>,
+    rules: Option<ListRules>,
     pool: State<'_, SqlitePool>,
 ) -> CommandResult<TitleList> {
     let name = clean_name(&name)?;
     let items = items.unwrap_or_default();
     check_items(&items)?;
+    if let Some(rules) = &rules {
+        rules.validate()?;
+        if !items.is_empty() {
+            return Err(AppError::Validation("A dynamic list holds no titles".into()).into());
+        }
+    }
     if lists::list_count(&pool).await? >= MAX_LISTS {
         return Err(AppError::Validation("Too many lists".into()).into());
     }
@@ -88,6 +98,10 @@ pub async fn titles_list_create(
     let mut tx = pool.begin().await.map_err(AppError::from)?;
     let mut list = lists::create(&mut tx, &name, now).await?;
     list.count = u32::try_from(lists::add(&mut tx, list.id, &items, now).await?).unwrap_or(0);
+    if rules.is_some() {
+        lists::set_rules(&mut tx, list.id, rules.as_ref(), now).await?;
+        list.rules = rules;
+    }
     tx.commit().await.map_err(AppError::from)?;
     list.covers = items
         .iter()
@@ -104,6 +118,32 @@ pub async fn titles_list_rename(
     pool: State<'_, SqlitePool>,
 ) -> CommandResult<()> {
     Ok(lists::rename(&pool, list, &clean_name(&name)?, now_ms()).await?)
+}
+
+/// Changes a dynamic list's rules.
+#[tauri::command]
+pub async fn titles_list_set_rules(
+    list: i64,
+    rules: ListRules,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<()> {
+    rules.validate()?;
+    let mut db = pool.acquire().await.map_err(AppError::from)?;
+    if !lists::is_dynamic(&mut db, list).await? {
+        return Err(AppError::Validation("Only a dynamic list has rules".into()).into());
+    }
+    Ok(lists::set_rules(&mut db, list, Some(&rules), now_ms()).await?)
+}
+
+/// Page `page` of a dynamic list that looks on TMDB, with the viewer's streaming services.
+#[tauri::command]
+pub async fn titles_dynamic_page(
+    rules: ListRules,
+    services: Vec<u64>,
+    page: u32,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<SearchPage> {
+    Ok(dynamic_lists::page(&Tmdb::from_settings(), &pool, &rules, &services, page).await?)
 }
 
 #[tauri::command]
@@ -128,6 +168,9 @@ pub async fn titles_list_add(
 ) -> CommandResult<u64> {
     check_items(&items)?;
     let mut tx = pool.begin().await.map_err(AppError::from)?;
+    if lists::is_dynamic(&mut tx, list).await? {
+        return Err(AppError::Validation("A dynamic list holds no titles".into()).into());
+    }
     let held = lists::item_count(&mut tx, list).await?;
     if held.saturating_add(u32::try_from(items.len()).unwrap_or(u32::MAX)) > MAX_ITEMS {
         return Err(AppError::Validation("This list is full".into()).into());

@@ -18,6 +18,7 @@ pub mod collection;
 pub mod company;
 pub mod content_filter;
 pub mod continue_watching;
+pub mod dynamic_lists;
 pub mod episode_ratings;
 pub mod export;
 pub mod extras;

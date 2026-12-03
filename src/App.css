@@ -501,6 +501,30 @@
   }
 }
 
+/* The story frame's registration marks, one in each corner of the window. */
+.story-marks > i {
+  position: absolute;
+  z-index: 20;
+  width: 18px;
+  height: 18px;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.story-marks > i::before,
+.story-marks > i::after {
+  content: "";
+  position: absolute;
+  background-color: var(--story-ink);
+}
+
+.story-marks > i::before { inset-inline-start: 8.5px; top: 0; width: 1px; height: 18px; }
+.story-marks > i::after { top: 8.5px; inset-inline-start: 0; width: 18px; height: 1px; }
+.story-marks > i:nth-child(1) { top: 20px; inset-inline-start: 20px; }
+.story-marks > i:nth-child(2) { top: 20px; inset-inline-end: 20px; }
+.story-marks > i:nth-child(3) { bottom: 20px; inset-inline-start: 20px; }
+.story-marks > i:nth-child(4) { bottom: 20px; inset-inline-end: 20px; }
+
 /*
   The gate between story pages (story/StoryGate.tsx): it shuts fast, the page swaps behind it, and it
   opens on the next. With reduced motion there is no gate and the next page fades in.

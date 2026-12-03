@@ -144,7 +144,7 @@ KEYBOARD AND GESTURES
 - Turn the wheel over the music player's progress bar to move by the seek step. Shift and the wheel still move by 5 seconds.
 - Video and playlist cards can now be reached with Tab. On any card the arrow keys move to the next card that way, across grids and shelves, Enter opens it and Ctrl+Enter (Cmd+Enter) opens it in a new tab.
 - Settings > Appearance > Interface size makes everything in Flow larger or smaller, from 67% to 200%. Ctrl and = or - (Cmd on macOS) change it from anywhere, and Ctrl+0 (Cmd+0) goes back to 100%.
-- Swipe sideways with two fingers on a trackpad to go back or forward, as in Safari and Edge. An arrow fills in at the edge as you swipe. Rows that scroll sideways and the player keep their own swipes, and Settings > Keyboard > Trackpad gestures turns it off.
+- Swipe sideways with two fingers on a trackpad to go back or forward, as in Safari and Edge. An arrow fills in at the edge as you swipe. The page changes when you lift your fingers: slide back to cancel, and a quick short flick also counts. The coasting after you lift no longer goes back by accident, and with natural scrolling off the swipe still follows your fingers. Rows that scroll sideways and the player keep their own swipes, and Settings > Keyboard > Trackpad gestures turns it off.
 - Pinch a feed on a trackpad to change how many thumbnails share a row, from 2 to 8, as in Photos. Elsewhere outside the player a pinch does nothing.
 
 BACKUPS AND IMPORT

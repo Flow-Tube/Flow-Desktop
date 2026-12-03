@@ -28,17 +28,21 @@ export const newWheelGestureState = (): WheelGestureState => ({
   done: false,
 });
 
+/** A wheel delta in pixels, whatever unit the event reports it in. */
+export function wheelPixels(delta: number, deltaMode: number): number {
+  return delta * (deltaMode === 1 ? LINE_PX : deltaMode === 2 ? 100 : 1);
+}
+
 /**
  * Follows one two-finger swipe across its wheel events, momentum included, and locks it to the axis
  * it mostly moves along. Returns true when this event started a new gesture.
  */
 export function trackWheelGesture(state: WheelGestureState, deltaX: number, deltaY: number, deltaMode: number, now: number): boolean {
-  const unit = deltaMode === 1 ? LINE_PX : deltaMode === 2 ? 100 : 1;
   const fresh = now - state.lastAt > GESTURE_GAP_MS;
   if (fresh) Object.assign(state, newWheelGestureState());
   state.lastAt = now;
-  const dx = deltaX * unit;
-  const dy = deltaY * unit;
+  const dx = wheelPixels(deltaX, deltaMode);
+  const dy = wheelPixels(deltaY, deltaMode);
   if (state.axis === null) {
     state.sumX += dx;
     state.sumY += dy;

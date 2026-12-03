@@ -40,7 +40,7 @@ export function browseStateFilters(state: BrowseState): BrowseFilters {
   return browseRequest(state) ?? EMPTY_BROWSE_FILTERS;
 }
 
-/** Whether a library title belongs in an "Only my titles" dynamic list. Filters needing facts drop titles without them. */
+/** Whether a library title belongs in an "Only my titles" dynamic list: any picked genre matches. Filters needing facts drop titles without them. */
 export function fitsRules(entry: LibraryEntry, facts: TitleFacts | undefined, rules: ListRules, mine: ReadonlySet<number>): boolean {
   const f = rules.filters;
   if (rules.kind && entry.kind !== rules.kind) return false;
@@ -52,7 +52,7 @@ export function fitsRules(entry: LibraryEntry, facts: TitleFacts | undefined, ru
     f.genres.length > 0 || f.minRating !== null || f.language !== null || f.minRuntime !== null || f.maxRuntime !== null || rules.myServices;
   if (!needsFacts) return true;
   if (!facts) return false;
-  if (!f.genres.every((g) => facts.genres.includes(g))) return false;
+  if (f.genres.length > 0 && !f.genres.some((g) => facts.genres.includes(g))) return false;
   if (f.minRating !== null && (facts.score ?? 0) < f.minRating) return false;
   if (f.language !== null && facts.language !== f.language) return false;
   if (f.minRuntime !== null && (facts.runtime === null || facts.runtime < f.minRuntime)) return false;

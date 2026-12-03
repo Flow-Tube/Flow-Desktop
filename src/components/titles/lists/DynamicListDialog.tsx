@@ -35,12 +35,20 @@ export function DynamicListDialog({ title, name: initialName, rules: initial, on
   const mine = useMyServices();
   const set = (patch: Partial<ListRules>) => setRules((current) => ({ ...current, ...patch }));
   const kinds: TitleKind[] = rules.kind ? [rules.kind] : ["movie", "tv"];
+  // Genres the new kind doesn't have would stay picked but out of sight, so they go.
+  const offeredGenres = (kind: TitleKind | null, picked: number[]) => {
+    if (genres.length === 0) return picked;
+    const offered = new Set(genres.filter((g) => kind === null || (kind === "movie" ? g.movie : g.tv)).map((g) => g.id));
+    return picked.filter((id) => offered.has(id));
+  };
+  const pickKind = (kind: TitleKind | null) => set({ kind, filters: { ...rules.filters, genres: offeredGenres(kind, rules.filters.genres) } });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim() || saving) return;
     setSaving(true);
-    if (await onSave(name.trim(), rules)) onClose();
+    const saved = { ...rules, filters: { ...rules.filters, genres: offeredGenres(rules.kind, rules.filters.genres) } };
+    if (await onSave(name.trim(), saved)) onClose();
     else setSaving(false);
   };
 
@@ -58,22 +66,25 @@ export function DynamicListDialog({ title, name: initialName, rules: initial, on
         />
         <div className="flex flex-col gap-2">
           <span className="text-sm font-medium text-chrome-neutral-300">{getString("titles_dynamic_look_in")}</span>
-          <SegmentedControl<RulesScope>
+          {/* Its own row, so the control keeps to its buttons' width. */}
+          <div>
+            <SegmentedControl<RulesScope>
             label={getString("titles_dynamic_look_in")}
             value={rules.scope}
             onChange={(scope) => set({ scope })}
             options={[
               { value: "tmdb", label: getString("titles_dynamic_scope_tmdb") },
-              { value: "mine", label: getString("titles_dynamic_scope_mine") },
-            ]}
-          />
+                { value: "mine", label: getString("titles_dynamic_scope_mine") },
+              ]}
+            />
+          </div>
           <p className="text-xs text-chrome-neutral-500">{getString(rules.scope === "tmdb" ? "titles_dynamic_scope_tmdb_desc" : "titles_dynamic_scope_mine_desc")}</p>
         </div>
         <div className="flex flex-col gap-3">
           <span className="text-sm font-medium text-chrome-neutral-300">{getString("titles_dynamic_filters")}</span>
           <div className="flex flex-wrap gap-2">
             {(["movie", "tv"] as const).map((kind) => (
-              <Chip key={kind} type="button" active={rules.kind === kind} aria-pressed={rules.kind === kind} onClick={() => set({ kind: rules.kind === kind ? null : kind })}>
+              <Chip key={kind} type="button" active={rules.kind === kind} aria-pressed={rules.kind === kind} onClick={() => pickKind(rules.kind === kind ? null : kind)}>
                 {getString(kind === "movie" ? "titles_pick_movies" : "titles_pick_shows")}
               </Chip>
             ))}
@@ -92,6 +103,7 @@ export function DynamicListDialog({ title, name: initialName, rules: initial, on
             filtering="discover"
             kinds={kinds}
             genres={genres}
+            panelHint={getString("titles_dynamic_filters_hint")}
           />
           <label className="flex items-center justify-between gap-4 text-sm text-chrome-neutral-200">
             {getString("titles_dynamic_hide_finished")}

@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { GripVertical, ListPlus, Plus, Sparkles } from "lucide-react";
+import { GripVertical, ListFilter, ListPlus, Plus } from "lucide-react";
 
 import type { TitleList } from "../../../lib/api/titleLists";
 import { getPlural, getString } from "../../../lib/i18n/index";
@@ -14,6 +14,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { TextInput } from "../../ui/TextInput";
 import { TitlesLoading } from "../TitleStates";
 import { ListCover } from "./AddToListDialog";
+import { DynamicListCover } from "./DynamicListCover";
 import { DynamicListDialog } from "./DynamicListDialog";
 import { NEW_RULES } from "../../../lib/titles/dynamicRules";
 
@@ -33,16 +34,13 @@ function ListRow({ list }: { list: TitleList }) {
         to={`/titles/lists/${list.id}`}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
-        <ListCover list={list} className="h-16 w-11" />
+        {list.rules ? <DynamicListCover list={{ ...list, rules: list.rules }} /> : <ListCover list={list} className="h-16 w-11" />}
         <span className="min-w-0">
           <span dir="auto" className="block truncate text-base font-medium text-chrome-neutral-100">
             {list.name}
           </span>
           {list.rules ? (
-            <span className="flex items-center gap-1 text-xs text-chrome-neutral-400">
-              <Sparkles size={12} className="text-primary" aria-hidden />
-              {getString("titles_dynamic_label")}
-            </span>
+            <span className="block text-xs text-chrome-neutral-400">{getString("titles_dynamic_label")}</span>
           ) : (
             <span className="block text-xs tabular-nums text-chrome-neutral-400">{getPlural("titles_list_count", list.count)}</span>
           )}
@@ -118,7 +116,7 @@ export function ListsView() {
             {getString("titles_list_new")}
           </Button>
           <Button type="button" variant="secondary" onClick={() => setCreatingDynamic(true)}>
-            <Sparkles size={16} />
+            <ListFilter size={16} />
             {getString("titles_dynamic_new")}
           </Button>
         </div>

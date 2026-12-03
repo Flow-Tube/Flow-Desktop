@@ -4475,6 +4475,7 @@
   "titles_dynamic_scope_tmdb_desc": "Finds movies and shows on TMDB that match, most popular first.",
   "titles_dynamic_scope_mine_desc": "Keeps to the movies and shows in your Library.",
   "titles_dynamic_filters": "Filters",
+  "titles_dynamic_filters_hint": "A title with any of the picked genres fits. The list updates when you save it.",
   "titles_dynamic_hide_finished": "Hide titles you've finished",
   "titles_dynamic_save": "Save list",
   "titles_dynamic_edit": "Edit rules",

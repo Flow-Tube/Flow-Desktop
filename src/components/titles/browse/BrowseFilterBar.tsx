@@ -18,10 +18,12 @@ interface BrowseFilterBarProps {
   filtering: "discover" | "loaded";
   kinds: TitleKind[];
   genres: TitleGenre[];
+  /** The panel's note, when the page's own doesn't fit. */
+  panelHint?: string;
 }
 
 /** Filters and sort above a See all list, kept in the page's address. */
-export function BrowseFilterBar({ state, onChange, filtering, kinds, genres }: BrowseFilterBarProps) {
+export function BrowseFilterBar({ state, onChange, filtering, kinds, genres, panelHint }: BrowseFilterBarProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const { filters } = state;
@@ -59,7 +61,7 @@ export function BrowseFilterBar({ state, onChange, filtering, kinds, genres }: B
         trailing={<FilterSelect label={getString("search_sort_label")} value={state.sort ?? "popularity"} options={sorts} onChange={(sort) => onChange({ ...state, sort: sort === "popularity" ? null : sort })} />}
       />
       {open ? (
-        <TitleFilterPanel id={PANEL_ID} onClose={close}>
+        <TitleFilterPanel id={PANEL_ID} onClose={close} hint={panelHint}>
           <PickColumn
             title={getString("titles_filter_release")}
             anyLabel={any}
@@ -102,7 +104,7 @@ export function BrowseFilterBar({ state, onChange, filtering, kinds, genres }: B
               />
               {offered.length > 0 ? (
                 <ToggleColumn
-                  wide
+                  full
                   title={getString("titles_filter_genre")}
                   choices={offered.map((g) => ({ value: g.id, label: g.name }))}
                   values={filters.genres}

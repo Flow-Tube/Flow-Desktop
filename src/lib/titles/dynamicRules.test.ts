@@ -18,6 +18,7 @@ describe("dynamic list rules", () => {
     expect(fitsRules(entry({}), undefined, rules, new Set()), "a genre needs facts").toBe(false);
     expect(fitsRules(entry({}), facts, { ...rules, myServices: true }, new Set([9]))).toBe(false);
     expect(fitsRules(entry({ kind: "tv" }), facts, { ...rules, kind: "movie" }, new Set())).toBe(false);
+    expect(fitsRules(entry({}), facts, { ...rules, filters: { ...rules.filters, genres: [35, 878] } }, new Set()), "any picked genre matches").toBe(true);
   });
 
   it("goes through the See all filter bar's state and back", () => {

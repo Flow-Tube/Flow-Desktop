@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ListX, SlidersHorizontal, Sparkles, Trash2 } from "lucide-react";
+import { ListFilter, ListX, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import type { TitleList } from "../../../lib/api/titleLists";
 import { getString } from "../../../lib/i18n/index";
@@ -36,8 +36,7 @@ export function DynamicListPage({ list }: { list: TitleList & { rules: NonNullab
             <h1 dir="auto" className="truncate text-3xl font-bold tracking-tight text-chrome-neutral-100">
               {list.name}
             </h1>
-            <p className="flex items-center gap-1.5 text-sm text-chrome-neutral-400">
-              <Sparkles size={14} className="text-primary" aria-hidden />
+            <p className="text-sm text-chrome-neutral-400">
               {getString(list.rules.scope === "tmdb" ? "titles_dynamic_from_tmdb" : "titles_dynamic_from_mine")}
             </p>
           </div>
@@ -60,7 +59,7 @@ export function DynamicListPage({ list }: { list: TitleList & { rules: NonNullab
         ) : !items ? (
           <TitlesLoading rows={2} />
         ) : items.length === 0 ? (
-          <EmptyState icon={Sparkles} title={getString("titles_dynamic_empty_title")} body={getString("titles_dynamic_empty_body")} />
+          <EmptyState icon={ListFilter} title={getString("titles_dynamic_empty_title")} body={getString("titles_dynamic_empty_body")} />
         ) : (
           <>
             <TitleGrid items={items} savedIds={savedIds} idOf={posterId} />

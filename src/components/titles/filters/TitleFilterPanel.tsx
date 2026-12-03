@@ -4,7 +4,7 @@ import { getString } from "../../../lib/i18n/index";
 import { Button } from "../../ui/Button";
 
 /** The Filters panel's frame, as the YouTube results have it: columns, then a hint and Done. */
-export function TitleFilterPanel({ id, onClose, children }: { id: string; onClose: () => void; children: ReactNode }) {
+export function TitleFilterPanel({ id, onClose, children, hint }: { id: string; onClose: () => void; children: ReactNode; hint?: string }) {
   const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     panelRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
@@ -23,7 +23,7 @@ export function TitleFilterPanel({ id, onClose, children }: { id: string; onClos
     >
       <div className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-3 lg:grid-cols-5">{children}</div>
       <div className="flex items-center gap-3 border-t border-outline-soft pt-3">
-        <p className="min-w-0 flex-1 text-xs text-chrome-neutral-400">{getString("search_filters_hint")}</p>
+        <p className="min-w-0 flex-1 text-xs text-chrome-neutral-400">{hint ?? getString("search_filters_hint")}</p>
         <Button variant="secondary" size="sm" onClick={onClose}>
           {getString("search_filters_done")}
         </Button>

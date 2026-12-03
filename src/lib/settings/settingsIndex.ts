@@ -226,6 +226,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_titles_show_adult", summary: "settings_titles_show_adult_desc", keywords: ["adult", "18", "mature", "nsfw", "filter", "movies", "tv"] },
     { title: "settings_titles_max_rating", summary: "settings_titles_max_rating_desc", keywords: ["age", "rating", "certification", "parental", "kids", "pg", "filter"] },
     { title: "settings_titles_spoiler_blur", summary: "settings_titles_spoiler_blur_desc", keywords: ["spoiler", "blur", "episodes", "movies", "tv"] },
+    { title: "settings_titles_hide_watched_rows", summary: "settings_titles_hide_watched_rows_desc", keywords: ["hide", "watched", "completed", "seen", "movies", "tv"] },
     { title: "settings_related_videos", summary: "settings_related_videos_desc" },
     { title: "settings_live_chat", summary: "settings_live_chat_desc" },
     { title: "settings_show_watch_progress", summary: "settings_show_watch_progress_desc", keywords: ["progress bar", "watched"] },

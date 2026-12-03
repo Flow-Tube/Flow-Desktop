@@ -36,6 +36,7 @@ function Shelves({ rows, savedIds, idOf, lazy }: ShelvesProps) {
             savedIds={savedIds}
             idOf={idOf}
             lazy={lazy}
+            browsing
             action={row.more ? <ShelfActionButton label={getString("titles_see_all")} onClick={() => navigate(browsePath(row.more!))} /> : null}
           />
         );

@@ -4710,6 +4710,8 @@
   "titles_list_empty_title": "Nothing in this list",
   "titles_list_empty_body": "Add titles from their page, a card's menu, or by selecting several in your Library.",
   "settings_titles_spoiler_blur": "Hide episode spoilers",
+  "settings_titles_hide_watched_rows": "Hide watched titles",
+  "settings_titles_hide_watched_rows_desc": "Leaves movies and shows you've completed out of the Movies & TV home, See all lists, More like this, the anime rows and the Season chart. Search, people, franchises and your Library still show them.",
   "settings_titles_spoiler_blur_desc": "Blurs the title, picture and description of episodes you haven't watched, on show pages, Up next and the player's episode list. Click one to see it.",
   "titles_spoiler_reveal": "Hidden to avoid spoilers. Click to show",
   "titles_hide_watched": "Hide watched",

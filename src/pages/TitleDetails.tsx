@@ -144,12 +144,12 @@ function Rows({ title, anime, savedIds }: { title: Details; anime: AnimeDetails 
       ) : null}
       {title.recommendations.length > 0 ? (
         <div id="title-more" className={SECTION}>
-          <TitleShelf title={getString("titles_more_like_this")} items={title.recommendations} savedIds={savedIds} idOf={posterId} />
+          <TitleShelf title={getString("titles_more_like_this")} items={title.recommendations} savedIds={savedIds} idOf={posterId} browsing />
         </div>
       ) : null}
       {title.similar.length > 0 ? (
         <div className={SECTION}>
-          <TitleShelf title={getString("titles_similar")} items={title.similar} savedIds={savedIds} idOf={posterId} lazy />
+          <TitleShelf title={getString("titles_similar")} items={title.similar} savedIds={savedIds} idOf={posterId} lazy browsing />
         </div>
       ) : null}
     </>

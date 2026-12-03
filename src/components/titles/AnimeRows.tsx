@@ -37,7 +37,7 @@ export function AnimeRows({ id, savedIds, idOf }: { id: string; savedIds: Readon
       />
       {update ? (
         update.rows.map((row) => (
-          <TitleShelf key={row.key} title={getString(ROW_TITLES[row.key])} items={row.items} savedIds={savedIds} idOf={idOf} lazy />
+          <TitleShelf key={row.key} title={getString(ROW_TITLES[row.key])} items={row.items} savedIds={savedIds} idOf={idOf} lazy browsing />
         ))
       ) : (
         <TitlesLoading rows={2} />

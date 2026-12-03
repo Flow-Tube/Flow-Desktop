@@ -16,6 +16,7 @@ import { formatOf, nextAiringLabel, readSeason, seasonLabel, stepSeason, type Ch
 import { useAnimeChart } from "../lib/titles/useAnimeChart";
 import { useBoolPref } from "../lib/usePreference";
 import { useTitlesStore } from "../store/useTitlesStore";
+import { useHideWatchedRows } from "../lib/titles/hiddenTitles";
 
 const FORMATS: Array<{ key: ChartFormat; label: StringKey }> = [
   { key: "all", label: "titles_anime_format_all" },
@@ -42,6 +43,7 @@ export default function TitlesAnimeSeason() {
   const byId = useMemo(() => new Map<string, ChartEntry>(entries.map((e) => [posterId(e.title), e])), [entries]);
   const now = Date.now();
   const items: PosterItem[] = entries.map((e) => ({ ...e.title, badge: nextAiringLabel(e, now) }));
+  const hideWatched = useHideWatchedRows();
 
   const go = (direction: 1 | -1) => {
     if (!shown) return;
@@ -96,7 +98,7 @@ export default function TitlesAnimeSeason() {
         ) : (
           <>
             <TitleGrid
-              items={items}
+              items={hideWatched.filter(items)}
               savedIds={savedIds}
               idOf={posterId}
               captionOf={(item) => {

@@ -10,6 +10,7 @@ import { useOpenTrailer } from "../../../lib/titles/useOpenTrailer";
 import { useTitlesStore } from "../../../store/useTitlesStore";
 import { useTitleWatchStore } from "../../../store/useTitleWatchStore";
 import { HeroSlideView } from "./HeroSlideView";
+import { useHideWatchedRows } from "../../../lib/titles/hiddenTitles";
 
 const SLIDE_MS = 8_000;
 /** A backdrop drawn wider than this, in device pixels, loads the full-size file. */
@@ -144,7 +145,11 @@ function Carousel({ slides }: { slides: HeroSlide[] }) {
  */
 export function TitlesHero() {
   const hero = useHeroSlides();
-  if (hero.data && hero.data.length > 0) return <Carousel slides={hero.data} />;
+  const { filter } = useHideWatchedRows();
+  // Hide watched leaves finished titles out, but never the whole hero.
+  const kept = hero.data ? filter(hero.data) : null;
+  const slides = kept && kept.length > 0 ? kept : hero.data;
+  if (slides && slides.length > 0) return <Carousel slides={slides} />;
   if (hero.loading) return <div aria-hidden="true" className="h-[min(80vh,760px)] min-h-[520px] w-full animate-pulse bg-surface-container-low" />;
   return null;
 }

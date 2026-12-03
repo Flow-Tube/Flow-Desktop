@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { getString } from "../../lib/i18n/index";
 import { SETTINGS } from "../../lib/settings/schema";
 import { useCertifications } from "../../lib/titles/useCertifications";
+import { useHideWatchedRows } from "../../lib/titles/hiddenTitles";
 import { useTitlesKeyStatus } from "../../lib/titles/useTitlesKeyStatus";
 import { useBoolPref, usePreference } from "../../lib/usePreference";
 import { Select } from "../ui/Select";
@@ -16,6 +17,7 @@ export function TitlesSettingsGroup() {
   const [savedKey, setSavedKey] = usePreference(SETTINGS.TITLES_TMDB_TOKEN, "");
   const [anilist, setAnilist] = useBoolPref(SETTINGS.TITLES_ANILIST, true);
   const [spoilers, setSpoilers] = useBoolPref(SETTINGS.TITLES_SPOILER_BLUR, false);
+  const hideWatched = useHideWatchedRows();
   const [showAdult, setShowAdult] = useBoolPref(SETTINGS.TITLES_SHOW_ADULT, true);
   const [maxRating, setMaxRating] = usePreference(SETTINGS.TITLES_MAX_RATING, "");
   const ratings = useCertifications(enabled);
@@ -65,6 +67,9 @@ export function TitlesSettingsGroup() {
       </SettingItem>
       <SettingItem title={getString("settings_titles_spoiler_blur")} description={getString("settings_titles_spoiler_blur_desc")} disabled={!enabled}>
         <ToggleSwitch checked={spoilers} onChange={setSpoilers} disabled={!enabled} />
+      </SettingItem>
+      <SettingItem title={getString("settings_titles_hide_watched_rows")} description={getString("settings_titles_hide_watched_rows_desc")} disabled={!enabled}>
+        <ToggleSwitch checked={hideWatched.on} onChange={hideWatched.setOn} disabled={!enabled} />
       </SettingItem>
       <p className="px-4 pb-3 text-xs text-chrome-neutral-500">{getString("titles_tmdb_attribution")}</p>
     </SettingsGroup>

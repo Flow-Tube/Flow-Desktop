@@ -15,6 +15,7 @@ import { sortTitles } from "../../../lib/titles/searchFilters";
 import { usePagedTitles } from "../../../lib/titles/usePagedTitles";
 import { useTitleGenres } from "../../../lib/titles/useTitleGenres";
 import { useTitlesStore } from "../../../store/useTitlesStore";
+import { useHideWatchedRows } from "../../../lib/titles/hiddenTitles";
 
 interface BrowseViewProps {
   browseKey: string;
@@ -37,6 +38,8 @@ export function BrowseView({ browseKey: key, header }: BrowseViewProps) {
     () => (filtering === "loaded" && state.sort && state.sort !== "popularity" ? sortTitles(list.items, state.sort) : list.items),
     [filtering, state.sort, list.items],
   );
+  const hideWatched = useHideWatchedRows();
+  const shown = useMemo(() => hideWatched.filter(items), [hideWatched, items]);
   const library = useTitlesStore((s) => s.library);
   const savedIds = useMemo(() => new Set(library.map(posterId)), [library]);
 
@@ -44,10 +47,17 @@ export function BrowseView({ browseKey: key, header }: BrowseViewProps) {
     <div className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-8 pb-20">
         {header(list.last?.label ?? null, list.last !== null)}
-        <BrowseFilterBar state={state} onChange={setState} filtering={filtering} kinds={list.last?.kinds ?? ["movie", "tv"]} genres={genres} />
-        {items.length > 0 || (list.last && list.hasMore) ? (
+        <BrowseFilterBar
+          state={state}
+          onChange={setState}
+          filtering={filtering}
+          kinds={list.last?.kinds ?? ["movie", "tv"]}
+          genres={genres}
+          hideWatched={{ on: hideWatched.on, onChange: hideWatched.setOn }}
+        />
+        {shown.length > 0 || (list.last && list.hasMore) ? (
           <>
-            <TitleGrid items={items} savedIds={savedIds} idOf={posterId} />
+            <TitleGrid items={shown} savedIds={savedIds} idOf={posterId} />
             <LoadMoreRow
               hasMore={list.hasMore}
               loading={list.loading}

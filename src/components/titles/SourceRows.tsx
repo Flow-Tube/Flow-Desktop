@@ -38,6 +38,7 @@ export function SourceRows({ id, savedIds, idOf }: { id: string; savedIds: Reado
           items={section.items.map((item) => ({ ...item, badge: sectionBadge(item) }))}
           savedIds={savedIds}
           idOf={idOf}
+          browsing
           lazy
         />
       ))}

@@ -6,8 +6,9 @@ import { PersonHeader } from "../components/titles/person/PersonHeader";
 import { TitlesError, TitlesLoading } from "../components/titles/TitleStates";
 import type { CompanyKind, CompanyPage } from "../lib/api/titles";
 import { joinIsolated } from "../lib/direction";
-import { APP_LOCALE, getString } from "../lib/i18n/index";
+import { APP_LOCALE, getPlural, getString } from "../lib/i18n/index";
 import { useCompany } from "../lib/titles/useTitles";
+import { useCompanyProgress } from "../lib/titles/useWatchedProgress";
 
 function countryName(code: string | null): string | null {
   if (!code) return null;
@@ -19,6 +20,7 @@ function countryName(code: string | null): string | null {
 }
 
 function CompanyHeader({ company }: { company: CompanyPage }) {
+  const progress = useCompanyProgress(company.kind, company.id);
   const links: ExternalLinkItem[] = [
     company.homepage ? { label: getString("titles_open_website"), url: company.homepage } : null,
     { label: getString("titles_open_tmdb"), url: `https://www.themoviedb.org/${company.kind}/${company.id}` },
@@ -30,6 +32,9 @@ function CompanyHeader({ company }: { company: CompanyPage }) {
       photo={company.logo}
       lines={[
         joinIsolated([getString(company.kind === "network" ? "titles_company_network" : "titles_company_studio"), company.headquarters ?? countryName(company.country)]) || null,
+        progress
+          ? getPlural(company.kind === "network" ? "titles_shows_watched" : "titles_films_watched", progress.total, progress.watched, company.name)
+          : null,
       ]}
       biography={company.description ?? ""}
       links={

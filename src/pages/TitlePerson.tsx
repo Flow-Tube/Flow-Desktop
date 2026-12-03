@@ -10,9 +10,10 @@ import { PersonHeader } from "../components/titles/person/PersonHeader";
 import { VoiceRoles } from "../components/titles/person/VoiceRoles";
 import type { AnilistStaff, PersonPage } from "../lib/api/titles";
 import { joinIsolated } from "../lib/direction";
-import { getString } from "../lib/i18n/index";
+import { getPlural, getString } from "../lib/i18n/index";
 import { departmentLabel, lifeLine } from "../lib/titles/personFacts";
 import { useAnilistStaff, usePerson } from "../lib/titles/useTitles";
+import { usePersonProgress } from "../lib/titles/useWatchedProgress";
 import { useTitlesStore } from "../store/useTitlesStore";
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -20,6 +21,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 function TmdbPerson({ person }: { person: PersonPage }) {
   const library = useTitlesStore((s) => s.library);
   const savedIds = useMemo(() => new Set(library.map(posterId)), [library]);
+  const progress = usePersonProgress(person);
   const links = [
     person.imdb ? { label: getString("titles_open_imdb"), url: `https://www.imdb.com/name/${person.imdb}/` } : null,
     { label: getString("titles_open_tmdb"), url: `https://www.themoviedb.org/person/${person.id}` },
@@ -33,6 +35,7 @@ function TmdbPerson({ person }: { person: PersonPage }) {
         lines={[
           joinIsolated([person.knownForDepartment ? departmentLabel(person.knownForDepartment) : null, lifeLine(person.birthday, person.deathday, today())]) || null,
           person.placeOfBirth ? getString("titles_person_from", person.placeOfBirth) : null,
+          progress ? getPlural("titles_films_watched", progress.total, progress.watched, person.name) : null,
         ]}
         biography={person.biography}
         links={<ExternalLinkButtons links={links} />}

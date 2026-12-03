@@ -438,6 +438,11 @@ export function getCompany(kind: CompanyKind, id: number): Promise<CompanyPage> 
   return invokeBackend<CompanyPage>("titles_company", { kind, id });
 }
 
+/** How many movies a studio has released, or shows a network has aired, by TMDB's count. */
+export function getCompanyCount(kind: CompanyKind, id: number): Promise<number> {
+  return invokeBackend<number>("titles_company_count", { kind, id });
+}
+
 /** One of the content country's movie ratings. */
 export interface Certification {
   certification: string;

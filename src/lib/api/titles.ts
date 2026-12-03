@@ -770,3 +770,8 @@ export interface TitlesRecap {
 export function getTitlesRecap(period: string): Promise<TitlesRecap> {
   return invokeBackend<TitlesRecap>("titles_recap", { period });
 }
+
+/** The streaming services TMDB lists for the content country, in its order there. */
+export function getTitleServices(): Promise<WatchProvider[]> {
+  return invokeBackend<WatchProvider[]>("titles_services");
+}

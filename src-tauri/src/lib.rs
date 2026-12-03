@@ -871,6 +871,8 @@ pub fn run() {
             commands::titles::titles_show,
             commands::titles::titles_season,
             commands::titles::titles_episode_ratings,
+            commands::titles::titles_facts,
+            commands::titles::titles_services,
             commands::titles::titles_collection,
             commands::titles::titles_library,
             commands::titles::titles_library_set,

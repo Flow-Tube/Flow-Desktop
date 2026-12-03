@@ -3,6 +3,7 @@ import { ExternalLink, Tv } from "lucide-react";
 import type { WatchProvider, WhereToWatch as Where } from "../../../lib/api/titles";
 import { getString } from "../../../lib/i18n/index";
 import { openExternalOrOfferCopy } from "../../../lib/openExternal";
+import { mineFirst, useMyServices } from "../../../lib/titles/myServices";
 import { useImageFallback } from "../../../lib/useImageFallback";
 import { Button } from "../../ui/Button";
 
@@ -13,10 +14,14 @@ const TIERS = [
   ["rentOrBuy", "titles_watch_rent_buy"],
 ] as const;
 
-function ProviderLogo({ provider }: { provider: WatchProvider }) {
+function ProviderLogo({ provider, mine }: { provider: WatchProvider; mine: boolean }) {
   const { src, onError } = useImageFallback([provider.logo]);
+  const label = mine ? `${provider.name} · ${getString("titles_services_yours")}` : provider.name;
   return (
-    <li title={provider.name} className="grid h-11 w-11 place-items-center overflow-hidden rounded-xl bg-surface-container-high text-chrome-neutral-400">
+    <li
+      title={label}
+      className={`grid h-11 w-11 place-items-center overflow-hidden rounded-xl bg-surface-container-high text-chrome-neutral-400 ${mine ? "ring-2 ring-primary" : ""}`}
+    >
       {src ? <img src={src} alt={provider.name} loading="lazy" decoding="async" onError={onError} className="h-full w-full object-cover" /> : <Tv size={18} aria-label={provider.name} />}
     </li>
   );
@@ -24,6 +29,7 @@ function ProviderLogo({ provider }: { provider: WatchProvider }) {
 
 /** The services a title is on in the content country, by tier, with the JustWatch credit TMDB asks for. */
 export function WhereToWatch({ watch }: { watch: Where }) {
+  const { ids: mine } = useMyServices();
   const tiers = TIERS.filter(([key]) => watch[key].length > 0);
   return (
     <div className="flex flex-col gap-3">
@@ -35,8 +41,8 @@ export function WhereToWatch({ watch }: { watch: Where }) {
           <div key={key} className="flex flex-col gap-2">
             <span className="text-xs font-medium text-chrome-neutral-500">{getString(label)}</span>
             <ul aria-label={getString(label)} className="flex flex-wrap gap-2">
-              {watch[key].map((provider) => (
-                <ProviderLogo key={provider.id} provider={provider} />
+              {mineFirst(watch[key], mine).map((provider) => (
+                <ProviderLogo key={provider.id} provider={provider} mine={mine.has(provider.id)} />
               ))}
             </ul>
           </div>

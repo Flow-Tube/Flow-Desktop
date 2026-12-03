@@ -215,6 +215,28 @@ pub async fn titles_episode_ratings(
     )
 }
 
+/// The streaming services TMDB lists for the content country, to pick "My streaming services".
+#[tauri::command]
+pub async fn titles_services(
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<crate::titles::extras::WatchProvider>> {
+    Ok(crate::titles::services::services(&Tmdb::from_settings(), &pool).await?)
+}
+
+/// Runtime, genres, companies and streaming services of saved movies and shows, by title id, for
+/// Pick for me and dynamic lists.
+#[tauri::command]
+pub async fn titles_facts(
+    ids: Vec<String>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<std::collections::HashMap<String, crate::titles::facts::TitleFacts>> {
+    if ids.len() > crate::titles::facts::MAX_TITLES {
+        return Err(AppError::Validation("Too many titles at once".into()).into());
+    }
+    let ids: Vec<TitleId> = ids.iter().filter_map(|id| TitleId::parse(id)).collect();
+    Ok(crate::titles::facts::facts(&Tmdb::from_settings(), &pool, &ids, now_ms()).await?)
+}
+
 /// What `AniList` adds to an anime's page, or nothing for a title that isn't anime or isn't
 /// found there. A show goes through the bundled map; a movie is searched by name and year.
 #[tauri::command]

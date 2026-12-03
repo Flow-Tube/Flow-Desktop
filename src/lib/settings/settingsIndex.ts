@@ -225,6 +225,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_titles_anilist", summary: "settings_titles_anilist_desc", keywords: ["anime", "anilist", "seasonal", "trending", "movies", "tv"] },
     { title: "settings_titles_show_adult", summary: "settings_titles_show_adult_desc", keywords: ["adult", "18", "mature", "nsfw", "filter", "movies", "tv"] },
     { title: "settings_titles_max_rating", summary: "settings_titles_max_rating_desc", keywords: ["age", "rating", "certification", "parental", "kids", "pg", "filter"] },
+    { title: "titles_services_title", summary: "titles_services_desc", keywords: ["streaming", "services", "netflix", "providers", "subscriptions", "movies", "tv"] },
     { title: "settings_titles_spoiler_blur", summary: "settings_titles_spoiler_blur_desc", keywords: ["spoiler", "blur", "episodes", "movies", "tv"] },
     { title: "settings_titles_hide_watched_rows", summary: "settings_titles_hide_watched_rows_desc", keywords: ["hide", "watched", "completed", "seen", "movies", "tv"] },
     { title: "settings_titles_hide_watched_episodes", summary: "settings_titles_hide_watched_episodes_desc", keywords: ["hide", "watched", "episodes", "seen", "season"] },

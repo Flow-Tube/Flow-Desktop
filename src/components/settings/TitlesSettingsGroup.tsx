@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { getString } from "../../lib/i18n/index";
+import { getPlural, getString } from "../../lib/i18n/index";
 import { SETTINGS } from "../../lib/settings/schema";
 import { useCertifications } from "../../lib/titles/useCertifications";
 import { useHideWatchedRows } from "../../lib/titles/hiddenTitles";
@@ -11,6 +11,9 @@ import { useBoolPref, usePreference } from "../../lib/usePreference";
 import { Select } from "../ui/Select";
 import { TextInput } from "../ui/TextInput";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
+import { ServicesPicker } from "../titles/services/ServicesPicker";
+import { useMyServices } from "../../lib/titles/myServices";
+import { Button } from "../ui/Button";
 import { SettingItem } from "./SettingItem";
 import { SettingsGroup } from "./SettingsGroup";
 
@@ -31,6 +34,8 @@ export function TitlesSettingsGroup() {
   const [maxRating, setMaxRating] = usePreference(SETTINGS.TITLES_MAX_RATING, "");
   const ratings = useCertifications(enabled);
   const [draft, setDraft] = useState(savedKey);
+  const services = useMyServices();
+  const [pickingServices, setPickingServices] = useState(false);
   const hasKey = useTitlesKeyStatus(savedKey);
 
   useEffect(() => setDraft(savedKey), [savedKey]);
@@ -74,6 +79,20 @@ export function TitlesSettingsGroup() {
       <SettingItem title={getString("settings_titles_max_rating")} description={getString("settings_titles_max_rating_desc")} disabled={!enabled}>
         <Select value={maxRating} onChange={setMaxRating} options={ratingChoices} disabled={!enabled} className="w-40" />
       </SettingItem>
+      <SettingItem
+        title={getString("titles_services_title")}
+        description={
+          services.chosen
+            ? getPlural("titles_services_count", services.ids.size)
+            : getString("titles_services_desc")
+        }
+        disabled={!enabled}
+      >
+        <Button type="button" variant="tonal" size="sm" disabled={!enabled} onClick={() => setPickingServices(true)}>
+          {getString("titles_services_choose")}
+        </Button>
+      </SettingItem>
+      {pickingServices && <ServicesPicker onClose={() => setPickingServices(false)} />}
       <SettingItem title={getString("settings_titles_spoiler_blur")} description={getString("settings_titles_spoiler_blur_desc")} disabled={!enabled}>
         <ToggleSwitch checked={spoilers} onChange={setSpoilers} disabled={!enabled} />
       </SettingItem>

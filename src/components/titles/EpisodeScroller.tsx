@@ -40,7 +40,8 @@ export function EpisodeScroller({ count, startId, children }: { count: number; s
     <div
       ref={ref}
       onScroll={measure}
-      className="relative -me-2 max-h-[min(44rem,70vh)] overflow-y-auto pe-2"
+      // The inset leaves room for a highlighted row's ring, which the scroll box would clip.
+      className="relative -my-1 -me-2 -ms-1 max-h-[min(44rem,70vh)] overflow-y-auto py-1 pe-2 ps-1"
       style={more ? { maskImage: FADE, WebkitMaskImage: FADE } : undefined}
     >
       {children}

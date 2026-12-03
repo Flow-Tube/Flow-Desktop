@@ -28,7 +28,7 @@ export function DetailsHero({ title, backdrop, logo, meta, genres, tagline, over
   const [expanded, setExpanded] = useState(false);
   const long = overview.length > OVERVIEW_CLAMP;
   return (
-    <header className="relative min-h-[min(70vh,640px)] w-full overflow-hidden bg-background">
+    <header className="relative min-h-[min(70vh,640px)] w-full overflow-hidden bg-background title-hero-corner">
       {image.src ? (
         <img src={image.src} alt="" decoding="async" onError={image.onError} className="absolute inset-0 h-full w-full object-cover object-top" />
       ) : null}

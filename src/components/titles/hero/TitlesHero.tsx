@@ -73,7 +73,7 @@ function Carousel({ slides }: { slides: HeroSlide[] }) {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
       }}
       onKeyDown={onKeyDown}
-      className="relative h-[min(80vh,760px)] min-h-[520px] w-full overflow-hidden bg-background"
+      className="relative h-[min(80vh,760px)] min-h-[520px] w-full overflow-hidden bg-background title-hero-corner"
     >
       {slides.map((slide, index) =>
         near(index, current, count) ? (

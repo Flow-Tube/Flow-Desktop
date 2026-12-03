@@ -1208,6 +1208,29 @@
     linear-gradient(to left, color-mix(in srgb, var(--color-chrome-black) 85%, transparent) 0%, color-mix(in srgb, var(--color-chrome-black) 50%, transparent) 38%, transparent 68%);
 }
 
+/*
+ * The heroes' rounded corner beside the rail is painted over them, not clipped. WebKit clips the
+ * picture and the scrim above it each on its own, so along a clipped curve the undimmed picture
+ * shows through as a bright line. One shape in the page colour, drawn last, has a single soft edge.
+ */
+.title-hero-corner {
+  isolation: isolate;
+}
+.title-hero-corner::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: 1.5rem;
+  height: 1.5rem;
+  pointer-events: none;
+  background: radial-gradient(circle at 100% 100%, transparent calc(1.5rem - 1px), var(--color-background) 1.5rem);
+}
+[dir="rtl"] .title-hero-corner::after {
+  background: radial-gradient(circle at 0 100%, transparent calc(1.5rem - 1px), var(--color-background) 1.5rem);
+}
+
 /* The current slide's segment fills while it shows; the animation's end moves to the next slide. */
 @keyframes title-hero-progress {
   from { transform: scaleX(0); }

@@ -60,8 +60,10 @@ export function SubtitleTimingRow() {
   );
 }
 
-export function AddSubtitleFileRow({ rowClass }: { rowClass: string }) {
-  const videoId = usePlayerStore((s) => s.currentVideo?.id ?? null);
+/** `videoId` names another player's video; left out, the row is the YouTube player's. */
+export function AddSubtitleFileRow({ rowClass, videoId: forVideo }: { rowClass: string; videoId?: string }) {
+  const playing = usePlayerStore((s) => s.currentVideo?.id ?? null);
+  const videoId = forVideo ?? playing;
   const pick = usePickSubtitleFile(videoId);
   // The pop-out has no file dialog permission, so the row could only do nothing there.
   if (CURRENT_WINDOW_LABEL === PIP_WINDOW_LABEL) return null;
@@ -73,8 +75,9 @@ export function AddSubtitleFileRow({ rowClass }: { rowClass: string }) {
   );
 }
 
-export function RemoveSubtitleFileButton({ path }: { path: string }) {
-  const videoId = usePlayerStore((s) => s.currentVideo?.id ?? null);
+export function RemoveSubtitleFileButton({ path, videoId: forVideo }: { path: string; videoId?: string }) {
+  const playing = usePlayerStore((s) => s.currentVideo?.id ?? null);
+  const videoId = forVideo ?? playing;
   const removeFile = useLocalSubtitleStore((s) => s.removeFile);
   if (!videoId) return null;
   return (

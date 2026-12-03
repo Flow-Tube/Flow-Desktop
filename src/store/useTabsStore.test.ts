@@ -35,8 +35,10 @@ describe("useTabsStore navigation", () => {
     go(-2);
     expect(index()).toBe(0);
     expect(useTabsStore.getState().action).toBe(NavigationType.Pop);
+    expect(useTabsStore.getState().lastStep).toBe(-1);
     go(1);
     expect(index()).toBe(1);
+    expect(useTabsStore.getState().lastStep).toBe(1);
   });
 
   it("leaves the state alone when Back has nowhere to go", () => {

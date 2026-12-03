@@ -238,15 +238,31 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
             {movieFile && play ? <PlayFileButton matched={movieFile} onPlay={() => watch(play.request)} /> : null}
             <TrailerButton title={title} />
             {movie ? (
-              <TitleDownloadButton mediaId={movie.id} title={movie.title} onDownload={() => openDownload({ kind: "one", target: movieTarget(movie) })} />
+              <TitleDownloadButton iconOnly mediaId={movie.id} title={movie.title} onDownload={() => openDownload({ kind: "one", target: movieTarget(movie) })} />
             ) : null}
-            <TrackStatusButton title={title} onLogWatch={() => setLogging(false)} extraActions={[changePosterAction(title)]} />
             <RemindButton title={title} details={show ? { show } : { movie: movie! }} />
             <ListsButton title={title} />
-            {movie ? <WatchedButton watched={watched} onToggle={() => void setWatched("movie", movie.tmdb, [movie.id], !watched)} /> : null}
           </>
         }
-        tracker={<TitleTrackRow title={title} onRewatch={() => setLogging(true)} />}
+        tracker={
+          <TitleTrackRow
+            title={title}
+            onRewatch={() => setLogging(true)}
+            leading={
+              <>
+                <TrackStatusButton title={title} onLogWatch={() => setLogging(false)} extraActions={[changePosterAction(title)]} />
+                {movie ? (
+                  <WatchedButton
+                    compact
+                    watched={watched}
+                    label={{ on: getString("titles_watched"), off: getString("titles_watched") }}
+                    onToggle={() => void setWatched("movie", movie.tmdb, [movie.id], !watched)}
+                  />
+                ) : null}
+              </>
+            }
+          />
+        }
       />
       {logging !== null ? (
         <LogWatchDialog target={{ mediaId: title.id, title: title.title, poster: title.poster }} rewatch={logging} onClose={() => setLogging(null)} />

@@ -1,13 +1,14 @@
 import { useRef, useState } from "react";
 import { AlertCircle, ArrowDownToLine, Clock, HardDriveDownload, Pause } from "lucide-react";
 
-import { alignToEnd, alignToStart } from "../../../lib/direction";
+import { alignToEnd, alignToStart, joinIsolated } from "../../../lib/direction";
 import { formatBytes } from "../../../lib/downloadOptions";
 import { getString } from "../../../lib/i18n/index";
 import { jobFraction, useTitleDownloadActions, useTitleDownloadState } from "../../../lib/titles/useTitleDownloadState";
 import { Button } from "../../ui/Button";
 import type { MenuAnchor } from "../../ui/AnchoredPortalMenu";
 import { MediaMenu } from "../../ui/MediaMenu";
+import { ICON_ACTION } from "../TitleActions";
 import { downloadMenuActions } from "./downloadMenu";
 
 /** A small ring that fills as a download goes. */
@@ -42,31 +43,40 @@ function useMenu(align: "start" | "end") {
   return { ref, anchor, open, close: () => setAnchor(null) };
 }
 
+interface TitleDownloadButtonProps {
+  mediaId: string;
+  title: string;
+  onDownload: () => void;
+  /** Only the icon (a ring while it downloads), with the state as its tooltip. */
+  iconOnly?: boolean;
+}
+
 /** The title page's Download button: opens the dialog, shows progress, then the saved copy's menu. */
-export function TitleDownloadButton({ mediaId, title, onDownload }: { mediaId: string; title: string; onDownload: () => void }) {
+export function TitleDownloadButton({ mediaId, title, onDownload, iconOnly = false }: TitleDownloadButtonProps) {
   const { saved, job } = useTitleDownloadState(mediaId);
   const actions = useTitleDownloadActions();
   const menu = useMenu("start");
   const fraction = job ? jobFraction(job) : null;
   let label = getString("titles_download");
-  let icon = <ArrowDownToLine size={16} />;
+  const iconSize = iconOnly ? 18 : 16;
+  let icon = <ArrowDownToLine size={iconSize} />;
   if (job) {
     if (job.status === "failed") {
       label = getString("titles_download_failed_short");
-      icon = <AlertCircle size={16} className="text-chrome-red-400" />;
+      icon = <AlertCircle size={iconSize} className="text-chrome-red-400" />;
     } else if (job.status === "paused") {
       label = getString("titles_download_paused_short");
-      icon = <Pause size={16} />;
+      icon = <Pause size={iconSize} />;
     } else if (job.status === "queued" || job.status === "searching") {
       label = getString("titles_download_waiting");
-      icon = <Clock size={16} />;
+      icon = <Clock size={iconSize} />;
     } else {
       label = getString("titles_download_progress", Math.round((fraction ?? 0) * 100));
-      icon = <ProgressRing fraction={fraction} size={16} />;
+      icon = <ProgressRing fraction={fraction} size={iconSize} />;
     }
   } else if (saved) {
     label = getString("titles_downloaded");
-    icon = <HardDriveDownload size={16} className="text-primary" />;
+    icon = <HardDriveDownload size={iconSize} className="text-primary" />;
   }
   const detail = job && job.totalBytes && job.status === "downloading" ? `${formatBytes(job.bytes) ?? "0"} / ${formatBytes(job.totalBytes)}` : saved ? formatBytes(saved.sizeBytes) : null;
   return (
@@ -76,12 +86,18 @@ export function TitleDownloadButton({ mediaId, title, onDownload }: { mediaId: s
         type="button"
         variant="tonal"
         aria-haspopup={job || saved ? "menu" : undefined}
+        aria-label={iconOnly ? joinIsolated([label, detail]) : undefined}
+        title={iconOnly ? joinIsolated([label, detail]) : undefined}
         onClick={() => (job || saved ? menu.open() : onDownload())}
-        className="focus-visible:ring-2 focus-visible:ring-primary"
+        className={iconOnly ? ICON_ACTION : "focus-visible:ring-2 focus-visible:ring-primary"}
       >
         {icon}
-        {label}
-        {detail ? <span className="text-xs font-normal tabular-nums opacity-75">{detail}</span> : null}
+        {iconOnly ? null : (
+          <>
+            {label}
+            {detail ? <span className="text-xs font-normal tabular-nums opacity-75">{detail}</span> : null}
+          </>
+        )}
       </Button>
       </span>
       {menu.anchor ? (

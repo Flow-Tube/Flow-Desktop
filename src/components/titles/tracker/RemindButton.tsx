@@ -9,6 +9,7 @@ import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
 import { useTitlesStore } from "../../../store/useTitlesStore";
 import { useUiStore } from "../../../store/useUiStore";
 import { Button } from "../../ui/Button";
+import { ICON_ACTION } from "../TitleActions";
 import { useTrackedEntry } from "./useStatusActions";
 
 /** "Remind me" for a show's new episodes or a movie's release; a notification comes when they're out. */
@@ -30,9 +31,8 @@ export function RemindButton({ title, details }: { title: TitleSummary; details:
   };
   const label = getString(on ? "titles_reminding" : "titles_remind_me");
   return (
-    <Button type="button" variant="tonal" aria-pressed={on} onClick={toggle} className="focus-visible:ring-2 focus-visible:ring-primary">
-      {on ? <BellRing size={16} className="text-primary" /> : <Bell size={16} />}
-      {label}
+    <Button type="button" variant="tonal" aria-pressed={on} aria-label={label} title={label} onClick={toggle} className={ICON_ACTION}>
+      {on ? <BellRing size={18} className="text-primary" /> : <Bell size={18} />}
     </Button>
   );
 }

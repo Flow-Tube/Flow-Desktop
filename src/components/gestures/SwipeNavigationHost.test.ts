@@ -46,7 +46,9 @@ describe("SwipeNavigationHost", () => {
     vi.useFakeTimers();
     go = vi.fn<(delta: number) => void>();
     useTabsStore.setState({ go });
-    root = createRoot(document.createElement("div"));
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
     act(() => root.render(createElement(SwipeNavigationHost)));
   });
   afterEach(() => {
@@ -71,6 +73,21 @@ describe("SwipeNavigationHost", () => {
     swipe(coast);
     pause();
     expect(go).not.toHaveBeenCalled();
+  });
+
+  it("shows the badge at the start edge, then ends it as a commit", () => {
+    swipe(steady(-12, 16));
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
+    const badge = document.querySelector<HTMLElement>(".swipe-edge");
+    if (!badge) throw new Error("no badge");
+    expect(badge.hidden).toBe(false);
+    expect(badge.dataset.side).toBe("left");
+    expect(badge.dataset.ready).toBe("true");
+    pause();
+    expect(go).toHaveBeenCalledOnce();
+    expect(badge.hidden).toBe(true);
   });
 
   it("cancels when the fingers slide back before lifting", () => {

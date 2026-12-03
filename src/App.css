@@ -548,6 +548,50 @@
   bottom: 0;
 }
 
+/* The opening scene's filmstrip: frames between sprocket holes, running slowly along the bottom. */
+.story-stage > .story-filmstrip {
+  top: auto;
+  bottom: 4.5vh;
+  height: 12vh;
+  overflow: hidden;
+  padding-block: 1.3vh;
+  background-color: color-mix(in srgb, var(--story-base) 82%, transparent);
+  opacity: 0.55;
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent);
+}
+
+.story-filmstrip::before,
+.story-filmstrip::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 0.7vh;
+  background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--story-ink) 30%, transparent) 0 1.2vh, transparent 1.2vh 2.4vh);
+}
+
+.story-filmstrip::before {
+  top: 0.45vh;
+}
+
+.story-filmstrip::after {
+  bottom: 0.45vh;
+}
+
+.story-filmstrip-run {
+  display: flex;
+  width: max-content;
+  height: 100%;
+  gap: 1.2vh;
+  animation: story-filmstrip 60s linear infinite;
+}
+
+@keyframes story-filmstrip {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
 /* Names of movies and shows on the cinema's scenes. */
 .story-serif {
   font-family: var(--story-font-serif);

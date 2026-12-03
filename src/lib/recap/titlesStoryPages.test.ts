@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TitlesRecap, TitlesRanked } from "../api/titles";
-import { animeCounts, titlesSceneArt, titlesScenes, titlesSceneStage } from "./titlesStoryPages";
+import { animeCounts, titlesSceneArt, titlesScenes, titlesSceneStage, titlesStrip } from "./titlesStoryPages";
 
 const row = (name: string, count = 1): TitlesRanked => ({ id: `title:m${name.length}`, name, image: null, count, value: null });
 
@@ -107,5 +107,18 @@ describe("titlesSceneArt", () => {
     expect(titlesSceneArt("wrap", { ...withBackdrop, feature: { ...withBackdrop.feature, backdrop: null } })).toBe("poster.jpg");
     expect(titlesSceneArt("genres", withBackdrop)).toBeNull();
     expect(titlesSceneArt("feature", quiet)).toBeNull();
+  });
+});
+
+describe("titlesStrip", () => {
+  const poster = (name: string, image: string | null) => ({ ...row(name), image });
+
+  it("runs each poster once, from the most watched on", () => {
+    const recap = { ...quiet, topTitles: [poster("A", "a.jpg"), poster("B", "b.jpg")], rewatched: [poster("A", "a.jpg")], finished: [poster("C", "c.jpg"), poster("D", null)] };
+    expect(titlesStrip(recap)).toEqual(["a.jpg", "b.jpg", "c.jpg"]);
+  });
+
+  it("leaves the strip out with fewer than three posters", () => {
+    expect(titlesStrip({ ...quiet, topTitles: [poster("A", "a.jpg"), poster("B", "b.jpg")] })).toEqual([]);
   });
 });

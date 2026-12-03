@@ -15,10 +15,11 @@ import { StoryStage } from "./stages/StoryStage";
 const HOLD_MS = 250;
 const PREVIOUS_ZONE = 0.3;
 
-/** What a story page stands on: its stage and, for the cinema, the artwork it is lit by. */
+/** What a story page stands on: its stage and, for the cinema, the artwork it is lit by and its filmstrip. */
 export interface StoryScene {
   stage: StoryStageKind;
   art?: string | null;
+  strip?: string[];
 }
 
 interface StoryShellProps {
@@ -90,7 +91,7 @@ export function StoryShell({ label, durations, tints, names, scene, line, onClos
     setHeld(false);
   };
 
-  const { stage, art } = scene(shown);
+  const { stage, art, strip } = scene(shown);
   return createPortal(
     <div
       ref={dialog}
@@ -102,7 +103,7 @@ export function StoryShell({ label, durations, tints, names, scene, line, onClos
       data-paused={running ? undefined : ""}
       className="story-root fixed inset-0 z-[130] flex flex-col overflow-hidden outline-none"
     >
-      <StoryStage stage={stage} art={art} />
+      <StoryStage stage={stage} art={art} strip={strip} />
       <StoryGate phase={phase} />
       <StoryMarks />
       <div className="story-theme relative flex min-h-0 flex-1 flex-col">

@@ -76,3 +76,16 @@ export function titlesSceneArt(scene: TitlesScene, recap: TitlesRecap): string |
       return null;
   }
 }
+
+/** A filmstrip needs a few frames to read as one. */
+const MIN_STRIP = 3;
+const MAX_STRIP = 8;
+
+/** The posters the opening scene's filmstrip runs, each title once; none when there are too few. */
+export function titlesStrip(recap: TitlesRecap): string[] {
+  const posters = [...recap.topTitles, ...recap.rewatched, ...recap.finished, ...(recap.anime?.titles.map((anime) => anime.title) ?? [])]
+    .map((row) => row.image)
+    .filter((image): image is string => Boolean(image));
+  const unique = [...new Set(posters)].slice(0, MAX_STRIP);
+  return unique.length >= MIN_STRIP ? unique : [];
+}

@@ -5,7 +5,7 @@ import { getString, type StringKey } from "../../../lib/i18n/index";
 import { periodLabel as labelOf, scopeOf, shortMonthLabel } from "../../../lib/recap/recapFormat";
 import { titlesSceneMs } from "../../../lib/recap/storyClock";
 import { useTitlesStoryTints } from "../../../lib/recap/storyTint";
-import { titlesSceneArt, titlesScenes, titlesSceneStage, type TitlesScene } from "../../../lib/recap/titlesStoryPages";
+import { titlesSceneArt, titlesScenes, titlesSceneStage, titlesStrip, type TitlesScene } from "../../../lib/recap/titlesStoryPages";
 import { StoryShell } from "./StoryShell";
 import { TitlesStoryContent } from "./TitlesStoryContent";
 
@@ -39,6 +39,7 @@ export function TitlesStory({ recap, period, onClose }: TitlesStoryProps) {
   const durations = useMemo(() => scenes.map(titlesSceneMs), [scenes]);
   const names = useMemo(() => scenes.map((scene) => getString(SCENE_NAMES[scene])), [scenes]);
   const tints = useTitlesStoryTints(scenes, recap);
+  const strip = useMemo(() => titlesStrip(recap), [recap]);
   const periodLabel = labelOf(period);
   return (
     <StoryShell
@@ -46,7 +47,11 @@ export function TitlesStory({ recap, period, onClose }: TitlesStoryProps) {
       durations={durations}
       tints={tints}
       names={names}
-      scene={(page) => ({ stage: titlesSceneStage(scenes[page]!), art: titlesSceneArt(scenes[page]!, recap) })}
+      scene={(page) => ({
+        stage: titlesSceneStage(scenes[page]!),
+        art: titlesSceneArt(scenes[page]!, recap),
+        strip: scenes[page] === "opening" ? strip : undefined,
+      })}
       line={{ counter: "recap_story_hud_scene", brand: getString("recap_story_brand_cinema"), when: scopeOf(period) === "month" ? shortMonthLabel(period) : periodLabel }}
       onClose={onClose}
     >

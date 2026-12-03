@@ -10,6 +10,7 @@ pub mod discord;
 pub mod downloads;
 pub mod external;
 pub mod files;
+pub mod gestures;
 pub mod home_feed;
 pub mod linked;
 pub mod live;

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { swipeHistoryDelta, swipeMayNavigate } from "./swipeNav";
+import { swipeHistoryDelta, swipeMayNavigate, wheelNaturalScrolling } from "./swipeNav";
 
 function scroller(scrollLeft: number, dir: "ltr" | "rtl" = "ltr"): HTMLElement {
   const element = document.createElement("div");
@@ -20,6 +20,19 @@ describe("swipe navigation", () => {
     expect(swipeHistoryDelta(-150, false)).toBe(-1);
     expect(swipeHistoryDelta(150, false)).toBe(1);
     expect(swipeHistoryDelta(150, true)).toBe(-1);
+  });
+
+  it("follows the fingers, not the content, with natural scrolling off", () => {
+    expect(swipeHistoryDelta(150, false, false)).toBe(-1);
+    expect(swipeHistoryDelta(-150, false, false)).toBe(1);
+    expect(swipeHistoryDelta(150, true, false)).toBe(1);
+  });
+
+  it("takes natural scrolling as on unless WebKit says otherwise", () => {
+    const plain = new WheelEvent("wheel", { deltaX: 10 });
+    expect(wheelNaturalScrolling(plain)).toBe(true);
+    Object.defineProperty(plain, "webkitDirectionInvertedFromDevice", { value: false });
+    expect(wheelNaturalScrolling(plain)).toBe(false);
   });
 
   it("lets a shelf that can still scroll take the swipe", () => {

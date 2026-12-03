@@ -319,3 +319,25 @@ pub async fn titles_imports(pool: State<'_, SqlitePool>) -> CommandResult<Vec<Im
 pub async fn titles_import_undo(id: i64, pool: State<'_, SqlitePool>) -> CommandResult<()> {
     Ok(store::undo(&pool, id, now_ms()).await?)
 }
+
+/// Writes the profile's Movies & TV data to `path`, picked in a save dialog, in `format`.
+#[tauri::command]
+pub async fn titles_export(
+    format: crate::titles::export::ExportFormat,
+    path: String,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<()> {
+    let path = PathBuf::from(path);
+    let wanted = format.extension();
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(wanted))
+    {
+        return Err(AppError::Validation(format!("Save it as a .{wanted} file")).into());
+    }
+    let text = crate::titles::export::export(&pool, format).await?;
+    tokio::fs::write(&path, text)
+        .await
+        .map_err(|e| AppError::Internal(format!("Couldn't write the export: {}", e.kind())))?;
+    Ok(())
+}

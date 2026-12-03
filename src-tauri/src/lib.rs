@@ -898,6 +898,7 @@ pub fn run() {
             commands::title_imports::titles_import_cancel,
             commands::title_imports::titles_imports,
             commands::title_imports::titles_import_undo,
+            commands::title_imports::titles_export,
             commands::title_local_matches::titles_local_match_run,
             commands::title_local_matches::titles_local_matches,
             commands::title_local_matches::titles_local_files_reachable,

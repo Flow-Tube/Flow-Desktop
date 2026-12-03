@@ -10,6 +10,7 @@ import { Button } from "../../ui/Button";
 import { ImportReview } from "./ImportReview";
 import { IMPORT_HOW_TO, importSourceName } from "./importSources";
 import { PastImports } from "./PastImports";
+import { TitleExportRow } from "./TitleExportRow";
 
 function isEmptyImport(record: ImportRecord): boolean {
   return record.titles + record.episodes + record.diary + record.lists === 0;
@@ -107,6 +108,8 @@ export function TitleImportSection() {
       )}
 
       {past && <PastImports imports={past} onUndo={undo} />}
+
+      <TitleExportRow />
     </section>
   );
 }

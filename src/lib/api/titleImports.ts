@@ -80,3 +80,10 @@ export function getTitleImports(): Promise<ImportRecord[]> {
 export function undoTitleImport(id: number): Promise<void> {
   return invokeBackend<void>("titles_import_undo", { id });
 }
+
+export type TitleExportFormat = "flow" | "letterboxd" | "csv";
+
+/** Writes the profile's Movies & TV data to a picked file. */
+export function exportTitles(format: TitleExportFormat, path: string): Promise<void> {
+  return invokeBackend<void>("titles_export", { format, path });
+}

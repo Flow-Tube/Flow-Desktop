@@ -19,6 +19,7 @@ pub mod company;
 pub mod content_filter;
 pub mod continue_watching;
 pub mod episode_ratings;
+pub mod export;
 pub mod extras;
 pub mod filename;
 pub mod filler;

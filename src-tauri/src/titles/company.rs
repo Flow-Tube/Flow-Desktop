@@ -103,6 +103,49 @@ pub async fn company(
     Ok(company_page(serde_json::from_str(&body)?, kind))
 }
 
+/// A film shorter than this is a short, which a studio's count leaves out (the Academy's line).
+const FEATURE_MINUTES: u32 = 40;
+
+/// What a studio's "X of Y watched" counts: its feature films, or a network's shows, already out.
+fn released_list(
+    kind: CompanyKind,
+    id: u64,
+    today: &str,
+) -> (&'static str, Vec<(&'static str, String)>) {
+    match kind {
+        CompanyKind::Company => (
+            "/discover/movie",
+            vec![
+                ("with_companies", id.to_string()),
+                ("primary_release_date.lte", today.to_string()),
+                ("with_runtime.gte", FEATURE_MINUTES.to_string()),
+            ],
+        ),
+        CompanyKind::Network => (
+            "/discover/tv",
+            vec![
+                ("with_networks", id.to_string()),
+                ("first_air_date.lte", today.to_string()),
+            ],
+        ),
+    }
+}
+
+/// How many feature films a studio has released, or shows a network has aired, by TMDB's count.
+pub async fn released_count(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    kind: CompanyKind,
+    id: u64,
+) -> AppResult<u32> {
+    let today = chrono::Local::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
+    let (path, params) = released_list(kind, id, &today);
+    tmdb.list_total(pool, path, &params).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,5 +165,18 @@ mod tests {
         assert_eq!(page.homepage, None);
         assert_eq!(page.parent.map(|p| p.id), Some(2));
         assert_eq!(path(CompanyKind::Network, 49), "/network/49");
+    }
+
+    #[test]
+    fn a_studio_counts_released_movies_and_a_network_aired_shows() {
+        let (path, params) = released_list(CompanyKind::Company, 10342, "2026-12-04");
+        assert_eq!(path, "/discover/movie");
+        assert!(params.contains(&("with_companies", "10342".to_string())));
+        assert!(params.contains(&("primary_release_date.lte", "2026-12-04".to_string())));
+        assert!(params.contains(&("with_runtime.gte", "40".to_string())));
+        let (path, params) = released_list(CompanyKind::Network, 49, "2026-12-04");
+        assert_eq!(path, "/discover/tv");
+        assert!(params.contains(&("with_networks", "49".to_string())));
+        assert!(params.contains(&("first_air_date.lte", "2026-12-04".to_string())));
     }
 }

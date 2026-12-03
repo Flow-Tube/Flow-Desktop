@@ -238,6 +238,18 @@ impl Tmdb {
         self.list(pool, path, params, kind, LIST_TTL).await
     }
 
+    /// How many titles a TMDB list holds in all, kept as long as the browse rows are.
+    pub(super) async fn list_total(
+        &self,
+        pool: &SqlitePool,
+        path: &str,
+        params: &[(&str, String)],
+    ) -> AppResult<u32> {
+        let page: raw::ListPage =
+            serde_json::from_str(&self.get(pool, path, params, LIST_TTL).await?)?;
+        Ok(page.total_results)
+    }
+
     /// A page of a TMDB list of one kind, with each entry's release or first air date, kept as
     /// long as the browse rows are; also the number of pages.
     pub(super) async fn dated_page(

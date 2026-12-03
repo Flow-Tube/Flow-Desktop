@@ -209,6 +209,8 @@ pub mod raw {
         pub page: u32,
         #[serde(default)]
         pub total_pages: u32,
+        #[serde(default)]
+        pub total_results: u32,
     }
 
     #[derive(Deserialize)]

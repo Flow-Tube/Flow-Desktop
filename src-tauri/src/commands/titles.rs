@@ -461,6 +461,16 @@ pub async fn titles_company(
     Ok(crate::titles::company::company(&Tmdb::from_settings(), &pool, kind, id).await?)
 }
 
+/// How many movies a studio has released, or shows a network has aired, for "X of Y watched".
+#[tauri::command]
+pub async fn titles_company_count(
+    kind: crate::titles::company::CompanyKind,
+    id: u64,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<u32> {
+    Ok(crate::titles::company::released_count(&Tmdb::from_settings(), &pool, kind, id).await?)
+}
+
 /// The content country's movie ratings, youngest first, for the age limit setting (Q8).
 #[tauri::command]
 pub async fn titles_certifications(

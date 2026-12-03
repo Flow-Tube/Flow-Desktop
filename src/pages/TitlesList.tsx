@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { PickForMeButton } from "../components/titles/pick/PickForMeButton";
 import { useNavigate, useParams } from "react-router-dom";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { GripVertical, ListChecks, ListMinus, ListPlus, ListX, Pencil, Trash2 } from "lucide-react";
 
 import { CategoryChips } from "../components/layout/CategoryChips";
+import { DynamicListPage } from "../components/titles/lists/DynamicListPage";
+import { PickForMeButton } from "../components/titles/pick/PickForMeButton";
 import { TITLE_GRID, TitleGrid } from "../components/titles/TitleGrid";
 import { TitlePosterCard, posterId, type PosterItem } from "../components/titles/TitlePosterCard";
 import { TitlesLoading } from "../components/titles/TitleStates";
@@ -82,8 +83,16 @@ function RenameDialog({ name, onSave, onClose }: { name: string; onSave: (name: 
   );
 }
 
-/** One of the viewer's own lists: its titles in their order, which a drag changes (3.1). */
+/** One of the viewer's own lists, or a dynamic list worked out from its rules. */
 export default function TitlesList() {
+  const listId = Number(useParams().id);
+  const list = useTitleListsStore((s) => s.lists.find((l) => l.id === listId) ?? null);
+  if (list?.rules) return <DynamicListPage list={{ ...list, rules: list.rules }} />;
+  return <OwnList />;
+}
+
+/** One of the viewer's own lists: its titles in their order, which a drag changes (3.1). */
+function OwnList() {
   const listId = Number(useParams().id);
   const navigate = useNavigate();
   const { lists, loaded, rename, remove, removeItems, openAdd } = useTitleListsStore();

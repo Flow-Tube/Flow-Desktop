@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { GripVertical, ListPlus, Plus } from "lucide-react";
+import { GripVertical, ListPlus, Plus, Sparkles } from "lucide-react";
 
 import type { TitleList } from "../../../lib/api/titleLists";
 import { getPlural, getString } from "../../../lib/i18n/index";
@@ -14,6 +14,8 @@ import { EmptyState } from "../../ui/EmptyState";
 import { TextInput } from "../../ui/TextInput";
 import { TitlesLoading } from "../TitleStates";
 import { ListCover } from "./AddToListDialog";
+import { DynamicListDialog } from "./DynamicListDialog";
+import { NEW_RULES } from "../../../lib/titles/dynamicRules";
 
 const MAX_NAME_CHARS = 100;
 
@@ -36,7 +38,14 @@ function ListRow({ list }: { list: TitleList }) {
           <span dir="auto" className="block truncate text-base font-medium text-chrome-neutral-100">
             {list.name}
           </span>
-          <span className="block text-xs tabular-nums text-chrome-neutral-400">{getPlural("titles_list_count", list.count)}</span>
+          {list.rules ? (
+            <span className="flex items-center gap-1 text-xs text-chrome-neutral-400">
+              <Sparkles size={12} className="text-primary" aria-hidden />
+              {getString("titles_dynamic_label")}
+            </span>
+          ) : (
+            <span className="block text-xs tabular-nums text-chrome-neutral-400">{getPlural("titles_list_count", list.count)}</span>
+          )}
         </span>
       </Link>
       <button
@@ -59,6 +68,9 @@ export function ListsView() {
   const { lists, loaded, load, create, order } = useTitleListsStore();
   const sensors = useListDragSensors();
   const [creating, setCreating] = useState(false);
+  const [creatingDynamic, setCreatingDynamic] = useState(false);
+  const createDynamic = useTitleListsStore((s) => s.createDynamic);
+  const navigate = useNavigate();
   const [name, setName] = useState("");
 
   useEffect(() => {
@@ -100,10 +112,14 @@ export function ListsView() {
           </Button>
         </form>
       ) : (
-        <div>
+        <div className="flex flex-wrap gap-2">
           <Button type="button" variant="tonal" onClick={() => setCreating(true)}>
             <Plus size={16} />
             {getString("titles_list_new")}
+          </Button>
+          <Button type="button" variant="secondary" onClick={() => setCreatingDynamic(true)}>
+            <Sparkles size={16} />
+            {getString("titles_dynamic_new")}
           </Button>
         </div>
       )}
@@ -121,6 +137,19 @@ export function ListsView() {
             </ul>
           </SortableContext>
         </DndContext>
+      )}
+      {creatingDynamic && (
+        <DynamicListDialog
+          title={getString("titles_dynamic_new")}
+          name=""
+          rules={NEW_RULES}
+          onSave={async (listName, rules) => {
+            const made = await createDynamic(listName, rules);
+            if (made) navigate(`/titles/lists/${made.id}`);
+            return made !== null;
+          }}
+          onClose={() => setCreatingDynamic(false)}
+        />
       )}
     </div>
   );

@@ -84,7 +84,7 @@ function AddToListDialog({ items, onClose }: { items: ListItem[]; onClose: () =>
             <p className="text-sm text-chrome-neutral-400">{getString("titles_lists_empty_body")}</p>
           </div>
         ) : (
-          lists.map((list) => {
+          lists.filter((list) => !list.rules).map((list) => {
             const label = (
               <span className="flex min-w-0 items-center gap-3">
                 <ListCover list={list} />

@@ -1,5 +1,5 @@
 import { invokeBackend } from "./errors";
-import type { TitleKind } from "./titles";
+import type { BrowseFilters, SearchPage, TitleKind } from "./titles";
 
 /** One of the viewer's own Movies & TV lists. */
 export interface TitleList {
@@ -10,6 +10,19 @@ export interface TitleList {
   covers: string[];
   createdAt: number;
   updatedAt: number;
+  /** A dynamic list's rules; such a list holds no titles of its own (Q12). */
+  rules: ListRules | null;
+}
+
+/** Where a dynamic list looks: a TMDB discover search, or the viewer's own library. */
+export type RulesScope = "tmdb" | "mine";
+
+export interface ListRules {
+  scope: RulesScope;
+  kind: TitleKind | null;
+  filters: BrowseFilters;
+  myServices: boolean;
+  hideFinished: boolean;
 }
 
 /** A movie or show in a list, with a copy of its title and poster. */
@@ -26,7 +39,12 @@ export interface ListItem {
 
 export const getTitleLists = () => invokeBackend<TitleList[]>("titles_lists");
 export const getListItems = (list: number) => invokeBackend<ListItem[]>("titles_list_items", { list });
-export const createTitleList = (name: string, items: ListItem[] = []) => invokeBackend<TitleList>("titles_list_create", { name, items });
+export const createTitleList = (name: string, items: ListItem[] = [], rules: ListRules | null = null) =>
+  invokeBackend<TitleList>("titles_list_create", { name, items, rules });
+export const setTitleListRules = (list: number, rules: ListRules) => invokeBackend<void>("titles_list_set_rules", { list, rules });
+/** A page of a dynamic list that looks on TMDB; `services` are the viewer's provider ids. */
+export const getDynamicListPage = (rules: ListRules, services: number[], page: number) =>
+  invokeBackend<SearchPage>("titles_dynamic_page", { rules, services, page });
 export const renameTitleList = (list: number, name: string) => invokeBackend<void>("titles_list_rename", { list, name });
 export const deleteTitleList = (list: number) => invokeBackend<void>("titles_list_delete", { list });
 export const orderTitleLists = (ids: number[]) => invokeBackend<void>("titles_lists_order", { ids });

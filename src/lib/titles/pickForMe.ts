@@ -9,7 +9,6 @@ export interface PickCandidate {
   title: string;
   year: number | null;
   poster: string | null;
-  addedAt: number;
 }
 
 export interface PickFilters {

@@ -5,6 +5,7 @@ import { getListItems } from "../api/titleLists";
 import { useTitleListsStore } from "../../store/useTitleListsStore";
 import { useTitlesStore } from "../../store/useTitlesStore";
 import type { PickCandidate } from "./pickForMe";
+import { useDynamicList } from "./useDynamicList";
 
 /** Plan to watch, or one of the viewer's lists (Q11). */
 export type PickSource = "plan" | number;
@@ -23,6 +24,8 @@ export function usePickForMe(source: PickSource): PickPool {
   const libraryLoaded = useTitlesStore((s) => s.libraryLoaded);
   const loadLibrary = useTitlesStore((s) => s.loadLibrary);
   const listsLoaded = useTitleListsStore((s) => s.loaded);
+  const rules = useTitleListsStore((s) => (source === "plan" ? null : (s.lists.find((l) => l.id === source)?.rules ?? null)));
+  const dynamic = useDynamicList(rules);
   const loadLists = useTitleListsStore((s) => s.load);
   const [listItems, setListItems] = useState<{ id: number; items: PickCandidate[] } | null>(null);
   const [facts, setFacts] = useState<{ key: string; facts: Record<string, TitleFacts> } | null>(null);
@@ -34,7 +37,7 @@ export function usePickForMe(source: PickSource): PickPool {
   }, [libraryLoaded, listsLoaded, loadLibrary, loadLists]);
 
   useEffect(() => {
-    if (source === "plan") return;
+    if (source === "plan" || rules) return;
     let live = true;
     setFailed(false);
     getListItems(source).then(
@@ -47,12 +50,13 @@ export function usePickForMe(source: PickSource): PickPool {
     return () => {
       live = false;
     };
-  }, [source]);
+  }, [source, rules]);
 
   const candidates = useMemo(() => {
     if (source === "plan") return libraryLoaded ? library.filter((entry) => entry.status === "plan") : null;
+    if (rules) return dynamic.items;
     return listItems?.id === source ? listItems.items : null;
-  }, [source, library, libraryLoaded, listItems]);
+  }, [source, rules, dynamic.items, library, libraryLoaded, listItems]);
 
   const key = candidates ? candidates.map((c) => c.id).sort().join(",") : null;
   useEffect(() => {
@@ -75,5 +79,5 @@ export function usePickForMe(source: PickSource): PickPool {
     };
   }, [key]);
 
-  return { candidates, facts: facts && facts.key === key ? facts.facts : null, failed };
+  return { candidates, facts: facts && facts.key === key ? facts.facts : null, failed: failed || (rules !== null && dynamic.failed) };
 }

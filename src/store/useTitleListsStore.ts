@@ -8,7 +8,9 @@ import {
   orderTitleLists,
   removeFromTitleList,
   renameTitleList,
+  setTitleListRules,
   type ListItem,
+  type ListRules,
   type TitleList,
 } from "../lib/api/titleLists";
 import { getPlural, getString } from "../lib/i18n/index";
@@ -24,6 +26,10 @@ interface TitleListsState {
   load: () => Promise<void>;
   /** Makes a list, holding `items` when given; resolves to it, or null when the save fails. */
   create: (name: string, items?: ListItem[]) => Promise<TitleList | null>;
+  /** Makes a dynamic list with these rules; resolves to it, or null when the save fails. */
+  createDynamic: (name: string, rules: ListRules) => Promise<TitleList | null>;
+  /** Saves a dynamic list's new rules; resolves to false when the save fails. */
+  setRules: (id: number, rules: ListRules) => Promise<boolean>;
   rename: (id: number, name: string) => Promise<void>;
   remove: (id: number) => Promise<void>;
   /** Puts the lists in this order at once; goes back if the save fails. */
@@ -60,6 +66,28 @@ export const useTitleListsStore = create<TitleListsState>((set, get) => ({
     } catch (error) {
       failed(error, "Couldn't make a Movies & TV list");
       return null;
+    }
+  },
+  createDynamic: async (name, rules) => {
+    try {
+      const list = await createTitleList(name, [], rules);
+      set({ lists: [...get().lists, list] });
+      return list;
+    } catch (error) {
+      failed(error, "Couldn't make a dynamic Movies & TV list");
+      return null;
+    }
+  },
+  setRules: async (id, rules) => {
+    const before = get().lists;
+    set({ lists: before.map((list) => (list.id === id ? { ...list, rules } : list)) });
+    try {
+      await setTitleListRules(id, rules);
+      return true;
+    } catch (error) {
+      set({ lists: before });
+      failed(error, "Couldn't save a dynamic list's rules");
+      return false;
     }
   },
   rename: async (id, name) => {

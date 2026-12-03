@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { TitleFacts } from "../api/titleFacts";
 import { NO_PICK_FILTERS, decadesOf, fits, pickOne, runtimeChoices, type PickCandidate } from "./pickForMe";
 
-const item = (id: string, kind: "movie" | "tv", year: number | null): PickCandidate => ({ id, kind, tmdb: 1, title: id, year, poster: null, addedAt: 0 });
+const item = (id: string, kind: "movie" | "tv", year: number | null): PickCandidate => ({ id, kind, tmdb: 1, title: id, year, poster: null });
 const facts = (extra: Partial<TitleFacts>): TitleFacts => ({ runtime: 95, genres: [35], companies: [], language: "en", year: 2019, score: 7, providers: [8], ...extra });
 
 describe("pick for me", () => {

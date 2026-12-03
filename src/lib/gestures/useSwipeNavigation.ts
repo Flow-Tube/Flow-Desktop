@@ -3,6 +3,7 @@ import { useEffect, type RefObject } from "react";
 import { activeTab, useTabsStore } from "../../store/useTabsStore";
 import { feedSwipe, newSwipe, swipeCommits, swipeProgress, type Swipe } from "./swipeModel";
 import { swipeHistoryDelta, swipeMayNavigate, wheelNaturalScrolling } from "./swipeNav";
+import { hapticTick, listenTrackpadPhases } from "./trackpadNative";
 import { GESTURE_GAP_MS, newWheelGestureState, trackWheelGesture, wheelPixels } from "./wheelAxis";
 
 export type SwipeOutcome = "commit" | "cancel";
@@ -21,6 +22,11 @@ function canGo(delta: -1 | 1): boolean {
 /**
  * A two-finger sideways swipe goes back or forward in the tab's history. The decision waits for
  * the fingers to lift (see swipeModel.ts); the momentum that follows does nothing.
+ *
+ * On macOS the backend reports when the fingers touch and lift (trackpadNative.ts). Once it has
+ * been heard from, that is the lift signal, resting fingers keep a swipe alive, and a wheel
+ * gesture with no fingers on the trackpad (a mouse) never navigates. Until then, and on other
+ * platforms, the lift is read from the wheel events themselves.
  */
 export function useSwipeNavigation(enabled: boolean, view: RefObject<SwipeView | null>) {
   useEffect(() => {
@@ -31,10 +37,24 @@ export function useSwipeNavigation(enabled: boolean, view: RefObject<SwipeView |
     let delta: -1 | 1 = -1;
     let frame = 0;
     let gap: number | undefined;
+    let nativeHeard = false;
+    let fingersDown = false;
+    let nativeNaturalScrolling: boolean | null = null;
+    /** False while a swipe waits for the backend to say fingers are down. */
+    let confirmed = true;
+    let drawn = false;
+    let ready = false;
 
     const draw = () => {
       frame = 0;
-      if (swipe) view.current?.update(delta, swipeProgress(swipe));
+      if (!swipe || !confirmed) return;
+      const progress = swipeProgress(swipe);
+      if (progress >= 1 !== ready) {
+        ready = progress >= 1;
+        hapticTick();
+      }
+      drawn = true;
+      view.current?.update(delta, progress);
     };
 
     const finish = (abandon = false) => {
@@ -42,10 +62,12 @@ export function useSwipeNavigation(enabled: boolean, view: RefObject<SwipeView |
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
       if (!swipe) return;
-      const commits = !abandon && swipeCommits(swipe);
+      const commits = !abandon && confirmed && swipeCommits(swipe);
       swipe = null;
       gesture.done = true;
-      view.current?.end(commits ? "commit" : "cancel");
+      if (drawn) view.current?.end(commits ? "commit" : "cancel");
+      drawn = false;
+      ready = false;
       if (commits) useTabsStore.getState().go(delta);
     };
 
@@ -60,25 +82,43 @@ export function useSwipeNavigation(enabled: boolean, view: RefObject<SwipeView |
 
       if (!decided) {
         decided = true;
-        delta = swipeHistoryDelta(gesture.travel, document.documentElement.dir === "rtl", wheelNaturalScrolling(event));
+        delta = swipeHistoryDelta(gesture.travel, document.documentElement.dir === "rtl", nativeNaturalScrolling ?? wheelNaturalScrolling(event));
         if (!swipeMayNavigate(event.target, event.deltaX) || !canGo(delta)) {
           gesture.done = true;
           return;
         }
         swipe = newSwipe(gesture.travel, event.timeStamp);
-      } else if (swipe && feedSwipe(swipe, wheelPixels(event.deltaX, event.deltaMode), event.timeStamp, true)) {
+        confirmed = !nativeHeard || fingersDown;
+      } else if (swipe && feedSwipe(swipe, wheelPixels(event.deltaX, event.deltaMode), event.timeStamp, !nativeHeard)) {
         finish();
         return;
       }
 
       if (!frame) frame = requestAnimationFrame(draw);
       window.clearTimeout(gap);
-      gap = window.setTimeout(() => finish(), GESTURE_GAP_MS);
+      if (!nativeHeard || !fingersDown) gap = window.setTimeout(() => finish(), GESTURE_GAP_MS);
     };
+
+    const stopPhases = listenTrackpadPhases(({ phase, naturalScrolling }) => {
+      nativeHeard = true;
+      if (phase === "began") {
+        fingersDown = true;
+        nativeNaturalScrolling = naturalScrolling;
+        // The wheel events can reach the page before this message does.
+        if (swipe && !confirmed) {
+          confirmed = true;
+          if (!frame) frame = requestAnimationFrame(draw);
+        }
+        return;
+      }
+      fingersDown = false;
+      finish();
+    });
 
     window.addEventListener("wheel", onWheel, { passive: true });
     return () => {
       window.removeEventListener("wheel", onWheel);
+      stopPhases();
       finish(true);
     };
   }, [enabled, view]);

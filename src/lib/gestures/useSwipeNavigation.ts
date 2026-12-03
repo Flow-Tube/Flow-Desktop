@@ -3,7 +3,7 @@ import { useEffect, type RefObject } from "react";
 import { activeTab, useTabsStore } from "../../store/useTabsStore";
 import { feedSwipe, newSwipe, swipeCommits, swipeProgress, type Swipe } from "./swipeModel";
 import { swipeHistoryDelta, swipeMayNavigate, wheelNaturalScrolling } from "./swipeNav";
-import { hapticTick, listenTrackpadPhases } from "./trackpadNative";
+import { HAS_TRACKPAD_PHASES, hapticTick, listenTrackpadPhases } from "./trackpadNative";
 import { GESTURE_GAP_MS, newWheelGestureState, trackWheelGesture, wheelPixels } from "./wheelAxis";
 
 export type SwipeOutcome = "commit" | "cancel";
@@ -25,8 +25,10 @@ function canGo(delta: -1 | 1): boolean {
  *
  * On macOS the backend reports when the fingers touch and lift (trackpadNative.ts). Once it has
  * been heard from, that is the lift signal, resting fingers keep a swipe alive, and a wheel
- * gesture with no fingers on the trackpad (a mouse) never navigates. Until then, and on other
- * platforms, the lift is read from the wheel events themselves.
+ * gesture with no fingers on the trackpad (a mouse) never navigates. macOS never reads the lift
+ * from slowing wheel events, which also fired while the fingers merely slowed down; before the
+ * first message there only a pause ends a swipe. Other platforms read the lift from the wheel
+ * events themselves.
  */
 export function useSwipeNavigation(enabled: boolean, view: RefObject<SwipeView | null>) {
   useEffect(() => {
@@ -89,7 +91,7 @@ export function useSwipeNavigation(enabled: boolean, view: RefObject<SwipeView |
         }
         swipe = newSwipe(gesture.travel, event.timeStamp);
         confirmed = !nativeHeard || fingersDown;
-      } else if (swipe && feedSwipe(swipe, wheelPixels(event.deltaX, event.deltaMode), event.timeStamp, !nativeHeard)) {
+      } else if (swipe && feedSwipe(swipe, wheelPixels(event.deltaX, event.deltaMode), event.timeStamp, !HAS_TRACKPAD_PHASES)) {
         finish();
         return;
       }

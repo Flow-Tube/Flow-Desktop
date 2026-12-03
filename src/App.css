@@ -553,7 +553,7 @@
 
 /*
   Swipe navigation's edge badge (components/gestures/SwipeEdgeBadge.tsx). The swipe writes
-  --swipe-x, --swipe-entry, --swipe-opacity and --swipe-ring every frame and follows the fingers
+  --swipe-x, --swipe-opacity and --swipe-ring every frame and follows the fingers
   with no transition; only the ready state and the two endings animate.
 */
 .swipe-edge {
@@ -565,24 +565,6 @@
 
 .swipe-edge[hidden] {
   display: none;
-}
-
-.swipe-edge-glow {
-  position: absolute;
-  inset-block: 0;
-  left: 0;
-  width: 200px;
-  opacity: var(--swipe-entry, 0);
-  transform: scaleX(var(--swipe-entry, 0));
-  transform-origin: left center;
-  background: radial-gradient(closest-side at 0 50%, color-mix(in srgb, var(--color-primary) 34%, transparent), transparent);
-}
-
-.swipe-edge[data-side="right"] .swipe-edge-glow {
-  left: auto;
-  right: 0;
-  transform-origin: right center;
-  background: radial-gradient(closest-side at 100% 50%, color-mix(in srgb, var(--color-primary) 34%, transparent), transparent);
 }
 
 .swipe-edge-badge {
@@ -626,14 +608,12 @@
   color: var(--color-on-primary);
 }
 
-.swipe-edge[data-end] .swipe-edge-glow,
 .swipe-edge[data-end] .swipe-edge-badge {
   transition:
     opacity 220ms var(--motion-ease),
     transform 220ms var(--motion-ease);
 }
 
-.swipe-edge[data-end="commit"] .swipe-edge-glow,
 .swipe-edge[data-end="commit"] .swipe-edge-badge {
   transition-duration: 160ms;
 }

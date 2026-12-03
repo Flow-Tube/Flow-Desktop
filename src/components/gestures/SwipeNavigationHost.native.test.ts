@@ -87,8 +87,17 @@ describe("SwipeNavigationHost with macOS trackpad phases", () => {
 
   it("keeps a swipe alive while the fingers rest, and decides when they lift", () => {
     phase("began");
-    swipe(steady(-12, 12));
+    swipe(steady(-12, 16));
     pause();
+    expect(go).not.toHaveBeenCalled();
+    phase("ended");
+    expect(go).toHaveBeenCalledExactlyOnceWith(-1);
+  });
+
+  it("does not take fingers slowing down for a lift", () => {
+    phase("began");
+    swipe(steady(-14, 14));
+    swipe([-12, -11, -10, -9, -8, -7, -6]);
     expect(go).not.toHaveBeenCalled();
     phase("ended");
     expect(go).toHaveBeenCalledExactlyOnceWith(-1);
@@ -96,7 +105,7 @@ describe("SwipeNavigationHost with macOS trackpad phases", () => {
 
   it("taps once each time the swipe crosses the line", () => {
     phase("began");
-    swipe(steady(-12, 12));
+    swipe(steady(-12, 16));
     frame();
     swipe(steady(8, 6));
     frame();
@@ -114,14 +123,14 @@ describe("SwipeNavigationHost with macOS trackpad phases", () => {
   it("takes the fingers' touch even when it arrives after the first wheel events", () => {
     swipe(steady(-12, 3));
     phase("began");
-    swipe(steady(-12, 10));
+    swipe(steady(-12, 14));
     phase("ended");
     expect(go).toHaveBeenCalledExactlyOnceWith(-1);
   });
 
   it("follows the fingers with natural scrolling off", () => {
     phase("began", false);
-    swipe(steady(-12, 12));
+    swipe(steady(-12, 16));
     phase("ended");
     expect(go).toHaveBeenCalledExactlyOnceWith(1);
   });

@@ -15,7 +15,7 @@ export const BADGE_COMMIT_PX = 12;
 export interface BadgeFrame {
   /** Distance from the badge's resting place toward the middle of the pane, in pixels. */
   inward: number;
-  /** 0 to 1 as the badge comes in; also drives the edge glow. */
+  /** 0 to 1 as the badge comes in. */
   entry: number;
   opacity: number;
   /** How much of the ring is drawn, out of 100. */

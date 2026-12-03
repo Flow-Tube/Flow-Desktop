@@ -770,6 +770,17 @@ export interface TitlesRecap {
   rated: number;
   topRated: TitlesRanked[];
   differed: { title: TitlesRanked; yours: number; tmdb: number }[];
+  /** The most watched title, with its backdrop and director (or a show's creator). */
+  feature: { title: TitlesRanked; plays: number; backdrop: string | null; director: string | null } | null;
+  /** Japanese animation, or a show the bundled anime map lists; `null` when there was none. */
+  anime: TitlesAnime | null;
+}
+
+/** The anime part of a Movies & TV recap. A title's `count` is its episodes, `value` its minutes. */
+export interface TitlesAnime {
+  totalMs: number;
+  episodes: number;
+  titles: { title: TitlesRanked; original: string | null }[];
 }
 
 export function getTitlesRecap(period: string): Promise<TitlesRecap> {

@@ -201,6 +201,8 @@ describe("RecapPage", () => {
       rated: 1,
       topRated: [{ ...matrix, value: 9 }],
       differed: [],
+      feature: null,
+      anime: null,
     };
     api.getRecapIndex.mockResolvedValue(index([]));
     api.getRecapSummary.mockResolvedValue(summary({ videoMs: 60_000 }));

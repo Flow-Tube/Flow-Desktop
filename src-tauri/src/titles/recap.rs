@@ -69,6 +69,38 @@ pub struct Differed {
     pub tmdb: f32,
 }
 
+/// The most watched title, with what the story's opening feature shows of it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Feature {
+    /// `count` is its minutes, as in `top_titles`.
+    pub title: Ranked,
+    /// How many times it was watched: plays of a movie, episodes of a show.
+    pub plays: u32,
+    pub backdrop: Option<String>,
+    /// Its director, or a show's creator.
+    pub director: Option<String>,
+}
+
+/// An anime watched in the period, with its name as first released.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnimeTitle {
+    /// `count` is its episodes (or plays of a film), `value` its minutes.
+    pub title: Ranked,
+    /// Only when it differs from the name shown.
+    pub original: Option<String>,
+}
+
+/// The anime part of the period: Japanese animation, or a show the bundled anime map lists.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnimeRecap {
+    pub total_ms: i64,
+    pub episodes: u32,
+    pub titles: Vec<AnimeTitle>,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TitlesRecap {
@@ -98,6 +130,9 @@ pub struct TitlesRecap {
     pub rated: u32,
     pub top_rated: Vec<Ranked>,
     pub differed: Vec<Differed>,
+    pub feature: Option<Feature>,
+    /// `None` when nothing watched was anime.
+    pub anime: Option<AnimeRecap>,
 }
 
 /// What the details say about a movie or a show.
@@ -109,6 +144,9 @@ pub struct Facts {
     pub studios: Vec<(String, String, Option<String>)>,
     pub tmdb_rating: Option<f32>,
     pub movie_min: Option<u32>,
+    pub anime: bool,
+    pub backdrop: Option<String>,
+    pub original_title: String,
 }
 
 /// A dated watch, in local time.
@@ -213,7 +251,63 @@ fn fold(
     taste(&mut recap, &owners, facts);
     habits(&mut recap, period, &lines, tracked);
     ratings(&mut recap, &owners, facts, tracked);
+    cinema(&mut recap, &lines, facts);
     recap
+}
+
+/// The most watched title's backdrop and director, and the anime part of the period.
+fn cinema(recap: &mut TitlesRecap, lines: &[&Line], facts: &HashMap<TitleId, Facts>) {
+    let mut by_title: HashMap<TitleId, (&Line, u32, u32)> = HashMap::new();
+    for line in lines {
+        let entry = by_title.entry(line.owner).or_insert((line, 0, 0));
+        entry.1 += line.minutes;
+        entry.2 += 1;
+    }
+    recap.feature = recap.top_titles.first().and_then(|top| {
+        let (owner, (_, _, plays)) = by_title.iter().find(|(o, _)| owner_key(**o) == top.id)?;
+        let fact = facts.get(owner);
+        Some(Feature {
+            title: top.clone(),
+            plays: *plays,
+            backdrop: fact.and_then(|f| f.backdrop.clone()),
+            director: fact.and_then(|f| f.directors.first().map(|d| d.1.clone())),
+        })
+    });
+
+    let mut anime: Vec<(&Line, u32, u32, Option<String>)> = by_title
+        .iter()
+        .filter_map(|(owner, (line, minutes, plays))| {
+            let fact = facts.get(owner).filter(|f| f.anime)?;
+            let original = (!fact.original_title.is_empty() && fact.original_title != line.title)
+                .then(|| fact.original_title.clone());
+            Some((*line, *minutes, *plays, original))
+        })
+        .collect();
+    if anime.is_empty() {
+        return;
+    }
+    anime.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.title.cmp(&b.0.title)));
+    #[allow(clippy::cast_precision_loss)]
+    let titles = anime
+        .iter()
+        .take(TOP)
+        .map(|(line, minutes, plays, original)| AnimeTitle {
+            title: title_row(line, *plays, Some(*minutes as f32)),
+            original: original.clone(),
+        })
+        .collect();
+    let anime_owners: HashSet<TitleId> = anime.iter().map(|a| a.0.owner).collect();
+    recap.anime = Some(AnimeRecap {
+        total_ms: anime.iter().map(|a| minutes_ms(a.1)).sum(),
+        episodes: count(
+            lines
+                .iter()
+                .filter(|l| anime_owners.contains(&l.owner))
+                .filter(|l| matches!(l.media, TitleId::Episode { .. }))
+                .count(),
+        ),
+        titles,
+    });
 }
 
 /// Time by day, hour and weekday, the counts, and the busiest month.
@@ -455,6 +549,9 @@ async fn facts_of(tmdb: &Tmdb, pool: &SqlitePool, owner: TitleId) -> Option<Fact
                     .collect(),
                 tmdb_rating: movie.summary.rating,
                 movie_min: movie.runtime_min,
+                anime: movie.anime,
+                backdrop: movie.summary.backdrop,
+                original_title: movie.summary.original_title,
             })
         }
         TitleId::Show(id) => {
@@ -484,6 +581,12 @@ async fn facts_of(tmdb: &Tmdb, pool: &SqlitePool, owner: TitleId) -> Option<Fact
                     .collect(),
                 tmdb_rating: show.summary.rating,
                 movie_min: None,
+                anime: show.anime
+                    || show
+                        .tvdb
+                        .is_some_and(|tvdb| super::anime::first_anilist(tvdb).is_some()),
+                backdrop: show.summary.backdrop,
+                original_title: show.summary.original_title,
             })
         }
         TitleId::Episode { .. } => None,
@@ -705,5 +808,73 @@ mod tests {
         assert_eq!(empty.months.len(), 3);
         assert_eq!(empty.activity.total_ms, 0);
         assert!(empty.first.is_none());
+        assert!(empty.feature.is_none() && empty.anime.is_none());
+    }
+
+    #[test]
+    fn the_feature_is_the_most_watched_title_and_anime_counts_apart() {
+        let lines = [
+            line(episode(1429, 1), "Attack on Titan", "2026-11-02", 24, false),
+            line(episode(1429, 2), "Attack on Titan", "2026-11-03", 24, false),
+            line(episode(1429, 3), "Attack on Titan", "2026-11-04", 24, false),
+            line(
+                TitleId::Movie(129),
+                "Spirited Away",
+                "2026-11-05",
+                125,
+                false,
+            ),
+            line(TitleId::Movie(603), "The Matrix", "2026-11-06", 136, false),
+            line(TitleId::Movie(603), "The Matrix", "2026-11-07", 136, true),
+        ];
+        let mut facts = HashMap::new();
+        facts.insert(
+            TitleId::Movie(603),
+            Facts {
+                directors: vec![(9339, "Lana Wachowski".into(), None)],
+                backdrop: Some("https://image.tmdb.org/t/p/w1280/matrix.jpg".into()),
+                original_title: "The Matrix".into(),
+                ..Facts::default()
+            },
+        );
+        facts.insert(
+            TitleId::Show(1429),
+            Facts {
+                anime: true,
+                original_title: "進撃の巨人".into(),
+                ..Facts::default()
+            },
+        );
+        facts.insert(
+            TitleId::Movie(129),
+            Facts {
+                anime: true,
+                original_title: "Spirited Away".into(),
+                ..Facts::default()
+            },
+        );
+        let recap = fold(&RecapPeriod::Month(2026, 11), &lines, &facts, &[]);
+
+        let feature = recap.feature.unwrap();
+        assert_eq!(
+            (
+                feature.title.id.as_str(),
+                feature.plays,
+                feature.director.as_deref()
+            ),
+            ("title:m603", 2, Some("Lana Wachowski"))
+        );
+        assert!(feature.backdrop.is_some());
+        let anime = recap.anime.unwrap();
+        assert_eq!((anime.total_ms, anime.episodes), ((72 + 125) * 60_000, 3));
+        assert_eq!(anime.titles[0].title.id, "title:m129");
+        assert_eq!(anime.titles[0].original, None);
+        assert_eq!(
+            (
+                anime.titles[1].title.count,
+                anime.titles[1].original.as_deref()
+            ),
+            (3, Some("進撃の巨人"))
+        );
     }
 }

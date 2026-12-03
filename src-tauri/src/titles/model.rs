@@ -73,6 +73,8 @@ pub struct MovieDetails {
     pub original_language: String,
     pub origin_countries: Vec<String>,
     pub titles: Vec<AltTitle>,
+    /// Japanese animation, as for a show.
+    pub anime: bool,
     /// The age rating for the content country, or the US one when that country has none.
     pub certification: Option<String>,
     /// The rating is above the viewer's age limit (Q8).
@@ -517,6 +519,12 @@ impl raw::Details {
             .map(|c| c.rating.trim().to_string())
     }
 
+    /// Japanese animation: TMDB's Animation genre, from Japan or in Japanese.
+    fn is_anime(&self) -> bool {
+        self.genres.iter().any(|g| g.id == ANIMATION_GENRE)
+            && (self.origin_country.iter().any(|c| c == "JP") || self.original_language == "ja")
+    }
+
     fn recommendations(&self, kind: TitleKind) -> Vec<TitleSummary> {
         self.recommendations
             .results
@@ -528,10 +536,12 @@ impl raw::Details {
 
     pub fn movie(self, language: &str, country: &str) -> Option<MovieDetails> {
         let summary = self.item.summary(Some(TitleKind::Movie))?;
+        let anime = self.is_anime();
         let certification = self
             .movie_certification(country)
             .or_else(|| self.movie_certification("US"));
         Some(MovieDetails {
+            anime,
             local_release: self.local_release(country),
             above_limit: super::content_filter::held_back(certification.as_deref()),
             certification,
@@ -551,8 +561,7 @@ impl raw::Details {
 
     pub fn show(self, language: &str, country: &str) -> Option<ShowDetails> {
         let summary = self.item.summary(Some(TitleKind::Tv))?;
-        let anime = self.genres.iter().any(|g| g.id == ANIMATION_GENRE)
-            && (self.origin_country.iter().any(|c| c == "JP") || self.original_language == "ja");
+        let anime = self.is_anime();
         let certification = self
             .show_certification(country)
             .or_else(|| self.show_certification("US"));

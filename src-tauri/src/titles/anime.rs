@@ -35,6 +35,16 @@ pub fn tvdb_for_anilist(anilist: u64) -> Option<u64> {
     BY_ANILIST.get(&anilist).copied()
 }
 
+/// Where an `AniList` entry sits in `TheTVDB`: the show, the season and how many of that season's
+/// episodes come before it. `None` for specials (season 0) and entries the snapshot doesn't hold.
+pub fn anilist_position(anilist: u64) -> Option<(u64, u32, u32)> {
+    MAP.iter().find_map(|(tvdb, rows)| {
+        rows.iter()
+            .find(|(season, _, id)| *id == anilist && *season > 0)
+            .map(|(season, offset, _)| (*tvdb, *season, *offset))
+    })
+}
+
 /// The `AniList` entry a show starts with (its first regular season's first cour), which stands
 /// for the whole show on its page.
 pub fn first_anilist(tvdb: u64) -> Option<u64> {
@@ -71,6 +81,7 @@ mod tests {
         // Attack on Titan: TVDB season 3 is two AniList entries, the second starting after 12.
         assert_eq!(anilist_episode(267_440, 3, 5), Some((99_147, 5)));
         assert_eq!(anilist_episode(267_440, 3, 13), Some((104_578, 1)));
+        assert_eq!(super::anilist_position(104_578), Some((267_440, 3, 12)));
         assert_eq!(anilist_episode(267_440, 4, 30), Some((146_984, 2)));
         // Several specials all start at 0, so none can be picked.
         assert_eq!(anilist_episode(267_440, 0, 1), None);

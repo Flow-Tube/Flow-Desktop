@@ -870,6 +870,7 @@ pub fn run() {
             commands::titles::titles_movie,
             commands::titles::titles_show,
             commands::titles::titles_season,
+            commands::titles::titles_episode_ratings,
             commands::titles::titles_collection,
             commands::titles::titles_library,
             commands::titles::titles_library_set,
@@ -892,8 +893,14 @@ pub fn run() {
             commands::titles::titles_picked_posters,
             commands::titles::titles_pick_poster,
             commands::titles::titles_match_anilist,
+            commands::title_imports::titles_import_read,
+            commands::title_imports::titles_import_apply,
+            commands::title_imports::titles_import_cancel,
+            commands::title_imports::titles_imports,
+            commands::title_imports::titles_import_undo,
             commands::title_local_matches::titles_local_match_run,
             commands::title_local_matches::titles_local_matches,
+            commands::title_local_matches::titles_local_files_reachable,
             commands::title_local_matches::titles_local_match_set,
             commands::title_lists::titles_lists,
             commands::title_lists::titles_list_items,
@@ -965,6 +972,8 @@ pub fn run() {
             commands::title_downloads::titles_download_options,
             #[cfg(feature = "media-ext")]
             commands::title_downloads::titles_download_open,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_local_file_open,
             #[cfg(feature = "media-ext")]
             commands::title_downloads::titles_download_cleanup_watched,
             #[cfg(feature = "media-ext")]

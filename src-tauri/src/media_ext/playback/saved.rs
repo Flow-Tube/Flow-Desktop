@@ -267,6 +267,51 @@ pub(crate) async fn open(
     ))
 }
 
+/// Why a library video can't play in the Movies & TV player.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum LocalRefusal {
+    /// Not a container this player reads (AVI, WMV...).
+    Container,
+    /// An MKV whose codecs the remux can't carry (DTS, `TrueHD`, AV1...).
+    Codecs(String),
+}
+
+/// Registers one of the viewer's own video files, as a download is registered. An MKV is
+/// probed first, so a file the remux can't carry is refused here instead of stalling the player.
+pub(crate) async fn open_local(
+    path: &Path,
+    proxy_port: u16,
+) -> Result<(String, String, StreamKind), LocalRefusal> {
+    let extension = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    match extension.as_str() {
+        "mkv" => {
+            let all = mkv::Wants {
+                hevc: true,
+                ac3: true,
+                eac3: true,
+                audio: Vec::new(),
+            };
+            let source = FileSource {
+                path: path.to_path_buf(),
+            };
+            mkv::probe(&source, &all)
+                .await
+                .map_err(|why| LocalRefusal::Codecs(why.to_string()))?;
+            open(path, "file", "mkv", proxy_port)
+                .await
+                .map_err(LocalRefusal::Codecs)
+        }
+        "mp4" | "m4v" | "mov" | "webm" => open(path, "file", &extension, proxy_port)
+            .await
+            .map_err(LocalRefusal::Codecs),
+        _ => Err(LocalRefusal::Container),
+    }
+}
+
 /// Registers a saved audio file (an extra track kept beside a video) and returns its address.
 pub(crate) fn open_audio(path: &Path, proxy_port: u16) -> String {
     let token = insert(

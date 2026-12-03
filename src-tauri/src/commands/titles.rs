@@ -202,6 +202,19 @@ pub async fn titles_season(
     Ok(Tmdb::from_settings().season(&pool, tmdb, season).await?)
 }
 
+/// Every aired episode's TMDB rating for the show's regular seasons, for the ratings grid.
+#[tauri::command]
+pub async fn titles_episode_ratings(
+    tmdb: u64,
+    seasons: Vec<u32>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<crate::titles::episode_ratings::SeasonRatings>> {
+    Ok(
+        crate::titles::episode_ratings::ratings(&Tmdb::from_settings(), &pool, tmdb, &seasons)
+            .await?,
+    )
+}
+
 /// What `AniList` adds to an anime's page, or nothing for a title that isn't anime or isn't
 /// found there. A show goes through the bundled map; a movie is searched by name and year.
 #[tauri::command]

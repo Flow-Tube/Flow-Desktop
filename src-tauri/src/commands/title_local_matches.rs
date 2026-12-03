@@ -42,6 +42,9 @@ pub struct LocalMatchView {
     pub name_title: Option<String>,
     pub name_season: Option<u32>,
     pub name_episode: Option<u32>,
+    /// The library folder holding the file isn't there, as when its drive is unplugged; the
+    /// library hides such files, and the title page says the drive isn't connected.
+    pub drive_missing: bool,
 }
 
 /// The chosen library folders, for reading names from the folders inside them.
@@ -88,6 +91,12 @@ pub async fn titles_local_matches(
     let roots = roots(&pool).await?;
     let by_id: std::collections::HashMap<&str, &crate::local_media::LocalMediaFile> =
         files.iter().map(|f| (f.id.as_str(), f)).collect();
+    let mut missing_roots = std::collections::HashSet::new();
+    for root in &roots {
+        if !tokio::fs::metadata(root).await.is_ok_and(|m| m.is_dir()) {
+            missing_roots.insert(Path::new(root));
+        }
+    }
     Ok(store::all(&pool)
         .await?
         .into_iter()
@@ -99,9 +108,11 @@ pub async fn titles_local_matches(
                 Some(Part::Absolute(episode)) => (None, Some(episode)),
                 _ => (None, None),
             };
+            let root = local_match::library_root(file, &roots);
             Some(LocalMatchView {
                 file_name: file.file_name.clone(),
-                location: location(&file.path, local_match::library_root(file, &roots)),
+                location: location(&file.path, root),
+                drive_missing: missing_roots.contains(root),
                 duration_ms: file.duration_ms,
                 name_title: name.map(|n| n.title),
                 name_season,
@@ -182,4 +193,27 @@ mod tests {
             "Movies"
         );
     }
+}
+
+/// Which of these library files can be opened now. A file on an unplugged drive or a NAS that is
+/// off stays in the index, so the title page asks before offering it.
+#[tauri::command]
+pub async fn titles_local_files_reachable(
+    file_ids: Vec<String>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<String>> {
+    if file_ids.len() > 500 {
+        return Err(AppError::Validation("Too many files".into()).into());
+    }
+    let device_pool = device::pool(&pool);
+    let mut reachable = Vec::new();
+    for id in file_ids {
+        validate_local_media_id(&id)?;
+        if let Some(file) = local_media::file(device_pool, &id).await?
+            && local_match::reachable(Path::new(&file.path)).await
+        {
+            reachable.push(id);
+        }
+    }
+    Ok(reachable)
 }

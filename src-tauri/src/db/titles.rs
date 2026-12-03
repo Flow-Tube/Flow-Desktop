@@ -493,7 +493,7 @@ pub async fn dismiss_continue(
 }
 
 /// The row columns for a movie or episode id: kind, TMDB number, season, episode.
-fn progress_key(id: TitleId) -> AppResult<(&'static str, u64, Option<u32>, Option<u32>)> {
+pub fn progress_key(id: TitleId) -> AppResult<(&'static str, u64, Option<u32>, Option<u32>)> {
     match id {
         TitleId::Movie(tmdb) => Ok(("movie", tmdb, None, None)),
         TitleId::Episode {

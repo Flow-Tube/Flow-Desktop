@@ -37,6 +37,14 @@ struct Found {
 }
 
 /// The chosen library folder a file is in: the deepest one holding it, else its own folder.
+/// Whether a library file can be opened now. A NAS or an unplugged drive can make a lookup hang,
+/// so it is given two seconds.
+pub async fn reachable(path: &Path) -> bool {
+    tokio::time::timeout(std::time::Duration::from_secs(2), tokio::fs::metadata(path))
+        .await
+        .is_ok_and(|meta| meta.is_ok_and(|m| m.is_file()))
+}
+
 pub fn library_root<'a>(file: &'a LocalMediaFile, roots: &'a [String]) -> &'a Path {
     let path = Path::new(&file.path);
     roots

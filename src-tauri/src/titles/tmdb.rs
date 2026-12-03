@@ -313,6 +313,28 @@ impl Tmdb {
             }))
     }
 
+    /// An episode by its `IMDb` id: its show, season and number.
+    pub async fn find_episode(
+        &self,
+        pool: &SqlitePool,
+        imdb: &str,
+    ) -> AppResult<Option<(u64, u32, u32)>> {
+        let body = self
+            .get(
+                pool,
+                &format!("/find/{imdb}"),
+                &[("external_source", "imdb_id".to_string())],
+                DETAILS_TTL,
+            )
+            .await?;
+        let found: raw::Found = serde_json::from_str(&body)?;
+        Ok(found
+            .tv_episode_results
+            .first()
+            .filter(|e| e.episode_number > 0)
+            .map(|e| (e.show_id, e.season_number, e.episode_number)))
+    }
+
     /// Movies or shows only, first page, optionally of one year.
     pub async fn search_kind(
         &self,
@@ -404,6 +426,27 @@ impl Tmdb {
             pool,
             &format!("/{}/{tmdb}/images", kind.as_str()),
             &[],
+            DETAILS_TTL,
+        )
+        .await
+    }
+
+    /// Several seasons of a show in one request (TMDB appends at most 20), keyed `season/<n>`.
+    pub(super) async fn seasons_appended(
+        &self,
+        pool: &SqlitePool,
+        tmdb: u64,
+        seasons: &[u32],
+    ) -> AppResult<String> {
+        let append = seasons
+            .iter()
+            .map(|n| format!("season/{n}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        self.get(
+            pool,
+            &format!("/tv/{tmdb}"),
+            &[("append_to_response", append)],
             DETAILS_TTL,
         )
         .await

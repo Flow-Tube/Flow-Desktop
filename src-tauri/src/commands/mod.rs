@@ -37,6 +37,7 @@ pub mod sync;
 pub mod theme;
 #[cfg(feature = "media-ext")]
 pub mod title_downloads;
+pub mod title_imports;
 pub mod title_lists;
 pub mod title_local_matches;
 pub mod title_tracker;

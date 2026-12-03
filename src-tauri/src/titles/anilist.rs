@@ -297,6 +297,50 @@ pub async fn rows(tmdb: &Tmdb, pool: &SqlitePool, send: impl Fn(AnimeRowsUpdate)
     Ok(())
 }
 
+/// `AniList` ids of `MyAnimeList` entries, 50 to a request, for importing a `MyAnimeList` list.
+pub async fn ids_for_mal(
+    pool: &SqlitePool,
+    mal: &[u64],
+) -> AppResult<std::collections::HashMap<u64, u64>> {
+    const PER_PAGE: usize = 50;
+    const MAL_QUERY: &str = "query ($ids: [Int]) { Page(perPage: 50) { media(idMal_in: $ids, type: ANIME) { id idMal } } }";
+    #[derive(Deserialize)]
+    struct Entry {
+        id: u64,
+        #[serde(rename = "idMal")]
+        id_mal: Option<u64>,
+    }
+    #[derive(Deserialize)]
+    struct Media {
+        media: Vec<Entry>,
+    }
+    #[derive(Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Data {
+        page: Media,
+    }
+    #[derive(Deserialize)]
+    struct Reply {
+        data: Option<Data>,
+    }
+    let mut out = std::collections::HashMap::new();
+    for ids in mal.chunks(PER_PAGE) {
+        let key = format!(
+            "{ENDPOINT}#mal:{}",
+            ids.iter().map(u64::to_string).collect::<Vec<_>>().join(",")
+        );
+        let body = serde_json::json!({ "query": MAL_QUERY, "variables": { "ids": ids } });
+        let text = graphql(pool, &key, 7 * 24 * 3_600, &body).await?;
+        let reply: Reply = serde_json::from_str(&text)?;
+        for entry in reply.data.into_iter().flat_map(|d| d.page.media) {
+            if let Some(mal) = entry.id_mal {
+                out.insert(mal, entry.id);
+            }
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

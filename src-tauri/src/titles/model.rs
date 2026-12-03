@@ -190,6 +190,15 @@ pub mod raw {
         pub movie_results: Vec<ListItem>,
         #[serde(default)]
         pub tv_results: Vec<ListItem>,
+        #[serde(default)]
+        pub tv_episode_results: Vec<FoundEpisode>,
+    }
+
+    #[derive(Deserialize)]
+    pub struct FoundEpisode {
+        pub show_id: u64,
+        pub season_number: u32,
+        pub episode_number: u32,
     }
 
     #[derive(Deserialize)]
@@ -374,6 +383,10 @@ pub mod raw {
         pub still_path: Option<String>,
         pub air_date: Option<String>,
         pub runtime: Option<u32>,
+        #[serde(default)]
+        pub vote_average: f32,
+        #[serde(default)]
+        pub vote_count: u32,
     }
 
     #[derive(Deserialize)]

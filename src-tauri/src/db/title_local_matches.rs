@@ -115,6 +115,20 @@ pub async fn for_file(pool: &SqlitePool, file_id: &str) -> AppResult<Option<Loca
     Ok(row.map(from_row))
 }
 
+/// The files that count for a movie or episode (confirmed, or sure), the viewer's picks first.
+pub async fn for_media(pool: &SqlitePool, media_id: &str) -> AppResult<Vec<LocalMatch>> {
+    let rows: Vec<Row> = sqlx::query_as(concat!(
+        "SELECT ",
+        columns!(),
+        " FROM title_local_matches WHERE media_id = ? AND (confirmed = 1 OR confidence = 'sure') \
+         ORDER BY confirmed DESC, matched_at DESC"
+    ))
+    .bind(media_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(from_row).collect())
+}
+
 /// Writes a match. A confirmed row is only replaced by another confirmed one, so a rescan never
 /// undoes the viewer's choice.
 pub async fn put(pool: &SqlitePool, found: &LocalMatch) -> AppResult<()> {

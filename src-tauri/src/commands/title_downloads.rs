@@ -540,6 +540,102 @@ pub async fn titles_download_open(
     })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenedLocalFile {
+    stream: crate::media_ext::playback::OpenedStream,
+    file_name: String,
+    size_bytes: i64,
+}
+
+/// Plays the viewer's own file for a movie or episode (a confirmed or sure match) through the
+/// `/mext/` route, with the subtitle files beside it. The page names the title, never a path.
+#[tauri::command]
+pub async fn titles_local_file_open(
+    media_id: String,
+    pool: State<'_, SqlitePool>,
+    streaming: State<'_, StreamingManager>,
+) -> CommandResult<OpenedLocalFile> {
+    use crate::local_media::subtitles::{read_as_vtt, subtitles_for};
+    use crate::media_ext::playback::saved::{LocalRefusal, open_local};
+
+    downloadable(&media_id)?;
+    let device_pool = crate::db::device::pool(&pool);
+    let mut missing = false;
+    for found in crate::db::title_local_matches::for_media(&pool, &media_id).await? {
+        let Some(file) = crate::db::local_media::file(device_pool, &found.file_id).await? else {
+            continue;
+        };
+        let path = std::path::PathBuf::from(&file.path);
+        if !crate::titles::local_match::reachable(&path).await {
+            missing = true;
+            continue;
+        }
+        let port = streaming.get_port();
+        let (token, url, kind) =
+            open_local(&path, port)
+                .await
+                .map_err(|refusal| match refusal {
+                    LocalRefusal::Container => AppError::LocalFormatUnsupported(
+                        "This player can't open that kind of file".into(),
+                    ),
+                    LocalRefusal::Codecs(why) => AppError::LocalFormatUnsupported(why),
+                })?;
+        let bounds = crate::local_media::bounds::LibraryBounds::load(device_pool).await?;
+        let video = path.clone();
+        let found_subtitles = tokio::task::spawn_blocking(move || {
+            subtitles_for(&video, &bounds)
+                .into_iter()
+                .filter_map(|(file, lang)| {
+                    let label = file
+                        .file_name()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    read_as_vtt(&file, None).map(|vtt| (vtt, lang, label))
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
+        let subtitles = found_subtitles
+            .into_iter()
+            .map(|(vtt, lang, label)| {
+                let token = crate::media_ext::playback::register_inline(
+                    vtt.into_bytes(),
+                    "text/vtt; charset=utf-8",
+                );
+                crate::media_ext::playback::OpenedSubtitle {
+                    url: format!("http://127.0.0.1:{port}/mext/{token}"),
+                    lang: Some(lang).filter(|l| !l.is_empty()),
+                    label: Some(label).filter(|l| !l.is_empty()),
+                    default: false,
+                    forced: false,
+                }
+            })
+            .collect();
+        return Ok(OpenedLocalFile {
+            stream: crate::media_ext::playback::OpenedStream {
+                token,
+                url,
+                kind,
+                label: file.file_name.clone(),
+                height: u32::try_from(file.height).ok().filter(|h| *h > 0),
+                audio_langs: Vec::new(),
+                subtitles,
+                audio_tracks: Vec::new(),
+            },
+            file_name: file.file_name,
+            size_bytes: file.size_bytes,
+        });
+    }
+    Err(if missing {
+        AppError::LocalFileMissing("The drive with this file isn't connected".into())
+    } else {
+        AppError::ContentNotAvailable("No file of yours matches this title".into())
+    }
+    .into())
+}
+
 /// Deletes saved titles watched more than a day ago (the "Delete after watching" setting).
 /// Returns how many were deleted.
 #[tauri::command]

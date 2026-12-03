@@ -133,6 +133,10 @@ pub enum AppError {
     #[error("Local file refused: {0}")]
     LocalFileRefused(String),
 
+    /// A library file Flow's player can't show (its container or codecs), though another may.
+    #[error("Local file format unsupported: {0}")]
+    LocalFormatUnsupported(String),
+
     #[error("Streaming error: {0}")]
     #[allow(dead_code)]
     Streaming(String),
@@ -270,6 +274,7 @@ impl AppError {
             Self::ProfilePhotoInvalid(_) => "profilePhotoInvalid",
             Self::LocalFileMissing(_) => "localFileMissing",
             Self::LocalFileRefused(_) => "localFileRefused",
+            Self::LocalFormatUnsupported(_) => "localFormatUnsupported",
             Self::Streaming(_) => "streaming",
             Self::MediaDecode(_) => "mediaDecode",
             Self::StreamExpired(_) => "streamExpired",
@@ -366,6 +371,10 @@ mod tests {
             ),
             (AppError::LocalFileMissing("m".into()), "localFileMissing"),
             (AppError::LocalFileRefused("r".into()), "localFileRefused"),
+            (
+                AppError::LocalFormatUnsupported("f".into()),
+                "localFormatUnsupported",
+            ),
             (AppError::Internal("i".into()), "internal"),
         ];
         for (error, expected_kind) in cases {

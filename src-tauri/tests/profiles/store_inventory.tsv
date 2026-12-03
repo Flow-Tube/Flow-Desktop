@@ -176,6 +176,8 @@ table	title_list_items	PROFILE	library	The titles in each Movies & TV list, with
 table	title_air_notified	PROFILE	-	New episode and release notifications already sent, so each goes out once; never synced
 table	title_local_matches	PROFILE	library	Which movie or episode each local video file is; in master backups, never synced
 table	title_poster_choice	PROFILE	-	Posters the viewer picked for movies and shows; on this computer only, never synced or backed up
+table	title_imports	PROFILE	-	Movies & TV imports from other apps, for Undo; never synced or backed up
+table	title_import_changes	PROFILE	-	What each Movies & TV import replaced, so Undo can put it back; never synced or backed up
 table	ext_repo	DEVICE	-	Movies & TV source lists and their pinned signing keys; one set per install
 table	ext_stats	DEVICE	-	How often each extension found something, for ranking sources
 table	ext_installed	DEVICE	-	Extensions installed from those lists, with their on/off state and order

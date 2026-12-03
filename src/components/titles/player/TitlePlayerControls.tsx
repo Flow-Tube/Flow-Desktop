@@ -16,7 +16,7 @@ import { useTrackpadGesturesEnabled } from "../../../lib/gestures/trackpadGestur
 import { useWheelSeek } from "../../../lib/useWheelSeek";
 import { useWheelVolume } from "../../../lib/useWheelVolume";
 import { TitleSeekBar } from "./TitleSeekBar";
-import { TitleSettingsMenu, qualityValue, type TitleSettingsPane } from "./TitleSettingsMenu";
+import { TitleSettingsMenu, qualityValue, type SubtitleFiles, type TitleSettingsPane } from "./TitleSettingsMenu";
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
@@ -51,6 +51,7 @@ export interface TitlePlayerControlsProps {
   onSubtitle: (id: string | null) => void;
   external: Array<{ lang: string; files: SubtitleChoice[] }>;
   onExternal: (choice: SubtitleChoice) => void;
+  subtitleFiles: SubtitleFiles;
   ambient: boolean;
   onAmbient: (on: boolean) => void;
   subtitleOffset: number;
@@ -249,6 +250,7 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
         onSubtitle={props.onSubtitle}
         external={props.external}
         onExternal={props.onExternal}
+        subtitleFiles={props.subtitleFiles}
         ambient={props.ambient}
         onAmbient={props.onAmbient}
         subtitleOffset={props.subtitleOffset}

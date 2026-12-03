@@ -322,3 +322,8 @@ export function listExternalSubtitles(mediaId: string): Promise<SubtitleChoice[]
 export function openExternalSubtitle(id: string): Promise<OpenedSubtitle> {
   return invokeBackend<OpenedSubtitle>("media_ext_open_subtitle", { id });
 }
+
+/** A subtitle file on this computer, served to the player as WebVTT. */
+export function openLocalSubtitle(path: string): Promise<OpenedSubtitle> {
+  return invokeBackend<OpenedSubtitle>("media_ext_open_local_subtitle", { path });
+}

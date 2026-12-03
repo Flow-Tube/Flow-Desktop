@@ -12,6 +12,8 @@ import { useTitleFullscreen } from "../../../lib/titles/useTitleFullscreen";
 import { useTitlePlayback, type TitlePlaybackError } from "../../../lib/titles/useTitlePlayback";
 import { useTitleProgressSink } from "../../../lib/titles/useTitleProgressSink";
 import { autoChoice, choicesByLanguage, useExternalSubtitles } from "../../../lib/titles/useExternalSubtitles";
+import { useLocalTitleSubtitles } from "../../../lib/titles/useLocalTitleSubtitles";
+import { useSubtitleFileDrop } from "../../../lib/localSubtitles";
 import { languageLabel } from "../../../lib/titles/searchFilters";
 import type { SubtitleChoice } from "../../../lib/api/mediaExt";
 import { useUiStore } from "../../../store/useUiStore";
@@ -333,6 +335,21 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     },
     [external, playback.stream.subtitles.length],
   );
+  // Files the viewer added: one added now turns on, a restored one only while nothing else is on.
+  const [pendingLocal, setPendingLocal] = useState<string | null>(null);
+  const subtitleOn = useRef(false);
+  subtitleOn.current = tracks.subtitleId !== null;
+  const local = useLocalTitleSubtitles(playback.mediaId, (url, fresh) => {
+    if (fresh || !subtitleOn.current) setPendingLocal(url);
+  });
+  useSubtitleFileDrop(frameRef, playback.mediaId);
+  useEffect(() => {
+    if (pendingLocal === null || !video) return;
+    const index = Array.from(video.querySelectorAll("track")).findIndex((track) => track.getAttribute("src") === pendingLocal);
+    if (index < 0) return;
+    setPendingLocal(null);
+    setSubtitle(`x${index}`);
+  }, [pendingLocal, video, local.opened, setSubtitle]);
   useEffect(() => {
     if (pendingSide === null || !video || video.querySelectorAll("track").length <= pendingSide) return;
     setPendingSide(null);
@@ -584,6 +601,9 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
             label={getString("titles_player_opensubtitles_track", subtitle.lang ? languageLabel(subtitle.lang) : "?")}
           />
         ))}
+        {local.opened.map((subtitle) => (
+          <track key={subtitle.url} kind="subtitles" src={subtitle.url} label={subtitle.name} data-file={subtitle.path} />
+        ))}
       </video>
       <TitleGestures
         videoRef={videoRef}
@@ -703,6 +723,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         }
         external={choicesByLanguage(external.choices, playback.subtitleLang)}
         onExternal={(choice) => void chooseExternal(choice)}
+        subtitleFiles={{ for: playback.mediaId, missing: local.missing }}
         speed={speed}
         onSpeed={(value) => useTitlePlayerStore.getState().setSpeed(value)}
         menu={menu}

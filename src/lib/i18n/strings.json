@@ -4255,6 +4255,7 @@
   "titles_skipped_recap": "Skipped recap",
   "titles_skip_undo": "Undo",
   "titles_mark_intro": "Intro",
+  "titles_subtitle_file_missing": "%s (file not found)",
   "titles_mark_recap": "Recap",
   "titles_mark_credits": "Credits",
   "titles_player_opensubtitles": "OpenSubtitles",

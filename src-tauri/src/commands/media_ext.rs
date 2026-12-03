@@ -435,6 +435,32 @@ pub async fn media_ext_open_subtitle(
     )
 }
 
+/// A subtitle file on this computer, as `WebVTT` for the player, named after the file.
+#[tauri::command]
+pub async fn media_ext_open_local_subtitle(
+    path: String,
+    streaming: State<'_, StreamingManager>,
+) -> CommandResult<crate::media_ext::playback::OpenedSubtitle> {
+    let path = std::path::Path::new(&path);
+    let text = crate::commands::subtitle_file::read_subtitle_file_inner(path).await?;
+    let format = if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("vtt"))
+    {
+        crate::media_ext::playback::SubtitleFormat::Vtt
+    } else {
+        crate::media_ext::playback::SubtitleFormat::Srt
+    };
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(
+        crate::media_ext::opensubtitles::open_local(&text, format, &name, streaming.get_port())
+            .ok_or_else(|| AppError::Validation("That file has no subtitles".into()))?,
+    )
+}
+
 #[tauri::command]
 pub async fn media_ext_report_failed(
     resolve_id: String,

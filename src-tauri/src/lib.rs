@@ -936,6 +936,7 @@ pub fn run() {
             commands::media_ext::media_ext_report_failed,
             commands::media_ext::media_ext_subtitles,
             commands::media_ext::media_ext_open_subtitle,
+            commands::media_ext::media_ext_open_local_subtitle,
             #[cfg(feature = "media-ext")]
             commands::title_downloads::titles_download_start,
             #[cfg(feature = "media-ext")]

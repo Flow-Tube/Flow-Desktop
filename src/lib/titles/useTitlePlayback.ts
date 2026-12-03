@@ -58,7 +58,7 @@ function readTracks(video: HTMLVideoElement, engine: Engine): TitleTracks {
     audioId: audio.current,
     subtitles: [
       ...inStream.options,
-      ...side.map((el, i) => ({ id: `x${i}`, label: el.label, lang: el.srclang || null, forced: el.dataset.forced === "true" })),
+      ...side.map((el, i) => ({ id: `x${i}`, label: el.label, lang: el.srclang || null, forced: el.dataset.forced === "true", file: el.dataset.file || undefined })),
     ],
     subtitleId: inStream.current ?? (showing >= 0 ? `x${showing}` : null),
   };
@@ -176,6 +176,9 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
       fail(decode ? "decode" : "network", `media error ${code ?? "?"} ${video.error?.message ?? ""}`.trim());
     };
     video.addEventListener("loadeddata", chooseSubtitles, { once: true });
+    // Files the viewer adds or removes while it plays come and go as track elements.
+    video.textTracks.addEventListener("addtrack", changed);
+    video.textTracks.addEventListener("removetrack", changed);
     // hls.js and dash.js report their own failures; a plain file reports through the element.
     if (stream.kind === "mp4") video.addEventListener("error", onMediaError);
     return () => {
@@ -183,6 +186,8 @@ export function useTitlePlayback(video: HTMLVideoElement | null, stream: OpenedS
       failRef.current = null;
       followed.stop();
       video.removeEventListener("loadeddata", chooseSubtitles);
+      video.textTracks.removeEventListener("addtrack", changed);
+      video.textTracks.removeEventListener("removetrack", changed);
       video.removeEventListener("error", onMediaError);
       engineRef.current = null;
       engine.detach();

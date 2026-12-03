@@ -17,6 +17,8 @@ export interface TrackOption {
   label: string;
   lang: string | null;
   forced: boolean;
+  /** A file the viewer added, by its path on this computer. */
+  file?: string;
 }
 
 export interface TrackList {

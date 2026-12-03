@@ -115,22 +115,52 @@ pub async fn fetch_vtt(id: &str) -> Option<String> {
     to_vtt(&bytes, format)
 }
 
-/// Fetches an offered file and serves it to the player as `WebVTT`.
-pub async fn open(id: &str, proxy_port: u16) -> Option<OpenedSubtitle> {
-    let vtt = fetch_vtt(id).await?;
+/// Serves `WebVTT` text to the player.
+fn serve(vtt: String, label: Option<String>, proxy_port: u16) -> OpenedSubtitle {
     let token = register_inline(vtt.into_bytes(), "text/vtt; charset=utf-8");
-    Some(OpenedSubtitle {
+    OpenedSubtitle {
         url: format!("http://127.0.0.1:{proxy_port}/mext/{token}"),
         lang: None,
-        label: None,
+        label,
         default: false,
         forced: false,
-    })
+    }
+}
+
+/// Fetches an offered file and serves it to the player as `WebVTT`.
+pub async fn open(id: &str, proxy_port: u16) -> Option<OpenedSubtitle> {
+    Some(serve(fetch_vtt(id).await?, None, proxy_port))
+}
+
+/// A subtitle file the viewer added, already read and decoded, served as `WebVTT` under its name;
+/// none when it holds no cues.
+pub fn open_local(
+    text: &str,
+    format: SubtitleFormat,
+    name: &str,
+    proxy_port: u16,
+) -> Option<OpenedSubtitle> {
+    let vtt = to_vtt(text.as_bytes(), format)?;
+    Some(serve(vtt, Some(name.to_string()), proxy_port))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_local_file_becomes_a_named_webvtt_track() {
+        let opened = open_local(
+            "1\r\n00:00:01,000 --> 00:00:02,500\r\nHello\r\n",
+            SubtitleFormat::Srt,
+            "Movie.en.srt",
+            4242,
+        )
+        .unwrap();
+        assert!(opened.url.starts_with("http://127.0.0.1:4242/mext/"));
+        assert_eq!(opened.label.as_deref(), Some("Movie.en.srt"));
+        assert!(open_local("no cues here", SubtitleFormat::Srt, "empty.srt", 4242).is_none());
+    }
 
     #[test]
     fn listings_keep_web_files_with_their_language() {

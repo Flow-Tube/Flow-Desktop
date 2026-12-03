@@ -3,6 +3,8 @@ import { AudioLines, Captions, Check, ChevronLeft, ChevronRight, Gauge, Monitor,
 
 import type { SubtitleChoice } from "../../../lib/api/mediaExt";
 import { SubtitleCustomizer } from "../../player/SubtitleCustomizer";
+import { AddSubtitleFileRow, RemoveSubtitleFileButton } from "../../player/SubtitleFilesRows";
+import type { LocalSubtitleFile } from "../../../store/useLocalSubtitleStore";
 import { AmbientModeIcon } from "../../ui/AmbientModeIcon";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { interfaceDir } from "../../../lib/direction";
@@ -46,6 +48,12 @@ export function qualityValue(qualities: QualityList): string {
   return playing ? getString("player_menu_quality_auto_with", playing) : getString("player_menu_quality_auto");
 }
 
+/** Subtitle files the viewer adds, kept under this movie or episode; `missing` ones moved or deleted. */
+export interface SubtitleFiles {
+  for: string;
+  missing: LocalSubtitleFile[];
+}
+
 export function trackName(option: TrackOption, index: number, fallback: StringKey): string {
   const name = option.label || option.lang || getString(fallback, index + 1);
   return option.forced ? getString("titles_player_forced", name) : name;
@@ -68,6 +76,7 @@ interface TitleSettingsMenuProps {
   /** OpenSubtitles files by language, fetched when picked. */
   external: Array<{ lang: string; files: SubtitleChoice[] }>;
   onExternal: (choice: SubtitleChoice) => void;
+  subtitleFiles: SubtitleFiles;
   speed: number;
   onSpeed: (speed: number) => void;
   /** The YouTube player's ambient switch, shared. */
@@ -93,6 +102,7 @@ export function TitleSettingsMenu({
   onSubtitle,
   external,
   onExternal,
+  subtitleFiles,
   speed,
   onSpeed,
   ambient,
@@ -315,11 +325,30 @@ export function TitleSettingsMenu({
               <span>{getString("player_menu_subtitles_off")}</span>
               {check(tracks.subtitleId === null)}
             </button>
-            {tracks.subtitles.map((option, index) => (
-              <button key={option.id} type="button" onClick={() => pick(() => onSubtitle(option.id))} className={cx(ROW, "hover:bg-chrome-white/10")}>
-                <bdi className="min-w-0 truncate">{trackName(option, index, "titles_player_subtitle_number")}</bdi>
-                {check(tracks.subtitleId === option.id)}
-              </button>
+            <AddSubtitleFileRow rowClass={cx(ROW, "hover:bg-chrome-white/10")} videoId={subtitleFiles.for} />
+            {tracks.subtitles.map((option, index) =>
+              option.file ? (
+                <div key={option.id} className="flex items-center gap-1 rounded-lg pe-2 transition-colors duration-200 ease-out hover:bg-chrome-white/10">
+                  <button type="button" onClick={() => pick(() => onSubtitle(option.id))} className={cx(ROW, "min-w-0 flex-1")}>
+                    <bdi className="min-w-0 truncate">{option.label}</bdi>
+                    {check(tracks.subtitleId === option.id)}
+                  </button>
+                  <RemoveSubtitleFileButton path={option.file} videoId={subtitleFiles.for} />
+                </div>
+              ) : (
+                <button key={option.id} type="button" onClick={() => pick(() => onSubtitle(option.id))} className={cx(ROW, "hover:bg-chrome-white/10")}>
+                  <bdi className="min-w-0 truncate">{trackName(option, index, "titles_player_subtitle_number")}</bdi>
+                  {check(tracks.subtitleId === option.id)}
+                </button>
+              ),
+            )}
+            {subtitleFiles.missing.map((file) => (
+              <div key={file.path} className="flex items-center gap-1 pe-2">
+                <span className={cx(ROW, "min-w-0 flex-1 text-chrome-zinc-500")}>
+                  <bdi className="min-w-0 truncate">{getString("titles_subtitle_file_missing", file.name)}</bdi>
+                </span>
+                <RemoveSubtitleFileButton path={file.path} videoId={subtitleFiles.for} />
+              </div>
             ))}
             {external.length > 0 ? (
               <p className="px-3 pb-1 pt-2 text-xs font-semibold text-chrome-zinc-400">{getString("titles_player_opensubtitles")}</p>

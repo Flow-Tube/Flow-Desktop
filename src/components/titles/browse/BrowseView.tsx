@@ -47,14 +47,7 @@ export function BrowseView({ browseKey: key, header }: BrowseViewProps) {
     <div className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-8 pb-20">
         {header(list.last?.label ?? null, list.last !== null)}
-        <BrowseFilterBar
-          state={state}
-          onChange={setState}
-          filtering={filtering}
-          kinds={list.last?.kinds ?? ["movie", "tv"]}
-          genres={genres}
-          hideWatched={{ on: hideWatched.on, onChange: hideWatched.setOn }}
-        />
+        <BrowseFilterBar state={state} onChange={setState} filtering={filtering} kinds={list.last?.kinds ?? ["movie", "tv"]} genres={genres} />
         {shown.length > 0 || (list.last && list.hasMore) ? (
           <>
             <TitleGrid items={shown} savedIds={savedIds} idOf={posterId} />

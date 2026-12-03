@@ -8,7 +8,6 @@ import { FilterSelect } from "../../ui/FilterSelect";
 import { PickColumn, ToggleColumn, toggled } from "../filters/FilterColumns";
 import { TitleFilterPanel } from "../filters/TitleFilterPanel";
 import { TitleFilterRow } from "../filters/TitleFilterRow";
-import { HideWatchedChip } from "../HideWatchedChip";
 
 const PANEL_ID = "browse-filter-panel";
 
@@ -19,11 +18,10 @@ interface BrowseFilterBarProps {
   filtering: "discover" | "loaded";
   kinds: TitleKind[];
   genres: TitleGenre[];
-  hideWatched: { on: boolean; onChange: (on: boolean) => void };
 }
 
 /** Filters and sort above a See all list, kept in the page's address. */
-export function BrowseFilterBar({ state, onChange, filtering, kinds, genres, hideWatched }: BrowseFilterBarProps) {
+export function BrowseFilterBar({ state, onChange, filtering, kinds, genres }: BrowseFilterBarProps) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const { filters } = state;
@@ -58,12 +56,7 @@ export function BrowseFilterBar({ state, onChange, filtering, kinds, genres, hid
         onToggle={() => setOpen((value) => !value)}
         chips={chips}
         onClearAll={() => onChange({ filters: activeTitleFilters(filters, () => undefined).reduce((f, a) => a.without(f), filters), runtime: null, sort: state.sort })}
-        trailing={
-          <div className="flex items-center gap-2">
-            <HideWatchedChip on={hideWatched.on} onChange={hideWatched.onChange} />
-            <FilterSelect label={getString("search_sort_label")} value={state.sort ?? "popularity"} options={sorts} onChange={(sort) => onChange({ ...state, sort: sort === "popularity" ? null : sort })} />
-          </div>
-        }
+        trailing={<FilterSelect label={getString("search_sort_label")} value={state.sort ?? "popularity"} options={sorts} onChange={(sort) => onChange({ ...state, sort: sort === "popularity" ? null : sort })} />}
       />
       {open ? (
         <TitleFilterPanel id={PANEL_ID} onClose={close}>

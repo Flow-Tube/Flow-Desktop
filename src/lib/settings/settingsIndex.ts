@@ -227,6 +227,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_titles_max_rating", summary: "settings_titles_max_rating_desc", keywords: ["age", "rating", "certification", "parental", "kids", "pg", "filter"] },
     { title: "settings_titles_spoiler_blur", summary: "settings_titles_spoiler_blur_desc", keywords: ["spoiler", "blur", "episodes", "movies", "tv"] },
     { title: "settings_titles_hide_watched_rows", summary: "settings_titles_hide_watched_rows_desc", keywords: ["hide", "watched", "completed", "seen", "movies", "tv"] },
+    { title: "settings_titles_hide_watched_episodes", summary: "settings_titles_hide_watched_episodes_desc", keywords: ["hide", "watched", "episodes", "seen", "season"] },
     { title: "titles_hide_filler", summary: "settings_titles_hide_filler_desc", keywords: ["filler", "anime", "recap", "episodes", "canon"] },
     { title: "settings_related_videos", summary: "settings_related_videos_desc" },
     { title: "settings_live_chat", summary: "settings_live_chat_desc" },

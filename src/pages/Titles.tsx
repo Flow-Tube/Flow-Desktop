@@ -17,8 +17,6 @@ import { useForYouRows } from "../lib/titles/useTitles";
 import { useBoolPref, usePreference } from "../lib/usePreference";
 import { useMediaSourcesStore } from "../store/useMediaSourcesStore";
 import { useTitlesStore } from "../store/useTitlesStore";
-import { useHideWatchedRows } from "../lib/titles/hiddenTitles";
-import { HideWatchedChip } from "../components/titles/HideWatchedChip";
 
 
 const KEY_MISSING = new BackendApiError("No TMDB key", "titlesKeyMissing", null);
@@ -43,18 +41,14 @@ function jumpTo(id: SectionId) {
 
 /** Chips that scroll to each section of the page. */
 function JumpBar({ sections }: { sections: SectionId[] }) {
-  const hideWatched = useHideWatchedRows();
   return (
-    <div className="-mx-3 -mt-2 flex items-center gap-2 px-3 pb-1">
-      <nav aria-label={getString("titles_jump_to")} className="hide-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto">
-        {sections.map((id) => (
-          <Chip key={id} onClick={() => jumpTo(id)}>
-            {getString(SECTION_TITLES[id])}
-          </Chip>
-        ))}
-      </nav>
-      <HideWatchedChip on={hideWatched.on} onChange={hideWatched.setOn} />
-    </div>
+    <nav aria-label={getString("titles_jump_to")} className="hide-scrollbar -mx-3 -mt-2 flex gap-2 overflow-x-auto px-3 pb-1">
+      {sections.map((id) => (
+        <Chip key={id} onClick={() => jumpTo(id)}>
+          {getString(SECTION_TITLES[id])}
+        </Chip>
+      ))}
+    </nav>
   );
 }
 

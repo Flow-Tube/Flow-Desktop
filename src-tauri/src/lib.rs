@@ -30,6 +30,8 @@ mod local_media;
 #[cfg(target_os = "macos")]
 mod macos_dock;
 #[cfg(target_os = "macos")]
+mod macos_trackpad;
+#[cfg(target_os = "macos")]
 mod macos_window;
 pub mod models;
 mod music_brain;
@@ -712,6 +714,8 @@ pub fn run() {
                 macos_window::install_close_handler(&main_window);
                 macos_window::allow_full_frame_rate(&main_window);
             }
+            #[cfg(target_os = "macos")]
+            macos_trackpad::install(app.handle());
 
             #[cfg(target_os = "linux")]
             if let Some(main_window) = app.get_webview_window("main") {
@@ -941,6 +945,7 @@ pub fn run() {
             updates_supported,
             set_player_fullscreen,
             commands::window::set_window_background,
+            commands::gestures::haptic_tick,
             commands::app_font::save_custom_font,
             commands::app_font::read_custom_font,
             commands::theme::theme_file_state,

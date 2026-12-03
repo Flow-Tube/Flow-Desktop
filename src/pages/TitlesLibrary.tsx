@@ -14,6 +14,7 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { IconButton } from "../components/ui/IconButton";
 import { SelectionBar } from "../components/ui/SelectionBar";
 import { ShelfActionButton } from "../components/ui/ShelfActionButton";
+import { PickForMeButton } from "../components/titles/pick/PickForMeButton";
 import { Select } from "../components/ui/Select";
 import { UnderlineTabs } from "../components/ui/UnderlineTabs";
 import { TRACK_STATUSES, type TrackStatus } from "../lib/api/titleTracker";
@@ -90,6 +91,7 @@ export default function TitlesLibrary() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">{getString("library_titles_label")}</h1>
           <div className="flex flex-wrap items-center gap-2">
+            <PickForMeButton source="plan" />
             <ShelfActionButton label={getString("titles_import_from_apps")} onClick={() => navigate(IMPORT_PAGE)} />
             <ShelfActionButton label={getString("titles_calendar")} onClick={() => navigate("/titles/calendar")} />
           </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { PickForMeButton } from "../components/titles/pick/PickForMeButton";
 import { useNavigate, useParams } from "react-router-dom";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
@@ -164,6 +165,7 @@ export default function TitlesList() {
             {items ? <p className="text-sm tabular-nums text-chrome-neutral-400">{getPlural("titles_list_count", items.length)}</p> : null}
           </div>
           <div className="flex items-center gap-1">
+            {list && items && items.length > 0 ? <PickForMeButton source={list.id} /> : null}
             <IconButton aria-label={getString("titles_list_rename")} title={getString("titles_list_rename")} disabled={!list} onClick={() => setRenaming(true)}>
               <Pencil size={18} />
             </IconButton>

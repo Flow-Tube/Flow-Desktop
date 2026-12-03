@@ -56,13 +56,22 @@ fn searches(
     rules: &ListRules,
     services: &[u64],
     region: &str,
-    genres: &[super::search::Genre],
     today: chrono::NaiveDate,
 ) -> Vec<(&'static str, Option<TitleKind>, Params)> {
     let mut base: Params = vec![
         ("sort_by", "popularity.desc".to_string()),
         ("vote_count.gte", "20".to_string()),
     ];
+    // A dynamic list matches any picked genre, unlike See all, where each one narrows the list.
+    // TMDB numbers movie and show genres apart, so one the kind lacks simply matches nothing.
+    if !rules.filters.genres.is_empty() {
+        let ids: Vec<String> = rules.filters.genres.iter().map(u32::to_string).collect();
+        base.push(("with_genres", ids.join("|")));
+    }
+    let filters = BrowseFilters {
+        genres: Vec::new(),
+        ..rules.filters.clone()
+    };
     if rules.my_services && !services.is_empty() {
         let ids: Vec<String> = services.iter().map(u64::to_string).collect();
         base.push(("with_watch_providers", ids.join("|")));
@@ -82,7 +91,7 @@ fn searches(
             // Only what's out, unless the rules end at a year of their own.
             let mut base = base.clone();
             base.push((released, today.format("%Y-%m-%d").to_string()));
-            discover_list(path, kind, &base, &rules.filters, genres, today)
+            discover_list(path, kind, &base, &filters, &[], today)
                 .map(|(path, params)| (path, Some(kind), params))
         })
         .collect()
@@ -115,13 +124,8 @@ pub async fn page(
             total_pages: 1,
         });
     }
-    let genres = if rules.filters.genres.is_empty() {
-        Vec::new()
-    } else {
-        super::search::genres(tmdb, pool).await.unwrap_or_default()
-    };
     let today = chrono::Utc::now().date_naive();
-    let lists = searches(rules, services, tmdb.region(), &genres, today);
+    let lists = searches(rules, services, tmdb.region(), today);
     let mut found = read_lists(tmdb, pool, lists, page).await?;
     if rules.hide_finished {
         let done = finished(pool).await?;
@@ -146,7 +150,7 @@ mod tests {
         let rules = ListRules {
             kind: Some(TitleKind::Movie),
             filters: BrowseFilters {
-                genres: vec![878],
+                genres: vec![878, 10765],
                 year_from: Some(1990),
                 year_to: Some(1999),
                 ..BrowseFilters::default()
@@ -155,12 +159,12 @@ mod tests {
             ..ListRules::default()
         };
         let today = chrono::NaiveDate::from_ymd_opt(2026, 12, 3).unwrap();
-        let found = searches(&rules, &[8, 337], "US", &[], today);
+        let found = searches(&rules, &[8, 337], "US", today);
         assert_eq!(found.len(), 1);
         let (path, kind, params) = &found[0];
         assert_eq!(*path, "/discover/movie");
         assert_eq!(*kind, Some(TitleKind::Movie));
-        assert_eq!(param(params, "with_genres"), Some("878"));
+        assert_eq!(param(params, "with_genres"), Some("878|10765"));
         assert_eq!(
             param(params, "primary_release_date.gte"),
             Some("1990-01-01")
@@ -173,7 +177,19 @@ mod tests {
         );
         assert_eq!(param(params, "watch_region"), Some("US"));
 
-        let both = searches(&ListRules::default(), &[], "US", &[], today);
+        let mixed = ListRules {
+            filters: BrowseFilters {
+                genres: vec![28, 10759],
+                ..BrowseFilters::default()
+            },
+            ..ListRules::default()
+        };
+        assert_eq!(
+            searches(&mixed, &[], "US", today).len(),
+            2,
+            "a show-only genre doesn't drop the movie search"
+        );
+        let both = searches(&ListRules::default(), &[], "US", today);
         assert_eq!(both.len(), 2);
         assert!(param(&both[0].2, "with_watch_providers").is_none());
         assert_eq!(param(&both[1].2, "first_air_date.lte"), Some("2026-12-03"));

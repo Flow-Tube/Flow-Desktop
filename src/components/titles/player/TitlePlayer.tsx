@@ -638,6 +638,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
       <TitlePlayerControls
         shown={controls.shown}
         state={state}
+        marks={marks}
         onTogglePlay={togglePlay}
         onSeek={seek}
         onScrubbing={setScrubbing}

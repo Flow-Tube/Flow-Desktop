@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { SubtitleChoice } from "../../../lib/api/mediaExt";
+import type { SkipMark } from "../../../lib/api/titles";
 import { Captions, ListVideo, Maximize2, Minimize2, Pause, PictureInPicture2, Play, Settings as SettingsIcon, SkipForward, Volume1, Volume2, VolumeX } from "lucide-react";
 
 import { getString } from "../../../lib/i18n/index";
@@ -22,6 +23,8 @@ function cx(...classes: Array<string | false | null | undefined>) {
 }
 
 export interface TitlePlayerControlsProps {
+  /** Intro, recap and credits, for the seek bar. */
+  marks: SkipMark[];
   shown: boolean;
   state: TitleVideoState;
   onTogglePlay: () => void;
@@ -102,6 +105,7 @@ export function TitlePlayerControls(props: TitlePlayerControlsProps) {
               duration={state.duration}
               bufferedEnd={state.bufferedEnd}
               trackClass={shade.track}
+              marks={props.marks}
               onSeek={props.onSeek}
               onScrubbing={props.onScrubbing}
             />

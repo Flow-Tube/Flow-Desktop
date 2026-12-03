@@ -1,6 +1,33 @@
 import { useEffect, useState } from "react";
 
 import { getSkipMarks, type SkipMark } from "../api/titles";
+import type { SponsorBlockCategory } from "../../store/useSettingsStore";
+
+/** The SponsorBlock category whose colour each mark takes on the seek bar. */
+export const MARK_COLOR_CATEGORY: Record<SkipMark["kind"], SponsorBlockCategory> = { intro: "intro", recap: "preview", credits: "outro" };
+
+export interface MarkSpan {
+  mark: SkipMark;
+  /** Percent of the bar. */
+  left: number;
+  width: number;
+}
+
+/** Where each mark sits on a bar of this length; credits without an end run to the end. */
+export function markSpans(marks: SkipMark[], durationMs: number): MarkSpan[] {
+  if (!(durationMs > 0)) return [];
+  const clamp = (ms: number) => Math.min(durationMs, Math.max(0, ms));
+  return marks.flatMap((mark) => {
+    const start = clamp(mark.startMs);
+    const end = clamp(mark.endMs ?? durationMs);
+    return end > start ? [{ mark, left: (start / durationMs) * 100, width: ((end - start) / durationMs) * 100 }] : [];
+  });
+}
+
+/** The mark a point on the bar falls in, for the hover label. */
+export function markAt(marks: SkipMark[], atMs: number, durationMs: number): SkipMark | null {
+  return marks.find((mark) => atMs >= mark.startMs && atMs < (mark.endMs ?? durationMs)) ?? null;
+}
 
 /** The mark the playhead is in, if any; credits end at the stream's end when open. */
 export function activeMark(marks: SkipMark[], atMs: number, durationMs: number): SkipMark | null {

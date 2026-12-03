@@ -34,6 +34,8 @@ interface TabsState {
   action: NavigationType;
   /** Whether the last route change came from switching tabs rather than navigating in one. */
   cause: "history" | "tab";
+  /** Which way the last Back or Forward went: -1 back, 1 forward. */
+  lastStep: -1 | 1;
   /** The tab whose video is in the window's player. */
   playerTabId: string | null;
   parked: Record<string, ParkedVideo>;
@@ -93,6 +95,7 @@ export const useTabsStore = create<TabsState>((set, get) => ({
   activeId: firstTab.id,
   action: NavigationType.Pop,
   cause: "history",
+  lastStep: -1,
   playerTabId: null,
   parked: {},
   titles: {},
@@ -119,7 +122,7 @@ export const useTabsStore = create<TabsState>((set, get) => ({
   go: (delta) => {
     const current = get();
     const next = goInTab(activeTab(current), delta);
-    if (next) set({ ...updateTab(current, next), action: NavigationType.Pop, cause: "history" });
+    if (next) set({ ...updateTab(current, next), action: NavigationType.Pop, cause: "history", lastStep: delta < 0 ? -1 : 1 });
   },
 
   replaceInTab: (id, to) => {

@@ -4,6 +4,7 @@ import { Topbar } from './Topbar';
 import { Sidebar } from './Sidebar';
 import { NavigationType, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { useUiStore } from '../../store/useUiStore';
+import { useTabsStore } from '../../store/useTabsStore';
 import { ScrollContainerContext } from '../../lib/useScrollContainer';
 import { usePageEnterMotion } from '../../lib/usePageEnterMotion';
 import { SIDEBAR_MENU_BUTTON_ID } from './Topbar';
@@ -31,8 +32,11 @@ export function PageWrapper() {
   const isSettingsPage = location.pathname === '/settings';
 
   const mainRef = useRef<HTMLElement>(null);
+  const historyStep = useTabsStore((state) =>
+    state.action === NavigationType.Pop && state.cause === 'history' ? state.lastStep : 0,
+  );
   // The watch page only fades: its player is a separate frame that follows the page's slot.
-  usePageEnterMotion(mainRef, location.pathname, !isWatchPage);
+  usePageEnterMotion(mainRef, location.pathname, !isWatchPage, historyStep);
 
   /*
     Set before paint: removing the outgoing page clamps the scroll and fires a

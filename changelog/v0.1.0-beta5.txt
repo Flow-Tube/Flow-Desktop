@@ -131,6 +131,17 @@ MUSIC
 - Songs start sooner, most of all on Linux (#806). Flow now fetches a song from YouTube in pieces of up to 1 MB ahead of the player and keeps it in memory, instead of as one long download that YouTube sends at about the song's own speed. In a test setup with WebKitGTK 2.52 and 2.54, songs started in about 0.75 seconds instead of 1.8. Files over 32 MB, such as hour-long mixes, load as before.
 - On Linux and Windows, AAC songs now play as a plain file. WebKitGTK cannot play them as a playlist, so on Linux a song that came as AAC did not play.
 
+RECAP
+- The recap story uses two new faces bundled with Flow: a condensed face for its big figures and headlines, and a mono face for its labels. Names and text in other scripts keep the app font.
+- Each recap story page now stands on a stage that fits what it is about: a monitor grid for channels and videos, a spotlight with slow sound lines for music, and the tinted ground of the old story for pages about you. The story stays dark in every theme, and its moving parts stand still on Linux.
+- Recap story pages are laid out like title cards: words rise into place, thin rules draw across, and the top artist's record slides out of its sleeve. Each page is in place in about a second and a half, and nothing moves with reduced motion on.
+- Figures in the recap story roll their digits into place like an odometer. The words around them stay put, so a time such as 59 min no longer jumps sideways as it turns into 1 h 0 min.
+- The recap story tells everything the Recap page shows. New pages show what you searched for most, your week with its weekdays and calendar, what you liked, saved and downloaded, and up to three things that stood out. The first page shows the change from the period before, and the SponsorBlock page splits its time by category. Each page appears only when the period has something for it.
+- Recap story pages change with a quick cut: two dark panels close over the page and open on the next one, while the progress bars and buttons stay on top. Holding an arrow key runs through the pages without waiting for each cut. With reduced motion on, the next page fades in.
+- The clock in the recap story draws its hours in one after another, clockwise from midnight.
+- The recap story's frame says what is playing, such as Page 05 / 16 · Flow Recap · Nov 2026, and shows when it is paused. Point at a progress bar to see the name of its page.
+- The recap card you save or copy keeps its layout and colours, now set in the story's faces with a light grain and corner marks. Flow waits for the faces to load before it draws the card.
+
 KEYBOARD AND GESTURES
 - The keyboard shortcuts list (press ? or open Settings > Keyboard) now shows every key in Flow, including Shorts, tabs and windows, Back and Forward, and search. On macOS it shows keys the way the Mac menus do, such as ⇧⌘N.
 - Change any shortcut in Settings > Keyboard: click a key and press the new one, add a second key with +, or reset one or all. If the key is already taken, Flow names the command that has it and offers to move it. Your keys are kept in Flow backups.

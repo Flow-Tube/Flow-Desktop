@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw, X } from "lucide-react";
-import { useEffect, useMemo, useRef, type CSSProperties, type PointerEvent } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useRef, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 
 import type { RecapSummary } from "../../../lib/api/recap";
@@ -7,29 +7,20 @@ import { getString } from "../../../lib/i18n/index";
 import { periodLabel as labelOf } from "../../../lib/recap/recapFormat";
 import { storyPageMs } from "../../../lib/recap/storyClock";
 import { storyPages } from "../../../lib/recap/storyPages";
+import { storyStage } from "../../../lib/recap/storyStage";
 import { useStoryTints } from "../../../lib/recap/storyTint";
 import { useRecapPoster } from "../../../lib/recap/useRecapPoster";
 import { useStoryAutoplay } from "../../../lib/recap/useStoryAutoplay";
+import { useStoryTurn } from "../../../lib/recap/useStoryTurn";
 import { IconButton } from "../../ui/IconButton";
-import { StoryBackdrop, useStoryBackdrop } from "./StoryBackdrop";
+import { StoryGate } from "./StoryGate";
+import { STORY_CONTROL, StoryHud, StoryMarks } from "./StoryHud";
 import { StoryPageContent } from "./StoryPageContent";
+import { StoryStage } from "./stages/StoryStage";
 
 /** A press longer than this was holding the page, not asking to step. */
 const HOLD_MS = 250;
 const PREVIOUS_ZONE = 0.3;
-const CONTROL = "hover:bg-[var(--story-raised)] focus-visible:ring-2 focus-visible:ring-primary";
-/**
- * The clock writes `transform` on the bar as the page runs. Tailwind's `scale-x-*` sets the separate
- * `scale` property, which multiplies with it, so a class here would hold the bar at zero for good.
- */
-const EMPTY_BAR: CSSProperties = { transform: "scaleX(0)" };
-/** Inside the story the theme's accent and raised surface take the page's colours. */
-const PAGE_THEME = {
-  "--color-primary": "var(--story-accent)",
-  "--color-on-primary": "var(--story-ground)",
-  "--color-surface-container-high": "var(--story-raised)",
-} as CSSProperties;
-
 interface RecapStoryProps {
   summary: RecapSummary;
   period: string;
@@ -45,18 +36,14 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
   const pages = useMemo(() => storyPages(summary), [summary]);
   const durations = useMemo(() => pages.map((item) => storyPageMs(item.kind)), [pages]);
   const tints = useStoryTints(pages, summary);
-  const backdrop = useStoryBackdrop();
-  const { page, paused, finished, setPaused, setHeld, goTo, replay, progressBar } = useStoryAutoplay(durations, backdrop.onFrame);
+  const { page, paused, finished, running, setPaused, setHeld, goTo, replay, progressBar } = useStoryAutoplay(durations);
   const periodLabel = labelOf(period);
   // Made on opening, so the last page has its card ready by the time it arrives.
   const poster = useRecapPoster(summary, period, periodLabel, tints[tints.length - 1]!);
   const pressedAt = useRef<number | null>(null);
   const dialog = useRef<HTMLDivElement | null>(null);
-  const previousPage = useRef(0);
-  const direction = page >= previousPage.current ? "next" : "prev";
-  useEffect(() => {
-    previousPage.current = page;
-  }, [page]);
+  // The frame follows `page` at once; the stage and the words follow `shown`, behind the gate.
+  const { shown, phase } = useStoryTurn(page);
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -103,8 +90,7 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
     setHeld(false);
   };
 
-  const current = pages[page]!;
-  const playbackLabel = getString(finished ? "recap_story_replay" : paused ? "recap_story_play" : "recap_story_pause");
+  const current = pages[shown]!;
   return createPortal(
     <div
       ref={dialog}
@@ -112,41 +98,26 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
       aria-modal="true"
       aria-label={getString("recap_title")}
       tabIndex={-1}
-      style={{ ...tints[page], backgroundColor: "var(--story-ground)" }}
-      className="fixed inset-0 z-[130] flex flex-col overflow-hidden outline-none transition-colors duration-500 ease-out"
+      style={tints[shown]}
+      data-paused={running ? undefined : ""}
+      className="story-root fixed inset-0 z-[130] flex flex-col overflow-hidden outline-none"
     >
-      <StoryBackdrop seed={page} near={backdrop.near} far={backdrop.far} />
-      <div className="relative flex min-h-0 flex-1 flex-col" style={PAGE_THEME}>
-        <div className="flex gap-1 px-5 pt-2">
-          {pages.map((_, index) => (
-            <button
-              key={index}
-              type="button"
-              aria-label={getString("recap_story_page", index + 1, pages.length)}
-              aria-current={index === page ? "step" : undefined}
-              onClick={() => goTo(index)}
-              className="group/segment flex h-4 flex-1 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <span className="block h-1 w-full overflow-hidden rounded-full bg-[color-mix(in_srgb,var(--color-on-surface)_22%,transparent)] transition-[height] duration-200 ease-out group-hover/segment:h-1.5">
-                {index < page && <span className="block h-full w-full bg-primary" />}
-                {index === page && <div ref={progressBar} className="h-full w-full origin-left bg-primary rtl:origin-right" style={EMPTY_BAR} />}
-              </span>
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center justify-between px-3 py-1">
-          <span className="px-2 text-sm tabular-nums text-on-surface-variant">
-            {getString("recap_story_page", page + 1, pages.length)}
-          </span>
-          <div className="flex items-center gap-1">
-            <IconButton aria-label={playbackLabel} title={playbackLabel} className={CONTROL} onClick={togglePlayback}>
-              {finished ? <RotateCcw className="h-5 w-5" /> : paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
-            </IconButton>
-            <IconButton aria-label={getString("close")} title={getString("close")} className={CONTROL} onClick={onClose}>
-              <X className="h-5 w-5" />
-            </IconButton>
-          </div>
-        </div>
+      <StoryStage stage={storyStage(current.kind)} />
+      <StoryGate phase={phase} />
+      <StoryMarks />
+      <div className="story-theme relative flex min-h-0 flex-1 flex-col">
+        <StoryHud
+          pages={pages}
+          page={page}
+          period={period}
+          periodLabel={periodLabel}
+          paused={paused}
+          finished={finished}
+          progressBar={progressBar}
+          onPage={goTo}
+          onPlayback={togglePlayback}
+          onClose={onClose}
+        />
         <div className="relative min-h-0 flex-1">
           <div
             className="flex h-full cursor-pointer select-none overflow-y-auto px-16 pb-8"
@@ -155,20 +126,20 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
             onPointerLeave={cancelHold}
             onPointerCancel={cancelHold}
           >
-            <div key={page} className={`story-stagger story-page-${direction} m-auto flex w-full max-w-2xl flex-col items-center gap-5 text-center`}>
+            <div key={shown} className="story-turn m-auto w-full max-w-6xl">
               <StoryPageContent page={current} summary={summary} period={period} periodLabel={periodLabel} poster={poster} />
             </div>
           </div>
           {page > 0 && (
-            <div className="absolute start-3 top-1/2 -translate-y-1/2">
-              <IconButton aria-label={getString("recap_story_previous")} className={CONTROL} onClick={() => goTo(page - 1)}>
+            <div className="absolute start-3 top-1/2 z-20 -translate-y-1/2">
+              <IconButton aria-label={getString("recap_story_previous")} className={STORY_CONTROL} onClick={() => goTo(page - 1)}>
                 <ChevronLeft className="h-5 w-5 rtl:-scale-x-100" />
               </IconButton>
             </div>
           )}
           {page < pages.length - 1 && (
-            <div className="absolute end-3 top-1/2 -translate-y-1/2">
-              <IconButton aria-label={getString("recap_story_next")} className={CONTROL} onClick={() => goTo(page + 1)}>
+            <div className="absolute end-3 top-1/2 z-20 -translate-y-1/2">
+              <IconButton aria-label={getString("recap_story_next")} className={STORY_CONTROL} onClick={() => goTo(page + 1)}>
                 <ChevronRight className="h-5 w-5 rtl:-scale-x-100" />
               </IconButton>
             </div>

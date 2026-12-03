@@ -141,6 +141,7 @@ function SavedShow({ show, selection }: { show: ShowGroup; selection: TitleSelec
               if (title) watch(savedPlayRequest(title));
             }}
             menuActions={(episode) => downloadMenuActions(byId.get(episode.id) ?? null, null, actions)}
+            stillPlays
             selection={selection ? { selected: selection.selected, onToggle: (episode) => selection.toggle([episode.id]) } : null}
           />
         </div>
@@ -154,6 +155,7 @@ function SavedShow({ show, selection }: { show: ShowGroup; selection: TitleSelec
 
 /** The Movies & TV part of the Downloads page. */
 export function TitleDownloadsSections({ movies, shows, selection = null }: { movies: SavedTitle[]; shows: ShowGroup[]; selection?: TitleSelection | null }) {
+  const watch = useTitleWatchStore((s) => s.watch);
   const gridStyle = useGridStyle({ density: "dense" });
   const movieBytes = movies.reduce((sum, movie) => sum + movie.sizeBytes, 0);
   const showBytes = shows.reduce((sum, show) => sum + show.bytes, 0);
@@ -170,6 +172,7 @@ export function TitleDownloadsSections({ movies, shows, selection = null }: { mo
                 <TitlePosterCard
                   item={{ kind: "movie", tmdb: movie.tmdbId, title: movie.title, year: movie.year, poster: movie.posterUrl, badge: movie.height ? getString("titles_quality_height", movie.height) : null }}
                   caption={joinIsolated([movie.year ? String(movie.year) : null, formatBytes(movie.sizeBytes), movie.available ? null : getString("titles_download_missing")])}
+                  onOpen={() => watch(savedPlayRequest(movie))}
                 />
               </SelectableRow>
             ))}

@@ -48,6 +48,8 @@ interface TitlePosterCardProps {
   caption?: string | null;
   /** Actions the page adds to the card's menu, such as taking it out of a list. */
   extraActions?: MediaMenuAction[];
+  /** Replaces opening the title's page, such as playing a saved copy; the menu still opens the page. */
+  onOpen?: () => void;
 }
 
 export function TitlePoster({ src, alt, className = "" }: { src: string | null; alt: string; className?: string }) {
@@ -175,7 +177,7 @@ function useCardActions(item: PosterItem, onStatus: () => void): MediaMenuAction
 }
 
 /** A movie or show poster that opens its page, with YouTube cards' hover colour and menu. */
-export function TitlePosterCard({ item, saved = false, progress = 0, caption = null, extraActions }: TitlePosterCardProps) {
+export function TitlePosterCard({ item, saved = false, progress = 0, caption = null, extraActions, onOpen }: TitlePosterCardProps) {
   const meta = joinIsolated([item.year ? String(item.year) : null, getString(item.kind === "movie" ? "titles_kind_movie" : "titles_kind_tv")]);
   const [hovered, setHovered] = useState(false);
   const [primed, setPrimed] = useState(false);
@@ -219,6 +221,14 @@ export function TitlePosterCard({ item, saved = false, progress = 0, caption = n
       <ColorWash active={hovered || anchor !== null} color={color} alpha={0.2} />
       <Link
         to={titlePath(item.kind, item.tmdb)}
+        onClick={
+          onOpen
+            ? (event) => {
+                event.preventDefault();
+                onOpen();
+              }
+            : undefined
+        }
         className="flex min-w-0 flex-col gap-2 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <div className="relative">

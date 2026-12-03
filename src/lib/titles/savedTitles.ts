@@ -47,6 +47,12 @@ export function savedSeasons(episodes: SavedTitle[]): SavedSeason[] {
     .map(([season, list]) => ({ season, episodes: [...list].sort((a, b) => (a.episode ?? 0) - (b.episode ?? 0)) }));
 }
 
+/** The first saved episode not yet watched, in watching order; the first one once all are. */
+export function nextSavedEpisode(episodes: SavedTitle[], watched: ReadonlySet<string>): SavedTitle | null {
+  const ordered = savedSeasons(episodes).flatMap((season) => season.episodes);
+  return ordered.find((episode) => !watched.has(episode.mediaId)) ?? ordered[0] ?? null;
+}
+
 /** What plays a saved movie or episode, from the saved row alone, so it starts without the network. */
 export function savedPlayRequest(saved: SavedTitle): WatchRequest {
   if (saved.kind === "movie") {

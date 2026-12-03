@@ -46,6 +46,8 @@ interface EpisodeListProps {
   menuActions?: (episode: Episode) => MediaMenuAction[];
   /** An episode a link pointed at: scrolled to and outlined. */
   focusId?: string | null;
+  /** The still plays the episode too, where playing is what a row is for. */
+  stillPlays?: boolean;
   /** Rows become check boxes, as in the Downloads page's Select. */
   selection?: { selected: ReadonlySet<string>; onToggle: (episode: Episode) => void } | null;
 }
@@ -53,7 +55,7 @@ interface EpisodeListProps {
 const ROUND_BUTTON =
   "grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
-export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction, menuActions, focusId = null, selection = null }: EpisodeListProps) {
+export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction, menuActions, focusId = null, stillPlays = false, selection = null }: EpisodeListProps) {
   const focusRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
     focusRef.current?.scrollIntoView({ block: "center" });
@@ -77,7 +79,19 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
         // While selecting, the row's buttons give way to the check mark at its end.
         const row = (
           <div className={`surface-panel flex items-start gap-4 rounded-2xl p-3 ${selection ? "pe-12" : ""} ${episode.id === focusId ? "ring-2 ring-primary" : ""}`}>
-            <Still src={episode.still} percent={progress.get(episode.id) ?? 0} hidden={hidden} />
+            {stillPlays && !selection ? (
+              <button
+                type="button"
+                tabIndex={-1}
+                aria-hidden="true"
+                onClick={() => onPlay(episode)}
+                className="shrink-0 rounded-xl transition-opacity duration-200 ease-out hover:opacity-90"
+              >
+                <Still src={episode.still} percent={progress.get(episode.id) ?? 0} hidden={hidden} />
+              </button>
+            ) : (
+              <Still src={episode.still} percent={progress.get(episode.id) ?? 0} hidden={hidden} />
+            )}
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-chrome-neutral-100">
                 <span className="tabular-nums text-chrome-neutral-400">{episode.number}. </span>

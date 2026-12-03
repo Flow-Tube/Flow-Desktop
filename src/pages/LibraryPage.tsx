@@ -11,7 +11,10 @@ import { historyVideoToSong, type HistoryVideo } from "../lib/useHistory";
 import { progressPercent } from "../lib/titles/continueCard";
 import { useTitlesEnabled } from "../lib/titles/useTitlesEnabled";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
-import { useTitlesStore } from "../store/useTitlesStore";
+import { titleKey, useTitlesStore, watchedIds } from "../store/useTitlesStore";
+import { useTitleWatchStore } from "../store/useTitleWatchStore";
+import { nextSavedEpisode, savedPlayRequest } from "../lib/titles/savedTitles";
+import type { SavedTitle } from "../lib/api/titleDownloads";
 import type { TrackStatus } from "../lib/api/titleTracker";
 import {
   albumDetailPath,
@@ -196,19 +199,32 @@ function TitlesWatchlistShelf() {
   );
 }
 
-/** Saved movies and shows, newest first, while Movies & TV is on. */
+/** A saved show plays the first saved episode not watched yet. */
+async function playSavedShow(tmdb: number, saved: SavedTitle[]) {
+  await useTitlesStore.getState().loadProgress("tv", tmdb).catch(() => undefined);
+  const next = nextSavedEpisode(saved, watchedIds(useTitlesStore.getState().progress[titleKey("tv", tmdb)]));
+  if (next) useTitleWatchStore.getState().watch(savedPlayRequest(next));
+}
+
+/** Saved movies and shows, newest first, while Movies & TV is on; a card plays what was saved. */
 function TitleDownloadsShelf() {
+  const navigate = useNavigate();
   const { movies, shows } = useSavedTitleGroups("");
+  const watch = useTitleWatchStore((s) => s.watch);
   const items = [
     ...movies.map((movie) => ({
       key: movie.mediaId,
       item: { kind: "movie" as const, tmdb: movie.tmdbId, title: movie.title, year: movie.year, poster: movie.posterUrl },
       caption: joinIsolated([movie.height ? getString("titles_quality_height", movie.height) : null, formatBytes(movie.sizeBytes)]),
+      onOpen: () => watch(savedPlayRequest(movie)),
+      extraActions: undefined,
     })),
     ...shows.map((show) => ({
       key: `tv:${show.tmdb}`,
       item: { kind: "tv" as const, tmdb: show.tmdb, title: show.title, year: show.year, poster: show.poster },
       caption: joinIsolated([getPlural("titles_episodes_count", show.episodes), formatBytes(show.bytes)]),
+      onOpen: () => void playSavedShow(show.tmdb, show.saved),
+      extraActions: [{ id: "saved-episodes", label: getString("titles_saved_episodes"), icon: <HardDriveDownload size={18} />, group: "go" as const, onSelect: () => navigate("/downloads") }],
     })),
   ];
   return (
@@ -219,9 +235,9 @@ function TitleDownloadsShelf() {
       isEmpty={items.length === 0}
       emptyLabel={getString("library_title_downloads_empty")}
     >
-      {items.map(({ key, item, caption }) => (
+      {items.map(({ key, item, caption, onOpen, extraActions }) => (
         <div key={key} className="w-[150px] shrink-0 md:w-[176px]">
-          <TitlePosterCard item={item} caption={caption} />
+          <TitlePosterCard item={item} caption={caption} onOpen={onOpen} extraActions={extraActions} />
         </div>
       ))}
     </LibraryShelf>

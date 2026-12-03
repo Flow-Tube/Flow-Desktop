@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SavedTitle } from "../api/titleDownloads";
-import { savedEpisode, savedPlayRequest, savedSeasons } from "./savedTitles";
+import { nextSavedEpisode, savedEpisode, savedPlayRequest, savedSeasons } from "./savedTitles";
 
 const saved = (over: Partial<SavedTitle>): SavedTitle => ({
   mediaId: "title:e2316:1:1",
@@ -51,6 +51,13 @@ describe("saved titles", () => {
       [1, ["a", "c"]],
       [2, ["b"]],
     ]);
+  });
+
+  it("picks the first saved episode not watched yet", () => {
+    const list = [saved({ mediaId: "s1e2", season: 1, episode: 2 }), saved({ mediaId: "s1e1", season: 1, episode: 1 })];
+    expect(nextSavedEpisode(list, new Set(["s1e1"]))?.mediaId).toBe("s1e2");
+    expect(nextSavedEpisode(list, new Set(["s1e1", "s1e2"]))?.mediaId).toBe("s1e1");
+    expect(nextSavedEpisode([], new Set())).toBeNull();
   });
 
   it("plays a movie or an episode without asking TMDB", () => {

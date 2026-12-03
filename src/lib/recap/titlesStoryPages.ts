@@ -59,3 +59,20 @@ export function titlesScenes(recap: TitlesRecap): TitlesScene[] {
 }
 
 export const titlesSceneStage = (scene: TitlesScene): StoryStageKind => (scene === "anime" || scene === "animeTop" ? "anime" : "cinema");
+
+/** The artwork a cinema scene is lit by: the feature's backdrop where it has one, else its poster. */
+export function titlesSceneArt(scene: TitlesScene, recap: TitlesRecap): string | null {
+  const feature = recap.feature ? (recap.feature.backdrop ?? recap.feature.title.image) : null;
+  switch (scene) {
+    case "opening":
+    case "feature":
+    case "wrap":
+      return feature;
+    case "binge":
+      return recap.binge?.show.image ?? null;
+    case "scenes":
+      return recap.last?.title.image ?? null;
+    default:
+      return null;
+  }
+}

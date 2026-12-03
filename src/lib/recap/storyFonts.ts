@@ -1,5 +1,5 @@
 /** Every face the story and its card draw with, as `document.fonts` names them. */
-const STORY_FONTS = ['600 1em "Barlow Condensed"', '700 1em "Barlow Condensed"', '400 1em "JetBrains Mono"', '500 1em "JetBrains Mono"'];
+const STORY_FONTS = ['600 1em "Barlow Condensed"', '700 1em "Barlow Condensed"', '400 1em "JetBrains Mono"', '500 1em "JetBrains Mono"', '400 1em "Instrument Serif"', 'italic 400 1em "Instrument Serif"'];
 
 let loading: Promise<void> | null = null;
 

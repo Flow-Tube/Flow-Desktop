@@ -64,7 +64,9 @@ function Feature({ feature }: { feature: NonNullable<TitlesRecap["feature"]> }) 
       </Reveal>
       <Column>
         <Label delay={140}>{getString("titles_story_feature")}</Label>
-        <Headline delay={220} size="xl" name>{title.name}</Headline>
+        <Headline delay={220} size="xl" name>
+          <span className="story-serif">{title.name}</span>
+        </Headline>
         {director && <Body delay={320}>{getString("titles_story_directed", director)}</Body>}
         <Rule delay={400} className="w-full max-w-lg" />
         <div className="flex flex-wrap gap-4">
@@ -82,7 +84,9 @@ function Binge({ binge }: { binge: NonNullable<TitlesRecap["binge"]> }) {
       <Column>
         <Label delay={140}>{getString("titles_recap_binge")}</Label>
         <Figure delay={220} size="hero">{getPlural("titles_story_episodes", binge.episodes)}</Figure>
-        <Headline delay={320} name>{binge.show.name}</Headline>
+        <Headline delay={320} name>
+          <span className="story-serif">{binge.show.name}</span>
+        </Headline>
         <Body delay={420}>{getString("titles_story_binge_day", dayLabel(binge.day))}</Body>
       </Column>
       <Reveal delay={260} className="justify-self-center">
@@ -286,7 +290,9 @@ function Moment({ moment, label, delay }: { moment: TitlesMoment; label: string;
       </Reveal>
       <div className="flex min-w-0 flex-col gap-1.5">
         <Label delay={delay + 40}>{label}</Label>
-        <Headline delay={delay + 80} size="m" name>{moment.title.name}</Headline>
+        <Headline delay={delay + 80} size="m" name>
+          <span className="story-serif">{moment.title.name}</span>
+        </Headline>
         <Body delay={delay + 120}>{joinIsolated([episodeLabel(moment), dateLabel(moment.at)].filter(Boolean), " · ")}</Body>
       </div>
     </div>

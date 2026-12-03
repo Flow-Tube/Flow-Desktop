@@ -15,6 +15,7 @@ const VENDORED = [
   ["Anime-IDs (Kometa-Team), bundled anime episode map", "", "MIT"],
   ["Barlow Condensed font", "", "OFL-1.1"],
   ["JetBrains Mono font", "", "OFL-1.1"],
+  ["Instrument Serif font", "", "OFL-1.1"],
 ];
 
 function run(command, args) {

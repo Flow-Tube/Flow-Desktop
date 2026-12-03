@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TitlesRecap, TitlesRanked } from "../api/titles";
-import { animeCounts, titlesScenes, titlesSceneStage } from "./titlesStoryPages";
+import { animeCounts, titlesSceneArt, titlesScenes, titlesSceneStage } from "./titlesStoryPages";
 
 const row = (name: string, count = 1): TitlesRanked => ({ id: `title:m${name.length}`, name, image: null, count, value: null });
 
@@ -97,5 +97,15 @@ describe("animeCounts", () => {
   it("gives anime scenes their own stage", () => {
     expect(titlesSceneStage("animeTop")).toBe("anime");
     expect(titlesSceneStage("feature")).toBe("cinema");
+  });
+});
+
+describe("titlesSceneArt", () => {
+  it("lights the feature's scenes with its backdrop, else its poster", () => {
+    const withBackdrop = { ...full, feature: { ...full.feature!, backdrop: "backdrop.jpg", title: { ...full.feature!.title, image: "poster.jpg" } } };
+    expect(titlesSceneArt("opening", withBackdrop)).toBe("backdrop.jpg");
+    expect(titlesSceneArt("wrap", { ...withBackdrop, feature: { ...withBackdrop.feature, backdrop: null } })).toBe("poster.jpg");
+    expect(titlesSceneArt("genres", withBackdrop)).toBeNull();
+    expect(titlesSceneArt("feature", quiet)).toBeNull();
   });
 });

@@ -12,18 +12,23 @@
 //! only public way to move the system volume; the view is in the window only while a swipe is
 //! under way, because while it is there the system's own volume pop-up is suppressed.
 //!
+//! And the app leaving the foreground: Picture in Picture can only be started while the app is still in
+//! front, so the page is told the moment the app is about to resign, whether it then really left, and
+//! when it is back (`register_auto_pip`).
+//!
 //! And the audio session: WebKit offers Picture in Picture for a web view's video only while the app's
 //! session category is `playback`, and nothing else in the app sets it (`configure_audio_session`).
 //!
 //! Only compiled for iOS, and only from src-tauri/src/ (see ios-immersive.py).
 
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
+use std::sync::{Once, OnceLock};
 use std::time::Duration;
 
 use objc2::rc::{Allocated, Retained};
-use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
+use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
 use objc2::{class, ffi, msg_send, sel};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 /// What the controller answers. Written on the main thread, read by UIKit on the main thread.
 static HIDE: AtomicBool = AtomicBool::new(false);
@@ -345,4 +350,90 @@ fn set_playback_audio_session() {
 #[tauri::command]
 pub fn configure_audio_session(app: AppHandle) {
     let _ = app.run_on_main_thread(set_playback_audio_session);
+}
+
+/// Where the lifecycle notifications find the web view to tell.
+static AUTO_PIP_APP: OnceLock<AppHandle> = OnceLock::new();
+static LIFECYCLE_OBSERVER: Once = Once::new();
+
+/// Runs a page-side handler in every web view. Script run by the app itself through the web view is
+/// treated by WebKit as a user gesture, which starting Picture in Picture needs.
+fn tell_pages(script: &str) {
+    let Some(app) = AUTO_PIP_APP.get() else {
+        return;
+    };
+    for window in app.webview_windows().values() {
+        let _ = window.eval(script);
+    }
+}
+
+/// The app is about to stop being the active one: a swipe up to the Home Screen, the app switcher, a
+/// call, but also Control Center or the notification shade. Picture in Picture cannot be started once
+/// the app is in the background, so this is the moment to start it; the next two tell the page whether
+/// the app really left or only paused.
+extern "C-unwind" fn app_will_resign_active(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+    tell_pages("window.__flowAutoPip && window.__flowAutoPip()");
+}
+
+/// The app really went to the background (not a Control Center peek).
+extern "C-unwind" fn app_did_enter_background(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+    tell_pages("window.__flowAutoPipBackground && window.__flowAutoPipBackground()");
+}
+
+/// The app is the active one again.
+extern "C-unwind" fn app_did_become_active(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+    tell_pages("window.__flowAutoPipActive && window.__flowAutoPipActive()");
+}
+
+fn register_lifecycle_observer() {
+    LIFECYCLE_OBSERVER.call_once(|| {
+        // SAFETY: UIKit/Foundation calls on the main thread. The observer object is deliberately never
+        // released: it has to outlive the app's use of the notification centre.
+        unsafe {
+            let Some(mut builder) = ClassBuilder::new(c"FlowLifecycleObserver", class!(NSObject)) else {
+                return;
+            };
+            builder.add_method(
+                sel!(flowAppWillResignActive:),
+                app_will_resign_active as extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject),
+            );
+            builder.add_method(
+                sel!(flowAppDidEnterBackground:),
+                app_did_enter_background as extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject),
+            );
+            builder.add_method(
+                sel!(flowAppDidBecomeActive:),
+                app_did_become_active as extern "C-unwind" fn(&AnyObject, Sel, *mut AnyObject),
+            );
+            let class = builder.register();
+            let allocated: Allocated<AnyObject> = msg_send![class, alloc];
+            let created: Option<Retained<AnyObject>> = msg_send![allocated, init];
+            let Some(observer) = created else {
+                return;
+            };
+            let observer = Retained::into_raw(observer);
+            let center: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
+            for (name, selector) in [
+                (c"UIApplicationWillResignActiveNotification", sel!(flowAppWillResignActive:)),
+                (c"UIApplicationDidEnterBackgroundNotification", sel!(flowAppDidEnterBackground:)),
+                (c"UIApplicationDidBecomeActiveNotification", sel!(flowAppDidBecomeActive:)),
+            ] {
+                let name: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: name.as_ptr()];
+                let _: () = msg_send![
+                    center,
+                    addObserver: observer,
+                    selector: selector,
+                    name: name,
+                    object: std::ptr::null_mut::<AnyObject>()
+                ];
+            }
+        }
+    });
+}
+
+/// Starts telling the page when the app is about to leave the foreground, has left it, and is back.
+#[tauri::command]
+pub fn register_auto_pip(app: AppHandle) {
+    let _ = AUTO_PIP_APP.set(app.clone());
+    let _ = app.run_on_main_thread(register_lifecycle_observer);
 }

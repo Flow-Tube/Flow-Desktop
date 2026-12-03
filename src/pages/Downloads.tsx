@@ -45,6 +45,7 @@ import { useGridStyle } from "../lib/useGridColumns";
 import { useTitlesEnabled } from "../lib/titles/useTitlesEnabled";
 import { useTitleDownloadsStore } from "../store/useTitleDownloadsStore";
 import { TitleDownloadsSections, useSavedTitleGroups } from "../components/titles/downloads/TitleDownloadsSections";
+import { useTitleDownloadActions } from "../lib/titles/useTitleDownloadState";
 
 type DownloadsFilter = "all" | "videos" | "music" | "titles" | "playlists" | "albums";
 
@@ -119,9 +120,11 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
     (!musicEnabled && (chosenFilter === "music" || chosenFilter === "albums")) || (!titlesEnabled && chosenFilter === "titles") ? "all" : chosenFilter;
   const savedTitles = useTitleDownloadsStore((state) => state.saved);
   const removeTitles = useTitleDownloadsStore((state) => state.remove);
+  const titleActions = useTitleDownloadActions();
   const [sort, setSort] = useState<DownloadSort>(loadDownloadSort);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedTitles, setSelectedTitles] = useState<Set<string>>(new Set());
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   const filters = useMemo(
@@ -251,15 +254,29 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
     });
   };
 
+  const toggleTitles = (mediaIds: string[]) => {
+    setSelectedTitles((current) => {
+      const next = new Set(current);
+      for (const id of mediaIds) {
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  };
+
   const stopSelecting = () => {
     setSelecting(false);
     setSelectedIds(new Set());
+    setSelectedTitles(new Set());
   };
 
+  const selectedCount = selectedIds.size + selectedTitles.size;
+
   const deleteSelected = () => {
-    const ids = Array.from(selectedIds);
-    if (ids.length === 0) return;
-    removeWithUndo(ids);
+    if (selectedCount === 0) return;
+    if (selectedIds.size > 0) removeWithUndo(Array.from(selectedIds));
+    if (selectedTitles.size > 0) titleActions.remove(Array.from(selectedTitles));
     stopSelecting();
   };
 
@@ -299,10 +316,10 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
                   type="button"
                   variant="destructive"
                   onClick={deleteSelected}
-                  disabled={selectedIds.size === 0}
+                  disabled={selectedCount === 0}
                 >
                   <Trash2 size={16} />
-                  {getString("downloads_delete_selected", selectedIds.size)}
+                  {getString("downloads_delete_selected", selectedCount)}
                 </Button>
                 <Button type="button" variant="ghost" onClick={stopSelecting}>
                   {getString("downloads_cancel_selection")}
@@ -314,7 +331,7 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
                   type="button"
                   variant="secondary"
                   onClick={() => setSelecting(true)}
-                  disabled={loading || standaloneRecordCount === 0}
+                  disabled={loading || standaloneRecordCount + titleCount === 0}
                 >
                   <ListChecks size={16} />
                   {getString("downloads_select")}
@@ -436,7 +453,13 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
               </section>
             ) : null}
 
-            {showTitles ? <TitleDownloadsSections movies={titleGroups.movies} shows={titleGroups.shows} /> : null}
+            {showTitles ? (
+              <TitleDownloadsSections
+                movies={titleGroups.movies}
+                shows={titleGroups.shows}
+                selection={selecting ? { selected: selectedTitles, toggle: toggleTitles } : null}
+              />
+            ) : null}
 
             {showPlaylists ? (
               <section className="min-w-0">

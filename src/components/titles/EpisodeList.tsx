@@ -9,6 +9,7 @@ import { useImageFallback } from "../../lib/useImageFallback";
 import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { MediaMenu, type MediaMenuAction } from "../ui/MediaMenu";
 import { useSpoilerGuard } from "../../lib/titles/spoilers";
+import { SelectableRow } from "../common/SelectableRow";
 import { SpoilerCover, SpoilerText } from "./Spoiler";
 
 function Still({ src, percent, hidden }: { src: string | null; percent: number; hidden: boolean }) {
@@ -45,12 +46,14 @@ interface EpisodeListProps {
   menuActions?: (episode: Episode) => MediaMenuAction[];
   /** An episode a link pointed at: scrolled to and outlined. */
   focusId?: string | null;
+  /** Rows become check boxes, as in the Downloads page's Select. */
+  selection?: { selected: ReadonlySet<string>; onToggle: (episode: Episode) => void } | null;
 }
 
 const ROUND_BUTTON =
   "grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
 
-export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction, menuActions, focusId = null }: EpisodeListProps) {
+export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, extraAction, menuActions, focusId = null, selection = null }: EpisodeListProps) {
   const focusRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
     focusRef.current?.scrollIntoView({ block: "center" });
@@ -71,12 +74,9 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
           formatAirDate(episode.airDate),
           episode.runtimeMin ? getString("titles_runtime_minutes", episode.runtimeMin) : null,
         ]);
-        return (
-          <li
-            key={episode.id}
-            ref={episode.id === focusId ? focusRef : undefined}
-            className={`surface-panel flex items-start gap-4 rounded-2xl p-3 ${episode.id === focusId ? "ring-2 ring-primary" : ""}`}
-          >
+        // While selecting, the row's buttons give way to the check mark at its end.
+        const row = (
+          <div className={`surface-panel flex items-start gap-4 rounded-2xl p-3 ${selection ? "pe-12" : ""} ${episode.id === focusId ? "ring-2 ring-primary" : ""}`}>
             <Still src={episode.still} percent={progress.get(episode.id) ?? 0} hidden={hidden} />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-chrome-neutral-100">
@@ -96,38 +96,53 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
                 </SpoilerText>
               ) : null}
             </div>
-            {extraAction?.(episode)}
-            <button
-              type="button"
-              aria-label={getString("titles_play_episode", episode.number)}
-              title={getString("titles_play")}
-              onClick={() => onPlay(episode)}
-              className={ROUND_BUTTON}
-            >
-              <Play className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              aria-pressed={done}
-              aria-label={getString(done ? "titles_mark_unwatched" : "titles_mark_watched")}
-              title={getString(done ? "titles_mark_unwatched" : "titles_mark_watched")}
-              onClick={() => onToggle(episode)}
-              className={ROUND_BUTTON}
-            >
-              {done ? <CircleCheck className="h-5 w-5 text-primary" /> : <Circle className="h-5 w-5" />}
-            </button>
-            {menuActions ? (
-              <button
-                type="button"
-                aria-label={getString("titles_episode_options", episode.number)}
-                aria-haspopup="menu"
-                aria-expanded={menu?.episode.id === episode.id}
-                onClick={(event) => openMenu(event, episode)}
-                className={ROUND_BUTTON}
-              >
-                <MoreVertical className="h-5 w-5" />
-              </button>
-            ) : null}
+            {selection ? null : (
+              <>
+                {extraAction?.(episode)}
+                <button
+                  type="button"
+                  aria-label={getString("titles_play_episode", episode.number)}
+                  title={getString("titles_play")}
+                  onClick={() => onPlay(episode)}
+                  className={ROUND_BUTTON}
+                >
+                  <Play className="h-5 w-5" />
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={done}
+                  aria-label={getString(done ? "titles_mark_unwatched" : "titles_mark_watched")}
+                  title={getString(done ? "titles_mark_unwatched" : "titles_mark_watched")}
+                  onClick={() => onToggle(episode)}
+                  className={ROUND_BUTTON}
+                >
+                  {done ? <CircleCheck className="h-5 w-5 text-primary" /> : <Circle className="h-5 w-5" />}
+                </button>
+                {menuActions ? (
+                  <button
+                    type="button"
+                    aria-label={getString("titles_episode_options", episode.number)}
+                    aria-haspopup="menu"
+                    aria-expanded={menu?.episode.id === episode.id}
+                    onClick={(event) => openMenu(event, episode)}
+                    className={ROUND_BUTTON}
+                  >
+                    <MoreVertical className="h-5 w-5" />
+                  </button>
+                ) : null}
+              </>
+            )}
+          </div>
+        );
+        return (
+          <li key={episode.id} ref={episode.id === focusId ? focusRef : undefined}>
+            {selection ? (
+              <SelectableRow selecting selected={selection.selected.has(episode.id)} onToggle={() => selection.onToggle(episode)}>
+                {row}
+              </SelectableRow>
+            ) : (
+              row
+            )}
           </li>
         );
       })}

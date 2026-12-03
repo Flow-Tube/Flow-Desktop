@@ -4535,6 +4535,8 @@
   "titles_download_cancel": "Cancel download",
   "titles_download_reveal": "Show in folder",
   "titles_download_delete": "Delete download",
+  "titles_download_delete_show": "Delete all saved episodes",
+  "titles_show_options": "Show options",
   "titles_download_left": "%s left",
   "titles_download_missing": "File missing",
   "titles_download_in_downloads": "Downloading. Follow it in the downloads dock.",

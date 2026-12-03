@@ -5,11 +5,14 @@
 */
 
 /** Finger travel, in pixels, that counts as a whole swipe. */
-export const SWIPE_FULL_PX = 480;
-/** The share of a whole swipe that navigates on lift (120 px). */
+export const SWIPE_FULL_PX = 720;
+/** The share of a whole swipe that navigates on lift (180 px). At 120 px it went back too easily. */
 export const SWIPE_LINE = 0.25;
-/** How much the lift speed, in whole swipes per second, adds to the distance. */
-export const SWIPE_SPEED_WEIGHT = 0.05;
+/**
+ * How much the lift speed, in whole swipes per second, adds to the distance. Below Gecko's 0.05
+ * so that only a quick flick, not a medium-speed short swipe, goes back.
+ */
+export const SWIPE_SPEED_WEIGHT = 0.03;
 /** Momentum events shrink steadily; this many shrinking events in a row means the fingers lifted. */
 const DECAY_RUN = 3;
 const DECAY_MIN = 0.75;

@@ -1,3 +1,5 @@
+import { BookOpen } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
 import type { RankedItem } from "../../lib/api/recap";
@@ -5,9 +7,11 @@ import type { TitlesMoment, TitlesRanked, TitlesRecap } from "../../lib/api/titl
 import { APP_LOCALE, getPlural, getString } from "../../lib/i18n/index";
 import { dateLabel, dayLabel, deltaLabel, scopeOf, shortMonthLabel, spentTimeLabel } from "../../lib/recap/recapFormat";
 import { titleIdPath } from "../../lib/titles/paths";
+import { Button } from "../ui/Button";
 import { Figure, RecapCard } from "./RecapCard";
 import { RankRows } from "./RankRows";
 import { CalendarCard, ClockCard, TimeCard, WeekdayCard } from "./RecapOverviewCards";
+import { TitlesStory } from "./story/TitlesStory";
 
 const THIRD = "col-span-12 md:col-span-6 lg:col-span-4";
 
@@ -68,7 +72,7 @@ function Ranking({
   );
 }
 
-function OverviewCard({ recap, period }: { recap: TitlesRecap; period: string }) {
+function OverviewCard({ recap, period, action }: { recap: TitlesRecap; period: string; action?: ReactNode }) {
   const { activity, previousTotalMs } = recap;
   // Watched anywhere, not only in Flow, so the card says time watching.
   const change = previousTotalMs ? deltaLabel(activity.totalMs, previousTotalMs) : getString("titles_recap_time");
@@ -85,6 +89,7 @@ function OverviewCard({ recap, period }: { recap: TitlesRecap; period: string })
             <Figure value={shortMonthLabel(recap.busiestMonth[0])} label={getString("titles_recap_busiest_month")} />
           )}
         </div>
+        {action}
       </div>
     </RecapCard>
   );
@@ -146,10 +151,23 @@ function RatingsCards({ recap }: { recap: TitlesRecap }) {
 /** Movies & TV for one period, drawn with Recap's own cards. */
 export function TitlesRecapCards({ recap, period }: { recap: TitlesRecap; period: string }) {
   const { activity } = recap;
+  const [storyOpen, setStoryOpen] = useState(false);
   const titles = (row: TitlesRanked) => getPlural("titles_recap_titles", row.count);
   return (
     <>
-      <OverviewCard recap={recap} period={period} />
+      <OverviewCard
+        recap={recap}
+        period={period}
+        action={
+          scopeOf(period) !== "all" && (
+            <Button variant="primary" size="md" onClick={() => setStoryOpen(true)}>
+              <BookOpen size={16} />
+              {getString("recap_play_story")}
+            </Button>
+          )
+        }
+      />
+      {storyOpen && <TitlesStory recap={recap} period={period} onClose={() => setStoryOpen(false)} />}
       <TimeCard period={period} activity={activity} span="col-span-12 lg:col-span-8" />
       <MomentsCard recap={recap} />
       <ClockCard activity={activity} />

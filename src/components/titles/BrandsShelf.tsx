@@ -24,10 +24,11 @@ function BrandCard({ brand }: { brand: Brand }) {
       </Link>
     );
   }
+  // A tall logo overflowed: with an auto row, a percentage height has nothing to resolve against.
   return (
-    <Link to={to} aria-label={brand.name} title={brand.name} className={`${CARD} surface-panel p-8 hover:bg-surface-row-hover`}>
+    <Link to={to} aria-label={brand.name} title={brand.name} className={`${CARD} surface-panel grid-rows-[minmax(0,1fr)] p-8 hover:bg-surface-row-hover`}>
       {src ? (
-        <img src={src} alt="" loading="lazy" decoding="async" onError={onError} className="logo-ink max-h-full max-w-full object-contain" />
+        <img src={src} alt="" loading="lazy" decoding="async" onError={onError} className="logo-ink h-full w-full object-contain" />
       ) : (
         <span dir="auto" className="text-lg font-bold text-chrome-neutral-100">
           {brand.name}

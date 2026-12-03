@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
+import { useUiStore } from "../store/useUiStore";
 
 /**
  * iOS's own Picture in Picture, driven through WebKit's presentation modes. The system provides the
@@ -120,4 +121,86 @@ export function exitNativePip(video: HTMLVideoElement) {
   } catch {
     // Already back, or never left.
   }
+}
+
+/** Sends the video to Picture in Picture, never back: for callers that must not toggle. */
+export function enterNativePip(video: HTMLVideoElement): NativePipResult {
+  if (nativePipActive(video)) return { ok: true, action: "entered" };
+  return toggleNativePip(video);
+}
+
+// ---- Picture in Picture when the app is left ------------------------------------------------------
+//
+// Swiping up to the Home Screen starts PiP by itself only for native fullscreen video, and this app's
+// fullscreen is a layout of its own. So the app side (ios_chrome.rs) runs `window.__flowAutoPip` the
+// moment the app is about to leave the foreground, while PiP can still be started, and the handler
+// below starts it for the video that is playing. WebKit only starts PiP from a user gesture; script the
+// app runs through the web view is treated as one, which this relies on, and when it does not hold,
+// the next time the app is opened says so rather than leaving a swipe that silently did nothing.
+
+/** The one video in the player. */
+function playerVideo(): HTMLVideoElement | null {
+  return document.querySelector<HTMLVideoElement>("#flow-player-root video");
+}
+
+type AutoPipAttempt = { at: number; diagnosis: string; entered: boolean };
+let lastAutoPipAttempt: AutoPipAttempt | null = null;
+/** Whether the app really went to the background since the last attempt, not just paused for Control Center. */
+let leftForBackground = false;
+
+function autoPipOnLeave() {
+  const video = playerVideo();
+  // Only for a video that is playing and showing, and not one that is already floating.
+  if (!video || video.paused || video.ended || video.readyState < 2 || nativePipActive(video)) return;
+  const attempt: AutoPipAttempt = { at: Date.now(), diagnosis: "", entered: false };
+  lastAutoPipAttempt = attempt;
+  leftForBackground = false;
+  video.addEventListener(
+    "webkitpresentationmodechanged",
+    () => {
+      if (nativePipActive(video)) attempt.entered = true;
+    },
+    { once: false },
+  );
+  const result = enterNativePip(video);
+  attempt.diagnosis = result.ok ? nativePipDiagnosis(video) : result.reason;
+}
+
+/**
+ * Control Center and the notification shade also make the app resign, and starting PiP for those
+ * would leave a floating window over an app that was never left. When the app is active again
+ * without having gone to the background, the window is sent back into the page.
+ */
+function autoPipOnActive() {
+  const video = playerVideo();
+  if (lastAutoPipAttempt && video && !leftForBackground && nativePipActive(video)) exitNativePip(video);
+  leftForBackground = false;
+}
+
+if (ON_IOS) {
+  const hooks = window as unknown as {
+    __flowAutoPip?: () => void;
+    __flowAutoPipBackground?: () => void;
+    __flowAutoPipActive?: () => void;
+  };
+  hooks.__flowAutoPip = autoPipOnLeave;
+  hooks.__flowAutoPipBackground = () => {
+    leftForBackground = true;
+  };
+  hooks.__flowAutoPipActive = autoPipOnActive;
+  invoke("register_auto_pip").catch(() => {
+    // Only iOS builds carry this command.
+  });
+  // When the app is opened again, say so if the last swipe away was meant to start PiP and did not.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    const attempt = lastAutoPipAttempt;
+    lastAutoPipAttempt = null;
+    if (!attempt || attempt.entered || Date.now() - attempt.at > 10 * 60 * 1000) return;
+    useUiStore.getState().showToast({
+      variant: "error",
+      message: `Picture in picture did not start when leaving the app: ${attempt.diagnosis}`,
+      durationMs: 15000,
+    });
+  });
 }

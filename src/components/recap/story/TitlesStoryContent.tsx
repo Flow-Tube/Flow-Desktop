@@ -6,7 +6,9 @@ import { dateLabel, dayLabel, deltaLabel, hourLabel, scopeOf, shortMonthLabel, s
 import type { TitlesScene } from "../../../lib/recap/titlesStoryPages";
 import { CalendarChart } from "../charts/CalendarChart";
 import { ClockChart } from "../charts/ClockChart";
+import type { PosterHandle } from "../../../lib/recap/useRecapPoster";
 import { Artwork, Portrait } from "./StoryArtwork";
+import { StoryPosterPage } from "./StoryPosterPage";
 import { Body, Column, Figure, Headline, Label, Reveal, Rule, Split, StoryChip, StoryTile } from "./StoryType";
 
 const LIST = 5;
@@ -365,23 +367,15 @@ function Critics({ recap }: { recap: TitlesRecap }) {
   );
 }
 
-function Wrap({ periodLabel }: { periodLabel: string }) {
-  return (
-    <Column centered>
-      <Label delay={140}>{periodLabel}</Label>
-      <Headline delay={200} size="hero">{getString("titles_story_wrap")}</Headline>
-    </Column>
-  );
-}
-
 interface TitlesStoryContentProps {
   scene: TitlesScene;
   recap: TitlesRecap;
   period: string;
   periodLabel: string;
+  poster: PosterHandle;
 }
 
-export function TitlesStoryContent({ scene, recap, period, periodLabel }: TitlesStoryContentProps) {
+export function TitlesStoryContent({ scene, recap, period, periodLabel, poster }: TitlesStoryContentProps) {
   switch (scene) {
     case "opening":
       return <Opening recap={recap} periodLabel={periodLabel} />;
@@ -410,6 +404,6 @@ export function TitlesStoryContent({ scene, recap, period, periodLabel }: Titles
     case "critics":
       return <Critics recap={recap} />;
     case "wrap":
-      return <Wrap periodLabel={periodLabel} />;
+      return <StoryPosterPage periodLabel={periodLabel} poster={poster} headline={getString("titles_story_wrap")} />;
   }
 }

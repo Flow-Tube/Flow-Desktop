@@ -6,6 +6,7 @@ import { periodLabel as labelOf, scopeOf, shortMonthLabel } from "../../../lib/r
 import { titlesSceneMs } from "../../../lib/recap/storyClock";
 import { useTitlesStoryTints } from "../../../lib/recap/storyTint";
 import { titlesSceneArt, titlesScenes, titlesSceneStage, titlesStrip, type TitlesScene } from "../../../lib/recap/titlesStoryPages";
+import { useTitlesPoster } from "../../../lib/recap/useRecapPoster";
 import { StoryShell } from "./StoryShell";
 import { TitlesStoryContent } from "./TitlesStoryContent";
 
@@ -41,6 +42,8 @@ export function TitlesStory({ recap, period, onClose }: TitlesStoryProps) {
   const tints = useTitlesStoryTints(scenes, recap);
   const strip = useMemo(() => titlesStrip(recap), [recap]);
   const periodLabel = labelOf(period);
+  // Made on opening, so the last scene has its card ready by the time it arrives.
+  const poster = useTitlesPoster(recap, period, periodLabel, tints[tints.length - 1]!);
   return (
     <StoryShell
       label={getString("titles_recap_tab")}
@@ -55,7 +58,7 @@ export function TitlesStory({ recap, period, onClose }: TitlesStoryProps) {
       line={{ counter: "recap_story_hud_scene", brand: getString("recap_story_brand_cinema"), when: scopeOf(period) === "month" ? shortMonthLabel(period) : periodLabel }}
       onClose={onClose}
     >
-      {(page) => <TitlesStoryContent scene={scenes[page]!} recap={recap} period={period} periodLabel={periodLabel} />}
+      {(page) => <TitlesStoryContent scene={scenes[page]!} recap={recap} period={period} periodLabel={periodLabel} poster={poster} />}
     </StoryShell>
   );
 }

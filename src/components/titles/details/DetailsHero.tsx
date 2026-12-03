@@ -2,7 +2,9 @@ import { useState, type ReactNode } from "react";
 
 import { joinIsolated } from "../../../lib/direction";
 import { getString } from "../../../lib/i18n/index";
+import { wantsLargeBackdrop } from "../../../lib/titles/tmdbImages";
 import { useImageFallback } from "../../../lib/useImageFallback";
+import { HeroTitle } from "../hero/HeroTitle";
 
 interface DetailsHeroProps {
   title: string;
@@ -23,8 +25,7 @@ const OVERVIEW_CLAMP = 260;
 
 /** The top of a title's page: its backdrop across the window, its logo or name, facts and actions. */
 export function DetailsHero({ title, backdrop, logo, meta, genres, tagline, overview, note, actions, tracker }: DetailsHeroProps) {
-  const image = useImageFallback([backdrop ? backdrop.replace("/w1280/", "/original/") : null, backdrop]);
-  const logoImage = useImageFallback([logo]);
+  const image = useImageFallback([backdrop && wantsLargeBackdrop() ? backdrop.replace("/w1280/", "/original/") : null, backdrop]);
   const [expanded, setExpanded] = useState(false);
   const long = overview.length > OVERVIEW_CLAMP;
   return (
@@ -35,12 +36,7 @@ export function DetailsHero({ title, backdrop, logo, meta, genres, tagline, over
       <div aria-hidden="true" className="title-hero-scrim absolute inset-0" />
       <div className="relative mx-auto flex min-h-[min(70vh,640px)] w-full max-w-[1600px] flex-col justify-end px-4 pb-[12vh] pt-24 sm:px-6 lg:px-8">
         <div className="flex max-w-2xl flex-col items-start gap-3">
-          {logoImage.src ? (
-            <img src={logoImage.src} alt={title} onError={logoImage.onError} className="h-auto max-h-28 w-auto max-w-[min(28rem,85%)] lg:max-h-36" />
-          ) : (
-            <h1 dir="auto" className="text-4xl font-bold tracking-tight text-chrome-white lg:text-5xl">{title}</h1>
-          )}
-          {logoImage.src ? <h1 className="sr-only">{title}</h1> : null}
+          <HeroTitle title={title} logo={logo} level="h1" logoClassName="h-auto max-h-28 w-auto max-w-[min(28rem,85%)] lg:max-h-36" />
           <p className="text-sm tabular-nums text-chrome-white/85">{joinIsolated([...meta, genres.length > 0 ? genres.slice(0, 3).join(", ") : null])}</p>
           {tagline ? <p dir="auto" className="text-sm italic text-chrome-white/70">{tagline}</p> : null}
           {overview ? (

@@ -2,12 +2,15 @@ import type { RankedItem, RecapSummary } from "../../../../lib/api/recap";
 import { joinIsolated } from "../../../../lib/direction";
 import { getPlural, getString } from "../../../../lib/i18n/index";
 import { spentTimeLabel } from "../../../../lib/recap/recapFormat";
+import { sponsorBlockCategoryLabel } from "../../../../lib/sponsorBlockCategories";
 import { Artwork, Portrait } from "../StoryArtwork";
-import { Body, Column, Figure, Headline, Label, Reveal, Rule, Split, StoryChip, StoryTile } from "../StoryType";
+import { at, Body, Column, Figure, Headline, Label, Reveal, Rule, Split, StoryChip, StoryTile } from "../StoryType";
 
 const TOPICS = 7;
 const NEW_FACES = 8;
 const SHORT_LIST = 3;
+const SEARCHES = 4;
+const SPONSOR_CATEGORIES = 4;
 
 /** Thumbnail, name and count of a video or song in a short ranked list. */
 function ItemRow({ item, delay, count }: { item: RankedItem; delay: number; count: string }) {
@@ -171,11 +174,84 @@ export function PassedOnPage({ summary }: { summary: RecapSummary }) {
 }
 
 export function SponsorPage({ summary }: { summary: RecapSummary }) {
+  const categories = Object.entries(summary.video.sponsorSkippedMs)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, SPONSOR_CATEGORIES);
+  const most = categories[0]?.[1] ?? 0;
   return (
-    <Column>
-      <Label delay={140}>{getString("recap_story_sponsor")}</Label>
-      <Figure delay={220} size="hero">{spentTimeLabel(summary.video.sponsorSavedMs)}</Figure>
-      <Body delay={320}>{getString("recap_sponsor_label")}</Body>
+    <Split media="end">
+      <Column>
+        <Label delay={140}>{getString("recap_story_sponsor")}</Label>
+        <Figure delay={220} size="xl">{spentTimeLabel(summary.video.sponsorSavedMs)}</Figure>
+        <Body delay={320}>{getString("recap_sponsor_label")}</Body>
+      </Column>
+      {categories.length > 0 && (
+        <ul className="grid w-[min(36rem,44vw)] grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-x-5 gap-y-4">
+          {categories.map(([category, ms], index) => (
+            <li key={category} className="contents">
+              <Label delay={380 + index * 80}>
+                <span className="block truncate">{sponsorBlockCategoryLabel(category)}</span>
+              </Label>
+              <i className="story-draw block h-3 rounded-full bg-primary" style={{ width: `${Math.max((ms / most) * 100, 3)}%`, ...at(420 + index * 80) }} />
+              <Figure delay={460 + index * 80} size="m">{spentTimeLabel(ms)}</Figure>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Split>
+  );
+}
+
+export function SearchesPage({ summary, total }: { summary: RecapSummary; total: number }) {
+  return (
+    <Split media="end">
+      <Column>
+        <Label delay={140}>{getString("recap_story_searches")}</Label>
+        <Figure delay={220} size="xl">{getPlural("recap_story_searches_total", total)}</Figure>
+        <Headline delay={300}>{getString("recap_story_searches_headline")}</Headline>
+      </Column>
+      <ol className="flex w-[min(38rem,46vw)] flex-col gap-3.5">
+        {summary.video.topQueries.slice(0, SEARCHES).map((query, index) => (
+          <li key={query.id} className="flex flex-col gap-3.5">
+            <Rule delay={360 + index * 90} />
+            <div className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-baseline gap-4">
+              <Label delay={400 + index * 90}>{String(index + 1).padStart(2, "0")}</Label>
+              <Reveal delay={420 + index * 90} className="text-[clamp(1.125rem,3.2vmin,1.75rem)] text-on-surface [font-family:var(--story-font-label)]">
+                <span dir="auto" className="block truncate">
+                  {query.name}
+                  <span className="text-primary">_</span>
+                </span>
+              </Reveal>
+              <Reveal delay={460 + index * 90} className="story-figure story-size-m text-primary">
+                {`×${query.count}`}
+              </Reveal>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </Split>
+  );
+}
+
+/** Likes, saves and downloads, the ones the period has. */
+export function KeptPage({ summary }: { summary: RecapSummary }) {
+  const { actions } = summary.video;
+  const kept = (
+    [
+      [actions.LIKE ?? 0, "recap_likes"],
+      [actions.SAVE ?? 0, "recap_saves"],
+      [actions.DOWNLOAD ?? 0, "recap_downloads"],
+    ] as const
+  ).filter(([count]) => count > 0);
+  return (
+    <Column centered>
+      <Label delay={140}>{getString("recap_story_kept")}</Label>
+      <Rule delay={300} className="w-full max-w-xl" />
+      <div className="flex flex-wrap justify-center gap-4">
+        {kept.map(([count, label], index) => (
+          <StoryTile key={label} delay={400 + index * 70} value={count} label={getString(label)} strong={index === 0} />
+        ))}
+      </div>
     </Column>
   );
 }

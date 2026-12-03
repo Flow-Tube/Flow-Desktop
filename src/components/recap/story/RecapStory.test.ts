@@ -29,6 +29,7 @@ const summary = {
     formatMs: { LONG: 60_000 },
     sponsorSavedMs: 0,
     actions: {},
+    topQueries: [],
   },
   music: { plays: 0, topArtists: [], topTracks: [], discoveredArtists: [], skippedTracks: [], activity: { totalMs: 0 } },
   combined: { totalMs: 60_000, activeDays: 1, longestStreak: 1, hourCounts: [0], dayMs: {}, busiestDay: null },

@@ -29,6 +29,7 @@ const guess: LocalMatch = {
   nameTitle: "arrival",
   nameSeason: null,
   nameEpisode: null,
+  driveMissing: false,
 };
 
 beforeEach(() => {

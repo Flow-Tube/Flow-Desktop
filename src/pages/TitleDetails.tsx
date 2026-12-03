@@ -15,6 +15,7 @@ import { TrackStatusButton } from "../components/titles/tracker/TrackStatusButto
 import { TitleDownloadButton } from "../components/titles/downloads/TitleDownloadButton";
 import { TitlesError, TitlesLoading, TmdbAttribution } from "../components/titles/TitleStates";
 import { CastShelf } from "../components/titles/details/CastShelf";
+import { EpisodeRatings } from "../components/titles/details/EpisodeRatings";
 import { CharactersShelf } from "../components/titles/details/CharactersShelf";
 import { CollectionRow } from "../components/titles/details/CollectionRow";
 import { DetailsHero } from "../components/titles/details/DetailsHero";
@@ -161,6 +162,9 @@ function Rows({ title, anime, savedIds }: { title: Details; anime: AnimeDetails 
 function sections(title: Details): DetailsSection[] {
   return [
     title.kind === "tv" ? { id: "title-episodes", label: getString("titles_episodes") } : null,
+    title.kind === "tv" && (title as ShowDetails).seasons.some((season) => season.number > 0)
+      ? { id: "title-ratings", label: getString("titles_section_ratings") }
+      : null,
     title.cast.length > 0 ? { id: "title-cast", label: getString("titles_section_cast") } : null,
     { id: "title-details", label: getString("titles_section_details") },
     title.recommendations.length > 0 ? { id: "title-more", label: getString("titles_more_like_this") } : null,
@@ -184,15 +188,20 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
   const regularSeasons = show ? show.seasons.filter((season) => season.number > 0).length : 0;
   const play = show ? showPlay(show, rows) : moviePlay(movie!, rows);
   // A notification or link can point at one episode: ?season=2&episode=5.
-  const [query] = useSearchParams();
+  const [query, setQuery] = useSearchParams();
   const linked = show ? linkedEpisode(query) : null;
-  useStreamPrefetch(play?.request.mediaId ?? null, resumeAtSec(rows?.find((row) => row.mediaId === play?.request.mediaId)));
+  const openEpisode = (season: number, episode: number) => setQuery({ season: String(season), episode: String(episode) }, { replace: true });
+
   const rating = title.rating ? `★ ${title.rating.toFixed(1)}` : null;
   const openDownload = useTitleDownloadDialogStore((s) => s.open);
   // null: closed; otherwise whether the watch starts as a rewatch.
   const [logging, setLogging] = useState<boolean | null>(null);
   const matchedFiles = useMatchedFiles();
   const movieFile = movie ? matchedFiles.get(movie.id) : undefined;
+  // Play opens the viewer's own file when there is one, so nothing is searched ahead for it.
+  const playFile = play ? matchedFiles.get(play.request.mediaId)?.file : undefined;
+  useStreamPrefetch(playFile ? null : (play?.request.mediaId ?? null), resumeAtSec(rows?.find((row) => row.mediaId === play?.request.mediaId)));
+  const watch = useTitleWatchStore((s) => s.watch);
 
   return (
     <>
@@ -226,7 +235,7 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
         actions={
           <>
             <PlayButton play={play} />
-            {movieFile ? <PlayFileButton file={movieFile} /> : null}
+            {movieFile && play ? <PlayFileButton matched={movieFile} onPlay={() => watch(play.request)} /> : null}
             <TrailerButton title={title} />
             {movie ? (
               <TitleDownloadButton mediaId={movie.id} title={movie.title} onDownload={() => openDownload({ kind: "one", target: movieTarget(movie) })} />
@@ -247,6 +256,11 @@ function TitlePage({ title, isAnime }: { title: Details; isAnime: boolean }) {
         {show ? (
           <div id="title-episodes" className={SECTION}>
             <ShowSeasons show={show} startSeason={linked?.season ?? play?.request.episode?.season ?? null} focusEpisode={linked?.episode ?? null} />
+          </div>
+        ) : null}
+        {show && regularSeasons > 0 ? (
+          <div className={SECTION}>
+            <EpisodeRatings id="title-ratings" show={show} onOpen={openEpisode} />
           </div>
         ) : null}
         <div className={SECTION}>

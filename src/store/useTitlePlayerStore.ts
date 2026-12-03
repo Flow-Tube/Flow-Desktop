@@ -40,6 +40,8 @@ export interface TitlePlayback {
   subtitleLang: string | null;
   /** Set when a download plays from disk: its source's name and the skip marks kept with it. */
   saved?: { source: string; skips: SkipMark[] } | null;
+  /** Set when the viewer's own file plays: its name and size, for the Source pane. */
+  localFile?: { fileName: string; sizeBytes: number } | null;
 }
 
 interface TitlePlayerState {
@@ -117,7 +119,7 @@ export const useTitlePlayerStore = create<TitlePlayerState>((set, get) => ({
     }
     release(current);
     const latest = get().playing ?? current;
-    set({ playing: { ...latest, stream, resolveId, streamId, startAtSec: positionSec, saved: null } });
+    set({ playing: { ...latest, stream, resolveId, streamId, startAtSec: positionSec, saved: null, localFile: null } });
   },
   fallback: async (positionSec, reason) => {
     const current = get().playing;

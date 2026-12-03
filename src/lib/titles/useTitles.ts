@@ -6,6 +6,7 @@ import {
   getBrowseRows,
   getCollection,
   getCompany,
+  getEpisodeRatings,
   getForYouRows,
   getHeroSlides,
   getMovie,
@@ -38,6 +39,11 @@ export function useShow(tmdb: number | null) {
 
 export function useSeason(tmdb: number | null, season: number | null) {
   return useTitleQuery(tmdb && season !== null ? `season:${tmdb}:${season}` : null, () => getSeason(tmdb ?? 0, season ?? 0));
+}
+
+/** The ratings grid's data; nothing is asked until `enabled` (the section is in view). */
+export function useEpisodeRatings(tmdb: number, seasons: number[], enabled: boolean) {
+  return useTitleQuery(enabled ? `ratings:${tmdb}` : null, () => getEpisodeRatings(tmdb, seasons));
 }
 
 export function useHeroSlides() {

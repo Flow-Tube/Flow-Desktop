@@ -159,7 +159,7 @@ export function EpisodeList({ episodes, watched, progress, onToggle, onPlay, ext
           </div>
         );
         return (
-          <li key={episode.id} ref={episode.id === focusId ? focusRef : undefined}>
+          <li key={episode.id} data-episode-id={episode.id} ref={episode.id === focusId ? focusRef : undefined}>
             {selection ? (
               <SelectableRow selecting selected={selection.selected.has(episode.id)} onToggle={() => selection.onToggle(episode)}>
                 {row}

@@ -552,7 +552,9 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
   const openSources = useCallback(() => setMenu({ open: true, pane: "source" }), []);
   const sourceLabel = playback.saved
     ? getString("titles_download_source_saved")
-    : (playback.sources.streams.find((s) => playback.sources.resolveId === playback.resolveId && s.id === playback.streamId)?.label ?? playback.stream.label);
+    : playback.localFile
+      ? getString("titles_local_file_source")
+      : (playback.sources.streams.find((s) => playback.sources.resolveId === playback.resolveId && s.id === playback.streamId)?.label ?? playback.stream.label);
   const debugInfo = useCallback(
     () =>
       titleDebugInfo({
@@ -627,7 +629,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
         onRevealControls={revealControls}
         settingsOpen={menu.open}
         onCloseSettings={closeMenu}
-        onSwitchSource={playback.saved ? null : openSources}
+        onSwitchSource={playback.saved || playback.localFile ? null : openSources}
         onEpisodes={episode ? toggleEpisodes : null}
         debugInfo={debugInfo}
         zoom={zoom}
@@ -706,13 +708,23 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
                         playback.saved.source,
                       ]),
                     }
-                  : null
+                  : playback.localFile
+                    ? {
+                        label: getString("titles_local_file_source"),
+                        file: true,
+                        detail: joinIsolated([
+                          playback.localFile.fileName,
+                          playback.stream.height ? getString("titles_quality_height", playback.stream.height) : null,
+                          formatBytes(playback.localFile.sizeBytes),
+                        ]),
+                      }
+                    : null
               }
             />
           ),
         }}
         download={
-          playback.saved ? null : (
+          playback.saved || playback.localFile ? null : (
             <PlayerDownloadButton
               mediaId={playback.mediaId}
               onDownload={() =>

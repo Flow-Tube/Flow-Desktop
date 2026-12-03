@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Bookmark, ListChecks, ListPlus, NotebookPen } from "lucide-react";
+import { Bookmark, ListChecks, ListPlus, NotebookPen, Upload } from "lucide-react";
 
 import { CategoryChips } from "../components/layout/CategoryChips";
 import { TitleGrid } from "../components/titles/TitleGrid";
@@ -9,6 +9,7 @@ import { TitlesLoading } from "../components/titles/TitleStates";
 import { ListsView } from "../components/titles/lists/ListsView";
 import { DiaryView } from "../components/titles/tracker/DiaryView";
 import { STATUS_ICONS, statusLabel } from "../components/titles/tracker/trackStatus";
+import { Button } from "../components/ui/Button";
 import { EmptyState } from "../components/ui/EmptyState";
 import { IconButton } from "../components/ui/IconButton";
 import { SelectionBar } from "../components/ui/SelectionBar";
@@ -22,6 +23,9 @@ import { sortedWatchlist, type WatchlistKind, type WatchlistOrder } from "../lib
 import { useTitleListsStore } from "../store/useTitleListsStore";
 import { useTitlesStore } from "../store/useTitlesStore";
 import { changePosterAction } from "../lib/titles/posters";
+import { TITLE_IMPORT_ANCHOR } from "../components/titles/import/TitleImportSection";
+
+const IMPORT_PAGE = `/settings/import#${TITLE_IMPORT_ANCHOR}`;
 
 type LibraryTab = "all" | TrackStatus | "lists" | "diary";
 
@@ -85,7 +89,10 @@ export default function TitlesLibrary() {
       <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 pb-20">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">{getString("library_titles_label")}</h1>
-          <ShelfActionButton label={getString("titles_calendar")} onClick={() => navigate("/titles/calendar")} />
+          <div className="flex flex-wrap items-center gap-2">
+            <ShelfActionButton label={getString("titles_import_from_apps")} onClick={() => navigate(IMPORT_PAGE)} />
+            <ShelfActionButton label={getString("titles_calendar")} onClick={() => navigate("/titles/calendar")} />
+          </div>
         </div>
         <UnderlineTabs
           label={getString("library_titles_label")}
@@ -158,7 +165,14 @@ export default function TitlesLibrary() {
             {!loaded ? (
               <TitlesLoading rows={2} />
             ) : shown.length === 0 ? (
-              <EmptyState icon={EmptyIcon} title={getString("titles_status_empty_title")} body={getString(EMPTY_BODIES[tab])} />
+              <EmptyState icon={EmptyIcon} title={getString("titles_status_empty_title")} body={getString(EMPTY_BODIES[tab])}>
+                {tab === "all" && library.length === 0 && (
+                  <Button type="button" variant="tonal" size="sm" onClick={() => navigate(IMPORT_PAGE)}>
+                    <Upload size={14} />
+                    {getString("titles_import_from_apps")}
+                  </Button>
+                )}
+              </EmptyState>
             ) : (
               <TitleGrid items={shown} savedIds={marked} idOf={posterId} selection={selected ? { selected, onToggle: toggle } : null} actionsOf={(item) => [changePosterAction(item)]} />
             )}

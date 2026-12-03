@@ -320,6 +320,28 @@ export function getSeason(tmdb: number, season: number): Promise<Season> {
   return invokeBackend("titles_season", { tmdb, season });
 }
 
+export interface EpisodeRating {
+  id: string;
+  number: number;
+  name: string;
+  airDate: string | null;
+  /** TMDB's average out of 10; null when nobody has rated it. */
+  rating: number | null;
+  votes: number;
+}
+
+export interface SeasonRatings {
+  number: number;
+  /** Weighted by votes. */
+  average: number | null;
+  episodes: EpisodeRating[];
+}
+
+/** Every aired episode's rating in the show's regular seasons. */
+export function getEpisodeRatings(tmdb: number, seasons: number[]): Promise<SeasonRatings[]> {
+  return invokeBackend("titles_episode_ratings", { tmdb, seasons });
+}
+
 /** A poster TMDB has for a movie or show. */
 export interface PosterChoice {
   /** TMDB's image path, what a pick stores. */

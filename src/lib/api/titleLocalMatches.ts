@@ -1,4 +1,5 @@
 import { invokeBackend } from "./errors";
+import type { OpenedStream } from "./mediaExt";
 
 /** `sure`: matched without asking; `likely`: the best guess, to review; `none`: nothing found. */
 export type MatchConfidence = "sure" | "likely" | "none";
@@ -24,6 +25,8 @@ export interface LocalMatch {
   nameTitle: string | null;
   nameSeason: number | null;
   nameEpisode: number | null;
+  /** The library folder holding the file isn't there, as when its drive is unplugged. */
+  driveMissing: boolean;
 }
 
 /** What the viewer picked for a file. */
@@ -52,4 +55,25 @@ export function setLocalMatch(fileId: string, choice: MatchChoice | null): Promi
     year: choice?.year ?? null,
     poster: choice?.poster ?? null,
   });
+}
+
+/** The viewer's own file for a movie or episode, opened for the Movies & TV player. */
+export interface OpenedLocalFile {
+  stream: OpenedStream;
+  fileName: string;
+  sizeBytes: number;
+}
+
+/**
+ * Opens the matched file of a movie or episode. Fails with `contentNotAvailable` when none is
+ * matched, `localFileMissing` when its drive isn't connected, `localFormatUnsupported` when this
+ * player can't show it.
+ */
+export function openLocalTitleFile(mediaId: string): Promise<OpenedLocalFile> {
+  return invokeBackend("titles_local_file_open", { mediaId });
+}
+
+/** Which of these library files can be opened now (a drive may be unplugged). */
+export function reachableLocalFiles(fileIds: string[]): Promise<string[]> {
+  return invokeBackend("titles_local_files_reachable", { fileIds });
 }

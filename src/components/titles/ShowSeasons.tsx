@@ -13,6 +13,7 @@ import { Button } from "../ui/Button";
 import { EpisodeDownloadButton } from "./downloads/TitleDownloadButton";
 import { Select } from "../ui/Select";
 import { EpisodeList } from "./EpisodeList";
+import { EpisodeScroller } from "./EpisodeScroller";
 import { PlayFileButton } from "./PlayFileButton";
 import { TitlesError } from "./TitleStates";
 import { WatchedButton } from "./TitleActions";
@@ -33,10 +34,22 @@ function firstSeason(show: ShowDetails): number | null {
   return regular?.number ?? show.seasons[0]?.number ?? null;
 }
 
+/** The first episode not yet watched, once some are: where a long season's list opens. */
+function nextUp(episodes: Episode[], watched: ReadonlySet<string>): string | null {
+  if (!episodes.some((episode) => watched.has(episode.id))) return null;
+  return episodes.find((episode) => !watched.has(episode.id))?.id ?? null;
+}
+
 /** `startSeason` is the season shown first: a linked one, or the one Play would start. */
 export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: { show: ShowDetails; startSeason?: number | null; focusEpisode?: number | null }) {
   const matchedFiles = useMatchedFiles();
   const [picked, setPicked] = useState<number | null>(null);
+  // A new link (a ratings cell, a notification) takes over from a season picked by hand.
+  const [linkSeen, setLinkSeen] = useState({ startSeason, focusEpisode });
+  if (linkSeen.startSeason !== startSeason || linkSeen.focusEpisode !== focusEpisode) {
+    setLinkSeen({ startSeason, focusEpisode });
+    setPicked(null);
+  }
   const seasonNumber = picked ?? startSeason ?? firstSeason(show);
   const season = useSeason(show.tmdb, seasonNumber);
   const rows = useTitlesStore((s) => s.progress[titleKey("tv", show.tmdb)]);
@@ -65,6 +78,7 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
   const allWatched = episodes.length > 0 && episodes.every((episode) => watched.has(episode.id));
   const unwatched = visibleEpisodes(episodes, watched, hideWatched);
   const listed = withoutFiller(unwatched, flags, hideFiller);
+  const focusId = focusEpisode !== null && seasonNumber === startSeason ? episodeId(show.tmdb, seasonNumber, focusEpisode) : null;
   const toggle = (episode: Episode) => void setWatched("tv", show.tmdb, [episode.id], !watched.has(episode.id));
   const detailOf = (episode: Episode) =>
     getString("titles_episode_detail", seasonNumber, episode.number, episode.name || getString("titles_episode_number", episode.number));
@@ -158,6 +172,7 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
       ) : listed.length === 0 ? (
         <p className="text-sm text-chrome-neutral-400">{getString(unwatched.length > 0 ? "titles_season_all_filler_hidden" : "titles_season_all_watched_hidden")}</p>
       ) : (
+        <EpisodeScroller key={seasonNumber} count={listed.length} startId={focusId ?? nextUp(listed, watched)}>
         <EpisodeList
           episodes={listed}
           watched={watched}
@@ -166,17 +181,18 @@ export function ShowSeasons({ show, startSeason = null, focusEpisode = null }: {
           onToggle={toggle}
           onPlay={play}
           menuActions={menuActions}
-          focusId={focusEpisode !== null && seasonNumber === startSeason ? episodeId(show.tmdb, seasonNumber, focusEpisode) : null}
+          focusId={focusId}
           extraAction={(episode) => {
             const file = matchedFiles.get(episode.id);
             return (
               <>
-                {file ? <PlayFileButton file={file} compact /> : null}
+                {file ? <PlayFileButton matched={file} onPlay={() => play(episode)} compact /> : null}
                 <EpisodeDownloadButton mediaId={episode.id} title={`${show.title} · ${detailOf(episode)}`} onDownload={() => downloadOne(episode)} />
               </>
             );
           }}
         />
+        </EpisodeScroller>
       )}
       {rating ? <RateEpisodeDialog kind="tv" tmdb={show.tmdb} mediaId={rating.id} name={detailOf(rating)} onClose={() => setRating(null)} /> : null}
       {logging ? (

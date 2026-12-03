@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Copy, HardDriveDownload, Loader2, RefreshCw } from "lucide-react";
+import { Check, Copy, HardDrive, HardDriveDownload, Loader2, RefreshCw } from "lucide-react";
 
 import type { ExternalStream } from "../../../lib/api/mediaExt";
 import { copyText } from "../../../lib/clipboard";
@@ -19,8 +19,8 @@ interface TitleSourcePaneProps {
   /** Opens a stream where the viewer is; rejects when it won't open. */
   onPick: (streamId: number) => Promise<void>;
   onSearchAgain: () => void;
-  /** Set while a download plays from disk: what to say about it. */
-  saved?: { detail: string } | null;
+  /** Set while a download or the viewer's own file plays from disk: what to say about it. */
+  saved?: { detail: string; label?: string; file?: boolean } | null;
 }
 
 /** The player's list of found streams, to move to another source or server mid-watch. */
@@ -53,9 +53,9 @@ export function TitleSourcePane({ sources, current, onPick, onSearchAgain, saved
     <div className="flex flex-col gap-1">
       {saved ? (
         <div aria-current="true" className="flex items-center gap-3 rounded-lg bg-chrome-white/10 px-3 py-2">
-          <HardDriveDownload size={17} className="shrink-0 text-primary" />
+          {saved.file ? <HardDrive size={17} className="shrink-0 text-primary" /> : <HardDriveDownload size={17} className="shrink-0 text-primary" />}
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium text-chrome-zinc-100">{getString("titles_download_source_saved")}</span>
+            <span className="block truncate text-sm font-medium text-chrome-zinc-100">{saved.label ?? getString("titles_download_source_saved")}</span>
             <bdi className="block truncate text-xs tabular-nums text-chrome-zinc-400">{saved.detail}</bdi>
           </span>
           <Check size={17} className="shrink-0 text-chrome-white" />

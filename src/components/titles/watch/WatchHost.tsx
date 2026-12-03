@@ -14,6 +14,7 @@ import { useSearchOptions } from "../../../lib/titles/useSearchOptions";
 import { AUTOPLAY_GRACE_MS, dropWarmed, pickKeepingUp, takeWarmed, warmStreamAhead } from "../../../lib/titles/streamWarmup";
 import { useTitleStreams } from "../../../lib/titles/useTitleStreams";
 import { useSavedCopy } from "../../../lib/titles/useSavedCopy";
+import { useLocalFileSource } from "../../../lib/titles/useLocalFileSource";
 import { useBoolPref } from "../../../lib/usePreference";
 import { titleKey, useTitlesStore } from "../../../store/useTitlesStore";
 import { useTitlePlayerStore } from "../../../store/useTitlePlayerStore";
@@ -48,9 +49,13 @@ function WatchSession({ request }: { request: WatchRequest }) {
   const options = useSearchOptions();
   // A saved copy plays from disk; "search online" from the player, or a copy that won't open, searches.
   const saved = useSavedCopy(request.mediaId);
+  // Then the viewer's own file, when one is matched and its drive is connected.
+  const local = useLocalFileSource(request.mediaId, saved === undefined ? undefined : saved !== null);
   const [online, setOnline] = useState(false);
   const offline = online ? null : saved;
-  const { resolveId, update, error, firstStreamAt, retry } = useTitleStreams(saved === undefined || offline ? null : request.mediaId, options);
+  const fromFile = online ? null : local;
+  const deciding = saved === undefined || local === undefined;
+  const { resolveId, update, error, firstStreamAt, retry } = useTitleStreams(deciding || offline || fromFile ? null : request.mediaId, options);
   // A search started from the player fills its source list instead of showing the picker.
   const playingHere = useTitlePlayerStore((s) => s.playing?.mediaId === request.mediaId);
   const searchRound = useTitlePlayerStore((s) => s.searchRound);
@@ -137,6 +142,36 @@ function WatchSession({ request }: { request: WatchRequest }) {
     })();
   }, [offline, request]);
 
+  const openedFile = useRef(false);
+  useEffect(() => {
+    if (!fromFile || openedFile.current) return;
+    openedFile.current = true;
+    autoplayed.current = true;
+    void (async () => {
+      const titles = useTitlesStore.getState();
+      await titles.loadProgress(request.kind, request.tmdb);
+      const rows = useTitlesStore.getState().progress[titleKey(request.kind, request.tmdb)];
+      const next = await nextRequest(request).catch(() => null);
+      useTitlePlayerStore.getState().open({
+        mediaId: request.mediaId,
+        kind: request.kind,
+        tmdb: request.tmdb,
+        title: request.title,
+        detail: request.detail,
+        stream: fromFile.stream,
+        startAtSec: resumeAtSec(rows?.find((row) => row.mediaId === request.mediaId)),
+        resolveId: "",
+        streamId: -1,
+        sources: { resolveId: "", streams: [], external: [], done: true },
+        tried: [],
+        next,
+        audioLang: null,
+        subtitleLang: null,
+        localFile: { fileName: fromFile.fileName, sizeBytes: fromFile.sizeBytes },
+      });
+    })();
+  }, [fromFile, request]);
+
   const count = update?.streams.length ?? 0;
   // The wait counts from the first stream, even when the title's page found it before Play.
   useEffect(() => {
@@ -190,11 +225,11 @@ function WatchSession({ request }: { request: WatchRequest }) {
   const firstRound = useRef(searchRound);
   useEffect(() => {
     if (searchRound === firstRound.current) return;
-    if (offline) setOnline(true);
+    if (offline || fromFile) setOnline(true);
     else retry();
-  }, [searchRound, retry, offline]);
+  }, [searchRound, retry, offline, fromFile]);
 
-  if (playingHere || saved === undefined || offline) return null;
+  if (playingHere || deciding || offline || fromFile) return null;
   return (
     <SourcePicker
       title={request.title}

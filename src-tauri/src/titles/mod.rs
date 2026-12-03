@@ -20,6 +20,7 @@ pub mod content_filter;
 pub mod continue_watching;
 pub mod extras;
 pub mod filename;
+pub mod filler;
 pub mod hero;
 pub mod id;
 pub mod local_match;

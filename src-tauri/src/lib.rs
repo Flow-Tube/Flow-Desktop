@@ -883,6 +883,7 @@ pub fn run() {
             commands::titles::titles_anilist_staff,
             commands::titles::titles_person,
             commands::titles::titles_skips,
+            commands::titles::titles_episode_flags,
             commands::titles::titles_match_anilist,
             commands::title_local_matches::titles_local_match_run,
             commands::title_local_matches::titles_local_matches,

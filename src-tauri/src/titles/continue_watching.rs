@@ -1,12 +1,15 @@
 //! The Movies & TV continue watching shelf: the movie or episode each title was left on, with its
 //! position, and the next aired episode once the last one was finished.
 
+use std::collections::HashSet;
+
 use futures_util::StreamExt as _;
 use serde::Serialize;
 use sqlx::SqlitePool;
 
+use super::filler::EpisodeFlag;
 use super::id::TitleId;
-use super::model::{Season, SeasonSummary, TitleKind, TitleSummary};
+use super::model::{Season, SeasonSummary, ShowDetails, TitleKind, TitleSummary};
 use super::tmdb::Tmdb;
 use super::tracker::TrackStatus;
 use crate::db::titles::{self as store, ContinueRow, Progress};
@@ -107,29 +110,70 @@ fn season_after(seasons: &[SeasonSummary], season: u32) -> Option<u32> {
         .min()
 }
 
-/// The aired episode after `episode`: later in `current`, else the first of the next season.
-async fn next_episode(
+/// The season's filler episodes, by id, when the viewer hides filler.
+async fn filler_in(
     tmdb: &Tmdb,
     pool: &SqlitePool,
     show: u64,
-    seasons: &[SeasonSummary],
+    season: u32,
+    skip_filler: bool,
+) -> HashSet<String> {
+    if !skip_filler {
+        return HashSet::new();
+    }
+    super::filler::season_flags(tmdb, pool, show, season)
+        .await
+        .map(|flags| {
+            flags
+                .into_iter()
+                .filter(|(_, flag)| *flag == EpisodeFlag::Filler)
+                .map(|(id, _)| id)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The aired episode after `episode`: later in `current`, else the first of the next season.
+/// With `skip_filler`, anime filler episodes are passed over.
+async fn next_episode(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    show: &ShowDetails,
     current: &Season,
     episode: u32,
     today: &str,
+    skip_filler: bool,
 ) -> Option<(Season, u32)> {
-    if let Some(next) = current.episodes.iter().find(|e| e.number > episode) {
-        return aired(next.air_date.as_deref(), today).then(|| (current.clone(), next.number));
+    let id = show.summary.tmdb;
+    let mut season = current.clone();
+    let mut after = Some(episode);
+    let mut filler = filler_in(tmdb, pool, id, season.number, skip_filler).await;
+    loop {
+        let next = match after {
+            Some(number) => season.episodes.iter().find(|e| e.number > number),
+            None => season.episodes.first(),
+        };
+        if let Some(next) = next {
+            if !aired(next.air_date.as_deref(), today) {
+                return None;
+            }
+            if filler.contains(&next.id) {
+                after = Some(next.number);
+                continue;
+            }
+            let number = next.number;
+            return Some((season, number));
+        }
+        if season.number == 0 {
+            return None;
+        }
+        season = tmdb
+            .season(pool, id, season_after(&show.seasons, season.number)?)
+            .await
+            .ok()?;
+        filler = filler_in(tmdb, pool, id, season.number, skip_filler).await;
+        after = None;
     }
-    if current.number == 0 {
-        return None;
-    }
-    let season = tmdb
-        .season(pool, show, season_after(seasons, current.number)?)
-        .await
-        .ok()?;
-    let first = season.episodes.first()?;
-    let number = first.number;
-    aired(first.air_date.as_deref(), today).then_some((season, number))
 }
 
 async fn movie_item(tmdb: &Tmdb, pool: &SqlitePool, row: &ContinueRow) -> Option<ContinueItem> {
@@ -162,6 +206,7 @@ async fn show_item(
     row: &ContinueRow,
     rows: &[Progress],
     today: &str,
+    skip_filler: bool,
 ) -> Option<ContinueItem> {
     let (season_number, episode_number) = (row.season?, row.episode?);
     let show = tmdb.show(pool, row.tmdb).await.ok()?;
@@ -171,11 +216,11 @@ async fn show_item(
         let (season, number) = next_episode(
             tmdb,
             pool,
-            row.tmdb,
-            &show.seasons,
+            &show,
             &season,
             episode_number,
             today,
+            skip_filler,
         )
         .await?;
         // A next episode already marked watched means the viewer is past it some other way.
@@ -223,11 +268,12 @@ async fn show_item_from_row(
     pool: &SqlitePool,
     row: &ContinueRow,
     today: &str,
+    skip_filler: bool,
 ) -> Option<ContinueItem> {
     let rows = store::progress_for(pool, TitleKind::Tv, row.tmdb)
         .await
         .ok()?;
-    show_item(tmdb, pool, row, &rows, today).await
+    show_item(tmdb, pool, row, &rows, today, skip_filler).await
 }
 
 /// The newest of a show's rows; rows marked together share a time, so the highest episode wins.
@@ -264,7 +310,11 @@ fn start_row(show: u64, updated_at: i64) -> ContinueRow {
 
 /// The episode to watch next of every show the viewer is Watching, last watched first; shows
 /// caught up with nothing aired after are left out.
-pub async fn up_next(tmdb: &Tmdb, pool: &SqlitePool) -> AppResult<Vec<ContinueItem>> {
+pub async fn up_next(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    skip_filler: bool,
+) -> AppResult<Vec<ContinueItem>> {
     let shows: Vec<_> = store::library(pool)
         .await?
         .into_iter()
@@ -280,7 +330,7 @@ pub async fn up_next(tmdb: &Tmdb, pool: &SqlitePool) -> AppResult<Vec<ContinueIt
                 .ok()?;
             let row = latest_row(entry.tmdb, &rows)
                 .unwrap_or_else(|| start_row(entry.tmdb, entry.updated_at));
-            show_item(tmdb, pool, &row, &rows, today).await
+            show_item(tmdb, pool, &row, &rows, today, skip_filler).await
         })
         .buffer_unordered(AT_ONCE)
         .filter_map(|item| async move { item })
@@ -291,7 +341,11 @@ pub async fn up_next(tmdb: &Tmdb, pool: &SqlitePool) -> AppResult<Vec<ContinueIt
 }
 
 /// The shelf, newest first.
-pub async fn items(tmdb: &Tmdb, pool: &SqlitePool) -> AppResult<Vec<ContinueItem>> {
+pub async fn items(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    skip_filler: bool,
+) -> AppResult<Vec<ContinueItem>> {
     let rows = store::continue_rows(pool, ROWS_READ).await?;
     let today = chrono::Utc::now().format("%Y-%m-%d").to_string();
     let today = today.as_str();
@@ -299,7 +353,7 @@ pub async fn items(tmdb: &Tmdb, pool: &SqlitePool) -> AppResult<Vec<ContinueItem
         .map(|row| async move {
             match row.kind {
                 TitleKind::Movie => movie_item(tmdb, pool, &row).await,
-                TitleKind::Tv => show_item_from_row(tmdb, pool, &row, today).await,
+                TitleKind::Tv => show_item_from_row(tmdb, pool, &row, today, skip_filler).await,
             }
         })
         .buffered(AT_ONCE)

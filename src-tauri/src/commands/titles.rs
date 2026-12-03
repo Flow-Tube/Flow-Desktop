@@ -60,10 +60,17 @@ pub async fn titles_for_you(pool: State<'_, SqlitePool>) -> CommandResult<Vec<Ti
     Ok(browse::for_you(&Tmdb::from_settings(), &pool).await?)
 }
 
-/// The continue watching shelf: the episode or movie each title was left on, or the next episode.
+/// The continue watching shelf: the episode or movie each title was left on, or the next episode
+/// (past anime filler with `skip_filler`).
 #[tauri::command]
-pub async fn titles_continue(pool: State<'_, SqlitePool>) -> CommandResult<Vec<ContinueItem>> {
-    Ok(continue_watching::items(&Tmdb::from_settings(), &pool).await?)
+pub async fn titles_continue(
+    skip_filler: Option<bool>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<ContinueItem>> {
+    Ok(
+        continue_watching::items(&Tmdb::from_settings(), &pool, skip_filler.unwrap_or(false))
+            .await?,
+    )
 }
 
 /// What comes out between two days (`YYYY-MM-DD`, at most 62 days), the viewer's titles marked.
@@ -77,10 +84,16 @@ pub async fn titles_calendar(
     Ok(crate::titles::calendar::calendar(&Tmdb::from_settings(), &pool, range).await?)
 }
 
-/// The next episode of every show the viewer is Watching.
+/// The next episode of every show the viewer is Watching (past anime filler with `skip_filler`).
 #[tauri::command]
-pub async fn titles_up_next(pool: State<'_, SqlitePool>) -> CommandResult<Vec<ContinueItem>> {
-    Ok(continue_watching::up_next(&Tmdb::from_settings(), &pool).await?)
+pub async fn titles_up_next(
+    skip_filler: Option<bool>,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<Vec<ContinueItem>> {
+    Ok(
+        continue_watching::up_next(&Tmdb::from_settings(), &pool, skip_filler.unwrap_or(false))
+            .await?,
+    )
 }
 
 /// Takes a title off the continue watching shelf until it is played again.
@@ -261,6 +274,17 @@ pub async fn titles_skips(
     let title =
         TitleId::parse(&id).ok_or_else(|| AppError::Validation("Invalid title ID".into()))?;
     Ok(skips::marks(&Tmdb::from_settings(), &pool, title, duration_ms).await?)
+}
+
+/// Which of a season's anime episodes are filler or a recap, by episode id; empty for anything
+/// else or when `MyAnimeList` can't be reached.
+#[tauri::command]
+pub async fn titles_episode_flags(
+    tmdb: u64,
+    season: u32,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<std::collections::BTreeMap<String, crate::titles::filler::EpisodeFlag>> {
+    Ok(crate::titles::filler::season_flags(&Tmdb::from_settings(), &pool, tmdb, season).await?)
 }
 
 /// Every tracked title. Titles played before the tracker existed are added on the way.

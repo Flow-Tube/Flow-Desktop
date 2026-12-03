@@ -157,9 +157,18 @@ fn fitting(marks: Vec<SkipMark>, duration_ms: Option<u64>) -> Vec<SkipMark> {
 
 /// The JSON at `url`, from the cache while fresh; `None` on any failure.
 async fn cached_get(pool: &SqlitePool, url: &str) -> Option<String> {
+    cached_get_for(pool, url, CACHE_FOR_SECS).await
+}
+
+/// The JSON at `url`, from the cache while younger than `fresh_secs`; `None` on any failure.
+pub(super) async fn cached_get_for(
+    pool: &SqlitePool,
+    url: &str,
+    fresh_secs: i64,
+) -> Option<String> {
     let now = chrono::Utc::now().timestamp();
     if let Ok(Some(hit)) = store::cache_get(pool, url).await
-        && now - hit.fetched_at < CACHE_FOR_SECS
+        && now - hit.fetched_at < fresh_secs
     {
         return Some(hit.body);
     }
@@ -200,7 +209,7 @@ struct MalReply {
     data: Option<MalData>,
 }
 
-async fn mal_id(pool: &SqlitePool, anilist: u64) -> Option<u64> {
+pub(super) async fn mal_id(pool: &SqlitePool, anilist: u64) -> Option<u64> {
     let body = serde_json::json!({
         "query": "query ($id: Int) { Media(id: $id, type: ANIME) { idMal } }",
         "variables": { "id": anilist },

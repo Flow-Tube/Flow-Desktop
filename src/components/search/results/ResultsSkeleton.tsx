@@ -77,6 +77,7 @@ export function ResultsSkeleton({ filterType, layout }: { filterType: SearchCate
     case 'albums':
     case 'podcasts':
       return <SkeletonCardGrid shape="square" count={12} />;
+    case 'channels':
     case 'artists':
       return <SkeletonCardGrid shape="circle" count={12} />;
     case 'all':

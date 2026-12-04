@@ -78,6 +78,7 @@ import { Watch } from "./pages/Watch";
 import { ShortsFeed } from "./components/shorts/ShortsFeed";
 import { LayoutGroup } from "framer-motion";
 import { ToastHost } from "./components/layout/ToastHost";
+import { TabSearchHost } from "./components/layout/TabSearchDialog";
 import { GlobalMusicAudio } from "./components/music/GlobalMusicAudio";
 import { MusicPlayerSheet } from "./components/music/sheet/MusicPlayerSheet";
 import { PlayingElsewhereBar } from "./components/playon/PlayingElsewhereBar";
@@ -466,6 +467,7 @@ function App() {
       <SwipeNavigationHost />
       <PinchGridHost />
       <ConfirmHost />
+      <TabSearchHost />
       <ToastHost />
     </div>
   );

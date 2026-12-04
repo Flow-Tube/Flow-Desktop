@@ -86,7 +86,7 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
 
   const shortRoute = disableShortsPlayer ? `/watch/${short.id}` : `/shorts/${short.id}`;
   const playShort = (event: React.MouseEvent) => {
-    if (openedInBackgroundTab(event, shortRoute)) return;
+    if (openedInBackgroundTab(event, shortRoute, title)) return;
     // Resolution starts on the click rather than after the route has changed and
     // the player has mounted; the surface that plays it joins this request.
     prefetchStreamInfo(short.id);
@@ -191,7 +191,7 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
         isShelf ? "w-[140px] sm:w-[176px]" : "w-full",
       ].join(" ")}
     >
-      <button type="button" onClick={playShort} {...backgroundTabClickProps(shortRoute)} className="flex w-full flex-col gap-2 text-start">
+      <button type="button" onClick={playShort} {...backgroundTabClickProps(shortRoute, title)} className="flex w-full flex-col gap-2 text-start">
         <span className="relative block aspect-[9/16] w-full overflow-hidden rounded-xl bg-surface-container">
           {short.thumbnailUrl && (
             <img
@@ -260,7 +260,7 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
               group: "quick",
               onSelect: downloadShort,
             },
-            ...openActions(shortRoute),
+            ...openActions(shortRoute, title),
             {
               id: "copy-link",
               label: getString("shorts_menu_copy_link"),

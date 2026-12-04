@@ -48,6 +48,8 @@ SEARCH
 - Search suggestions stop after 100 characters, where YouTube's suggestion server stops answering, instead of asking it on every key.
 - Settings > Search and history now has three pause switches, all off by default: Pause watch history, Pause search history and Pause search suggestions (#784). They replace Save search history and Search suggestions, and your choices carry over.
 - Pausing search history now stops new searches being saved and keeps your past searches listed until you clear them. Turning saving off used to hide them all.
+- Searching in Settings now also finds the options on the Extensions page, such as DeArrow, SponsorBlock, Return YouTube Dislike, Discord and the AI channel lists (#825). Opening one goes to the Extensions page and points out the option.
+- Channels and Artists are now separate search tabs (#842). Channels shows YouTube channels with the video tabs, and Artists shows YouTube Music artists with the music tabs. All shows them as two shelves, each with Show all.
 
 SUBSCRIPTIONS AND CHANNELS
 - Subscriptions opens on its first 120 videos and adds more as you scroll, instead of drawing up to 1500 cards at once. Coming back to the page returns to where you were.
@@ -75,6 +77,12 @@ CARDS
 - Shelves no longer show how many items they hold next to their title.
 - The Continue Watching shelf on Home has a View all button that opens History.
 - See all, Show all and View all on every shelf are now a rounded button, as on the Library page. More like this in a card's menu has a thumbs up icon instead of sparkles.
+- DeArrow thumbnails show on cards again (#817). Cards tried YouTube's own thumbnail first, which always loads, so DeArrow's submitted thumbnails and video frames were never shown. If DeArrow's image fails to load, the card falls back to YouTube's.
+- DeArrow now picks titles and thumbnails the way its own extension does: the first submission DeArrow ranks wins, and when the community voted to keep the original, the card keeps YouTube's. Flow used to skip those votes and show the runner-up.
+- With Use a video frame on, a new upload that DeArrow doesn't know the length of yet now gets its frame from the card's own length. A video frame is also remembered correctly after a restart, where the card used to go back to the uploader's thumbnail for a week.
+- A DeArrow answer with nothing submitted is asked again after an hour instead of a week, so a new title or thumbnail shows up sooner. A failed request is no longer remembered as "nothing submitted".
+- When a card wants a video frame and DeArrow's isn't ready (its frame server is often busy) or can't be placed, the card shows YouTube's own frame from the middle of the video instead of the uploader's thumbnail, as on Flow for Android.
+- New DeArrow thumbnails only switch on the Extensions page, as on Flow for Android (#817). It never shows the uploader's thumbnail: a card waits for DeArrow's answer, then shows its thumbnail or a frame from the video. Shorts, live and upcoming videos keep their own picture.
 
 PLAYER
 - Show YouTube's AI summaries, in Settings > Player and off by default, puts the summary YouTube writes for some videos at the top of the description, marked as AI-written with YouTube's own warning (#779). It comes with the video's page, so nothing more is sent to YouTube or anyone else.
@@ -107,6 +115,7 @@ PLAYER
 - When Google blocks your network for unusual traffic, a video now says YouTube is blocking this network, how long that usually lasts and what to try, instead of saying it couldn't read the stream (#770). Flow also stops at the first block page, where it used to ask about ten more times from the same blocked address.
 - The pop-out player keeps the speed you were watching at, and so does the full player when the video comes back to it or moves to a new window (#807). It used to start over at the default speed.
 - The player's gear menu shows when it holds more than fits: the last rows fade out and a More button scrolls on to the rest, so settings near the bottom such as the Equalizer are easy to find in a small player (#803). Long lists like Quality and Subtitles fade at the edge too.
+- New watch page layout, in Settings > Content & UI > Watch page > Layout (#819). Tabs beside the player puts Info, Comments and Related, plus Chapters, Live chat and the Queue when the video has them, in tabs next to the player, and only the open tab scrolls. The player's chapters, chat and queue buttons open their tab. Flow opens the tab you used last, and One page stays the default.
 
 COMMENTS
 - Oldest now starts from the oldest comment. YouTube has no oldest-first order, so Flow reads the Newest order to its end, up to about 500 comments on big videos, and turns it around. Past that it says how far it reached.
@@ -157,6 +166,7 @@ KEYBOARD AND GESTURES
 - Settings > Appearance > Interface size makes everything in Flow larger or smaller, from 67% to 200%. Ctrl and = or - (Cmd on macOS) change it from anywhere, and Ctrl+0 (Cmd+0) goes back to 100%.
 - Swipe sideways with two fingers on a trackpad to go back or forward, as in Safari and Edge. A round arrow slides in at the edge of the page, not over the side rail, its ring fills as you swipe, and it turns solid once lifting your fingers would change the page. The page leans a little with your fingers, and Back and Forward, by swipe, button, key or mouse, slide the page in from the side it came from. The page changes when you lift your fingers: slide back to cancel, and a quick short flick also counts. The coasting after you lift no longer goes back by accident, and with natural scrolling off the swipe still follows your fingers. On macOS a Force Touch trackpad taps as the swipe crosses the line, resting fingers keep the swipe open, and a mouse with a sideways wheel no longer goes back. Rows that scroll sideways and the player keep their own swipes, and Settings > Keyboard > Trackpad gestures turns it off.
 - Pinch a feed on a trackpad to change how many thumbnails share a row, from 2 to 8, as in Photos. Elsewhere outside the player a pinch does nothing.
+- Ctrl+Shift+A (Cmd+Shift+A) opens Search tabs, and Alt+Up or Alt+Down moves the focused tab or tab stack in the tab list.
 
 BACKUPS AND IMPORT
 - Fixed Flow closing while it read a Google Takeout export with a folder named in Russian, Ukrainian, Greek, Turkish, Vietnamese, Chinese, Japanese or Korean, such as My Activity (#661).
@@ -172,6 +182,7 @@ SYNC
 - When two linked devices share a name, the device list and the remove confirmation add the start of each device id, and each device offered for removal shows when it last synced, so removing one no longer risks removing its twin (#2184).
 - A device removed on the local network now finds out straight away when it is reachable, instead of staying Linked until it next reaches a member. The devices left in the group get the removal at once too.
 - Pinned channels sync between Flow Desktop and Flow for Android. Your own channel order syncs between desktops.
+- DeArrow's Use a video frame switch now syncs with Flow for Android.
 
 DESKTOP
 - The update dialog lists only what changed since the version you have. Skipped a release? You see each one since yours, newest first. A nightly shows just the runs after the one you have, merged into one list, instead of everything since the last release.
@@ -189,6 +200,11 @@ DESKTOP
 - The watch page now uses the width of a wide window (#783). It used to stop at 1800 pixels, which left empty space on both sides at 1920 pixels. It now grows as long as the player and the title under it still fit the window's height, so very wide screens still stop. Theater mode is unchanged.
 - The app icon you pick now also shows while Flow is closed, as on Flow for Android: on Flow's Dock tile on macOS when you keep Flow in the Dock, on Flow's Start menu, desktop and pinned taskbar shortcuts on Windows, and on Flow's entry in the app menu on Linux (not in the Flatpak). Picking the usual icon gives them their own icon back, and each start puts the pick back if an update replaced it.
 - Every page now leaves room at its end for the music player bar, the Play On bar and the Playing elsewhere bar, so the last row can scroll clear of them, as on Flow for Android (#794). Settings had no room at all, so its last setting sat under the bar. The room follows the bar's size and goes away when no bar shows, and toasts rise above the bar the same way.
+- A video, Short, playlist or channel opened in a background tab now shows its name in the tab list right away. It used to say Untitled until you opened the tab.
+- Right-click a tab for Close duplicate tabs (#845). It closes every tab showing the same video or page as another one, keeping the tab you are on, or the one playing. A link with a timestamp counts as the same video, and Undo on the message brings the closed tabs back where they were.
+- Tabs can be grouped into stacks (#844). Pick tabs with Cmd-click on macOS or Ctrl-click elsewhere, Shift-click for a run, then right-click and choose Stack. A stack has a name, a colour and a count, folds away with one click, and its menu edits, ungroups or closes it. Links opened from a tab in a stack open in that stack.
+- Drag tabs in the tab list to reorder them. Drop a tab on the middle of another to stack them, on a stack's row to add it, or drag a stack's row to move the whole stack. Picked tabs move together, and Alt+Up or Alt+Down moves the focused tab or stack one row without a mouse.
+- Search tabs finds an open tab by its name, its channel or the name of its stack, with accents and case ignored. Open it with the search button next to + in the tab list, from a tab's menu, or with Ctrl+Shift+A (Cmd+Shift+A). Arrow keys pick a tab and Enter goes to it, opening its stack if it was folded.
 
 DOWNLOADS
 - The Downloads page no longer redraws every saved video and song four times a second while something is downloading.

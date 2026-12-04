@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { Check, Copy, Info, RotateCcw } from "lucide-react";
 import {
   DEFAULT_SB_COLORS,
@@ -23,6 +24,7 @@ import { confirmAction } from "../lib/dialogs";
 import { getString } from "../lib/i18n/index";
 import { isSettingDisabledUntilWired } from "../lib/settings/values";
 import { useBoolPref } from "../lib/usePreference";
+import { highlightSettingRow, type SettingRowRouteState } from "../lib/settings/highlightSettingRow";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -33,7 +35,11 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export const ExtensionsPage: React.FC = () => {
+  // A Settings search result opens this page on one of its rows.
+  const settingTitle = (useLocation().state as SettingRowRouteState | null)?.settingTitle;
+  const pageRef = useRef<HTMLDivElement>(null);
   const [dearrowRandomFrame, setDearrowRandomFrame] = useBoolPref(SETTINGS.DEARROW_RANDOM_FRAME);
+  const [dearrowThumbnailsOnly, setDearrowThumbnailsOnly] = useBoolPref(SETTINGS.DEARROW_THUMBNAILS_ONLY);
   const {
     loadSettings,
     sponsorBlockEnabled,
@@ -105,8 +111,10 @@ export const ExtensionsPage: React.FC = () => {
     void setSbUserId(generated);
   };
 
+  useEffect(() => (settingTitle ? highlightSettingRow(pageRef.current, settingTitle) : undefined), [settingTitle]);
+
   return (
-    <div className="mx-auto w-full max-w-[1600px] px-6 py-8 md:px-8">
+    <div ref={pageRef} className="mx-auto w-full max-w-[1600px] px-6 py-8 md:px-8">
       <header className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">
           {getString('extensions_title')}
@@ -146,8 +154,22 @@ export const ExtensionsPage: React.FC = () => {
               <SettingItem
                 title={getString('extensions_de_arrow_random_frame')}
                 description={getString('extensions_de_arrow_random_frame_description')}
+                disabled={dearrowThumbnailsOnly}
               >
-                <ToggleSwitch checked={dearrowRandomFrame} onChange={setDearrowRandomFrame} />
+                {/* Thumbnails only always wants a frame, so the switch shows on while it is. */}
+                <ToggleSwitch
+                  checked={dearrowRandomFrame || dearrowThumbnailsOnly}
+                  onChange={setDearrowRandomFrame}
+                  disabled={dearrowThumbnailsOnly}
+                />
+              </SettingItem>
+            )}
+            {dearrowEnabled && (
+              <SettingItem
+                title={getString('extensions_de_arrow_thumbnails_only')}
+                description={getString('extensions_de_arrow_thumbnails_only_description')}
+              >
+                <ToggleSwitch checked={dearrowThumbnailsOnly} onChange={setDearrowThumbnailsOnly} />
               </SettingItem>
             )}
             {dearrowEnabled && (

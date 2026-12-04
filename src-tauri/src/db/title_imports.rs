@@ -1,4 +1,4 @@
-//! Movies & TV imports and their undo journal (migration 0058). Every write an import makes is
+//! Movies & TV imports and their undo journal (migration 0059). Every write an import makes is
 //! journalled with the row it replaced, and Undo puts those rows back, newest first.
 
 use serde::{Deserialize, Serialize};

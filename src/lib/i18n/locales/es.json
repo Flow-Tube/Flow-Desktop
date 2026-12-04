@@ -199,6 +199,8 @@
   "explore_title": "Explorar",
   "extensions_de_arrow_random_frame": "Usar un fotograma del vídeo",
   "extensions_de_arrow_random_frame_description": "Cuando no se haya enviado nada, mostrar un fotograma del vídeo",
+  "extensions_de_arrow_thumbnails_only": "Solo miniaturas de DeArrow",
+  "extensions_de_arrow_thumbnails_only_description": "Nunca mostrar la miniatura original del creador",
   "extensions_integrations": "Integraciones",
   "extensions_save": "Guardar",
   "extensions_sponsor_block": "SponsorBlock (bloqueador de patrocinadores)",

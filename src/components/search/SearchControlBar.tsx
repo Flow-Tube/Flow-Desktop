@@ -30,8 +30,8 @@ interface SearchControlBarProps {
 }
 
 // Shorts second, as YouTube has it, so the tab people reach for most is never far.
-const YOUTUBE_TABS: SearchCategory[] = ['all', 'shorts', 'videos', 'live', 'movies', 'playlists', 'artists'];
-const MUSIC_TABS: SearchCategory[] = ['songs', 'albums', 'podcasts', 'episodes'];
+const YOUTUBE_TABS: SearchCategory[] = ['all', 'shorts', 'videos', 'live', 'movies', 'playlists', 'channels'];
+const MUSIC_TABS: SearchCategory[] = ['songs', 'albums', 'artists', 'podcasts', 'episodes'];
 
 /** The result tabs, and under the video tabs the filters, sort and layout. */
 export function SearchControlBar({

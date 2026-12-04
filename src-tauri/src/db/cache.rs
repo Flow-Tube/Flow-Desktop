@@ -92,14 +92,18 @@ pub async fn clear_cache(pool: &SqlitePool) -> AppResult<()> {
     Ok(())
 }
 
+/// A cached `DeArrow` answer. One with no submission is kept for an hour, so a title or thumbnail
+/// submitted after a card first asked shows up soon; others are kept for a week.
 pub async fn get_cached_dearrow(
     pool: &SqlitePool,
     video_id: &str,
 ) -> AppResult<Option<crate::api::dearrow::DeArrowOverride>> {
     let row = sqlx::query(
-        "SELECT title, thumbnail_url, random_frame_url
+        "SELECT title, thumbnail_url, has_thumbnail_entry, random_time, video_duration
          FROM dearrow_cache
-         WHERE video_id = ? AND datetime(cached_at) >= datetime('now', '-7 days')
+         WHERE video_id = ?
+           AND datetime(cached_at) >= datetime('now',
+                 CASE WHEN title IS NULL AND has_thumbnail_entry = 0 THEN '-1 hours' ELSE '-7 days' END)
          LIMIT 1",
     )
     .bind(video_id)
@@ -107,38 +111,38 @@ pub async fn get_cached_dearrow(
     .await
     .map_err(AppError::from)?;
 
-    if let Some(r) = row {
-        let title: Option<String> = sqlx::Row::get(&r, 0);
-        let thumbnail_url: Option<String> = sqlx::Row::get(&r, 1);
-        let random_frame_url: Option<String> = sqlx::Row::get(&r, 2);
-        Ok(Some(crate::api::dearrow::DeArrowOverride {
-            title,
-            thumbnail_url,
-            random_frame_url,
-        }))
-    } else {
-        Ok(None)
-    }
+    Ok(row.map(|r| crate::api::dearrow::DeArrowOverride {
+        title: sqlx::Row::get(&r, 0),
+        thumbnail_url: sqlx::Row::get(&r, 1),
+        has_thumbnail_entry: sqlx::Row::get(&r, 2),
+        random_time: sqlx::Row::get(&r, 3),
+        video_duration: sqlx::Row::get(&r, 4),
+    }))
 }
 
 pub async fn cache_dearrow(
     pool: &SqlitePool,
     video_id: &str,
-    override_data: &crate::api::dearrow::DeArrowOverride,
+    answer: &crate::api::dearrow::DeArrowOverride,
 ) -> AppResult<()> {
     sqlx::query(
-        "INSERT INTO dearrow_cache (video_id, title, thumbnail_url, random_frame_url, cached_at)
-         VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+        "INSERT INTO dearrow_cache
+            (video_id, title, thumbnail_url, has_thumbnail_entry, random_time, video_duration, cached_at)
+         VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
          ON CONFLICT(video_id) DO UPDATE SET
             title = excluded.title,
             thumbnail_url = excluded.thumbnail_url,
-            random_frame_url = excluded.random_frame_url,
+            has_thumbnail_entry = excluded.has_thumbnail_entry,
+            random_time = excluded.random_time,
+            video_duration = excluded.video_duration,
             cached_at = CURRENT_TIMESTAMP",
     )
     .bind(video_id)
-    .bind(&override_data.title)
-    .bind(&override_data.thumbnail_url)
-    .bind(&override_data.random_frame_url)
+    .bind(&answer.title)
+    .bind(&answer.thumbnail_url)
+    .bind(answer.has_thumbnail_entry)
+    .bind(answer.random_time)
+    .bind(answer.video_duration)
     .execute(pool)
     .await
     .map_err(AppError::from)?;
@@ -152,4 +156,88 @@ pub async fn cleanup_dearrow_cache(pool: &SqlitePool) -> AppResult<()> {
         .await
         .map_err(AppError::from)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::api::dearrow::DeArrowOverride;
+
+    async fn pool() -> SqlitePool {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        pool
+    }
+
+    fn frame_only() -> DeArrowOverride {
+        DeArrowOverride {
+            title: None,
+            thumbnail_url: None,
+            has_thumbnail_entry: false,
+            random_time: Some(0.25),
+            video_duration: Some(212.0),
+        }
+    }
+
+    async fn age(pool: &SqlitePool, video_id: &str, modifier: &str) {
+        sqlx::query("UPDATE dearrow_cache SET cached_at = datetime('now', ?) WHERE video_id = ?")
+            .bind(modifier)
+            .bind(video_id)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_answer_with_only_a_frame_comes_back_whole() {
+        let pool = pool().await;
+        cache_dearrow(&pool, "dQw4w9WgXcQ", &frame_only())
+            .await
+            .unwrap();
+        assert_eq!(
+            get_cached_dearrow(&pool, "dQw4w9WgXcQ").await.unwrap(),
+            Some(frame_only())
+        );
+    }
+
+    #[tokio::test]
+    async fn an_answer_with_no_submission_expires_after_an_hour() {
+        let pool = pool().await;
+        cache_dearrow(&pool, "dQw4w9WgXcQ", &frame_only())
+            .await
+            .unwrap();
+        age(&pool, "dQw4w9WgXcQ", "-2 hours").await;
+        assert_eq!(
+            get_cached_dearrow(&pool, "dQw4w9WgXcQ").await.unwrap(),
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn a_submitted_answer_is_kept_for_a_week() {
+        let pool = pool().await;
+        let submitted = DeArrowOverride {
+            title: Some("A better title".into()),
+            has_thumbnail_entry: true,
+            random_time: None,
+            ..frame_only()
+        };
+        cache_dearrow(&pool, "dQw4w9WgXcQ", &submitted)
+            .await
+            .unwrap();
+        age(&pool, "dQw4w9WgXcQ", "-6 days").await;
+        assert_eq!(
+            get_cached_dearrow(&pool, "dQw4w9WgXcQ").await.unwrap(),
+            Some(submitted)
+        );
+        age(&pool, "dQw4w9WgXcQ", "-8 days").await;
+        assert_eq!(
+            get_cached_dearrow(&pool, "dQw4w9WgXcQ").await.unwrap(),
+            None
+        );
+    }
 }

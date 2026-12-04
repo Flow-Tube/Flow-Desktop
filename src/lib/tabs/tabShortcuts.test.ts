@@ -36,6 +36,12 @@ describe("tabShortcutForKey", () => {
     expect(tabShortcutForKey(press("n", { ctrlKey: true }), false, true)).toBeNull();
   });
 
+  it("searches tabs with Cmd+Shift+A on macOS and Ctrl+Shift+A elsewhere", () => {
+    expect(tabShortcutForKey(press("A", { metaKey: true, shiftKey: true }), true, true)).toEqual({ kind: "search" });
+    expect(tabShortcutForKey(press("a", { ctrlKey: true, shiftKey: true }), false, true)).toEqual({ kind: "search" });
+    expect(tabShortcutForKey(press("A", { metaKey: true, shiftKey: true }), true, false)).toBeNull();
+  });
+
   it("keeps only the new-window key while tabs are off", () => {
     expect(tabShortcutForKey(press("t", { metaKey: true }), true, false)).toBeNull();
     expect(tabShortcutForKey(press("w", { metaKey: true }), true, false)).toBeNull();

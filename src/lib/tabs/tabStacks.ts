@@ -145,3 +145,21 @@ export function afterStackOf(tabs: TabHistory[], afterId: string): string {
   const stackId = tabs.find((tab) => tab.id === afterId)?.stackId;
   return (stackId && lastMemberId(tabs, stackId)) || afterId;
 }
+
+export type RailRun =
+  | { kind: "tab"; tab: TabHistory }
+  | { kind: "stack"; stack: TabStack; members: TabHistory[] };
+
+/** The rail's rows in order: a plain tab, or a stack with its tabs. Expects a normalized list. */
+export function railRuns(tabs: TabHistory[], stacks: TabStack[]): RailRun[] {
+  const byId = new Map(stacks.map((stack) => [stack.id, stack]));
+  const runs: RailRun[] = [];
+  for (const tab of tabs) {
+    const stack = tab.stackId ? byId.get(tab.stackId) : undefined;
+    const last = runs[runs.length - 1];
+    if (!stack) runs.push({ kind: "tab", tab });
+    else if (last?.kind === "stack" && last.stack.id === stack.id) last.members.push(tab);
+    else runs.push({ kind: "stack", stack, members: [tab] });
+  }
+  return runs;
+}

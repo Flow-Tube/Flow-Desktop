@@ -252,7 +252,11 @@ function VideoCardComponent({
   );
   const overriddenTitle = dearrowOverride?.title || null;
   const dearrowRandomFrame = useAppSettingsStore((state) => state.values[SETTINGS.DEARROW_RANDOM_FRAME] !== "false");
-  const overriddenThumbnail = deArrowThumbnail(dearrowOverride, dearrowRandomFrame) || null;
+  const overriddenThumbnail = deArrowThumbnail(video.id, dearrowOverride, {
+    randomFrame: dearrowRandomFrame,
+    cardDurationSeconds: video.durationSeconds,
+    liveOrUpcoming: isLiveVideo || !!video.isUpcoming,
+  });
 
   // Asked only once DeArrow has none to give: its title would replace this one.
   const originalTitle = useOriginalTitle(

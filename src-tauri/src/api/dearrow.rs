@@ -1,4 +1,4 @@
-use crate::errors::AppResult;
+use crate::errors::{AppError, AppResult};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -34,15 +34,30 @@ pub struct DeArrowContent {
     pub video_duration: Option<f64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// What a card needs from a branding answer. The frontend places the random frame, since only it
+/// knows the card's length and whether the "Use a video frame" switch is on, so a cached answer
+/// stays good when either changes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeArrowOverride {
     pub title: Option<String>,
     pub thumbnail_url: Option<String>,
-    /// A frame to show when no thumbnail was submitted. The frontend's switch decides, so a
-    /// cached answer stays good when it changes.
-    #[serde(default)]
-    pub random_frame_url: Option<String>,
+    /// Whether a thumbnail submission won, including "keep the original", which leaves
+    /// `thumbnail_url` empty and gets no frame.
+    pub has_thumbnail_entry: bool,
+    /// Where to take a frame from, 0 to 1 through the video, the same for every `DeArrow` user.
+    pub random_time: Option<f64>,
+    /// `DeArrow`'s own length for the video, unknown until one of its users has watched it.
+    pub video_duration: Option<f64>,
+}
+
+impl DeArrowOverride {
+    /// A title or thumbnail someone submitted, which `DeArrow` rarely changes. An answer with
+    /// neither is asked again sooner, so a new submission shows up within the hour.
+    #[must_use]
+    pub fn has_submission(&self) -> bool {
+        self.title.is_some() || self.has_thumbnail_entry
+    }
 }
 
 /// DeArrow submitters prefix a word with `>` to keep its casing when titles are
@@ -62,97 +77,61 @@ pub fn strip_case_markers(title: &str) -> String {
     out
 }
 
-pub async fn fetch_dearrow_override_api(video_id: &str) -> AppResult<Option<DeArrowOverride>> {
+/// `DeArrow`'s answer for a video. A failure is an error, never an empty answer, so it isn't cached.
+pub async fn fetch_dearrow_override_api(video_id: &str) -> AppResult<DeArrowOverride> {
     let client = crate::api::http::shared_client();
 
-    let url = format!("https://sponsor.ajay.app/api/branding?videoID={}", video_id);
-    let res = client
+    let url = format!("https://sponsor.ajay.app/api/branding?videoID={video_id}");
+    let response = client
         .get(&url)
         .header(reqwest::header::USER_AGENT, "FlowYouTube/1.0")
         .send()
-        .await;
-
-    let response = match res {
-        Ok(r) => r,
-        Err(e) => {
-            tracing::warn!("Failed to fetch DeArrow data for {}: {}", video_id, e);
-            return Ok(None);
-        }
-    };
+        .await
+        .map_err(|e| AppError::Network(format!("DeArrow could not be reached: {e}")))?;
 
     // A video nobody has submitted for answers 404, with the random frame time in its body.
     let status = response.status();
     if !status.is_success() && status != reqwest::StatusCode::NOT_FOUND {
-        return Ok(None);
+        return Err(AppError::Network(format!("DeArrow answered {status}")));
     }
 
-    let content: DeArrowContent = match response.json().await {
-        Ok(c) => c,
-        Err(e) => {
-            tracing::warn!("Failed to parse DeArrow JSON for {}: {}", video_id, e);
-            return Ok(None);
-        }
-    };
+    let content: DeArrowContent = response
+        .json()
+        .await
+        .map_err(|e| AppError::Network(format!("DeArrow sent an unreadable answer: {e}")))?;
+    Ok(resolve(&content, video_id))
+}
 
-    // Filter and pick the best title
-    // - Prefers locked entries over voted ones
-    // - Ignores entries with negative votes (downvoted)
-    // - Ignores "original" entries (keep as-is)
-    let best_title = content
+/// Picks what a card shows the way the `DeArrow` extension does: the server already ranks the
+/// entries, so the first one that is locked or not voted down wins, and a winning "original"
+/// keeps `YouTube`'s title or thumbnail.
+fn resolve(content: &DeArrowContent, video_id: &str) -> DeArrowOverride {
+    let title = content
         .titles
         .iter()
-        .filter(|t| !t.original && (t.votes >= 0 || t.locked))
-        .max_by_key(|t| if t.locked { i32::MAX } else { t.votes })
-        .map(|t| strip_case_markers(&t.title));
+        .find(|t| t.locked || t.votes >= 0)
+        .filter(|t| !t.original)
+        .map(|t| strip_case_markers(&t.title))
+        .filter(|t| !t.trim().is_empty());
 
-    // Filter and pick the best thumbnail
-    let best_thumb = content
-        .thumbnails
-        .iter()
-        .filter(|t| !t.original && (t.votes >= 0 || t.locked))
-        .max_by_key(|t| if t.locked { i32::MAX } else { t.votes });
+    let thumbnail = content.thumbnails.iter().find(|t| t.locked || t.votes >= 0);
+    let thumbnail_url = thumbnail.filter(|t| !t.original).and_then(|t| {
+        t.thumbnail
+            .clone()
+            .or_else(|| t.timestamp.map(|time| frame_url(video_id, f64::from(time))))
+    });
 
-    let thumbnail_url = if let Some(thumb) = best_thumb {
-        if let Some(t_url) = &thumb.thumbnail {
-            Some(t_url.clone())
-        } else if let Some(ts) = thumb.timestamp {
-            Some(format!(
-                "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID={}&time={}",
-                video_id, ts
-            ))
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-
-    let random_frame_url = random_frame_url(&content, video_id);
-    if best_title.is_none() && thumbnail_url.is_none() && random_frame_url.is_none() {
-        Ok(None)
-    } else {
-        Ok(Some(DeArrowOverride {
-            title: best_title,
-            thumbnail_url,
-            random_frame_url,
-        }))
+    DeArrowOverride {
+        title,
+        thumbnail_url,
+        has_thumbnail_entry: thumbnail.is_some(),
+        random_time: content.random_time.filter(|_| thumbnail.is_none()),
+        video_duration: content.video_duration.filter(|duration| *duration > 0.0),
     }
 }
 
-/// The frame `DeArrow` picks for a video with no usable thumbnail submission. A winning "original"
-/// is a submission too: it keeps `YouTube`'s thumbnail, so it gets no frame.
-fn random_frame_url(content: &DeArrowContent, video_id: &str) -> Option<String> {
-    if content.thumbnails.iter().any(|t| t.votes >= 0 || t.locked) {
-        return None;
-    }
-    let random_time = content.random_time?;
-    // Live and upcoming videos have no duration here, and no frame to show yet.
-    let duration = content.video_duration.filter(|duration| *duration > 0.0)?;
-    Some(format!(
-        "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID={}&time={}",
-        video_id,
-        random_time * duration
-    ))
+fn frame_url(video_id: &str, time: f64) -> String {
+    format!("https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID={video_id}&time={time}")
 }
 
 #[cfg(test)]
@@ -163,28 +142,93 @@ mod tests {
         serde_json::from_value(body).unwrap()
     }
 
+    // The shape of a real answer (dQw4w9WgXcQ, 2026-12-04): locked entries first, then an
+    // "original" with votes.
+    fn ranked_answer() -> DeArrowContent {
+        content(serde_json::json!({
+            "titles": [
+                {"title": ">Rick >Astley - Never Gonna Give You Up", "votes": 3, "locked": true, "original": false},
+                {"title": "Never Gonna Give You Up", "votes": 9, "locked": false, "original": true}
+            ],
+            "thumbnails": [
+                {"timestamp": 42.5, "votes": 2, "locked": true, "original": false},
+                {"timestamp": null, "votes": 9, "locked": false, "original": true}
+            ],
+            "randomTime": 0.25, "videoDuration": 212.0
+        }))
+    }
+
     #[test]
-    fn a_video_with_no_submission_gets_a_frame_at_the_random_time() {
-        let answer = content(serde_json::json!({
-            "titles": [], "thumbnails": [], "randomTime": 0.25, "videoDuration": 200.0
-        }));
+    fn the_first_usable_entry_wins_even_with_fewer_votes() {
+        let answer = resolve(&ranked_answer(), "abc");
         assert_eq!(
-            random_frame_url(&answer, "abc").as_deref(),
-            Some("https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=abc&time=50")
+            answer.title.as_deref(),
+            Some("Rick Astley - Never Gonna Give You Up")
+        );
+        assert_eq!(
+            answer.thumbnail_url.as_deref(),
+            Some("https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=abc&time=42.5")
+        );
+        assert!(answer.has_thumbnail_entry);
+        assert_eq!(answer.random_time, None);
+    }
+
+    #[test]
+    fn a_winning_original_keeps_youtubes_title_and_thumbnail() {
+        let answer = resolve(
+            &content(serde_json::json!({
+                "titles": [
+                    {"title": "Original", "votes": 4, "locked": false, "original": true},
+                    {"title": "Runner-up", "votes": 1, "locked": false, "original": false}
+                ],
+                "thumbnails": [
+                    {"timestamp": null, "votes": 4, "locked": false, "original": true},
+                    {"timestamp": 10.0, "votes": 1, "locked": false, "original": false}
+                ],
+                "randomTime": 0.25, "videoDuration": 200.0
+            })),
+            "abc",
+        );
+        assert_eq!(answer.title, None);
+        assert_eq!(answer.thumbnail_url, None);
+        assert!(answer.has_thumbnail_entry);
+        assert_eq!(answer.random_time, None, "a winning original gets no frame");
+        assert!(answer.has_submission());
+    }
+
+    #[test]
+    fn voted_down_entries_are_skipped() {
+        let answer = resolve(
+            &content(serde_json::json!({
+                "titles": [
+                    {"title": "Bad", "votes": -2, "locked": false, "original": false},
+                    {"title": "Good", "votes": 0, "locked": false, "original": false}
+                ],
+                "thumbnails": [{"timestamp": 3.0, "votes": -1, "locked": false, "original": false}],
+                "randomTime": 0.5, "videoDuration": null
+            })),
+            "abc",
+        );
+        assert_eq!(answer.title.as_deref(), Some("Good"));
+        assert!(!answer.has_thumbnail_entry);
+        assert_eq!(answer.random_time, Some(0.5));
+        assert_eq!(
+            answer.video_duration, None,
+            "the card's own length places the frame"
         );
     }
 
     #[test]
-    fn a_submission_or_a_missing_duration_means_no_frame() {
-        let submitted = content(serde_json::json!({
-            "thumbnails": [{"timestamp": 3.0, "votes": 0, "locked": false, "original": true}],
-            "randomTime": 0.25, "videoDuration": 200.0
-        }));
-        assert_eq!(random_frame_url(&submitted, "abc"), None);
-        let live = content(serde_json::json!({ "randomTime": 0.25, "videoDuration": 0.0 }));
-        assert_eq!(random_frame_url(&live, "abc"), None);
-        let unknown = content(serde_json::json!({ "randomTime": 0.25, "videoDuration": null }));
-        assert_eq!(random_frame_url(&unknown, "abc"), None);
+    fn nothing_submitted_still_carries_the_random_time() {
+        let answer = resolve(
+            &content(serde_json::json!({
+                "titles": [], "thumbnails": [], "randomTime": 0.25, "videoDuration": 0.0
+            })),
+            "abc",
+        );
+        assert_eq!(answer.random_time, Some(0.25));
+        assert_eq!(answer.video_duration, None);
+        assert!(!answer.has_submission());
     }
 
     #[test]

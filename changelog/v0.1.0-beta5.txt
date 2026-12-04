@@ -202,6 +202,7 @@ DESKTOP
 - A video, Short, playlist or channel opened in a background tab now shows its name in the tab list right away. It used to say Untitled until you opened the tab.
 - Right-click a tab for Close duplicate tabs (#845). It closes every tab showing the same video or page as another one, keeping the tab you are on, or the one playing. A link with a timestamp counts as the same video, and Undo on the message brings the closed tabs back where they were.
 - Tabs can be grouped into stacks (#844). Pick tabs with Cmd-click on macOS or Ctrl-click elsewhere, Shift-click for a run, then right-click and choose Stack. A stack has a name, a colour and a count, folds away with one click, and its menu edits, ungroups or closes it. Links opened from a tab in a stack open in that stack.
+- Drag tabs in the tab list to reorder them. Drop a tab on the middle of another to stack them, on a stack's row to add it, or drag a stack's row to move the whole stack. Picked tabs move together, and Alt+Up or Alt+Down moves the focused tab or stack one row without a mouse.
 
 DOWNLOADS
 - The Downloads page no longer redraws every saved video and song four times a second while something is downloading.

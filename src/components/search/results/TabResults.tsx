@@ -168,14 +168,22 @@ export function TabResults({ search, visible, actions, sentinelRef, layout, onPl
         </>
       )}
 
+      {filterType === 'channels' && (
+        <>
+          <div className={RESULT_GRID} style={squareGridStyle}>
+            {r.channels.map((c) => (
+              <SearchChannelCard key={c.channelId} channel={c} fill />
+            ))}
+          </div>
+          {more}
+        </>
+      )}
+
       {filterType === 'artists' && (
         <>
           <div className={RESULT_GRID} style={squareGridStyle}>
             {r.artists.map((a) => (
               <ArtistCard key={a.id} artist={a} fill onOpen={() => actions.openArtist(a)} />
-            ))}
-            {r.channels.map((c) => (
-              <SearchChannelCard key={c.channelId} channel={c} fill />
             ))}
           </div>
           {more}

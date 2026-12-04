@@ -50,8 +50,8 @@ export function sanitizeFilterState(raw: unknown): SearchFilterState | undefined
   };
 }
 
-/** Categories only YouTube Music answers. Artists and Playlists also have YouTube's channels and playlists. */
-export const MUSIC_ONLY_CATEGORIES: ReadonlySet<SearchCategory> = new Set(["songs", "albums", "podcasts", "episodes"]);
+/** Categories only YouTube Music answers. Playlists also has YouTube's playlists. */
+export const MUSIC_ONLY_CATEGORIES: ReadonlySet<SearchCategory> = new Set(["songs", "albums", "artists", "podcasts", "episodes"]);
 
 /**
  * The stored filters this device can still run: a Shorts search falls back to All once Shorts are

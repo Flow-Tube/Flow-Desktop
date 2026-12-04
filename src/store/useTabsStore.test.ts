@@ -144,6 +144,15 @@ describe("useTabsStore titles and copies", () => {
     expect(state.titles[copy.id]).toEqual({ key: copy.entries[1]!.key, text: "FlowNeuro" });
   });
 
+  it("names a background tab from where it was opened until its page names itself", () => {
+    const id = useTabsStore.getState().openTab("/watch/abc", { title: "  A video  " });
+    const tab = useTabsStore.getState().tabs.find((candidate) => candidate.id === id)!;
+    expect(useTabsStore.getState().titles[id]).toEqual({ key: tab.entries[0]!.key, text: "A video" });
+
+    const blank = useTabsStore.getState().openTab("/watch/def", { title: "   " });
+    expect(useTabsStore.getState().titles[blank]).toBeUndefined();
+  });
+
   it("keeps the same title object when nothing changed", () => {
     useTabsStore.getState().setTabTitle("tab-1", "k", "Home");
     const before = useTabsStore.getState().titles;

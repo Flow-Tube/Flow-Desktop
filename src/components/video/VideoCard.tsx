@@ -201,16 +201,6 @@ function VideoCardComponent({
   const publishedText = formatPublishedText(video);
   // A Short known from its card opens in the Shorts player, whatever the list.
   const route = routeForVideo(video);
-  const play = useCallback((event?: React.MouseEvent) => {
-    if (openedInBackgroundTab(event, route)) return;
-    if (route.startsWith("/shorts/")) navigate(route);
-    else {
-      onPlay(video);
-      continueFromPreview(video.id);
-    }
-  }, [video, navigate, onPlay, route]);
-  const tabClickProps = useMemo(() => backgroundTabClickProps(route), [route]);
-  const cardKeys = useMemo(() => cardKeyboardProps(() => play(), route), [play, route]);
 
   useEffect(() => {
     if (video.isLive) markLive(video.id);
@@ -272,6 +262,16 @@ function VideoCardComponent({
     cardRef,
   );
   const displayTitle = overriddenTitle || originalTitle || video.title;
+  const play = useCallback((event?: React.MouseEvent) => {
+    if (openedInBackgroundTab(event, route, displayTitle)) return;
+    if (route.startsWith("/shorts/")) navigate(route);
+    else {
+      onPlay(video);
+      continueFromPreview(video.id);
+    }
+  }, [video, navigate, onPlay, route, displayTitle]);
+  const tabClickProps = useMemo(() => backgroundTabClickProps(route, displayTitle), [route, displayTitle]);
+  const cardKeys = useMemo(() => cardKeyboardProps(() => play(), route, displayTitle), [play, route, displayTitle]);
   const drawnThumbnailWidth = thumbnailWidth ?? ROW_THUMBNAIL_WIDTHS[variant];
   const thumbnailCandidates = useMemo(
     () => dearrowThumbnail.hold ? [] : resolveYoutubeThumbnailCandidates(video.id, video.thumbnailUrl, drawnThumbnailWidth, {
@@ -578,7 +578,7 @@ function VideoCardComponent({
         onSelect: () => onRemoveFromLikes(video.id),
       }]
       : []),
-    ...openActions(route),
+    ...openActions(route, displayTitle),
     {
       id: "channel",
       label: getString("video_view_channel"),

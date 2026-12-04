@@ -16,7 +16,7 @@ export function useTabShortcuts(): void {
       const at = tabs.findIndex((tab) => tab.id === activeId);
 
       if (shortcut.kind === "new") {
-        openTab("/", { activate: true });
+        openTab("/", { activate: true, outsideStack: true });
       } else if (shortcut.kind === "new-window") {
         void openInNewWindow("/");
       } else if (shortcut.kind === "reopen") {

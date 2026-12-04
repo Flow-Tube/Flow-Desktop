@@ -34,6 +34,7 @@ beforeEach(() => {
     parked: {},
     titles: {},
     closedTabs: [],
+    stacks: [],
   });
   uninstall = installTabPlaybackSync();
 });
@@ -88,5 +89,22 @@ describe("closeDuplicateTabsWithUndo", () => {
     expect(ids()).toEqual(["a", "b", "c", "d", "e"]);
     expect(useTabsStore.getState().titles.d?.text).toBe("Video");
     expect(useTabsStore.getState().closedTabs).toEqual([]);
+  });
+
+  it("brings back a stack that closing a copy dissolved", () => {
+    useTabsStore.setState({
+      tabs: [
+        { id: "a", entries: [createEntry("/watch/v")], index: 0, stackId: "s" },
+        { id: "b", entries: [createEntry("/watch/v")], index: 0, stackId: "s" },
+        { id: "c", entries: [createEntry("/")], index: 0 },
+      ],
+      stacks: [{ id: "s", name: "Stack", color: null, collapsed: false }],
+      activeId: "c",
+    });
+    closeDuplicateTabsWithUndo();
+    expect(useTabsStore.getState().stacks).toEqual([]);
+    useUiStore.getState().toast?.actions[0]?.onSelect?.();
+    expect(useTabsStore.getState().tabs.map((tab) => tab.stackId)).toEqual(["s", "s", undefined]);
+    expect(useTabsStore.getState().stacks).toHaveLength(1);
   });
 });

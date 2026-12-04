@@ -197,6 +197,27 @@ describe("VideoCard title", () => {
     expect(thumbnail().getAttribute("src")).toMatch(/\/(mq2|hq2|sd2|maxres2)\.webp$/);
   });
 
+  it("with thumbnails only, waits for DeArrow and then shows a frame, never the uploader's thumbnail", async () => {
+    useAppSettingsStore.setState({
+      values: { ...useAppSettingsStore.getState().values, [SETTINGS.DEARROW_THUMBNAILS_ONLY]: "true", [SETTINGS.DEARROW_RANDOM_FRAME]: "false" },
+    });
+    try {
+      const id = freshId();
+      getDeArrowOverride.mockResolvedValue({ title: null, thumbnailUrl: null, hasThumbnailEntry: false, randomTime: null, videoDuration: null });
+      render(id);
+      await flush();
+      expect(host.querySelector(".aspect-video img")).toBeNull();
+
+      await comesNearScreen();
+      const src = host.querySelector<HTMLImageElement>(".aspect-video img")!.getAttribute("src");
+      expect(src).toMatch(new RegExp(`/${id}/(mq2|hq2|sd2|maxres2)\\.webp$`));
+    } finally {
+      useAppSettingsStore.setState({
+        values: { ...useAppSettingsStore.getState().values, [SETTINGS.DEARROW_THUMBNAILS_ONLY]: "false", [SETTINGS.DEARROW_RANDOM_FRAME]: "true" },
+      });
+    }
+  });
+
   it("still shows the original when DeArrow can't be reached", async () => {
     getDeArrowOverride.mockRejectedValue(new Error("offline"));
     render(freshId());

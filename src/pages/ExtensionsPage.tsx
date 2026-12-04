@@ -33,6 +33,7 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 
 export const ExtensionsPage: React.FC = () => {
   const [dearrowRandomFrame, setDearrowRandomFrame] = useBoolPref(SETTINGS.DEARROW_RANDOM_FRAME);
+  const [dearrowThumbnailsOnly, setDearrowThumbnailsOnly] = useBoolPref(SETTINGS.DEARROW_THUMBNAILS_ONLY);
   const {
     loadSettings,
     sponsorBlockEnabled,
@@ -145,8 +146,22 @@ export const ExtensionsPage: React.FC = () => {
               <SettingItem
                 title={getString('extensions_de_arrow_random_frame')}
                 description={getString('extensions_de_arrow_random_frame_description')}
+                disabled={dearrowThumbnailsOnly}
               >
-                <ToggleSwitch checked={dearrowRandomFrame} onChange={setDearrowRandomFrame} />
+                {/* Thumbnails only always wants a frame, so the switch shows on while it is. */}
+                <ToggleSwitch
+                  checked={dearrowRandomFrame || dearrowThumbnailsOnly}
+                  onChange={setDearrowRandomFrame}
+                  disabled={dearrowThumbnailsOnly}
+                />
+              </SettingItem>
+            )}
+            {dearrowEnabled && (
+              <SettingItem
+                title={getString('extensions_de_arrow_thumbnails_only')}
+                description={getString('extensions_de_arrow_thumbnails_only_description')}
+              >
+                <ToggleSwitch checked={dearrowThumbnailsOnly} onChange={setDearrowThumbnailsOnly} />
               </SettingItem>
             )}
             {dearrowEnabled && (

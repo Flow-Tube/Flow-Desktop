@@ -82,9 +82,13 @@ describe("with tabs off", () => {
 });
 
 describe("moving to a new window", () => {
-  it("moves the playing video with its position and steps this tab back", async () => {
+  it("moves the playing video with its position and speed, and steps this tab back", async () => {
+    usePlayerStore.getState().setPlaybackRate(1.5);
     await moveVideoToNewWindow();
-    expect(openAppWindow).toHaveBeenCalledWith("/watch/p", expect.objectContaining({ positionSeconds: 12, currentIndex: 0 }));
+    expect(openAppWindow).toHaveBeenCalledWith(
+      "/watch/p",
+      expect.objectContaining({ positionSeconds: 12, currentIndex: 0, playbackRate: 1.5 }),
+    );
     expect(usePlayerStore.getState().currentVideo).toBeNull();
     const tab = useTabsStore.getState().tabs[0]!;
     expect(tab.entries[tab.index]?.pathname).toBe("/");
@@ -92,7 +96,7 @@ describe("moving to a new window", () => {
 
   it("moves a background tab with its parked video, paused, and closes it here", async () => {
     await moveTabToNewWindow("b");
-    expect(openAppWindow).toHaveBeenCalledWith("/watch/n", expect.objectContaining({ positionSeconds: 30, playing: false }));
+    expect(openAppWindow).toHaveBeenCalledWith("/watch/n", expect.objectContaining({ positionSeconds: 30, playing: false, playbackRate: null }));
     expect(useTabsStore.getState().tabs.map((tab) => tab.id)).toEqual(["a"]);
     expect(usePlayerStore.getState().currentVideo?.id).toBe("p");
   });

@@ -1,6 +1,3 @@
-/** Sideways travel that goes back or forward. */
-export const SWIPE_COMMIT_PX = 120;
-
 /** Places a sideways swipe never navigates from: the player, sliders, fields, dialogs. */
 const KEEPS_SWIPES = '#flow-player-root, [role="slider"], input, textarea, select, [contenteditable="true"], [aria-modal="true"], [data-keeps-swipes]';
 
@@ -29,10 +26,19 @@ export function swipeMayNavigate(target: EventTarget | null, deltaX: number): bo
 
 /**
  * -1 for back and 1 for forward. Fingers moving toward the start of the line go forward, as in
- * Safari: in a left-to-right layout a swipe to the right (negative deltaX) goes back, mirrored in
- * right-to-left.
+ * Safari: in a left-to-right layout a swipe to the right goes back, mirrored in right-to-left.
+ * `travel` is the content delta, which follows the fingers only while natural scrolling is on.
  */
-export function swipeHistoryDelta(travel: number, rtl: boolean): -1 | 1 {
-  const fingersRight = travel < 0;
+export function swipeHistoryDelta(travel: number, rtl: boolean, naturalScrolling = true): -1 | 1 {
+  const fingersRight = naturalScrolling ? travel < 0 : travel > 0;
   return fingersRight !== rtl ? -1 : 1;
+}
+
+/**
+ * Whether the system scrolls content against the fingers (macOS "natural scrolling"). WebKit tells
+ * each wheel event; elsewhere the answer is unknown and taken as yes, which matches trackpads.
+ */
+export function wheelNaturalScrolling(event: WheelEvent): boolean {
+  const inverted = (event as WheelEvent & { webkitDirectionInvertedFromDevice?: boolean }).webkitDirectionInvertedFromDevice;
+  return inverted !== false;
 }

@@ -118,6 +118,25 @@
   --color-surface-container-highest: var(--color-surface-row-control-hover);
 }
 
+/*
+  The watch page's width outside theater mode (#783): as wide as the window allows while the
+  16:9 player and the row under it still fit the window's height, and never narrower than 1800 px.
+  Bars are the title bar and the 3.5rem top bar; 9.5rem is the page's padding and the title row;
+  400px + 4.5rem is the related column, the gap and the side padding.
+*/
+@utility max-w-watch {
+  max-width: max(1800px, calc((100vh - var(--app-titlebar-height, 0px) - 3.5rem - 9.5rem) * 16 / 9 + 400px + 4.5rem));
+}
+
+/*
+  The end of a scrolling area clears the bars docked at the bottom of the window (#794). Scroll
+  padding keeps a row focused by keyboard clear of them as well. See src/lib/bottomChrome.ts.
+*/
+@utility pb-app-chrome {
+  padding-bottom: calc(var(--app-bottom-inset, 0px) + 1.5rem);
+  scroll-padding-bottom: calc(var(--app-bottom-inset, 0px) + 1.5rem);
+}
+
 @layer base {
   :root {
     --color-secondary-val: #606060;
@@ -530,6 +549,73 @@
     --motion-layout: 0ms;
     --motion-panel: 0ms;
   }
+}
+
+/*
+  Swipe navigation's edge badge (components/gestures/SwipeEdgeBadge.tsx). The swipe writes
+  --swipe-x, --swipe-opacity and --swipe-ring every frame and follows the fingers
+  with no transition; only the ready state and the two endings animate.
+*/
+.swipe-edge {
+  position: fixed;
+  z-index: 90;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.swipe-edge[hidden] {
+  display: none;
+}
+
+.swipe-edge-badge {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  margin-top: -20px;
+  opacity: var(--swipe-opacity, 0);
+  transform: translateX(var(--swipe-x, 0px));
+}
+
+.swipe-edge[data-side="right"] .swipe-edge-badge {
+  left: auto;
+  right: 14px;
+}
+
+.swipe-edge-ring {
+  stroke-dasharray: var(--swipe-ring, 0) 100;
+}
+
+.swipe-edge-fill {
+  transform: scale(0);
+  transition: transform 200ms var(--motion-ease);
+}
+
+.swipe-edge-icon {
+  color: var(--color-chrome-neutral-100);
+  transition: color 150ms ease-out;
+}
+
+.swipe-edge[data-side="left"] .swipe-edge-icon-right,
+.swipe-edge[data-side="right"] .swipe-edge-icon-left {
+  display: none;
+}
+
+.swipe-edge[data-ready="true"] .swipe-edge-fill {
+  transform: scale(1);
+}
+
+.swipe-edge[data-ready="true"] .swipe-edge-icon {
+  color: var(--color-on-primary);
+}
+
+.swipe-edge[data-end] .swipe-edge-badge {
+  transition:
+    opacity 220ms var(--motion-ease),
+    transform 220ms var(--motion-ease);
+}
+
+.swipe-edge[data-end="commit"] .swipe-edge-badge {
+  transition-duration: 160ms;
 }
 
 /* Menus grow from the corner nearest the button that opened them; the menu sets that origin. */

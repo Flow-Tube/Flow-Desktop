@@ -127,6 +127,7 @@ pub fn open_app_window_with<R: Runtime>(
     crate::web_process::watch(&window);
     #[cfg(target_os = "macos")]
     crate::macos_window::allow_full_frame_rate(&window);
+    crate::services::app_icon::apply_to_window(&window);
 
     let handle = app.clone();
     let closed_label = label.clone();

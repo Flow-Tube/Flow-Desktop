@@ -77,7 +77,7 @@ function ShelfSkeleton({
 
 export function ArtistSkeleton() {
   return (
-    <div className="min-h-full animate-pulse bg-[var(--color-background)] pb-32">
+    <div className="min-h-full animate-pulse bg-[var(--color-background)]">
       <header className="relative flex h-[50vh] min-h-[400px] w-full items-end overflow-hidden bg-[var(--color-surface)] px-8 pb-8">
         <div aria-hidden="true" className="absolute inset-0 bg-surface-container-low opacity-40" />
         <div

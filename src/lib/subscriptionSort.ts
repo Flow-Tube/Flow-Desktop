@@ -1,8 +1,18 @@
 import type { SubscribedChannel } from "../store/useSubscriptionStore";
 import type { VideoSummary } from "../types/video";
+import type { StringKey } from "./i18n/index";
 import { reorderSubset } from "./subscriptionPins";
 
 export type SubscriptionSortMode = "" | "name" | "recent" | "watched" | "manual";
+
+/** The sorts the Subscriptions page and the side rail's menu offer, in their order. */
+export const SUBSCRIPTION_SORT_OPTIONS: Array<{ value: SubscriptionSortMode; label: StringKey }> = [
+  { value: "", label: "subscriptions_sort_default" },
+  { value: "name", label: "subscriptions_sort_name" },
+  { value: "recent", label: "subscriptions_sort_recent" },
+  { value: "watched", label: "subscriptions_sort_most_watched" },
+  { value: "manual", label: "subscriptions_sort_manual" },
+];
 
 /** What the sorts that don't follow the channels' own fields read. */
 export interface SubscriptionOrderSources {

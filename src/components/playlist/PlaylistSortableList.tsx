@@ -264,7 +264,7 @@ export function PlaylistSortableList({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto pt-4">
+      <div className="min-h-0 flex-1 overflow-y-auto pt-4 pb-app-chrome">
         {sortEnabled ? (
           <DndContext
             sensors={sensors}

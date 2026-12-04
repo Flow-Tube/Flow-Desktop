@@ -144,6 +144,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "download_dialog_style",
     "home_feed_enabled",
     "show_app_logo_icon",
+    "show_profile_in_top_bar",
+    "show_deep_flow_button",
     "shorts_content_enabled",
     "channel_shorts_tab_when_hidden",
     "hide_watched_home_feed",

@@ -3,7 +3,9 @@ const MENU_KEYS = ["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "E
 /** Moves focus between a menu's items with the arrow, Home and End keys; true when it moved. */
 export function moveMenuFocus(container: HTMLElement, key: string): boolean {
   if (!MENU_KEYS.includes(key)) return false;
-  const items = [...container.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])')];
+  const items = [...container.querySelectorAll<HTMLElement>(
+    '[role="menuitem"]:not([disabled]), [role="menuitemradio"]:not([disabled])',
+  )];
   if (items.length === 0) return false;
   const index = items.indexOf(document.activeElement as HTMLElement);
   const next = key === "Home"

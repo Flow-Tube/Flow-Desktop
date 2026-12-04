@@ -1,3 +1,4 @@
+pub mod app_icon;
 pub mod blocked_channel_names;
 pub mod crash_report;
 pub mod discord_presence;
@@ -5,6 +6,7 @@ pub mod home_engine;
 pub mod home_feed;
 #[cfg(windows)]
 pub mod jump_list;
+mod launcher_icon;
 pub mod media_keys;
 pub mod music_service;
 pub mod music_tray;

@@ -261,7 +261,7 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full pb-20">
+      <div className="mx-auto w-full">
         <header className="flex flex-col gap-5 border-b border-outline-soft pb-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
             <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100 lg:text-4xl">

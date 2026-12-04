@@ -125,6 +125,7 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell_Common",
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_Storage_EnhancedStorage",
+  "Win32_Storage_FileSystem",
   "Win32_Media_Audio",
   "Win32_Media_Audio_Endpoints",
   "Win32_System_Com",
@@ -141,6 +142,8 @@ windows-native-keyring-store = "1"
 # The version wry uses, for WebKit preferences wry does not expose (src/macos_window.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+# The handler block for the trackpad phase monitor (macos_trackpad.rs).
+block2 = "0.6"
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
 # statfs, to tell a read-only app location (a disk image, a translocated copy) from Applications.
 libc = "0.2"

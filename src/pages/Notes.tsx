@@ -50,7 +50,7 @@ export const Notes: React.FC<{ onPlay: (video: VideoSummary) => void }> = ({ onP
   };
 
   return (
-    <div className="mx-auto flex max-w-[1600px] flex-col gap-5 px-6 pb-20 pt-8 md:px-8">
+    <div className="mx-auto flex max-w-[1600px] flex-col gap-5 px-6 pt-8 md:px-8">
       <header className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">{getString("notes_title")}</h1>

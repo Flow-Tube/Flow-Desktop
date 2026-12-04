@@ -3,6 +3,7 @@ import { SETTINGS } from "./settings/schema";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import {
   routeForYoutubeUrl,
+  subscriptionRoute,
   youtubeMusicAlbumUrl,
   youtubeMusicWatchUrl,
   youtubePlaylistUrl,
@@ -43,6 +44,19 @@ describe("routeForYoutubeUrl", () => {
     expect(routeForYoutubeUrl(short)).toBe("/shorts/abcdefghijk");
     useAppSettingsStore.setState({ values: { [SETTINGS.SHORTS_CONTENT_ENABLED]: "false" } });
     expect(routeForYoutubeUrl(short)).toBe("/watch/abcdefghijk");
+    useAppSettingsStore.setState({ values: {} });
+  });
+});
+
+describe("subscriptionRoute", () => {
+  it("opens a followed artist on its artist page and a channel on its channel page (#796)", () => {
+    expect(subscriptionRoute({ id: "UCedvOgsKFzcK3hA5taf3KoQ", isMusic: true })).toBe("/music/artist/UCedvOgsKFzcK3hA5taf3KoQ");
+    expect(subscriptionRoute({ id: "UCfM3zsQsOnfWNUppiycmBuw" })).toBe("/channel/UCfM3zsQsOnfWNUppiycmBuw");
+  });
+
+  it("opens an artist's channel page while Show Music is off", () => {
+    useAppSettingsStore.setState({ values: { [SETTINGS.MUSIC_CONTENT_ENABLED]: "false" } });
+    expect(subscriptionRoute({ id: "UCedvOgsKFzcK3hA5taf3KoQ", isMusic: true })).toBe("/channel/UCedvOgsKFzcK3hA5taf3KoQ");
     useAppSettingsStore.setState({ values: {} });
   });
 });

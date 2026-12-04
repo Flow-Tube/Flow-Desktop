@@ -79,14 +79,44 @@ export async function submitSponsorBlockSegment(
 export interface DeArrowOverride {
   title: string | null;
   thumbnailUrl: string | null;
-  /** The frame to show when nothing is submitted, for the "Use a video frame" switch. */
-  randomFrameUrl: string | null;
+  /** Whether a thumbnail submission won, including "keep the original", which gets no frame. */
+  hasThumbnailEntry: boolean;
+  /** Where to take a frame from, 0 to 1 through the video, when no thumbnail submission won. */
+  randomTime: number | null;
+  /** DeArrow's own length for the video, unknown until one of its users has watched it. */
+  videoDuration: number | null;
 }
 
-/** The thumbnail to show from an override: a submission, or else a frame if that's wanted. */
-export function deArrowThumbnail(override: DeArrowOverride | null, useRandomFrame: boolean): string | null {
+export interface DeArrowThumbnailOptions {
+  /** The "Use a video frame" switch. */
+  randomFrame: boolean;
+  /** The card's own length, which places the frame when DeArrow doesn't know the video's yet. */
+  cardDurationSeconds?: number | null;
+  /** Live and upcoming videos have no frame to show yet. */
+  liveOrUpcoming?: boolean;
+}
+
+export const DEARROW_THUMBNAIL_URL = "https://dearrow-thumb.ajay.app/api/v1/getThumbnail";
+
+export function deArrowFrameUrl(videoId: string, timeSeconds: number): string {
+  return `${DEARROW_THUMBNAIL_URL}?videoID=${encodeURIComponent(videoId)}&time=${timeSeconds}`;
+}
+
+/**
+ * The thumbnail a card shows from DeArrow's answer, the way the DeArrow extension and Flow for
+ * Android pick it: a submission, or else, with "Use a video frame" on, the frame at DeArrow's
+ * random time, placed by DeArrow's length for the video or the card's own.
+ */
+export function deArrowThumbnail(
+  videoId: string,
+  override: DeArrowOverride | null,
+  { randomFrame, cardDurationSeconds, liveOrUpcoming = false }: DeArrowThumbnailOptions,
+): string | null {
   if (!override) return null;
-  return override.thumbnailUrl ?? (useRandomFrame ? override.randomFrameUrl : null);
+  if (override.thumbnailUrl || override.hasThumbnailEntry) return override.thumbnailUrl;
+  if (!randomFrame || liveOrUpcoming || override.randomTime == null) return null;
+  const duration = [override.videoDuration, cardDurationSeconds].find((value) => value != null && value > 0);
+  return duration ? deArrowFrameUrl(videoId, override.randomTime * duration) : null;
 }
 
 export async function getDeArrowOverride(videoId: string): Promise<DeArrowOverride | null> {

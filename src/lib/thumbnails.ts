@@ -90,16 +90,22 @@ export function buildThumbnailSources(
 /**
  * The thumbnail files for a card drawn `cssWidth` CSS px wide, best first; an unknown width
  * leaves the choice to the screen. A non-YouTube image is the last resort.
+ *
+ * `override` (DeArrow's image) goes ahead of YouTube's own files: they always load, so anything
+ * after them is never shown. When it fails, the card falls back to YouTube's.
  */
 export function resolveYoutubeThumbnailCandidates(
   videoId?: string | null,
   fallbackUrl?: string | null,
   cssWidth?: number,
+  override?: string | null,
 ): string[] {
   const raw = fallbackUrl?.trim();
   const resolvedId = isYoutubeVideoId(videoId) ? videoId : thumbnailVideoId(raw);
 
-  const candidates = resolvedId ? thumbnailSources(resolvedId, pickThumbnailTier(cssWidth)) : [];
+  const first = override?.trim();
+  const candidates = first ? [first] : [];
+  if (resolvedId) candidates.push(...thumbnailSources(resolvedId, pickThumbnailTier(cssWidth)));
   if (raw) {
     candidates.push(upgradeThumbnailUrl(raw, "standard"), raw);
   }

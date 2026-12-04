@@ -262,7 +262,7 @@ function VideoCardComponent({
   const displayTitle = overriddenTitle || originalTitle || video.title;
   const drawnThumbnailWidth = thumbnailWidth ?? ROW_THUMBNAIL_WIDTHS[variant];
   const thumbnailCandidates = useMemo(
-    () => resolveYoutubeThumbnailCandidates(video.id, overriddenThumbnail || video.thumbnailUrl, drawnThumbnailWidth),
+    () => resolveYoutubeThumbnailCandidates(video.id, video.thumbnailUrl, drawnThumbnailWidth, overriddenThumbnail),
     [drawnThumbnailWidth, overriddenThumbnail, video.id, video.thumbnailUrl],
   );
   const {

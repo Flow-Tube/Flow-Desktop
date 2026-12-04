@@ -3905,6 +3905,8 @@
   "extensions_de_arrow_description": "Replace clickbait titles and thumbnails with crowdsourced ones.",
   "extensions_de_arrow_random_frame": "Use a video frame",
   "extensions_de_arrow_random_frame_description": "When nothing is submitted, show a frame from the video",
+  "extensions_de_arrow_thumbnails_only": "DeArrow thumbnails only",
+  "extensions_de_arrow_thumbnails_only_description": "Never show the uploader's thumbnail",
   "extensions_de_arrow_badge": "DeArrow indicators",
   "extensions_de_arrow_badge_description": "Show a small badge next to titles cleaned by DeArrow.",
   "extensions_return_dislike": "Return YouTube Dislike",

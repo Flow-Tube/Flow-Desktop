@@ -213,6 +213,8 @@
   "explore_title": "استكشاف",
   "extensions_de_arrow_random_frame": "استخدم إطار فيديو",
   "extensions_de_arrow_random_frame_description": "عند عدم إرسال أي شيء، اعرض إطارًا من الفيديو",
+  "extensions_de_arrow_thumbnails_only": "الصور المصغّرة من DeArrow فقط",
+  "extensions_de_arrow_thumbnails_only_description": "عدم عرض الصورة المصغّرة التي رفعها صاحب الفيديو مطلقًا",
   "extensions_integrations": "التكاملات",
   "extensions_return_dislike": "إرجاع زر عدم الإعجاب",
   "extensions_save": "حفظ",

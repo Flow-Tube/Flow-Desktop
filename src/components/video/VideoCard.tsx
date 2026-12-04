@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useImageFallback } from '../../lib/useImageFallback';
 import { deArrowThumbnail } from '../../lib/api/foss';
+import { cardThumbnail } from './cardThumbnail';
 import { dontRecommendLabel } from '../../lib/dontRecommendLabel';
 import { useDeArrowOverrideState } from '../../lib/useDeArrowOverride';
 import { useOriginalTitle } from '../../lib/useOriginalTitle';
@@ -252,11 +253,18 @@ function VideoCardComponent({
   );
   const overriddenTitle = dearrowOverride?.title || null;
   const dearrowRandomFrame = useAppSettingsStore((state) => state.values[SETTINGS.DEARROW_RANDOM_FRAME] !== "false");
-  const dearrowThumbnail = deArrowThumbnail(video.id, dearrowOverride, {
-    randomFrame: dearrowRandomFrame,
-    cardDurationSeconds: video.durationSeconds,
-    liveOrUpcoming: isLiveVideo || !!video.isUpcoming,
-  });
+  const dearrowThumbnailsOnly = useAppSettingsStore((state) => state.values[SETTINGS.DEARROW_THUMBNAILS_ONLY] === "true");
+  const thumbnailsOnly = dearrowEnabled && dearrowThumbnailsOnly;
+  const dearrowThumbnail = cardThumbnail(
+    { isShort: video.isShort, isLive: isLiveVideo, isUpcoming: video.isUpcoming, isLocalFile, isChannel },
+    deArrowThumbnail(video.id, dearrowOverride, {
+      randomFrame: dearrowRandomFrame || thumbnailsOnly,
+      cardDurationSeconds: video.durationSeconds,
+      liveOrUpcoming: isLiveVideo || !!video.isUpcoming,
+    }),
+    dearrowSettled,
+    thumbnailsOnly,
+  );
 
   // Asked only once DeArrow has none to give: its title would replace this one.
   const originalTitle = useOriginalTitle(
@@ -266,11 +274,11 @@ function VideoCardComponent({
   const displayTitle = overriddenTitle || originalTitle || video.title;
   const drawnThumbnailWidth = thumbnailWidth ?? ROW_THUMBNAIL_WIDTHS[variant];
   const thumbnailCandidates = useMemo(
-    () => resolveYoutubeThumbnailCandidates(video.id, video.thumbnailUrl, drawnThumbnailWidth, {
+    () => dearrowThumbnail.hold ? [] : resolveYoutubeThumbnailCandidates(video.id, video.thumbnailUrl, drawnThumbnailWidth, {
       url: dearrowThumbnail.url,
       youTubeFrames: dearrowThumbnail.youTubeFrames,
     }),
-    [drawnThumbnailWidth, dearrowThumbnail.url, dearrowThumbnail.youTubeFrames, video.id, video.thumbnailUrl],
+    [drawnThumbnailWidth, dearrowThumbnail.hold, dearrowThumbnail.url, dearrowThumbnail.youTubeFrames, video.id, video.thumbnailUrl],
   );
   const {
     src: displayThumbnail,

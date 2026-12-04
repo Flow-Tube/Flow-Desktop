@@ -211,6 +211,8 @@
   "explore_title": "探索",
   "extensions_de_arrow_random_frame": "使用视频帧",
   "extensions_de_arrow_random_frame_description": "当没有提交任何内容时，显示视频中的一帧",
+  "extensions_de_arrow_thumbnails_only": "仅显示 DeArrow 缩略图",
+  "extensions_de_arrow_thumbnails_only_description": "始终隐藏上传者设置的缩略图",
   "extensions_integrations": "集成",
   "extensions_save": "保存",
   "failed_to_load_channel": "加载频道失败",

@@ -492,6 +492,8 @@
   "extensions_de_arrow_description": "Tık tuzağı başlıkları ve küçük resimleri kitle kaynaklı olanlarla değiştir.",
   "extensions_de_arrow_random_frame": "Bir video karesi kullan",
   "extensions_de_arrow_random_frame_description": "Hiçbir şey gönderilmediğinde videodan bir kare göster",
+  "extensions_de_arrow_thumbnails_only": "Yalnızca DeArrow küçük resimleri",
+  "extensions_de_arrow_thumbnails_only_description": "Yükleyicinin küçük resmini asla gösterme",
   "extensions_description": "Açık kaynak topluluğundan kitle kaynaklı geliştirmeler: SponsorBlock atlamaları, DeArrow başlıkları ve Return YouTube Dislike.",
   "extensions_generate_id": "Oluştur",
   "extensions_impact": "SponsorBlock katkın",

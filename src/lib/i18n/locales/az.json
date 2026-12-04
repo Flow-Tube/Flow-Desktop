@@ -201,6 +201,8 @@
   "explore_title": "Kəşf",
   "extensions_de_arrow_random_frame": "Video çərçivədən istifadə edin",
   "extensions_de_arrow_random_frame_description": "Heç bir şey təqdim edilmədikdə, videodan kadr göstərin",
+  "extensions_de_arrow_thumbnails_only": "Yalnız DeArrow miniatürləri",
+  "extensions_de_arrow_thumbnails_only_description": "Yükləyicinin miniatürünü heç vaxt göstərmə",
   "extensions_integrations": "İnteqrasiyalar",
   "extensions_save": "Yadda saxla",
   "failed_to_load_channel": "Kanalı yükləmək mümkün olmadı",

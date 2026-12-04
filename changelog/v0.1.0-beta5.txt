@@ -80,6 +80,7 @@ CARDS
 - With Use a video frame on, a new upload that DeArrow doesn't know the length of yet now gets its frame from the card's own length. A video frame is also remembered correctly after a restart, where the card used to go back to the uploader's thumbnail for a week.
 - A DeArrow answer with nothing submitted is asked again after an hour instead of a week, so a new title or thumbnail shows up sooner. A failed request is no longer remembered as "nothing submitted".
 - When a card wants a video frame and DeArrow's isn't ready (its frame server is often busy) or can't be placed, the card shows YouTube's own frame from the middle of the video instead of the uploader's thumbnail, as on Flow for Android.
+- New DeArrow thumbnails only switch on the Extensions page, as on Flow for Android (#817). It never shows the uploader's thumbnail: a card waits for DeArrow's answer, then shows its thumbnail or a frame from the video. Shorts, live and upcoming videos keep their own picture.
 
 PLAYER
 - Show YouTube's AI summaries, in Settings > Player and off by default, puts the summary YouTube writes for some videos at the top of the description, marked as AI-written with YouTube's own warning (#779). It comes with the video's page, so nothing more is sent to YouTube or anyone else.
@@ -177,6 +178,7 @@ SYNC
 - When two linked devices share a name, the device list and the remove confirmation add the start of each device id, and each device offered for removal shows when it last synced, so removing one no longer risks removing its twin (#2184).
 - A device removed on the local network now finds out straight away when it is reachable, instead of staying Linked until it next reaches a member. The devices left in the group get the removal at once too.
 - Pinned channels sync between Flow Desktop and Flow for Android. Your own channel order syncs between desktops.
+- DeArrow's Use a video frame switch now syncs with Flow for Android.
 
 DESKTOP
 - The update dialog lists only what changed since the version you have. Skipped a release? You see each one since yours, newest first. A nightly shows just the runs after the one you have, merged into one list, instead of everything since the last release.

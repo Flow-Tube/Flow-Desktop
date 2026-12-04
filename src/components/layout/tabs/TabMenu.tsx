@@ -1,4 +1,5 @@
-import { AppWindow, CheckSquare, Copy, CopyX, Layers, LayersPlus, Plus, Square, SquareMinus, X, XCircle } from 'lucide-react';
+import { AppWindow, CheckSquare, Copy, CopyX, Layers, LayersPlus, Plus, Search, Square, SquareMinus, X, XCircle } from 'lucide-react';
+import { useUiStore } from '../../../store/useUiStore';
 import { useTabsStore } from '../../../store/useTabsStore';
 import { AnchoredPortalMenu, type MenuAnchor } from '../../ui/AnchoredPortalMenu';
 import { getPlural, getString } from '../../../lib/i18n/index';
@@ -42,6 +43,7 @@ export function TabMenu({ tabId, anchor, selection, onClose, onNewTab, onStackCr
   return (
     <AnchoredPortalMenu anchor={anchor} onClose={onClose} className={TAB_MENU_CLASS}>
       <TabMenuRow icon={<Plus size={16} />} label={getString('tabs_new')} onSelect={run(onNewTab)} />
+      <TabMenuRow icon={<Search size={16} />} label={getString('tabs_search')} onSelect={run(() => useUiStore.getState().setTabSearchOpen(true))} />
       {!many && (
         <>
           <TabMenuRow icon={<Copy size={16} />} label={getString('tabs_duplicate')} onSelect={run(() => store().duplicateTab(tabId))} />

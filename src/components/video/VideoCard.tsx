@@ -252,7 +252,7 @@ function VideoCardComponent({
   );
   const overriddenTitle = dearrowOverride?.title || null;
   const dearrowRandomFrame = useAppSettingsStore((state) => state.values[SETTINGS.DEARROW_RANDOM_FRAME] !== "false");
-  const overriddenThumbnail = deArrowThumbnail(video.id, dearrowOverride, {
+  const dearrowThumbnail = deArrowThumbnail(video.id, dearrowOverride, {
     randomFrame: dearrowRandomFrame,
     cardDurationSeconds: video.durationSeconds,
     liveOrUpcoming: isLiveVideo || !!video.isUpcoming,
@@ -266,8 +266,11 @@ function VideoCardComponent({
   const displayTitle = overriddenTitle || originalTitle || video.title;
   const drawnThumbnailWidth = thumbnailWidth ?? ROW_THUMBNAIL_WIDTHS[variant];
   const thumbnailCandidates = useMemo(
-    () => resolveYoutubeThumbnailCandidates(video.id, video.thumbnailUrl, drawnThumbnailWidth, overriddenThumbnail),
-    [drawnThumbnailWidth, overriddenThumbnail, video.id, video.thumbnailUrl],
+    () => resolveYoutubeThumbnailCandidates(video.id, video.thumbnailUrl, drawnThumbnailWidth, {
+      url: dearrowThumbnail.url,
+      youTubeFrames: dearrowThumbnail.youTubeFrames,
+    }),
+    [drawnThumbnailWidth, dearrowThumbnail.url, dearrowThumbnail.youTubeFrames, video.id, video.thumbnailUrl],
   );
   const {
     src: displayThumbnail,

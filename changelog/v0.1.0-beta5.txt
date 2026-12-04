@@ -79,6 +79,7 @@ CARDS
 - DeArrow now picks titles and thumbnails the way its own extension does: the first submission DeArrow ranks wins, and when the community voted to keep the original, the card keeps YouTube's. Flow used to skip those votes and show the runner-up.
 - With Use a video frame on, a new upload that DeArrow doesn't know the length of yet now gets its frame from the card's own length. A video frame is also remembered correctly after a restart, where the card used to go back to the uploader's thumbnail for a week.
 - A DeArrow answer with nothing submitted is asked again after an hour instead of a week, so a new title or thumbnail shows up sooner. A failed request is no longer remembered as "nothing submitted".
+- When a card wants a video frame and DeArrow's isn't ready (its frame server is often busy) or can't be placed, the card shows YouTube's own frame from the middle of the video instead of the uploader's thumbnail, as on Flow for Android.
 
 PLAYER
 - Show YouTube's AI summaries, in Settings > Player and off by default, puts the summary YouTube writes for some videos at the top of the description, marked as AI-written with YouTube's own warning (#779). It comes with the video's page, so nothing more is sent to YouTube or anyone else.

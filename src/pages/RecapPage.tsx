@@ -1,5 +1,5 @@
 import { BookOpen, ChartNoAxesColumn, Info } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { Button } from "../components/ui/Button";
@@ -27,6 +27,7 @@ import { getString } from "../lib/i18n/index";
 import { dateLabel, isEmptySummary, scopeOf } from "../lib/recap/recapFormat";
 import { useRecap, type RecapState } from "../lib/recap/useRecap";
 import { useRecapLinks } from "../lib/recap/useRecapLinks";
+import { loadStoryFonts } from "../lib/recap/storyFonts";
 import type { VideoSummary } from "../types/video";
 import { useMusicEnabled } from "../lib/useMusicContent";
 
@@ -114,6 +115,8 @@ export default function RecapPage({ onPlay }: { onPlay: (video: VideoSummary) =>
   const recap = useRecap(params.get("period"));
   const months = recap.index?.months.map(([month]) => month) ?? [];
   const firstLoad = recap.loading && !recap.summary;
+  // The story and its card use bundled faces; fetching them now means they're ready when it opens.
+  useEffect(() => void loadStoryFonts(), []);
 
   return (
     <div className="mx-auto flex max-w-[1600px] flex-col gap-6 px-6 pb-12 pt-8 md:px-8">

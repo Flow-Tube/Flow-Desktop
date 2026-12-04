@@ -47,7 +47,8 @@ interface TabsState {
   go: (delta: number) => void;
   /** Replaces the current page of any tab, active or not. */
   replaceInTab: (id: string, to: To) => void;
-  openTab: (to: To, options?: { activate?: boolean }) => string;
+  /** `title` names the new tab until its page is shown, such as the card it was opened from. */
+  openTab: (to: To, options?: { activate?: boolean; title?: string }) => string;
   /** A copy of the tab's back/forward list, opened in the background after it. */
   duplicateTab: (id: string) => void;
   activateTab: (id: string) => void;
@@ -138,9 +139,12 @@ export const useTabsStore = create<TabsState>((set, get) => ({
 
   openTab: (to, options) => {
     const current = get();
-    const tab: TabHistory = { id: createTabId(), entries: [createEntry(to)], index: 0 };
+    const entry = createEntry(to);
+    const tab: TabHistory = { id: createTabId(), entries: [entry], index: 0 };
+    const title = options?.title?.trim();
     set({
       tabs: insertTabAfter(current.tabs, current.activeId, tab),
+      ...(title ? { titles: { ...current.titles, [tab.id]: { key: entry.key, text: title } } } : {}),
       ...(options?.activate ? { activeId: tab.id, action: NavigationType.Push, cause: "tab" as const } : {}),
     });
     return tab.id;

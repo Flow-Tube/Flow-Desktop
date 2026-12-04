@@ -7,7 +7,7 @@ import { currentEntry, type TabHistory } from '../../lib/tabs/tabHistory';
 import { tabIconFor, type TabIcon } from '../../lib/tabs/tabPage';
 import { closeOtherTabs, closeTabWithPlayback, switchToTab } from '../../lib/tabs/tabPlayback';
 import { moveTabToNewWindow } from '../../lib/openTarget';
-import { sectionTitleKey } from '../../lib/useResolvedWindowTitle';
+import { resolveTabLabel } from '../../lib/tabs/tabLabel';
 import { watchVideoIdFromPath } from '../../lib/watchRouteSync';
 import { upgradeAvatarUrl, avatarSize } from '../../lib/thumbnails';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
@@ -38,23 +38,10 @@ function TabIconView({ icon }: { icon: TabIcon }) {
   return <SidebarNavIcon name={icon.name} className="h-6 w-6" />;
 }
 
-/** The name a tab shows: what its page published, or the best guess from its address. */
 function useTabLabel(tab: TabHistory, title: TabTitle | undefined, parked: ParkedVideo | undefined): string {
-  const entry = currentEntry(tab);
-  const watchId = watchVideoIdFromPath(entry.pathname);
+  const watchId = watchVideoIdFromPath(currentEntry(tab).pathname);
   const playerTitle = usePlayerStore((s) => (watchId && s.currentVideo?.id === watchId ? s.currentVideo.title : null));
-
-  if (title?.key === entry.key && title.text) return title.text;
-  if (watchId) {
-    const parkedTitle = parked?.queue.find((video) => video.id === watchId)?.title;
-    return playerTitle || parkedTitle || getString('tabs_untitled');
-  }
-  if (entry.pathname === '/search') {
-    const query = new URLSearchParams(entry.search).get('q')?.trim();
-    if (query) return query;
-  }
-  const section = sectionTitleKey(entry.pathname);
-  return section ? getString(section) : getString('tabs_untitled');
+  return resolveTabLabel(tab, { title, parked, playerTitle });
 }
 
 function TabRow({ tab, collapsed, onNavigate, onOpenMenu }: {

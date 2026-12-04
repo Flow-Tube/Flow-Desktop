@@ -294,7 +294,7 @@ export function PlaylistCard({
       group: 'go',
       onSelect: () => navigate(playlistRoute),
     },
-    ...openActions(playlistRoute),
+    ...openActions(playlistRoute, playlist.title),
     ...appendActions,
   ];
 
@@ -315,7 +315,7 @@ export function PlaylistCard({
     <div
       ref={cardRef}
       className={`group ${COLOR_WASH_HOST} flex cursor-pointer flex-col gap-3 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
-      {...cardKeyboardProps(() => (onClick ? onClick(playlist) : navigate(playlistRoute)), onClick ? null : playlistRoute)}
+      {...cardKeyboardProps(() => (onClick ? onClick(playlist) : navigate(playlistRoute)), onClick ? null : playlistRoute, playlist.title)}
       aria-label={playlist.title}
       onMouseEnter={wash.onMouseEnter}
       onMouseLeave={wash.onMouseLeave}
@@ -324,10 +324,10 @@ export function PlaylistCard({
           onClick(playlist);
           return;
         }
-        if (openedInBackgroundTab(event, playlistRoute)) return;
+        if (openedInBackgroundTab(event, playlistRoute, playlist.title)) return;
         navigate(playlistRoute);
       }}
-      {...(onClick ? {} : backgroundTabClickProps(playlistRoute))}
+      {...(onClick ? {} : backgroundTabClickProps(playlistRoute, playlist.title))}
       onContextMenu={handleContextMenu}
     >
       <ColorWash active={wash.isHovered} color={wash.color} alpha={0.2} bleed={6} />

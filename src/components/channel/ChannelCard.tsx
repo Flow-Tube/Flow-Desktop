@@ -73,7 +73,7 @@ export function ChannelCard({
       onOpen();
       return;
     }
-    if (!cleanId || openedInBackgroundTab(event, route)) return;
+    if (!cleanId || openedInBackgroundTab(event, route, name)) return;
     navigate(route);
   };
 
@@ -93,7 +93,7 @@ export function ChannelCard({
       tabIndex={0}
       {...{ [CARD_FOCUS_ATTR]: "" }}
       onClick={open}
-      {...(cleanId && !onOpen ? backgroundTabClickProps(route) : {})}
+      {...(cleanId && !onOpen ? backgroundTabClickProps(route, name) : {})}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();

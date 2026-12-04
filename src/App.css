@@ -501,7 +501,7 @@
   }
 }
 
-/* The recap story: a page slides in the way it was stepped, then its parts rise in turn. */
+/* The recap story: a page slides in the way it was stepped. */
 @keyframes story-page-next {
   from {
     opacity: 0;
@@ -513,13 +513,6 @@
   from {
     opacity: 0;
     transform: translateX(-48px);
-  }
-}
-
-@keyframes story-rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.97);
   }
 }
 
@@ -538,26 +531,127 @@
   animation: story-page-prev 320ms var(--motion-ease) both;
 }
 
-.story-stagger > * {
-  animation: story-rise 420ms var(--motion-ease) both;
-}
-
-.story-stagger > :nth-child(2) { animation-delay: 60ms; }
-.story-stagger > :nth-child(3) { animation-delay: 120ms; }
-.story-stagger > :nth-child(4) { animation-delay: 180ms; }
-.story-stagger > :nth-child(5) { animation-delay: 240ms; }
-.story-stagger > :nth-child(n + 6) { animation-delay: 300ms; }
-
 .story-dial {
   animation: story-dial 520ms var(--motion-ease) both;
   animation-delay: 120ms;
 }
 
+/*
+  A page's parts (story/StoryType.tsx). Each enters once on one curve and the page is whole by about
+  1.5 s, then holds: words rise out of a mask, rules draw from the start side, bars grow from their base.
+  --story-delay sets each part's turn.
+*/
+.story-reveal {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.story-reveal > * {
+  display: block;
+  animation: story-up 950ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+@keyframes story-up {
+  from {
+    transform: translateY(112%);
+  }
+}
+
+.story-rule {
+  display: block;
+  height: 1px;
+  background-color: color-mix(in srgb, var(--story-ink) 22%, transparent);
+}
+
+.story-draw {
+  transform-origin: left center;
+  animation: story-draw 900ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+:root[dir="rtl"] .story-draw {
+  transform-origin: right center;
+}
+
+@keyframes story-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.story-grow {
+  transform-origin: bottom;
+  animation: story-grow 900ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+@keyframes story-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.story-label {
+  font-family: var(--story-font-label);
+  font-size: clamp(0.6875rem, 1.6vmin, 0.8125rem);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+/* Arabic letters join, so they take no tracking, and the mono face has none of them. */
+:root[dir="rtl"] .story-label {
+  font-family: inherit;
+  letter-spacing: 0;
+}
+
+.story-figure,
+.story-headline {
+  font-family: var(--story-font-figure);
+  font-weight: 700;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-headline {
+  text-transform: uppercase;
+  line-height: 0.98;
+}
+
+/* The top artist's sleeve: the record slides out of it once the page is in. */
+.story-disc {
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle, var(--story-accent) 0 15%, var(--story-base) 15.5% 17%, transparent 17.5%),
+    repeating-radial-gradient(circle, #121214 0 2px, #1e1c1d 2px 4px);
+  transform: translateX(44%);
+  animation: story-disc 1.4s var(--story-ease) 450ms both;
+}
+
+:root[dir="rtl"] .story-disc {
+  transform: translateX(-44%);
+}
+
+@keyframes story-disc {
+  from {
+    transform: translateX(0);
+  }
+}
+
+.story-size-hero { font-size: clamp(4rem, 19vmin, 10.5rem); }
+.story-size-xl { font-size: clamp(2.75rem, 12.5vmin, 7rem); }
+.story-size-l { font-size: clamp(2rem, 7.5vmin, 4.25rem); }
+.story-size-m { font-size: clamp(1.5rem, 4.5vmin, 2.5rem); }
+
 @media (prefers-reduced-motion: reduce) {
   .story-page-next,
   .story-page-prev,
-  .story-stagger > *,
-  .story-dial {
+  .story-dial,
+  .story-reveal > *,
+  .story-draw,
+  .story-grow,
+  .story-disc {
     animation: none;
   }
 }

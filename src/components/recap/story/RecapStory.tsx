@@ -150,7 +150,7 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
             onPointerLeave={cancelHold}
             onPointerCancel={cancelHold}
           >
-            <div key={page} className={`story-stagger story-page-${direction} m-auto flex w-full max-w-2xl flex-col items-center gap-5 text-center`}>
+            <div key={page} className={`story-page-${direction} m-auto w-full max-w-6xl`}>
               <StoryPageContent page={current} summary={summary} period={period} periodLabel={periodLabel} poster={poster} />
             </div>
           </div>

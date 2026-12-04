@@ -1,6 +1,7 @@
 import type { ParkedVideo, TabTitle } from "../../store/useTabsStore";
 import { createEntry, type TabHistory } from "./tabHistory";
 import { createTabId } from "./tabList";
+import { createStackId, normalizeStacks, STACK_NAME_MAX_LENGTH, type TabStack } from "./tabStacks";
 
 /** What the main window saves so its tabs come back on the next launch. */
 export interface SavedTab {
@@ -8,12 +9,22 @@ export interface SavedTab {
   index: number;
   title: string | null;
   parked: ParkedVideo | null;
+  /** Its place in `stacks`. Added after version 1 shipped; older builds ignore it. */
+  stack?: number;
 }
 
+export interface SavedStack {
+  name: string;
+  color: string | null;
+  collapsed: boolean;
+}
+
+/** Still version 1: older builds read the tabs and skip the stacks, rather than dropping the session. */
 export interface SavedTabSession {
   version: 1;
   active: number;
   tabs: SavedTab[];
+  stacks?: SavedStack[];
 }
 
 export interface TabSessionInput {
@@ -24,19 +35,38 @@ export interface TabSessionInput {
   titles: Record<string, string>;
   /** The video in the player, filed under the tab that owns it. */
   playing: { tabId: string; video: ParkedVideo } | null;
+  stacks: TabStack[];
 }
 
 /** Route state is left out: it can hold anything, and pages work without it. */
 export function serializeTabSession(input: TabSessionInput): SavedTabSession {
+  const stackIndex = new Map(input.stacks.map((stack, at) => [stack.id, at]));
   return {
     version: 1,
     active: Math.max(0, input.tabs.findIndex((tab) => tab.id === input.activeId)),
-    tabs: input.tabs.map((tab) => ({
-      entries: tab.entries.map(({ pathname, search, hash }) => ({ pathname, search, hash })),
-      index: tab.index,
-      title: input.titles[tab.id] ?? null,
-      parked: input.playing?.tabId === tab.id ? input.playing.video : input.parked[tab.id] ?? null,
-    })),
+    tabs: input.tabs.map((tab) => {
+      const stack = tab.stackId === undefined ? undefined : stackIndex.get(tab.stackId);
+      return {
+        entries: tab.entries.map(({ pathname, search, hash }) => ({ pathname, search, hash })),
+        index: tab.index,
+        title: input.titles[tab.id] ?? null,
+        parked: input.playing?.tabId === tab.id ? input.playing.video : input.parked[tab.id] ?? null,
+        ...(stack === undefined ? {} : { stack }),
+      };
+    }),
+    ...(input.stacks.length > 0
+      ? { stacks: input.stacks.map(({ name, color, collapsed }) => ({ name, color, collapsed })) }
+      : {}),
+  };
+}
+
+function parseStack(value: unknown): SavedStack | null {
+  if (!value || typeof value !== "object") return null;
+  const stack = value as Partial<SavedStack>;
+  return {
+    name: typeof stack.name === "string" ? stack.name.slice(0, STACK_NAME_MAX_LENGTH) : "",
+    color: typeof stack.color === "string" ? stack.color : null,
+    collapsed: stack.collapsed === true,
   };
 }
 
@@ -53,6 +83,12 @@ function isSavedTab(value: unknown): value is SavedTab {
   );
 }
 
+function withoutStackIndex(tab: SavedTab): SavedTab {
+  if (tab.stack === undefined) return tab;
+  const { stack: _removed, ...rest } = tab;
+  return rest;
+}
+
 /** `null` for anything that is not a usable session, so a damaged value just starts fresh. */
 export function parseTabSession(raw: string | null | undefined): SavedTabSession | null {
   if (!raw) return null;
@@ -62,7 +98,9 @@ export function parseTabSession(raw: string | null | undefined): SavedTabSession
     const tabs = value.tabs.filter(isSavedTab);
     if (tabs.length === 0) return null;
     const active = Number.isInteger(value.active) ? Math.min(Math.max(0, value.active), tabs.length - 1) : 0;
-    return { version: 1, active, tabs };
+    const stacks = Array.isArray(value.stacks) ? value.stacks.map(parseStack) : [];
+    if (stacks.length === 0 || stacks.some((stack) => stack === null)) return { version: 1, active, tabs: tabs.map(withoutStackIndex) };
+    return { version: 1, active, tabs, stacks: stacks as SavedStack[] };
   } catch {
     return null;
   }
@@ -73,20 +111,24 @@ export interface RestoredTabs {
   activeId: string;
   parked: Record<string, ParkedVideo>;
   titles: Record<string, TabTitle>;
+  stacks: TabStack[];
 }
 
+/** A stack index that points at nothing is dropped, so the tab comes back as a plain one. */
 export function restoreTabSession(session: SavedTabSession): RestoredTabs {
-  const restored: RestoredTabs = { tabs: [], activeId: "", parked: {}, titles: {} };
+  const restored: RestoredTabs = { tabs: [], activeId: "", parked: {}, titles: {}, stacks: [] };
+  const stacks = (session.stacks ?? []).map((saved): TabStack => ({ id: createStackId(), ...saved }));
   session.tabs.forEach((saved, position) => {
     const id = createTabId();
     const entries = saved.entries.map((entry) =>
       createEntry({ pathname: entry.pathname, search: entry.search ?? "", hash: entry.hash ?? "" }),
     );
-    restored.tabs.push({ id, entries, index: saved.index });
+    const stackId = Number.isInteger(saved.stack) ? stacks[saved.stack as number]?.id : undefined;
+    restored.tabs.push({ id, entries, index: saved.index, ...(stackId ? { stackId } : {}) });
     if (saved.parked) restored.parked[id] = saved.parked;
     const current = entries[saved.index];
     if (saved.title && current) restored.titles[id] = { key: current.key, text: saved.title };
     if (position === session.active) restored.activeId = id;
   });
-  return restored;
+  return { ...restored, ...normalizeStacks({ tabs: restored.tabs, stacks }) };
 }

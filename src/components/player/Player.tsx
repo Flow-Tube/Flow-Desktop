@@ -1700,18 +1700,23 @@ export const Player: React.FC<PlayerProps> = ({
     dashReadyRef.current = false;
     decodeFallbackPendingRef.current = false;
     dashStartFamilyRef.current = null;
+    const pendingXhrs = new Set<XMLHttpRequest>();
     const player = dashjs.MediaPlayer().create() as unknown as DashPlayerController;
-    if (dashProxyPrefix) {
-      player.extend?.("RequestModifier", () => ({
-        modifyRequestURL: (url: string) => {
-          if (url.startsWith("http://127.0.0.1:") || url.startsWith("blob:")) {
-            return url;
-          }
-          return `${dashProxyPrefix}${encodeURIComponent(url)}`;
-        },
-        modifyRequestHeader: (xhr: XMLHttpRequest) => xhr,
-      }), true);
-    }
+    player.extend?.("RequestModifier", () => ({
+      modifyRequestURL: (url: string) => {
+        if (!dashProxyPrefix || url.startsWith("http://127.0.0.1:") || url.startsWith("blob:")) {
+          return url;
+        }
+        return `${dashProxyPrefix}${encodeURIComponent(url)}`;
+      },
+      modifyRequestHeader: (xhr: XMLHttpRequest) => {
+        if (xhr && typeof xhr.addEventListener === "function") {
+          pendingXhrs.add(xhr);
+          xhr.addEventListener("loadend", () => pendingXhrs.delete(xhr), { once: true });
+        }
+        return xhr;
+      },
+    }), true);
     player.updateSettings({
       streaming: {
         capabilities: {
@@ -1927,6 +1932,14 @@ export const Player: React.FC<PlayerProps> = ({
       // video back to the old one's position.
       qualitySwitchSnapshotRef.current = null;
       setPendingQualitySwitch(null);
+      for (const xhr of pendingXhrs) {
+        try {
+          xhr.abort();
+        } catch {
+          // Ignore already-settled XHRs during teardown.
+        }
+      }
+      pendingXhrs.clear();
       player.destroy();
       if (dashPlayerRef.current === player) {
         dashPlayerRef.current = null;

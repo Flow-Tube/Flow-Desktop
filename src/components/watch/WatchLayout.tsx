@@ -15,12 +15,14 @@ function cx(...parts: Array<string | false | null | undefined>): string {
 
   The sidebar only scrolls from `lg` up, and that is also the only place it
   clips: related cards bleed past their own box so their colour wash can grow.
-  `lg:p-2` keeps that bleed inside the scroller's paint box.
+  `lg:p-2` keeps that bleed inside the scroller's paint box. With tabs, the sidebar is a fixed
+  height and the tab content scrolls inside it, keeping the tab bar in view; the tabs carry the
+  padding themselves.
 
   z-[31] puts both columns above the player frame's z-30, so its glow passes behind them, and
   below the top bar's z-40, whose search suggestions hang down over this page.
 */
-export function WatchLayout({ player, metadata, description, comments, sidebar }: WatchLayoutProps) {
+export function WatchLayout({ player, metadata, description, comments, sidebar, tabs = false }: WatchLayoutProps) {
   const isTheaterMode = usePlayerStore((s) => s.isTheaterMode);
   const mainRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
@@ -63,7 +65,10 @@ export function WatchLayout({ player, metadata, description, comments, sidebar }
         <div
           ref={sideRef}
           className={cx(
-            "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain lg:sticky lg:top-6 lg:max-h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:self-start lg:overflow-y-auto lg:p-2",
+            "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain lg:sticky lg:top-6 lg:self-start",
+            tabs
+              ? "lg:h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-hidden"
+              : "lg:max-h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-y-auto lg:p-2",
             isTheaterMode ? "lg:col-start-3 lg:row-start-2" : "lg:col-start-2 lg:row-span-2 lg:row-start-1",
           )}
         >

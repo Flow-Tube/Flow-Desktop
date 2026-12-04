@@ -200,6 +200,7 @@ DESKTOP
 - The app icon you pick now also shows while Flow is closed, as on Flow for Android: on Flow's Dock tile on macOS when you keep Flow in the Dock, on Flow's Start menu, desktop and pinned taskbar shortcuts on Windows, and on Flow's entry in the app menu on Linux (not in the Flatpak). Picking the usual icon gives them their own icon back, and each start puts the pick back if an update replaced it.
 - Every page now leaves room at its end for the music player bar, the Play On bar and the Playing elsewhere bar, so the last row can scroll clear of them, as on Flow for Android (#794). Settings had no room at all, so its last setting sat under the bar. The room follows the bar's size and goes away when no bar shows, and toasts rise above the bar the same way.
 - A video, Short, playlist or channel opened in a background tab now shows its name in the tab list right away. It used to say Untitled until you opened the tab.
+- Right-click a tab for Close duplicate tabs (#845). It closes every tab showing the same video or page as another one, keeping the tab you are on, or the one playing. A link with a timestamp counts as the same video, and Undo on the message brings the closed tabs back where they were.
 
 DOWNLOADS
 - The Downloads page no longer redraws every saved video and song four times a second while something is downloading.

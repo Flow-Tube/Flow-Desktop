@@ -47,6 +47,8 @@ const press = (key: string) =>
   });
 
 beforeEach(() => {
+  // With reduced motion a step swaps the page at once, without waiting out the gate (useStoryTurn.test.ts).
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
   onClose.mockReset();
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -57,6 +59,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
 });
 
 describe("RecapStory", () => {

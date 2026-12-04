@@ -501,18 +501,48 @@
   }
 }
 
-/* The recap story: a page slides in the way it was stepped. */
-@keyframes story-page-next {
-  from {
-    opacity: 0;
-    transform: translateX(48px);
-  }
+/*
+  The gate between story pages (story/StoryGate.tsx): it shuts fast, the page swaps behind it, and it
+  opens on the next. With reduced motion there is no gate and the next page fades in.
+*/
+.story-gate {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
 }
 
-@keyframes story-page-prev {
+.story-gate > i {
+  position: absolute;
+  inset-inline: 0;
+  height: 50.5%;
+  background-color: var(--story-base);
+  transform: scaleY(0);
+  transition: transform 160ms cubic-bezier(0.7, 0, 0.84, 0);
+}
+
+.story-gate > i:first-child {
+  top: 0;
+  transform-origin: top;
+}
+
+.story-gate > i:last-child {
+  bottom: 0;
+  transform-origin: bottom;
+}
+
+.story-gate[data-phase="closing"] > i {
+  transform: scaleY(1);
+}
+
+.story-gate[data-phase="opening"] > i {
+  transition-duration: 320ms;
+  transition-timing-function: var(--story-ease);
+}
+
+@keyframes story-fade {
   from {
     opacity: 0;
-    transform: translateX(-48px);
   }
 }
 
@@ -521,14 +551,6 @@
     opacity: 0;
     transform: rotate(-24deg) scale(0.86);
   }
-}
-
-.story-page-next {
-  animation: story-page-next 320ms var(--motion-ease) both;
-}
-
-.story-page-prev {
-  animation: story-page-prev 320ms var(--motion-ease) both;
 }
 
 .story-dial {
@@ -670,8 +692,14 @@
 .story-size-m { font-size: clamp(1.5rem, 4.5vmin, 2.5rem); }
 
 @media (prefers-reduced-motion: reduce) {
-  .story-page-next,
-  .story-page-prev,
+  .story-gate {
+    display: none;
+  }
+
+  .story-turn {
+    animation: story-fade 160ms ease-out both;
+  }
+
   .story-dial,
   .story-reveal > *,
   .story-draw,

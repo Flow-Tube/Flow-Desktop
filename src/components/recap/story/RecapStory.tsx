@@ -11,7 +11,9 @@ import { storyStage } from "../../../lib/recap/storyStage";
 import { useStoryTints } from "../../../lib/recap/storyTint";
 import { useRecapPoster } from "../../../lib/recap/useRecapPoster";
 import { useStoryAutoplay } from "../../../lib/recap/useStoryAutoplay";
+import { useStoryTurn } from "../../../lib/recap/useStoryTurn";
 import { IconButton } from "../../ui/IconButton";
+import { StoryGate } from "./StoryGate";
 import { StoryPageContent } from "./StoryPageContent";
 import { StoryStage } from "./stages/StoryStage";
 
@@ -46,11 +48,8 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
   const poster = useRecapPoster(summary, period, periodLabel, tints[tints.length - 1]!);
   const pressedAt = useRef<number | null>(null);
   const dialog = useRef<HTMLDivElement | null>(null);
-  const previousPage = useRef(0);
-  const direction = page >= previousPage.current ? "next" : "prev";
-  useEffect(() => {
-    previousPage.current = page;
-  }, [page]);
+  // The frame follows `page` at once; the stage and the words follow `shown`, behind the gate.
+  const { shown, phase } = useStoryTurn(page);
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -97,7 +96,7 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
     setHeld(false);
   };
 
-  const current = pages[page]!;
+  const current = pages[shown]!;
   const playbackLabel = getString(finished ? "recap_story_replay" : paused ? "recap_story_play" : "recap_story_pause");
   return createPortal(
     <div
@@ -106,13 +105,14 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
       aria-modal="true"
       aria-label={getString("recap_title")}
       tabIndex={-1}
-      style={tints[page]}
+      style={tints[shown]}
       data-paused={running ? undefined : ""}
       className="story-root fixed inset-0 z-[130] flex flex-col overflow-hidden outline-none"
     >
       <StoryStage stage={storyStage(current.kind)} />
+      <StoryGate phase={phase} />
       <div className="story-theme relative flex min-h-0 flex-1 flex-col">
-        <div className="flex gap-1 px-5 pt-2">
+        <div className="relative z-20 flex gap-1 px-5 pt-2">
           {pages.map((_, index) => (
             <button
               key={index}
@@ -129,7 +129,7 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
             </button>
           ))}
         </div>
-        <div className="flex items-center justify-between px-3 py-1">
+        <div className="relative z-20 flex items-center justify-between px-3 py-1">
           <span className="px-2 text-sm tabular-nums text-on-surface-variant">
             {getString("recap_story_page", page + 1, pages.length)}
           </span>
@@ -150,19 +150,19 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
             onPointerLeave={cancelHold}
             onPointerCancel={cancelHold}
           >
-            <div key={page} className={`story-page-${direction} m-auto w-full max-w-6xl`}>
+            <div key={shown} className="story-turn m-auto w-full max-w-6xl">
               <StoryPageContent page={current} summary={summary} period={period} periodLabel={periodLabel} poster={poster} />
             </div>
           </div>
           {page > 0 && (
-            <div className="absolute start-3 top-1/2 -translate-y-1/2">
+            <div className="absolute start-3 top-1/2 z-20 -translate-y-1/2">
               <IconButton aria-label={getString("recap_story_previous")} className={CONTROL} onClick={() => goTo(page - 1)}>
                 <ChevronLeft className="h-5 w-5 rtl:-scale-x-100" />
               </IconButton>
             </div>
           )}
           {page < pages.length - 1 && (
-            <div className="absolute end-3 top-1/2 -translate-y-1/2">
+            <div className="absolute end-3 top-1/2 z-20 -translate-y-1/2">
               <IconButton aria-label={getString("recap_story_next")} className={CONTROL} onClick={() => goTo(page + 1)}>
                 <ChevronRight className="h-5 w-5 rtl:-scale-x-100" />
               </IconButton>

@@ -321,6 +321,186 @@
   --story-font-label: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Arabic", "Noto Naskh Arabic", monospace;
 }
 
+/*
+  The recap story's stage (components/recap/story/stages). It is dark in every theme, as the player
+  is; each page's colours come from its artwork through storyTint.ts. Loops pause with the story and
+  stand still on Linux, where WebKitGTK repaints a moving layer this size on the CPU.
+*/
+:root {
+  --story-base: #0b0b0e;
+  --story-raised-base: #1b1a1f;
+  --story-ink: #f4efe8;
+  --story-tone-blue: #beddff;
+  --story-tone-teal: #8bf5e4;
+  --story-tone-amber: #ffd443;
+  --story-tone-purple: #fcccff;
+  --story-tone-green: #9bf897;
+  --story-tone-orange: #ffbc5d;
+  --story-tone-pink: #ffb2e6;
+  --story-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme-variant="amoled"] {
+  --story-base: #000000;
+  --story-raised-base: #141414;
+}
+
+.story-root {
+  color: var(--story-ink);
+  color-scheme: dark;
+  background-color: var(--story-base);
+}
+
+/*
+  Inside the story the theme's text, accent and raised surface take the stage's colours. Set one
+  level below the page's tint, which may itself start from the theme's accent.
+*/
+.story-theme {
+  --color-primary: var(--story-accent);
+  --color-on-primary: var(--story-ground);
+  --color-surface-container-high: var(--story-raised);
+  --color-on-surface: var(--story-ink);
+  --color-on-surface-variant: color-mix(in srgb, var(--story-ink) 66%, transparent);
+  --color-outline-variant: color-mix(in srgb, var(--story-ink) 22%, transparent);
+  --color-surface-container-highest: color-mix(in srgb, var(--story-ink) 10%, var(--story-raised));
+  --color-chrome-zinc-100: var(--story-ink);
+  --color-chrome-zinc-800: var(--story-raised);
+  --color-chrome-neutral-200: var(--story-ink);
+}
+
+.story-stage,
+.story-stage > * {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.story-stage {
+  overflow: hidden;
+  background-color: var(--story-ground);
+}
+
+.story-stage-broadcast {
+  background-color: color-mix(in srgb, var(--story-seed) 7%, var(--story-base));
+}
+
+.story-stage-audio {
+  background-color: color-mix(in srgb, var(--story-seed) 9%, var(--story-base));
+}
+
+.story-grain {
+  background-image: url("./assets/story-grain.png");
+  background-size: 128px;
+  opacity: 0.05;
+}
+
+/* Recap: today's tinted ground, lit from the top. */
+.story-wash {
+  background: radial-gradient(75% 60% at 50% -5%, color-mix(in srgb, var(--story-seed) 34%, transparent), transparent 72%);
+}
+
+/* Broadcast: a monitor's grid, its corner marks and a slow pass of the page's colour. */
+.story-grid {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--story-ink) 5.5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--story-ink) 5.5%, transparent) 1px, transparent 1px);
+  background-size: 80px 80px;
+  background-position: -1px -1px;
+}
+
+.story-stage > .story-sweep {
+  inset-block: -20%;
+  inset-inline: auto;
+  left: -45vw;
+  width: 44vw;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--story-seed) 24%, transparent), transparent);
+  transform: skewX(-12deg);
+  animation: story-sweep 10s var(--story-ease) infinite;
+}
+
+@keyframes story-sweep {
+  from {
+    transform: translateX(0) skewX(-12deg);
+  }
+  to {
+    transform: translateX(200vw) skewX(-12deg);
+  }
+}
+
+.story-monitor > i {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 0 solid color-mix(in srgb, var(--story-ink) 38%, transparent);
+}
+
+.story-monitor > i:nth-child(1) { top: 7.5rem; inset-inline-start: 4rem; border-top-width: 1.5px; border-inline-start-width: 1.5px; }
+.story-monitor > i:nth-child(2) { top: 7.5rem; inset-inline-end: 4rem; border-top-width: 1.5px; border-inline-end-width: 1.5px; }
+.story-monitor > i:nth-child(3) { bottom: 3rem; inset-inline-start: 4rem; border-bottom-width: 1.5px; border-inline-start-width: 1.5px; }
+.story-monitor > i:nth-child(4) { bottom: 3rem; inset-inline-end: 4rem; border-bottom-width: 1.5px; border-inline-end-width: 1.5px; }
+
+/* Audio: a spotlight from the cover's colour over thin lines that breathe. */
+.story-spot {
+  background:
+    radial-gradient(48% 82% at 24% -6%, color-mix(in srgb, var(--story-seed) 52%, transparent), transparent 72%),
+    radial-gradient(40% 50% at 90% 100%, color-mix(in srgb, var(--story-seed) 22%, transparent), transparent 70%);
+}
+
+.story-stage > .story-waves {
+  inset-block: auto 9vh;
+  height: 30vh;
+  width: 100%;
+}
+
+.story-waves path {
+  fill: none;
+  stroke: var(--story-accent);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: story-breathe 7s ease-in-out infinite alternate;
+}
+
+.story-waves path:nth-child(1) { stroke-opacity: 0.2; }
+.story-waves path:nth-child(2) { stroke-opacity: 0.14; animation-delay: -1.5s; }
+.story-waves path:nth-child(3) { stroke-opacity: 0.1; animation-delay: -3s; }
+.story-waves path:nth-child(4) { stroke-opacity: 0.08; animation-delay: -4.5s; }
+
+@keyframes story-breathe {
+  from {
+    transform: scaleY(0.55);
+  }
+  to {
+    transform: scaleY(1.1);
+  }
+}
+
+.story-root[data-paused] .story-loop,
+.story-root[data-paused] .story-loop path {
+  animation-play-state: paused;
+}
+
+:root[data-light-effects] .story-loop,
+:root[data-light-effects] .story-loop path {
+  animation: none;
+}
+
+:root[data-light-effects] .story-stage > .story-sweep {
+  transform: translateX(80vw) skewX(-12deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .story-loop,
+  .story-loop path {
+    animation: none;
+  }
+
+  .story-stage > .story-sweep {
+    transform: translateX(80vw) skewX(-12deg);
+  }
+}
+
 /* The recap story: a page slides in the way it was stepped, then its parts rise in turn. */
 @keyframes story-page-next {
   from {

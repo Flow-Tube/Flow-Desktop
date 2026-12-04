@@ -7,12 +7,13 @@ import { getString } from "../../../lib/i18n/index";
 import { periodLabel as labelOf } from "../../../lib/recap/recapFormat";
 import { storyPageMs } from "../../../lib/recap/storyClock";
 import { storyPages } from "../../../lib/recap/storyPages";
+import { storyStage } from "../../../lib/recap/storyStage";
 import { useStoryTints } from "../../../lib/recap/storyTint";
 import { useRecapPoster } from "../../../lib/recap/useRecapPoster";
 import { useStoryAutoplay } from "../../../lib/recap/useStoryAutoplay";
 import { IconButton } from "../../ui/IconButton";
-import { StoryBackdrop, useStoryBackdrop } from "./StoryBackdrop";
 import { StoryPageContent } from "./StoryPageContent";
+import { StoryStage } from "./stages/StoryStage";
 
 /** A press longer than this was holding the page, not asking to step. */
 const HOLD_MS = 250;
@@ -23,12 +24,6 @@ const CONTROL = "hover:bg-[var(--story-raised)] focus-visible:ring-2 focus-visib
  * `scale` property, which multiplies with it, so a class here would hold the bar at zero for good.
  */
 const EMPTY_BAR: CSSProperties = { transform: "scaleX(0)" };
-/** Inside the story the theme's accent and raised surface take the page's colours. */
-const PAGE_THEME = {
-  "--color-primary": "var(--story-accent)",
-  "--color-on-primary": "var(--story-ground)",
-  "--color-surface-container-high": "var(--story-raised)",
-} as CSSProperties;
 
 interface RecapStoryProps {
   summary: RecapSummary;
@@ -45,8 +40,7 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
   const pages = useMemo(() => storyPages(summary), [summary]);
   const durations = useMemo(() => pages.map((item) => storyPageMs(item.kind)), [pages]);
   const tints = useStoryTints(pages, summary);
-  const backdrop = useStoryBackdrop();
-  const { page, paused, finished, setPaused, setHeld, goTo, replay, progressBar } = useStoryAutoplay(durations, backdrop.onFrame);
+  const { page, paused, finished, running, setPaused, setHeld, goTo, replay, progressBar } = useStoryAutoplay(durations);
   const periodLabel = labelOf(period);
   // Made on opening, so the last page has its card ready by the time it arrives.
   const poster = useRecapPoster(summary, period, periodLabel, tints[tints.length - 1]!);
@@ -112,11 +106,12 @@ export function RecapStory({ summary, period, onClose }: RecapStoryProps) {
       aria-modal="true"
       aria-label={getString("recap_title")}
       tabIndex={-1}
-      style={{ ...tints[page], backgroundColor: "var(--story-ground)" }}
-      className="fixed inset-0 z-[130] flex flex-col overflow-hidden outline-none transition-colors duration-500 ease-out"
+      style={tints[page]}
+      data-paused={running ? undefined : ""}
+      className="story-root fixed inset-0 z-[130] flex flex-col overflow-hidden outline-none"
     >
-      <StoryBackdrop seed={page} near={backdrop.near} far={backdrop.far} />
-      <div className="relative flex min-h-0 flex-1 flex-col" style={PAGE_THEME}>
+      <StoryStage stage={storyStage(current.kind)} />
+      <div className="story-theme relative flex min-h-0 flex-1 flex-col">
         <div className="flex gap-1 px-5 pt-2">
           {pages.map((_, index) => (
             <button

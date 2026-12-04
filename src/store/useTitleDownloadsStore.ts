@@ -21,6 +21,10 @@ interface TitleDownloadsState {
   loaded: boolean;
   /** Unfinished downloads by job id. */
   jobs: Record<string, TitleDownloadProgress>;
+  /** Downloads that finished while the app was open, by job id, kept for the dock until dismissed. */
+  finished: Record<string, TitleDownloadProgress>;
+  /** Takes finished downloads off the dock. */
+  dismiss: (ids: string[]) => void;
   load: () => Promise<void>;
   /** Loads the saved list once; later calls wait for that load. */
   ensureLoaded: () => Promise<void>;
@@ -40,6 +44,7 @@ export const useTitleDownloadsStore = create<TitleDownloadsState>((set, get) => 
   saved: [],
   loaded: false,
   jobs: {},
+  finished: {},
   load: async () => {
     const saved = await listSavedTitles();
     set({ saved, loaded: true });
@@ -55,13 +60,21 @@ export const useTitleDownloadsStore = create<TitleDownloadsState>((set, get) => 
   },
   update: (progress) => {
     const jobs = { ...get().jobs };
+    const finished = { ...get().finished };
     if (UNFINISHED.has(progress.status)) jobs[progress.id] = progress;
     else delete jobs[progress.id];
-    set({ jobs });
+    if (progress.status === "completed") finished[progress.id] = progress;
+    else delete finished[progress.id];
+    set({ jobs, finished });
     if (progress.status === "completed") void get().load().catch(() => undefined);
   },
   start: async (request) => {
     await startTitleDownload(request);
+  },
+  dismiss: (ids) => {
+    const finished = { ...get().finished };
+    for (const id of ids) delete finished[id];
+    set({ finished });
   },
   pause: (id) => pauseTitleDownload(id),
   resume: (id) => resumeTitleDownload(id),

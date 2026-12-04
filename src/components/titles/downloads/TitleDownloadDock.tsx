@@ -20,13 +20,17 @@ import { ownerIdOf } from "../../../lib/titles/diary";
 import { jobFraction, useTitleDownloadActions } from "../../../lib/titles/useTitleDownloadState";
 import { useProxiedImageUrl } from "../../../lib/useProxiedImageUrl";
 import { useTitleDownloadsStore } from "../../../store/useTitleDownloadsStore";
+import { useTitleWatchStore } from "../../../store/useTitleWatchStore";
+import { savedPlayRequest } from "../../../lib/titles/savedTitles";
 import {
   DOCK_EXIT,
   DOCK_EXIT_TRANSITION,
+  folderOf,
   GroupDockCard,
   IconButton,
   ProgressEdge,
   TextAction,
+  useAutoDismiss,
   type DockRow,
 } from "../../downloads/DockParts";
 import { DOWNLOAD_SURFACE_SPRING } from "../../downloads/surface";
@@ -117,12 +121,19 @@ function rowOf(job: TitleDownloadProgress, inShow: boolean): DockRow {
   };
 }
 
-function TitleSoloCard({ job, onOpen }: { job: TitleDownloadProgress; onOpen: () => void }) {
+function TitleSoloCard({ job, onOpen, onDismiss }: { job: TitleDownloadProgress; onOpen: () => void; onDismiss: () => void }) {
   const actions = useTitleDownloadActions();
+  const watch = useTitleWatchStore((s) => s.watch);
+  // The saved list reloads when a download completes; until then there is no file to play or show.
+  const saved = useTitleDownloadsStore((s) => (job.status === "completed" ? s.saved.find((title) => title.mediaId === job.mediaId) ?? null : null));
+  const [hovered, setHovered] = useState(false);
   const going = isGoing(job);
   const failed = job.status === "failed";
   const paused = job.status === "paused";
+  const done = job.status === "completed";
+  useAutoDismiss(done, hovered, onDismiss);
   const detail = transferText(job);
+  const stage = done ? (saved ? getString("download_stage_saved", folderOf(saved.filePath)) : getString("titles_download_finishing")) : stageText(job);
   return (
     <motion.div
       layout
@@ -137,6 +148,8 @@ function TitleSoloCard({ job, onOpen }: { job: TitleDownloadProgress; onOpen: ()
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") onOpen();
       }}
+      onPointerEnter={() => setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
       className="relative grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-2xl bg-surface-container-high p-2.5 transition-colors duration-200 ease-out hover:bg-surface-container-highest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <Poster src={job.poster} size="card" />
@@ -146,10 +159,18 @@ function TitleSoloCard({ job, onOpen }: { job: TitleDownloadProgress; onOpen: ()
           {job.episodeName ? <span className="text-chrome-neutral-400"> · <bdi>{job.episodeName}</bdi></span> : null}
         </div>
         <div className={`mt-0.5 truncate text-xs ${failed ? "text-chrome-red-300" : "text-chrome-neutral-400"}`}>
-          {joinIsolated([episodeShort(job), stageText(job)], " · ")}
+          {joinIsolated([episodeShort(job), stage], " · ")}
         </div>
         {detail ? <div className="mt-0.5 truncate font-mono text-xs text-chrome-neutral-500">{detail}</div> : null}
-        {failed ? (
+        {saved?.available ? (
+          <div className="mt-1.5 flex gap-1">
+            <TextAction primary onClick={() => watch(savedPlayRequest(saved))}>
+              <Play size={13} />
+              {getString("download_play")}
+            </TextAction>
+            <TextAction onClick={() => actions.reveal(saved.mediaId)}>{getString("titles_download_reveal")}</TextAction>
+          </div>
+        ) : failed ? (
           <div className="mt-1.5 flex gap-1">
             <TextAction primary onClick={() => actions.resume(job.id)}>
               <RotateCcw size={13} />
@@ -167,7 +188,7 @@ function TitleSoloCard({ job, onOpen }: { job: TitleDownloadProgress; onOpen: ()
             {paused ? <Play size={15} /> : <Pause size={15} />}
           </IconButton>
         ) : null}
-        <IconButton label={getString("titles_download_cancel")} onClick={() => actions.cancel(job.id)}>
+        <IconButton label={getString(done ? "close" : "titles_download_cancel")} onClick={() => (done ? onDismiss() : actions.cancel(job.id))}>
           <X size={15} />
         </IconButton>
       </div>
@@ -178,6 +199,7 @@ function TitleSoloCard({ job, onOpen }: { job: TitleDownloadProgress; onOpen: ()
 
 function TitleGroupCard({ group, onOpen }: { group: Exclude<TitleDockGroup, { kind: "single" }>; onOpen: () => void }) {
   const actions = useTitleDownloadActions();
+  const dismiss = useTitleDownloadsStore((s) => s.dismiss);
   const { jobs } = group;
   const state = titleGroupState(jobs);
   const going = jobs.filter(isGoing);
@@ -203,7 +225,10 @@ function TitleGroupCard({ group, onOpen }: { group: Exclude<TitleDockGroup, { ki
         }
       }}
       onCancelAll={() => going.forEach((job) => actions.cancel(job.id))}
-      onDismiss={() => jobs.filter((job) => job.status === "failed").forEach((job) => actions.cancel(job.id))}
+      onDismiss={() => {
+        dismiss(jobs.filter((job) => job.status === "completed").map((job) => job.id));
+        jobs.filter((job) => job.status === "failed").forEach((job) => actions.cancel(job.id));
+      }}
     />
   );
 }
@@ -211,13 +236,15 @@ function TitleGroupCard({ group, onOpen }: { group: Exclude<TitleDockGroup, { ki
 /** Movies & TV downloads in the download dock, under YouTube's and grouped by the same rules. */
 export function TitleDownloadDock() {
   const jobs = useTitleDownloadsStore((s) => s.jobs);
+  const finished = useTitleDownloadsStore((s) => s.finished);
+  const dismiss = useTitleDownloadsStore((s) => s.dismiss);
   const navigate = useNavigate();
-  const groups = titleDockGroups(Object.values(jobs));
+  const groups = titleDockGroups([...Object.values(jobs), ...Object.values(finished)]);
   return (
     <AnimatePresence initial={false}>
       {groups.map((group) =>
         group.kind === "single" ? (
-          <TitleSoloCard key={`title-${group.job.id}`} job={group.job} onOpen={() => navigate(titleDownloadsPath(ownerIdOf(group.job.mediaId)))} />
+          <TitleSoloCard key={`title-${group.job.id}`} job={group.job} onOpen={() => navigate(titleDownloadsPath(ownerIdOf(group.job.mediaId)))} onDismiss={() => dismiss([group.job.id])} />
         ) : (
           <TitleGroupCard
             key={group.kind === "show" ? `title-show-${group.showId}` : "title-batch"}

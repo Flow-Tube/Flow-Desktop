@@ -950,13 +950,19 @@ pub fn run() {
             commands::media_ext::media_ext_resolve_cancel,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_open,
+            #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_warm,
+            #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_stream_progress,
+            #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_recent_searches,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_report_failed,
+            #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_subtitles,
+            #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_open_subtitle,
+            #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_open_local_subtitle,
             #[cfg(feature = "media-ext")]
             commands::title_downloads::titles_download_start,

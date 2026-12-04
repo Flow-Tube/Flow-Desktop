@@ -116,6 +116,7 @@ pub async fn for_file(pool: &SqlitePool, file_id: &str) -> AppResult<Option<Loca
 }
 
 /// The files that count for a movie or episode (confirmed, or sure), the viewer's picks first.
+#[cfg(feature = "media-ext")]
 pub async fn for_media(pool: &SqlitePool, media_id: &str) -> AppResult<Vec<LocalMatch>> {
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "SELECT ",

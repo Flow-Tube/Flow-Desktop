@@ -23,8 +23,8 @@ pub mod seen_videos;
 pub mod settings;
 #[cfg(feature = "media-ext")]
 pub mod stremio;
-#[cfg(feature = "media-ext")]
 pub mod title_diary;
+#[cfg(feature = "media-ext")]
 pub mod title_downloads;
 pub mod title_imports;
 pub mod title_lists;

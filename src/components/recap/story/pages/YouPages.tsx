@@ -1,19 +1,9 @@
 import type { RecapSummary } from "../../../../lib/api/recap";
 import { getPlural, getString } from "../../../../lib/i18n/index";
 import { dayLabel, INSIGHT_LABELS, scopeOf, spentTimeLabel } from "../../../../lib/recap/recapFormat";
-import { useCountUp } from "../../../../lib/recap/useCountUp";
 import { CalendarChart } from "../../charts/CalendarChart";
 import { ClockChart } from "../../charts/ClockChart";
 import { at, Body, Column, Figure, Headline, Label, Reveal, Rule, Split, StoryTile } from "../StoryType";
-
-/** A length of time that counts up as its page lands. */
-function HeroTime({ delay, ms }: { delay: number; ms: number }) {
-  return (
-    <Figure delay={delay} size="hero">
-      {spentTimeLabel(useCountUp(ms))}
-    </Figure>
-  );
-}
 
 export function IntroPage({ summary, periodLabel }: { summary: RecapSummary; periodLabel: string }) {
   const { video, music, combined } = summary;
@@ -21,7 +11,7 @@ export function IntroPage({ summary, periodLabel }: { summary: RecapSummary; per
     <Column centered>
       <Label delay={140}>{getString("recap_title")}</Label>
       <Headline delay={200}>{getString("recap_story_intro", periodLabel)}</Headline>
-      <HeroTime delay={320} ms={combined.totalMs} />
+      <Figure delay={320} size="hero">{spentTimeLabel(combined.totalMs)}</Figure>
       <Label delay={520}>{getPlural("recap_story_intro_body", combined.activeDays)}</Label>
       <div className="mt-2 flex flex-wrap justify-center gap-4">
         {video.views > 0 && <StoryTile delay={640} value={video.views} label={getString("recap_views")} />}

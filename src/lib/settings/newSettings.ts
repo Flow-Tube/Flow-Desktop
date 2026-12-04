@@ -10,9 +10,32 @@ const ALWAYS_KNOWN = 0;
  * release: the first run marks everything as always known, and a setting that appears in a later
  * build is new for a number of days from the day it was first seen. Same rule as Flow for Android.
  */
+/** The Extensions page's rows from before Settings search found them (#825), which are not new to anyone. */
+const INDEXED_LATE = new Set<string>([
+  "extensions_sponsor_block",
+  "extensions_de_arrow",
+  "extensions_de_arrow_random_frame",
+  "extensions_de_arrow_badge",
+  "extensions_return_dislike",
+  "discord_title",
+  "extensions_submit_segments",
+  "ai_list_block_title",
+  "ai_list_warn_title",
+  "ai_music_block_title",
+  "ai_list_status_title",
+  "ai_list_source_title",
+  "ai_list_attribution_title",
+  "ai_music_attribution_soul_title",
+  "ai_music_attribution_blocker_title",
+  "ai_report_enabled_title",
+  "ai_report_name_title",
+]);
+
 export function recordKnownSettings(known: FirstSeen | null, keys: string[], today: number): FirstSeen {
   const recorded: FirstSeen = {};
-  for (const key of keys) recorded[key] = known === null ? ALWAYS_KNOWN : (known[key] ?? today);
+  for (const key of keys) {
+    recorded[key] = known === null || INDEXED_LATE.has(key) ? (known?.[key] ?? ALWAYS_KNOWN) : (known[key] ?? today);
+  }
   return recorded;
 }
 

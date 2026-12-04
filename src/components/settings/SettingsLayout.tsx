@@ -18,9 +18,10 @@ import {
   Hourglass,
   Languages,
 } from 'lucide-react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { getString } from '../../lib/i18n/index';
-import { SETTINGS_CATEGORY_LABELS, SETTINGS_INDEX, type SettingEntry, type SettingsCategory } from '../../lib/settings/settingsIndex';
+import { SETTINGS_CATEGORY_LABELS, SETTINGS_INDEX, type SettingEntry, type SettingsTab } from '../../lib/settings/settingsIndex';
+import { highlightSettingRow, type SettingRowRouteState } from '../../lib/settings/highlightSettingRow';
 import { searchSettings } from '../../lib/settings/settingsSearch';
 import { useDebounce } from '../../lib/useDebounce';
 import { usePageEnterMotion } from '../../lib/usePageEnterMotion';
@@ -30,12 +31,10 @@ import { useNewSettingsStore } from '../../store/useNewSettingsStore';
 import { useSettingsSearchStore } from '../../store/useSettingsSearchStore';
 import { SettingsSearchResults } from './SettingsSearchResults';
 
-export type { SettingsCategory };
-
-const HIGHLIGHT_MS = 1600;
+export type { SettingsTab };
 
 interface CategoryDef {
-  id: SettingsCategory;
+  id: SettingsTab;
   icon: ReactNode;
 }
 
@@ -60,13 +59,14 @@ const categories: CategoryDef[] = [
 ];
 
 interface SettingsLayoutProps {
-  children: (activeTab: SettingsCategory) => ReactNode;
+  children: (activeTab: SettingsTab) => ReactNode;
 }
 
 export function SettingsLayout({ children }: SettingsLayoutProps) {
   // Other screens can open a section directly, such as the subscribe menu opening Content.
-  const requested = (useLocation().state as { settingsCategory?: SettingsCategory } | null)?.settingsCategory;
-  const [activeTab, setActiveTab] = useState<SettingsCategory>(
+  const requested = (useLocation().state as { settingsCategory?: SettingsTab } | null)?.settingsCategory;
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState<SettingsTab>(
     requested && categories.some((cat) => cat.id === requested) ? requested : 'appearance',
   );
   const query = useSettingsSearchStore((state) => state.query);
@@ -92,21 +92,19 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
   }, []);
 
   const openResult = (entry: SettingEntry) => {
-    setActiveTab(entry.category);
     clearQuery();
+    if (entry.category === 'extensions') {
+      const state: SettingRowRouteState = { settingTitle: getString(entry.title) };
+      navigate('/sponsorblock', { state });
+      return;
+    }
+    setActiveTab(entry.category);
     setHighlight(getString(entry.title));
   };
 
   useEffect(() => {
     if (!highlight || searching) return;
-    const row = paneRef.current?.querySelector<HTMLElement>(`[data-setting-title="${CSS.escape(highlight)}"]`);
-    row?.scrollIntoView({ block: 'center' });
-    row?.classList.add('setting-row-highlight');
-    const timer = window.setTimeout(() => {
-      row?.classList.remove('setting-row-highlight');
-      setHighlight(null);
-    }, HIGHLIGHT_MS);
-    return () => window.clearTimeout(timer);
+    return highlightSettingRow(paneRef.current, highlight, () => setHighlight(null));
   }, [highlight, searching]);
 
   return (

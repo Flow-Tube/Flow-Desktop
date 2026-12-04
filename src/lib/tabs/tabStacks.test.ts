@@ -5,6 +5,7 @@ import {
   afterStackOf,
   moveTabs,
   normalizeStacks,
+  railRuns,
   removeFromStack,
   stackTabs,
   ungroupStack,
@@ -134,5 +135,16 @@ describe("stack changes", () => {
       expectWellFormed(state);
       expect(state.tabs.map((item) => item.id).sort()).toEqual(["a", "b", "c", "d", "e"]);
     }
+  });
+});
+
+describe("railRuns", () => {
+  it("lists plain tabs and stacks with their tabs, in order", () => {
+    const runs = railRuns([tab("a"), tab("b", "s"), tab("c", "s"), tab("d")], [stack("s", "Music")]);
+    expect(runs.map((run) => (run.kind === "tab" ? run.tab.id : `${run.stack.name}[${run.members.map((m) => m.id).join(",")}]`))).toEqual([
+      "a",
+      "Music[b,c]",
+      "d",
+    ]);
   });
 });

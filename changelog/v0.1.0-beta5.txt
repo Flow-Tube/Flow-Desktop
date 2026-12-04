@@ -166,6 +166,7 @@ KEYBOARD AND GESTURES
 - Settings > Appearance > Interface size makes everything in Flow larger or smaller, from 67% to 200%. Ctrl and = or - (Cmd on macOS) change it from anywhere, and Ctrl+0 (Cmd+0) goes back to 100%.
 - Swipe sideways with two fingers on a trackpad to go back or forward, as in Safari and Edge. A round arrow slides in at the edge of the page, not over the side rail, its ring fills as you swipe, and it turns solid once lifting your fingers would change the page. The page leans a little with your fingers, and Back and Forward, by swipe, button, key or mouse, slide the page in from the side it came from. The page changes when you lift your fingers: slide back to cancel, and a quick short flick also counts. The coasting after you lift no longer goes back by accident, and with natural scrolling off the swipe still follows your fingers. On macOS a Force Touch trackpad taps as the swipe crosses the line, resting fingers keep the swipe open, and a mouse with a sideways wheel no longer goes back. Rows that scroll sideways and the player keep their own swipes, and Settings > Keyboard > Trackpad gestures turns it off.
 - Pinch a feed on a trackpad to change how many thumbnails share a row, from 2 to 8, as in Photos. Elsewhere outside the player a pinch does nothing.
+- Ctrl+Shift+A (Cmd+Shift+A) opens Search tabs, and Alt+Up or Alt+Down moves the focused tab or tab stack in the tab list.
 
 BACKUPS AND IMPORT
 - Fixed Flow closing while it read a Google Takeout export with a folder named in Russian, Ukrainian, Greek, Turkish, Vietnamese, Chinese, Japanese or Korean, such as My Activity (#661).
@@ -203,6 +204,7 @@ DESKTOP
 - Right-click a tab for Close duplicate tabs (#845). It closes every tab showing the same video or page as another one, keeping the tab you are on, or the one playing. A link with a timestamp counts as the same video, and Undo on the message brings the closed tabs back where they were.
 - Tabs can be grouped into stacks (#844). Pick tabs with Cmd-click on macOS or Ctrl-click elsewhere, Shift-click for a run, then right-click and choose Stack. A stack has a name, a colour and a count, folds away with one click, and its menu edits, ungroups or closes it. Links opened from a tab in a stack open in that stack.
 - Drag tabs in the tab list to reorder them. Drop a tab on the middle of another to stack them, on a stack's row to add it, or drag a stack's row to move the whole stack. Picked tabs move together, and Alt+Up or Alt+Down moves the focused tab or stack one row without a mouse.
+- Search tabs finds an open tab by its name, its channel or the name of its stack, with accents and case ignored. Open it with the search button next to + in the tab list, from a tab's menu, or with Ctrl+Shift+A (Cmd+Shift+A). Arrow keys pick a tab and Enter goes to it, opening its stack if it was folded.
 
 DOWNLOADS
 - The Downloads page no longer redraws every saved video and song four times a second while something is downloading.

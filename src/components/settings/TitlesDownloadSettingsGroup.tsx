@@ -11,7 +11,7 @@ import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { SettingItem } from "./SettingItem";
 import { SettingsGroup } from "./SettingsGroup";
 
-/** Quality and codecs > Movies & TV downloads: where they go, their quality, subtitles and clean-up. */
+/** Downloads > Movies & TV downloads: where they go, their quality, subtitles and clean-up. */
 export function TitlesDownloadSettingsGroup() {
   const enabled = useTitlesEnabled();
   const [folder, setFolder] = usePreference(SETTINGS.TITLES_DOWNLOAD_LOCATION, "");

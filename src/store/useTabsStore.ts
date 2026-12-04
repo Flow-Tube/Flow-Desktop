@@ -27,6 +27,15 @@ export interface TabTitle {
   text: string;
 }
 
+/** A tab that was closed, with what it needs to come back in the same place. */
+export interface ClosedTab {
+  tab: TabHistory;
+  /** Its place in the tab list when it closed. */
+  position: number;
+  title?: TabTitle;
+  parked?: ParkedVideo;
+}
+
 interface TabsState {
   tabs: TabHistory[];
   activeId: string;
@@ -55,6 +64,8 @@ interface TabsState {
   closeTab: (id: string) => void;
   /** Opens the last closed tab again, with its back/forward list, next to the active one. */
   reopenClosedTab: () => void;
+  /** Puts closed tabs back in their old places, in one go, as an Undo does. */
+  reinsertClosedTabs: (closed: ClosedTab[]) => void;
   /** Drops every other tab; a video still in the player then belongs to this one. */
   keepOnlyTab: (id: string) => void;
   setPlayerTab: (id: string | null) => void;
@@ -200,6 +211,21 @@ export const useTabsStore = create<TabsState>((set, get) => ({
       action: NavigationType.Pop,
       cause: "tab",
     });
+  },
+
+  reinsertClosedTabs: (closed) => {
+    const current = get();
+    const ids = new Set(closed.map((item) => item.tab.id));
+    let tabs = current.tabs.filter((tab) => !ids.has(tab.id));
+    const titles = { ...current.titles };
+    const parked = { ...current.parked };
+    for (const item of [...closed].sort((a, b) => a.position - b.position)) {
+      const at = Math.min(item.position, tabs.length);
+      tabs = [...tabs.slice(0, at), item.tab, ...tabs.slice(at)];
+      if (item.title) titles[item.tab.id] = item.title;
+      if (item.parked) parked[item.tab.id] = item.parked;
+    }
+    set({ tabs, titles, parked, closedTabs: current.closedTabs.filter((tab) => !ids.has(tab.id)) });
   },
 
   keepOnlyTab: (id) => {

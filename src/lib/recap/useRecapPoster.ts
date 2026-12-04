@@ -7,7 +7,19 @@ import { copyPng } from "../clipboard";
 import { getString } from "../i18n/index";
 import { useChannelAvatar } from "../useChannelAvatar";
 import { blobToBase64, loadCanvasImage } from "../canvasImage";
+import grainUrl from "../../assets/story-grain.png";
 import { posterData, posterPalette, renderPosterBlob } from "./recapPoster";
+import { loadStoryFonts } from "./storyFonts";
+
+/** An image shipped with the app; it needs no proxy and never taints the canvas. */
+function loadBundledImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = src;
+  });
+}
 
 /** Builds the poster once per summary, for showing, saving as a PNG and copying. */
 export function useRecapPoster(summary: RecapSummary, period: string, periodLabel: string, tint: CSSProperties) {
@@ -24,8 +36,10 @@ export function useRecapPoster(summary: RecapSummary, period: string, periodLabe
     let cancelled = false;
     let url: string | null = null;
     setFailed(false);
-    const rendering = Promise.all([loadCanvasImage(channelImage), loadCanvasImage(artistImage)]).then(([channelPicture, artistPicture]) =>
-      renderPosterBlob(posterData(summary, periodLabel), { channel: channelPicture, artist: artistPicture }, posterPalette(tint)),
+    // A canvas draws in whatever face is loaded, so the story's faces have to be in first.
+    const rendering = Promise.all([loadCanvasImage(channelImage), loadCanvasImage(artistImage), loadBundledImage(grainUrl), loadStoryFonts()]).then(
+      ([channelPicture, artistPicture, grain]) =>
+        renderPosterBlob(posterData(summary, periodLabel), { channel: channelPicture, artist: artistPicture, grain }, posterPalette(tint)),
     );
     blob.current = rendering;
     void rendering.then((rendered) => {

@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 import type { RecapSummary } from "../api/recap";
-import { getPlural, getString } from "../i18n/index";
+import { APP_LOCALE, getPlural, getString } from "../i18n/index";
 import { fitText } from "../canvasImage";
 import { resolveCssColors } from "../color/resolveCssColor";
 import { INSIGHT_LABELS, spentTimeLabel } from "./recapFormat";
@@ -47,7 +47,12 @@ export interface PosterPalette {
   ink: string;
   tile: string;
   tileInk: string;
-  font: string;
+  /** The story's condensed face, for the period, figures and names. */
+  figureFont: string;
+  /** The story's mono face, for labels. */
+  labelFont: string;
+  /** Tracked, upper-case labels; off where letters join, as in Arabic. */
+  tracked: boolean;
 }
 
 /**
@@ -61,7 +66,29 @@ export function posterPalette(tint: CSSProperties): PosterPalette {
     ["var(--story-accent)", "var(--story-ground)", "var(--story-raised)", "var(--story-ink)"],
     variables,
   );
-  return { ground: ground!, ink: ink!, tile: tile!, tileInk: tileInk!, font: getComputedStyle(document.body).fontFamily };
+  const root = getComputedStyle(document.documentElement);
+  return {
+    ground: ground!,
+    ink: ink!,
+    tile: tile!,
+    tileInk: tileInk!,
+    figureFont: root.getPropertyValue("--story-font-figure").trim() || "sans-serif",
+    labelFont: root.getPropertyValue("--story-font-label").trim() || "monospace",
+    tracked: document.documentElement.dir !== "rtl",
+  };
+}
+
+/** Labels carry this much space between letters, as a share of their size. */
+const LABEL_TRACKING = 0.14;
+const MARK_SIZE = 30;
+const MARK_INSET = 30;
+const GRAIN_ALPHA = 0.08;
+const MARK_ALPHA = 0.35;
+
+/** Sets a face, with tracking where the canvas supports it. */
+function setFont(ctx: CanvasRenderingContext2D, font: string, size: number, tracking = 0) {
+  ctx.font = font.replace("{size}", `${size}px`);
+  if ("letterSpacing" in ctx) ctx.letterSpacing = `${tracking * size}px`;
 }
 
 function drawPortrait(
@@ -98,47 +125,77 @@ function drawPortrait(
     );
   } else {
     ctx.fillStyle = ink;
-    ctx.font = `800 140px ${font}`;
+    ctx.font = `700 ${Math.round(size * 0.42)}px ${font}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(name.slice(0, 1).toUpperCase(), x + radius, y + radius);
+    ctx.fillText(name.slice(0, 1).toLocaleUpperCase(APP_LOCALE), x + radius, y + radius);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
   }
   ctx.restore();
 }
 
+/** A light grain over the ground, and a registration mark in each corner, as the story's frame has. */
+function drawFinish(ctx: CanvasRenderingContext2D, grain: HTMLImageElement | null, ink: string) {
+  const pattern = grain ? ctx.createPattern(grain, "repeat") : null;
+  ctx.save();
+  if (pattern) {
+    ctx.globalAlpha = GRAIN_ALPHA;
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, POSTER_WIDTH, POSTER_HEIGHT);
+  }
+  ctx.globalAlpha = MARK_ALPHA;
+  ctx.fillStyle = ink;
+  const half = MARK_SIZE / 2;
+  for (const x of [MARK_INSET, POSTER_WIDTH - MARK_INSET - MARK_SIZE]) {
+    for (const y of [MARK_INSET, POSTER_HEIGHT - MARK_INSET - MARK_SIZE]) {
+      ctx.fillRect(x + half - 1, y, 2, MARK_SIZE);
+      ctx.fillRect(x, y + half - 1, MARK_SIZE, 2);
+    }
+  }
+  ctx.restore();
+}
+
+export interface PosterImages {
+  channel: HTMLImageElement | null;
+  artist: HTMLImageElement | null;
+  grain: HTMLImageElement | null;
+}
+
+const FIGURE_SIZE = 150;
+
 /**
- * The card the story ends on and the image that gets saved: the period's two faces, its time in a
- * headline figure, four tiles, the trait that stood out and the Flow mark.
+ * The card the story ends on and the image that gets saved, in today's layout: the period, its two
+ * faces, its time in a headline figure, four tiles, the top channel and artist, the trait that stood
+ * out and the Flow mark. Figures and names take the story's condensed face, labels its mono face.
  */
-export function drawPoster(
-  ctx: CanvasRenderingContext2D,
-  data: PosterData,
-  images: { channel: HTMLImageElement | null; artist: HTMLImageElement | null },
-  palette: PosterPalette,
-) {
-  const { font, ground, ink, tile, tileInk } = palette;
+export function drawPoster(ctx: CanvasRenderingContext2D, data: PosterData, images: PosterImages, palette: PosterPalette) {
+  const { ground, ink, tile, tileInk, figureFont, labelFont, tracked } = palette;
+  const figure = `700 {size} ${figureFont}`;
+  const label = `500 {size} ${labelFont}`;
+  const caps = (text: string) => text.toLocaleUpperCase(APP_LOCALE);
+  const labelText = (text: string) => (tracked ? caps(text) : text);
+  const tracking = tracked ? LABEL_TRACKING : 0;
   const contentWidth = POSTER_WIDTH - PADDING * 2;
   ctx.fillStyle = ground;
   ctx.fillRect(0, 0, POSTER_WIDTH, POSTER_HEIGHT);
+  drawFinish(ctx, images.grain, ink);
 
   ctx.fillStyle = ink;
   ctx.textBaseline = "alphabetic";
-  ctx.font = `700 36px ${font}`;
-  ctx.fillText(getString("recap_title"), PADDING, PADDING + 36);
-  ctx.font = `800 84px ${font}`;
-  ctx.fillText(fitText(ctx, data.periodLabel, contentWidth), PADDING, HEADER_BOTTOM);
+  setFont(ctx, label, 30, tracking);
+  ctx.fillText(labelText(getString("recap_title")), PADDING, PADDING + 36);
+  setFont(ctx, figure, 104);
+  ctx.fillText(fitText(ctx, caps(data.periodLabel), contentWidth), PADDING, HEADER_BOTTOM);
 
   let y = POSTER_HEIGHT - PADDING;
-  ctx.fillStyle = ink;
-  ctx.font = `500 32px ${font}`;
+  setFont(ctx, label, 26, tracking);
   ctx.textAlign = "right";
-  ctx.fillText(getString("recap_story_made_with"), POSTER_WIDTH - PADDING, y);
+  ctx.fillText(labelText(getString("recap_story_made_with")), POSTER_WIDTH - PADDING, y);
   ctx.textAlign = "left";
   if (data.insight) {
-    ctx.font = `700 44px ${font}`;
-    ctx.fillText(fitText(ctx, data.insight, contentWidth * 0.6), PADDING, y);
+    setFont(ctx, figure, 54);
+    ctx.fillText(fitText(ctx, caps(data.insight), contentWidth * 0.6), PADDING, y);
   }
   y -= 88;
 
@@ -146,19 +203,19 @@ export function drawPoster(
     [getString("recap_summary_top_artist"), data.artistName],
     [getString("recap_summary_top_channel"), data.channelName],
   ];
-  for (const [label, value] of named) {
+  for (const [name, value] of named) {
     if (!value) continue;
-    ctx.font = `700 44px ${font}`;
-    ctx.fillText(fitText(ctx, value, contentWidth), PADDING, y);
-    ctx.font = `500 30px ${font}`;
-    ctx.fillText(label, PADDING, y - 54);
+    setFont(ctx, figure, 58);
+    ctx.fillText(fitText(ctx, caps(value), contentWidth), PADDING, y);
+    setFont(ctx, label, 26, tracking);
+    ctx.fillText(labelText(name), PADDING, y - 60);
     y -= 124;
   }
 
   const tileWidth = (contentWidth - TILE_GAP) / 2;
   const rows = 2;
   const tilesTop = y - rows * TILE_HEIGHT - TILE_GAP + 24;
-  data.tiles.forEach(([value, label], index) => {
+  data.tiles.forEach(([value, name], index) => {
     const x = PADDING + (index % 2) * (tileWidth + TILE_GAP);
     const top = tilesTop + Math.floor(index / 2) * (TILE_HEIGHT + TILE_GAP);
     ctx.fillStyle = tile;
@@ -166,40 +223,36 @@ export function drawPoster(
     ctx.roundRect(x, top, tileWidth, TILE_HEIGHT, 36);
     ctx.fill();
     ctx.fillStyle = tileInk;
-    ctx.font = `800 60px ${font}`;
-    ctx.fillText(fitText(ctx, value, tileWidth - 72), x + 36, top + 82);
-    ctx.font = `500 30px ${font}`;
-    ctx.fillText(fitText(ctx, label, tileWidth - 72), x + 36, top + 130);
+    setFont(ctx, figure, 76);
+    ctx.fillText(fitText(ctx, caps(value), tileWidth - 72), x + 36, top + 88);
+    setFont(ctx, label, 24, tracking);
+    ctx.fillText(fitText(ctx, labelText(name), tileWidth - 72), x + 36, top + 134);
   });
 
   ctx.fillStyle = ink;
-  ctx.font = `500 34px ${font}`;
-  ctx.fillText(getString("recap_total_time"), PADDING, tilesTop - 32);
-  ctx.font = `900 112px ${font}`;
+  setFont(ctx, label, 28, tracking);
+  ctx.fillText(labelText(getString("recap_total_time")), PADDING, tilesTop - 32);
+  setFont(ctx, figure, FIGURE_SIZE);
   const figureBaseline = tilesTop - 84;
-  ctx.fillText(fitText(ctx, data.totalTime, contentWidth), PADDING, figureBaseline);
+  ctx.fillText(fitText(ctx, caps(data.totalTime), contentWidth), PADDING, figureBaseline);
 
   // The two faces fill what the words leave, so the card has no hole in the middle.
-  const room = figureBaseline - 112 - HEADER_BOTTOM - 2 * TILE_GAP;
+  const room = figureBaseline - FIGURE_SIZE * 0.78 - HEADER_BOTTOM - 2 * TILE_GAP;
   const faces = [data.channelName, data.artistName].filter(Boolean).length;
   const across = faces > 1 ? contentWidth / (2 - PORTRAIT_OVERLAP) : contentWidth;
   const size = Math.min(MAX_PORTRAIT, room, across);
   const portraitsY = HEADER_BOTTOM + TILE_GAP + (room - size) / 2;
   let portraitX = PADDING;
   if (data.channelName) {
-    drawPortrait(ctx, images.channel, data.channelName, portraitX, portraitsY, size, tile, tileInk, font);
+    drawPortrait(ctx, images.channel, data.channelName, portraitX, portraitsY, size, tile, tileInk, figureFont);
     portraitX += size * (1 - PORTRAIT_OVERLAP);
   }
-  if (data.artistName) drawPortrait(ctx, images.artist, data.artistName, portraitX, portraitsY, size, ink, ground, font);
+  if (data.artistName) drawPortrait(ctx, images.artist, data.artistName, portraitX, portraitsY, size, ink, ground, figureFont);
 }
 
 /** Draws the poster and encodes it. A portrait that can't be read back never loses the poster. */
-export async function renderPosterBlob(
-  data: PosterData,
-  images: { channel: HTMLImageElement | null; artist: HTMLImageElement | null },
-  palette: PosterPalette,
-): Promise<Blob | null> {
-  const encode = (withImages: typeof images) =>
+export async function renderPosterBlob(data: PosterData, images: PosterImages, palette: PosterPalette): Promise<Blob | null> {
+  const encode = (withImages: PosterImages) =>
     new Promise<Blob | null>((resolve) => {
       const canvas = document.createElement("canvas");
       canvas.width = POSTER_WIDTH;
@@ -216,5 +269,5 @@ export async function renderPosterBlob(
         resolve(null);
       }
     });
-  return (await encode(images)) ?? (await encode({ channel: null, artist: null }));
+  return (await encode(images)) ?? (await encode({ channel: null, artist: null, grain: images.grain }));
 }

@@ -161,7 +161,7 @@ export function Sidebar({ mode = 'normal' }: SidebarProps) {
         </div>
 
         {/* Sync, Extensions and Support stay in the rail; Settings is already in the top bar. */}
-        <div className="mt-auto" data-rail-end>
+        <div className="mt-auto">
           <div className="sidebar-when-expanded">
             {divider}
             <nav className="mb-1.5 flex flex-col">

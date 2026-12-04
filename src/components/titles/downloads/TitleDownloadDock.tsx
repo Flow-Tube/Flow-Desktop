@@ -1,42 +1,13 @@
-import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { Clapperboard, Pause, Play, RotateCcw, X } from "lucide-react";
-import { useNavigate } from "react-router-dom";
 
 import type { TitleDownloadProgress } from "../../../lib/api/titleDownloads";
 import { joinIsolated } from "../../../lib/direction";
 import { formatBytes, formatSpeed, formatTimeLeft } from "../../../lib/downloadOptions";
 import { getString } from "../../../lib/i18n/index";
-import { posterAtWidth } from "../../../lib/titles/tmdbImages";
 import { jobFraction, useTitleDownloadActions } from "../../../lib/titles/useTitleDownloadState";
 import { useProxiedImageUrl } from "../../../lib/useProxiedImageUrl";
 import { useTitleDownloadsStore } from "../../../store/useTitleDownloadsStore";
-import { ProgressRing } from "./TitleDownloadButton";
-
-/** How long a new download shows its full card before it shrinks to a ring in the corner. */
-const CHIP_AFTER_MS = 4000;
-const CHIP_PX = 48;
-const ARTWORK_PX = 36;
-/** The dock's own distance from the window's foot (`bottom-6`). */
-const DOCK_BOTTOM_PX = 24;
-const RAIL_GAP_PX = 12;
-
-/** How far to lift a shrunk download so it sits above the rail's bottom buttons instead of on them. */
-function useRailLift(active: boolean): number {
-  const [lift, setLift] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    const measure = () => {
-      const end = document.querySelector("[data-rail-end]");
-      const top = end?.getBoundingClientRect().top;
-      setLift(top ? Math.max(0, window.innerHeight - top - DOCK_BOTTOM_PX + RAIL_GAP_PX) : 0);
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [active]);
-  return lift;
-}
 
 const ERROR_TEXT = {
   noStream: "titles_download_error_no_stream",
@@ -75,7 +46,7 @@ function stageText(job: TitleDownloadProgress): string {
 }
 
 function Artwork({ src }: { src: string | null }) {
-  const proxied = useProxiedImageUrl(posterAtWidth(src, ARTWORK_PX));
+  const proxied = useProxiedImageUrl(src);
   return (
     <div className="grid aspect-[2/3] w-9 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-container-highest text-chrome-neutral-500">
       {proxied ? <img src={proxied} alt="" className="h-full w-full object-cover" /> : <Clapperboard size={16} />}
@@ -97,66 +68,16 @@ function DockIcon({ label, onClick, children }: { label: string; onClick: () => 
   );
 }
 
-/** A download shrunk to its poster in a progress ring, so it leaves the page's left edge clear. */
-function DockChip({ job, fraction }: { job: TitleDownloadProgress; fraction: number | null }) {
-  const navigate = useNavigate();
-  const proxied = useProxiedImageUrl(posterAtWidth(job.poster, ARTWORK_PX));
-  const [broken, setBroken] = useState(false);
-  const label = joinIsolated([job.title, job.episodeName, stageText(job)], " · ");
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={() => navigate("/downloads")}
-      className="relative grid h-full w-full place-items-center rounded-full text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-    >
-      <span className="absolute inset-0">
-        <ProgressRing fraction={job.status === "downloading" ? fraction : null} size={CHIP_PX} />
-      </span>
-      <span className="grid h-9 w-9 place-items-center overflow-hidden rounded-full bg-surface-container-highest text-chrome-neutral-500">
-        {proxied && !broken ? <img src={proxied} alt="" onError={() => setBroken(true)} className="h-full w-full object-cover" /> : <Clapperboard size={16} />}
-      </span>
-    </button>
-  );
-}
-
 function TitleDockCard({ job }: { job: TitleDownloadProgress }) {
   const actions = useTitleDownloadActions();
   const fraction = jobFraction(job);
   const stopped = job.status === "paused" || job.status === "failed";
-  const [settled, setSettled] = useState(false);
-  const [held, setHeld] = useState(false);
-  useEffect(() => {
-    const handle = window.setTimeout(() => setSettled(true), CHIP_AFTER_MS);
-    return () => clearTimeout(handle);
-  }, []);
-  // A stopped download waits on the viewer, so it keeps its buttons in view.
-  const chip = settled && !held && !stopped;
-  // Once shrunk it stays lifted while hovered too, so the opened card doesn't drop out from under the pointer.
-  const lift = useRailLift(settled && !stopped);
-  const hold = { onMouseEnter: () => setHeld(true), onMouseLeave: () => setHeld(false) };
-  if (chip) {
-    return (
-      <motion.div
-        layout
-        exit={{ opacity: 0, x: -48 }}
-        {...hold}
-        style={{ width: CHIP_PX, height: CHIP_PX, marginBottom: lift }}
-        className="shrink-0 self-start rounded-full bg-surface-container-high"
-      >
-        <DockChip job={job} fraction={fraction} />
-      </motion.div>
-    );
-  }
   return (
     <motion.div
       layout
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, x: -48 }}
-      {...hold}
-      style={settled && !stopped ? { marginBottom: lift } : undefined}
       className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-2xl bg-surface-container-high p-2.5"
     >
       <Artwork src={job.poster} />

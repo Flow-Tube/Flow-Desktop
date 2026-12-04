@@ -495,8 +495,7 @@ export function DownloadActivity({ extra = null }: { extra?: ReactNode } = {}) {
   };
 
   return (
-    // Only the cards take the pointer, so a small card leaves the page beside it clickable.
-    <div className="pointer-events-none fixed bottom-6 start-6 z-[120] flex max-h-[70vh] w-[380px] max-w-[calc(100vw-3rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden [&>*]:pointer-events-auto">
+    <div className="fixed bottom-6 start-6 z-[120] flex max-h-[70vh] w-[380px] max-w-[calc(100vw-3rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden">
       <AnimatePresence initial={false}>
         {runCards.map(({ run, items, fraction, state, detail }) => (
           <GroupDockCard

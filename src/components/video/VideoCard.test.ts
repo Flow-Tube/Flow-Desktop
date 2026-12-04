@@ -162,6 +162,20 @@ describe("VideoCard title", () => {
     expect(getOriginalTitle).not.toHaveBeenCalled();
   });
 
+  it("shows DeArrow's thumbnail, and YouTube's own when it fails to load", async () => {
+    const id = freshId();
+    const dearrow = `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=${id}&time=42`;
+    getDeArrowOverride.mockResolvedValue({ title: null, thumbnailUrl: dearrow });
+    render(id);
+    await flush();
+    await comesNearScreen();
+
+    const thumbnail = () => host.querySelector<HTMLImageElement>(".aspect-video img")!;
+    expect(thumbnail().getAttribute("src")).toBe(dearrow);
+    act(() => { thumbnail().dispatchEvent(new Event("error")); });
+    expect(thumbnail().getAttribute("src")).toContain(`i.ytimg.com/vi_webp/${id}/`);
+  });
+
   it("still shows the original when DeArrow can't be reached", async () => {
     getDeArrowOverride.mockRejectedValue(new Error("offline"));
     render(freshId());

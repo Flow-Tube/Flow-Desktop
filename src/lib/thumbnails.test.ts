@@ -46,6 +46,12 @@ describe("resolveYoutubeThumbnailCandidates", () => {
     expect(resolveYoutubeThumbnailCandidates(null, cover, 200)).toEqual([...tier(HQDEFAULT), cover]);
   });
 
+  it("tries an override, such as DeArrow's image, ahead of YouTube's own files", () => {
+    vi.stubGlobal("devicePixelRatio", 1);
+    const dearrow = `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=${ID}&time=42`;
+    expect(resolveYoutubeThumbnailCandidates(ID, HQ720, undefined, dearrow)).toEqual([dearrow, ...tier(HQDEFAULT), HQ720]);
+  });
+
   it("keeps a non-YouTube URL as the last resort", () => {
     vi.stubGlobal("devicePixelRatio", 1);
     const url = "https://example.com/thumb.jpg";

@@ -75,6 +75,7 @@ CARDS
 - Shelves no longer show how many items they hold next to their title.
 - The Continue Watching shelf on Home has a View all button that opens History.
 - See all, Show all and View all on every shelf are now a rounded button, as on the Library page. More like this in a card's menu has a thumbs up icon instead of sparkles.
+- DeArrow thumbnails show on cards again (#817). Cards tried YouTube's own thumbnail first, which always loads, so DeArrow's submitted thumbnails and video frames were never shown. If DeArrow's image fails to load, the card falls back to YouTube's.
 
 PLAYER
 - Show YouTube's AI summaries, in Settings > Player and off by default, puts the summary YouTube writes for some videos at the top of the description, marked as AI-written with YouTube's own warning (#779). It comes with the video's page, so nothing more is sent to YouTube or anyone else.

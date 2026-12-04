@@ -181,3 +181,86 @@ describe("useTabsStore titles and copies", () => {
     expect(useTabsStore.getState().titles).toEqual({});
   });
 });
+
+describe("useTabsStore stacks", () => {
+  const tab = (id: string, path = "/", stackId?: string) => ({
+    id,
+    entries: [createEntry(path)],
+    index: 0,
+    ...(stackId ? { stackId } : {}),
+  });
+  const ids = () => useTabsStore.getState().tabs.map((item) => (item.stackId ? `${item.id}:${item.stackId}` : item.id));
+
+  beforeEach(() => {
+    useTabsStore.setState({
+      tabs: [tab("a"), tab("b", "/", "s"), tab("c", "/", "s"), tab("d")],
+      stacks: [{ id: "s", name: "Music", color: "teal", collapsed: false }],
+      activeId: "b",
+      action: NavigationType.Pop,
+      cause: "history",
+      playerTabId: null,
+      parked: {},
+      titles: {},
+      closedTabs: [],
+    });
+  });
+
+  it("opens a link from a stacked tab inside its stack, and a fresh tab after the stack", () => {
+    const link = useTabsStore.getState().openTab("/watch/x");
+    expect(ids()).toEqual(["a", "b:s", `${link}:s`, "c:s", "d"]);
+    const fresh = useTabsStore.getState().openTab("/", { activate: true, outsideStack: true });
+    expect(ids()).toEqual(["a", "b:s", `${link}:s`, "c:s", fresh, "d"]);
+  });
+
+  it("copies a stacked tab into the same stack", () => {
+    useTabsStore.getState().duplicateTab("c");
+    expect(ids().filter((id) => id.endsWith(":s"))).toHaveLength(3);
+  });
+
+  it("opens a folded stack when you go to one of its tabs", () => {
+    useTabsStore.setState({ activeId: "a" });
+    useTabsStore.getState().setStackCollapsed("s", true);
+    useTabsStore.getState().activateTab("c");
+    expect(useTabsStore.getState().stacks[0]?.collapsed).toBe(false);
+  });
+
+  it("dissolves a stack when it is down to one tab, and reopens its tab as a plain one", () => {
+    useTabsStore.getState().closeTab("c");
+    expect(ids()).toEqual(["a", "b", "d"]);
+    expect(useTabsStore.getState().stacks).toEqual([]);
+    useTabsStore.getState().reopenClosedTab();
+    expect(ids()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("reopens a closed tab into its stack while the stack is still there", () => {
+    useTabsStore.getState().addTabsToStack(["d"], "s");
+    useTabsStore.setState({ activeId: "a" });
+    useTabsStore.getState().closeTab("b");
+    useTabsStore.getState().reopenClosedTab();
+    expect(ids()).toEqual(["a", "c:s", "d:s", "b:s"]);
+  });
+
+  it("makes, renames, ungroups and keeps only one tab", () => {
+    const store = useTabsStore.getState();
+    expect(store.createStack(["a"])).toBeNull();
+    const made = store.createStack(["a", "d"], { name: "Later" })!;
+    expect(ids()).toEqual([`a:${made}`, `d:${made}`, "b:s", "c:s"]);
+    useTabsStore.getState().editStack(made, { name: "  Watch later  ", color: "red" });
+    expect(useTabsStore.getState().stacks.find((stack) => stack.id === made)).toMatchObject({ name: "Watch later", color: "red" });
+    useTabsStore.getState().ungroupStack(made);
+    expect(ids()).toEqual(["a", "d", "b:s", "c:s"]);
+    useTabsStore.getState().keepOnlyTab("b");
+    expect(ids()).toEqual(["b"]);
+    expect(useTabsStore.getState().stacks).toEqual([]);
+  });
+
+  it("brings a dissolved stack back when Undo puts its tabs back", () => {
+    const store = useTabsStore.getState();
+    const closing = store.tabs[2]!;
+    const stack = store.stacks[0]!;
+    store.closeTab("c");
+    useTabsStore.getState().reinsertClosedTabs([{ tab: closing, position: 2, stack, stackMates: ["b"] }]);
+    expect(ids()).toEqual(["a", "b:s", "c:s", "d"]);
+    expect(useTabsStore.getState().stacks).toEqual([stack]);
+  });
+});

@@ -27,7 +27,9 @@ export function closeDuplicateTabs(): ClosedTab[] {
   const closed = state.tabs.flatMap((tab, position): ClosedTab[] => {
     if (!keeperOf.has(tab.id)) return [];
     const parked = handedOver.has(tab.id) ? undefined : state.parked[tab.id];
-    return [{ tab, position, title: state.titles[tab.id], parked }];
+    const stack = state.stacks.find((candidate) => candidate.id === tab.stackId);
+    const stackMates = stack ? state.tabs.filter((mate) => mate.stackId === stack.id && mate.id !== tab.id).map((mate) => mate.id) : undefined;
+    return [{ tab, position, title: state.titles[tab.id], parked, stack, stackMates }];
   });
   for (const { tab } of closed) closeTabWithPlayback(tab.id);
   return closed;

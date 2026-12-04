@@ -6,7 +6,7 @@ import { storyPages } from "./storyPages";
 
 const item = (name: string, count = 1) => ({ id: name, name, count, durationMs: 0, detail: "", imageUrl: "", kind: "OTHER" as const });
 
-function summary(overrides: Partial<{ video: object; music: object; combined: object }> = {}): RecapSummary {
+function summary(overrides: Partial<{ video: object; music: object; combined: object; insights: string[] }> = {}): RecapSummary {
   return {
     video: {
       topChannels: [],
@@ -17,6 +17,8 @@ function summary(overrides: Partial<{ video: object; music: object; combined: ob
       skippedVideos: [],
       formatMs: {},
       sponsorSavedMs: 0,
+      topQueries: [],
+      actions: {},
       ...overrides.video,
     },
     music: {
@@ -29,6 +31,7 @@ function summary(overrides: Partial<{ video: object; music: object; combined: ob
       ...overrides.music,
     },
     combined: { hourCounts: [0], longestStreak: 0, ...overrides.combined },
+    insights: overrides.insights ?? [],
   } as unknown as RecapSummary;
 }
 
@@ -42,8 +45,8 @@ describe("storyPages", () => {
   it("adds each page only when its data is there", () => {
     expect(kinds(summary({ video: { topVideos: [item("once")] } }))).toEqual(["intro", "summary"]);
     expect(kinds(summary({ video: { topVideos: [item("twice", 2)] } }))).toContain("onRepeat");
-    expect(kinds(summary({ combined: { hourCounts: [0], longestStreak: 1 } }))).not.toContain("streak");
-    expect(kinds(summary({ combined: { hourCounts: [1], longestStreak: 2 } }))).toEqual(["intro", "clock", "streak", "summary"]);
+    expect(kinds(summary({ combined: { hourCounts: [0], longestStreak: 1 } }))).not.toContain("week");
+    expect(kinds(summary({ combined: { hourCounts: [1], longestStreak: 2 } }))).toEqual(["intro", "clock", "week", "summary"]);
     expect(kinds(summary({ video: { sponsorSavedMs: 5 } }))).toContain("sponsor");
   });
 
@@ -58,6 +61,45 @@ describe("storyPages", () => {
     expect(channel?.kind === "topChannel" && channel.runnersUp).toHaveLength(4);
     const artist = pages.find((page) => page.kind === "topArtist");
     expect(artist?.kind === "topArtist" && artist.sharePercent).toBe(25);
+  });
+
+  it("tells searches, what was kept and the insights past the first only when there are some", () => {
+    expect(kinds(summary({ video: { actions: { SEARCH: 3 } } }))).not.toContain("searches");
+    const searches = storyPages(summary({ video: { topQueries: [item("q", 2)], actions: { SEARCH: 9 } } })).find((page) => page.kind === "searches");
+    expect(searches?.kind === "searches" && searches.total).toBe(9);
+    expect(kinds(summary({ video: { actions: { NOT_INTERESTED: 2 } } }))).not.toContain("kept");
+    expect(kinds(summary({ video: { actions: { DOWNLOAD: 1 } } }))).toContain("kept");
+    expect(kinds(summary({ insights: ["NIGHT_OWL"] }))).not.toContain("standout");
+    expect(kinds(summary({ insights: ["NIGHT_OWL", "EXPLORER"] }))).toContain("standout");
+  });
+
+  it("mixes video and music in one order and ends on what stood out, then the card", () => {
+    const full = summary({
+      video: {
+        topChannels: [item("c")],
+        topQueries: [item("q")],
+        actions: { LIKE: 1 },
+        formatMs: { LONG: 1 },
+        sponsorSavedMs: 5,
+      },
+      music: { plays: 2, topArtists: [item("a")], topTracks: [item("t1"), item("t2")], activity: { totalMs: 1 } },
+      combined: { hourCounts: [1], longestStreak: 3 },
+      insights: ["NIGHT_OWL", "EXPLORER"],
+    });
+    expect(kinds(full)).toEqual([
+      "intro",
+      "topChannel",
+      "searches",
+      "topArtist",
+      "songs",
+      "clock",
+      "week",
+      "formats",
+      "kept",
+      "sponsor",
+      "standout",
+      "summary",
+    ]);
   });
 
   it("counts music as a format next to video", () => {

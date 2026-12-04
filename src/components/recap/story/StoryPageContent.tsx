@@ -2,8 +2,8 @@ import type { RecapSummary } from "../../../lib/api/recap";
 import type { StoryPage } from "../../../lib/recap/storyPages";
 import type { useRecapPoster } from "../../../lib/recap/useRecapPoster";
 import { SongsPage, TopArtistPage } from "./pages/MusicPages";
-import { NewToYouPage, OnRepeatPage, PassedOnPage, SponsorPage, TopChannelPage, TopicsPage } from "./pages/WatchPages";
-import { ClockPage, FormatsPage, IntroPage, StreakPage } from "./pages/YouPages";
+import { KeptPage, NewToYouPage, OnRepeatPage, PassedOnPage, SearchesPage, SponsorPage, TopChannelPage, TopicsPage } from "./pages/WatchPages";
+import { ClockPage, FormatsPage, IntroPage, StandoutPage, WeekPage } from "./pages/YouPages";
 import { StoryPosterPage } from "./StoryPosterPage";
 
 const MIN_REPEAT = 2;
@@ -30,10 +30,12 @@ export function StoryPageContent({ page, summary, period, periodLabel, poster }:
     }
     case "topics":
       return <TopicsPage summary={summary} />;
+    case "searches":
+      return <SearchesPage summary={summary} total={page.total} />;
     case "clock":
       return <ClockPage summary={summary} />;
-    case "streak":
-      return <StreakPage summary={summary} period={period} />;
+    case "week":
+      return <WeekPage summary={summary} period={period} />;
     case "topArtist":
       return <TopArtistPage artist={page.artist} sharePercent={page.sharePercent} />;
     case "songs":
@@ -44,8 +46,12 @@ export function StoryPageContent({ page, summary, period, periodLabel, poster }:
       return <PassedOnPage summary={summary} />;
     case "formats":
       return <FormatsPage summary={summary} />;
+    case "kept":
+      return <KeptPage summary={summary} />;
     case "sponsor":
       return <SponsorPage summary={summary} />;
+    case "standout":
+      return <StandoutPage summary={summary} />;
     case "summary":
       return <StoryPosterPage periodLabel={periodLabel} poster={poster} />;
   }

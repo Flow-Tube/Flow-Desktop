@@ -139,6 +139,7 @@ RECAP
 - The recap story tells everything the Recap page shows. New pages show what you searched for most, your week with its weekdays and calendar, what you liked, saved and downloaded, and up to three things that stood out. The first page shows the change from the period before, and the SponsorBlock page splits its time by category. Each page appears only when the period has something for it.
 - Recap story pages change with a quick cut: two dark panels close over the page and open on the next one, while the progress bars and buttons stay on top. Holding an arrow key runs through the pages without waiting for each cut. With reduced motion on, the next page fades in.
 - The clock in the recap story draws its hours in one after another, clockwise from midnight.
+- The recap story's frame says what is playing, such as Page 05 / 16 · Flow Recap · Nov 2026, and shows when it is paused. Point at a progress bar to see the name of its page.
 
 KEYBOARD AND GESTURES
 - The keyboard shortcuts list (press ? or open Settings > Keyboard) now shows every key in Flow, including Shorts, tabs and windows, Back and Forward, and search. On macOS it shows keys the way the Mac menus do, such as ⇧⌘N.

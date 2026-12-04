@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 
 import { hourLabel } from "../../../lib/recap/recapFormat";
 
@@ -8,6 +8,9 @@ const INNER = 52;
 const OUTER = 100;
 const LABEL = 113;
 const HOUR_MARKS = [0, 6, 12, 18];
+/** How much later each hour's spoke draws than the one before it, when the dial sweeps in. */
+const SWEEP_STEP_MS = 28;
+const SWEEP_START_MS = 300;
 
 function point(hour: number, radius: number): [number, number] {
   const angle = (hour / 24) * 2 * Math.PI - Math.PI / 2;
@@ -17,10 +20,12 @@ function point(hour: number, radius: number): [number, number] {
 interface ClockChartProps {
   hourCounts: number[];
   ariaLabel: string;
+  /** Draws the spokes in one after another, clockwise from midnight (the recap story). */
+  sweep?: boolean;
 }
 
 /** A 24-hour dial with midnight at the top: each spoke's length is that hour's share of the peak. */
-export function ClockChart({ hourCounts, ariaLabel }: ClockChartProps) {
+export function ClockChart({ hourCounts, ariaLabel, sweep = false }: ClockChartProps) {
   const [hovered, setHovered] = useState<number | null>(null);
   const peak = Math.max(...hourCounts, 0);
   const busiest = peak > 0 ? hourCounts.indexOf(peak) : null;
@@ -44,7 +49,17 @@ export function ClockChart({ hourCounts, ariaLabel }: ClockChartProps) {
         return (
           <g key={hour} onMouseEnter={() => setHovered(hour)}>
             {count > 0 && (
-              <line x1={x1} y1={y1} x2={x2} y2={y2} strokeWidth={7} strokeLinecap="round" className={hour === shown ? "stroke-primary" : "stroke-primary/40"} />
+              <line
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                strokeWidth={7}
+                strokeLinecap="round"
+                pathLength={sweep ? 1 : undefined}
+                style={sweep ? ({ "--story-delay": `${SWEEP_START_MS + hour * SWEEP_STEP_MS}ms` } as CSSProperties) : undefined}
+                className={`${hour === shown ? "stroke-primary" : "stroke-primary/40"} ${sweep ? "story-spoke" : ""}`}
+              />
             )}
             <line x1={x1} y1={y1} x2={hitX} y2={hitY} strokeWidth={13} stroke="transparent" />
           </g>

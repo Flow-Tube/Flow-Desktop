@@ -25,4 +25,14 @@ describe("searchSettings", () => {
   it("finds rows by the page they're on", () => {
     expect(searchSettings("downloads", SETTINGS_INDEX).length).toBeGreaterThan(3);
   });
+
+  it("finds the Extensions page's options (#825)", () => {
+    expect(titles(searchSettings("dearrow", SETTINGS_INDEX))).toEqual(expect.arrayContaining([
+      "extensions_de_arrow",
+      "extensions_de_arrow_random_frame",
+      "extensions_de_arrow_thumbnails_only",
+    ]));
+    expect(titles(searchSettings("clickbait", SETTINGS_INDEX))).toContain("extensions_de_arrow");
+    expect(titles(searchSettings("dislikes", SETTINGS_INDEX))).toContain("extensions_return_dislike");
+  });
 });

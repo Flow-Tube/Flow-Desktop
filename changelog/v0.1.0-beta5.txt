@@ -48,6 +48,7 @@ SEARCH
 - Search suggestions stop after 100 characters, where YouTube's suggestion server stops answering, instead of asking it on every key.
 - Settings > Search and history now has three pause switches, all off by default: Pause watch history, Pause search history and Pause search suggestions (#784). They replace Save search history and Search suggestions, and your choices carry over.
 - Pausing search history now stops new searches being saved and keeps your past searches listed until you clear them. Turning saving off used to hide them all.
+- Searching in Settings now also finds the options on the Extensions page, such as DeArrow, SponsorBlock, Return YouTube Dislike, Discord and the AI channel lists (#825). Opening one goes to the Extensions page and points out the option.
 
 SUBSCRIPTIONS AND CHANNELS
 - Subscriptions opens on its first 120 videos and adds more as you scroll, instead of drawing up to 1500 cards at once. Coming back to the page returns to where you were.

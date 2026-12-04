@@ -8,7 +8,8 @@ export type TabShortcut =
   | { kind: "reopen" }
   | { kind: "cycle"; step: 1 | -1 }
   | { kind: "select"; position: number }
-  | { kind: "select-last" };
+  | { kind: "select-last" }
+  | { kind: "search" };
 
 type TabCommand = ShortcutCommand<TabShortcut>;
 
@@ -38,6 +39,7 @@ export const TAB_COMMANDS: readonly TabCommand[] = [
     true,
   ),
   tab("select-last", "keyboard_shortcut_tab_select_last", ["Mod+9"], () => ({ kind: "select-last" })),
+  tab("search", "keyboard_shortcut_tab_search", ["Mod+Shift+A"], () => ({ kind: "search" })),
 ];
 
 export function tabShortcutForKey(event: KeyLike, isMac: boolean, tabsOn: boolean): TabShortcut | null {

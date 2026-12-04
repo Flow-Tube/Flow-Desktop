@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { DndContext, DragOverlay } from '@dnd-kit/core';
-import { Plus } from 'lucide-react';
+import { Plus, Search } from 'lucide-react';
+import { useUiStore } from '../../store/useUiStore';
 import { useTabsStore } from '../../store/useTabsStore';
 import { railRuns, type TabStack } from '../../lib/tabs/tabStacks';
 import { useTabSelection } from '../../lib/tabs/useTabSelection';
@@ -99,15 +100,26 @@ export function SidebarTabs({ collapsed, onNavigate }: { collapsed: boolean; onN
       {!collapsed && (
         <div className="flex items-center justify-between py-1 ps-5 pe-3">
           <span className="text-base font-semibold text-chrome-neutral-100">{getString('tabs_section')}</span>
-          <button
-            type="button"
-            aria-label={getString('tabs_new')}
-            title={getString('tabs_new')}
-            onClick={newTab}
-            className="grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-low hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
+          <div className="flex items-center">
+            <button
+              type="button"
+              aria-label={getString('tabs_search')}
+              title={getString('tabs_search')}
+              onClick={() => useUiStore.getState().setTabSearchOpen(true)}
+              className="grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-low hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              aria-label={getString('tabs_new')}
+              title={getString('tabs_new')}
+              onClick={newTab}
+              className="grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-low hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       )}
       <DndContext {...context}>

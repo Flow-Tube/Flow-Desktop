@@ -140,6 +140,7 @@ RECAP
 - Recap story pages change with a quick cut: two dark panels close over the page and open on the next one, while the progress bars and buttons stay on top. Holding an arrow key runs through the pages without waiting for each cut. With reduced motion on, the next page fades in.
 - The clock in the recap story draws its hours in one after another, clockwise from midnight.
 - The recap story's frame says what is playing, such as Page 05 / 16 · Flow Recap · Nov 2026, and shows when it is paused. Point at a progress bar to see the name of its page.
+- The recap card you save or copy keeps its layout and colours, now set in the story's faces with a light grain and corner marks. Flow waits for the faces to load before it draws the card.
 
 KEYBOARD AND GESTURES
 - The keyboard shortcuts list (press ? or open Settings > Keyboard) now shows every key in Flow, including Shorts, tabs and windows, Back and Forward, and search. On macOS it shows keys the way the Mac menus do, such as ⇧⌘N.

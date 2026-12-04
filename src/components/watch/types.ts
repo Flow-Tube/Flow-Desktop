@@ -14,7 +14,10 @@ export interface WatchLayoutSlots {
   sidebar: ReactNode;
 }
 
-export type WatchLayoutProps = WatchLayoutSlots;
+export interface WatchLayoutProps extends WatchLayoutSlots {
+  /** "Tabs beside the player": the sidebar holds the tabs and only their content scrolls. */
+  tabs?: boolean;
+}
 
 export interface FlowPlayerCoreProps {
   videoId: string;

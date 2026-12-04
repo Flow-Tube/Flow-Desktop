@@ -117,6 +117,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "mini_player_continue_watching_enabled",
     "mini_player_size",
     "paid_promotion_label",
+    "watch_layout",
     "idle_progress_strip_enabled",
     "player_controls_shade",
     "frame_step_buttons_enabled",

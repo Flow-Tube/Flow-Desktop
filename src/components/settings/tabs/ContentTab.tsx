@@ -61,6 +61,31 @@ export function ContentTab() {
 
   return (
     <div className="space-y-6 pb-8">
+      <SettingsGroup title={getString('shorts')}>
+        <SettingItem title={getString('settings_show_shorts_content')} description={getString('settings_show_shorts_content_desc')}><ToggleSwitch checked={shortsContent} onChange={setShortsContent} /></SettingItem>
+        <SettingItem title={getString('settings_channel_shorts_tab')} description={getString('settings_channel_shorts_tab_desc')} disabled={shortsContent}><ToggleSwitch checked={channelShortsTab} onChange={setChannelShortsTab} disabled={shortsContent} /></SettingItem>
+        <SettingItem title={getString('settings_disable_shorts_player')} description={getString('settings_disable_shorts_player_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.DISABLE_SHORTS_PLAYER)}><ToggleSwitch checked={disableShorts} onChange={setDisableShorts} disabled={isSettingDisabledUntilWired(SETTINGS.DISABLE_SHORTS_PLAYER)} /></SettingItem>
+        <SettingItem title={getString('settings_shorts_playback_mode')} description={getString('settings_shorts_playback_mode_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.SHORTS_PLAYBACK_MODE)}>
+          <Select value={shortsPlaybackMode} onChange={setShortsPlaybackMode} disabled={isSettingDisabledUntilWired(SETTINGS.SHORTS_PLAYBACK_MODE)} options={[
+            { value: 'loop', label: getString('settings_shorts_playback_loop') },
+            { value: 'auto_next', label: getString('settings_shorts_playback_auto_next') },
+            { value: 'auto_interval', label: getString('settings_shorts_playback_auto_interval') },
+          ]} />
+        </SettingItem>
+        {shortsPlaybackMode === 'auto_interval' && (
+          <SettingItem title={getString('settings_shorts_auto_scroll_seconds')} description={getString('settings_shorts_auto_scroll_seconds_desc', shortsAutoScrollSeconds)} disabled={isSettingDisabledUntilWired(SETTINGS.SHORTS_AUTO_SCROLL_SECONDS)}>
+            <Select value={String(shortsAutoScrollSeconds)} onChange={(value) => setShortsAutoScrollSeconds(Number(value))} disabled={isSettingDisabledUntilWired(SETTINGS.SHORTS_AUTO_SCROLL_SECONDS)} options={Array.from({ length: 16 }, (_, index) => {
+              const seconds = index + 5;
+              return { value: String(seconds), label: `${seconds}s` };
+            })} />
+          </SettingItem>
+        )}
+      </SettingsGroup>
+
+      <SettingsGroup title={getString('music')}>
+        <SettingItem title={getString('settings_show_music_content')} description={getString('settings_show_music_content_desc')}><ToggleSwitch checked={musicContent} onChange={setMusicContent} /></SettingItem>
+      </SettingsGroup>
+
       <SettingsGroup title={getString('settings_group_layout')}>
         <SettingItem
           title={getString('settings_grid_columns')}
@@ -152,31 +177,6 @@ export function ContentTab() {
           ]} />
         </SettingItem>
         <BlockedKeywordsPanel />
-      </SettingsGroup>
-
-      <SettingsGroup title={getString('shorts')}>
-        <SettingItem title={getString('settings_show_shorts_content')} description={getString('settings_show_shorts_content_desc')}><ToggleSwitch checked={shortsContent} onChange={setShortsContent} /></SettingItem>
-        <SettingItem title={getString('settings_channel_shorts_tab')} description={getString('settings_channel_shorts_tab_desc')} disabled={shortsContent}><ToggleSwitch checked={channelShortsTab} onChange={setChannelShortsTab} disabled={shortsContent} /></SettingItem>
-        <SettingItem title={getString('settings_disable_shorts_player')} description={getString('settings_disable_shorts_player_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.DISABLE_SHORTS_PLAYER)}><ToggleSwitch checked={disableShorts} onChange={setDisableShorts} disabled={isSettingDisabledUntilWired(SETTINGS.DISABLE_SHORTS_PLAYER)} /></SettingItem>
-        <SettingItem title={getString('settings_shorts_playback_mode')} description={getString('settings_shorts_playback_mode_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.SHORTS_PLAYBACK_MODE)}>
-          <Select value={shortsPlaybackMode} onChange={setShortsPlaybackMode} disabled={isSettingDisabledUntilWired(SETTINGS.SHORTS_PLAYBACK_MODE)} options={[
-            { value: 'loop', label: getString('settings_shorts_playback_loop') },
-            { value: 'auto_next', label: getString('settings_shorts_playback_auto_next') },
-            { value: 'auto_interval', label: getString('settings_shorts_playback_auto_interval') },
-          ]} />
-        </SettingItem>
-        {shortsPlaybackMode === 'auto_interval' && (
-          <SettingItem title={getString('settings_shorts_auto_scroll_seconds')} description={getString('settings_shorts_auto_scroll_seconds_desc', shortsAutoScrollSeconds)} disabled={isSettingDisabledUntilWired(SETTINGS.SHORTS_AUTO_SCROLL_SECONDS)}>
-            <Select value={String(shortsAutoScrollSeconds)} onChange={(value) => setShortsAutoScrollSeconds(Number(value))} disabled={isSettingDisabledUntilWired(SETTINGS.SHORTS_AUTO_SCROLL_SECONDS)} options={Array.from({ length: 16 }, (_, index) => {
-              const seconds = index + 5;
-              return { value: String(seconds), label: `${seconds}s` };
-            })} />
-          </SettingItem>
-        )}
-      </SettingsGroup>
-
-      <SettingsGroup title={getString('music')}>
-        <SettingItem title={getString('settings_show_music_content')} description={getString('settings_show_music_content_desc')}><ToggleSwitch checked={musicContent} onChange={setMusicContent} /></SettingItem>
       </SettingsGroup>
 
       <YouTubeLinksGroup />

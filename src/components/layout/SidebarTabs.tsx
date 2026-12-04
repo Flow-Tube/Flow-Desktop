@@ -101,7 +101,7 @@ export function SidebarTabs({ collapsed, onNavigate }: { collapsed: boolean; onN
 
   const closeMenu = () => setMenu(null);
   const newTab = () => {
-    openTab('/', { activate: true });
+    openTab('/', { activate: true, outsideStack: true });
     onNavigate?.();
   };
 

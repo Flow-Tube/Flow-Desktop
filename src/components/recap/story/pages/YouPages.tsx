@@ -44,8 +44,8 @@ export function ClockPage({ summary }: { summary: RecapSummary }) {
         )}
         <Rule delay={360} className="w-full max-w-md" />
       </Column>
-      <div className="story-dial w-[min(54vmin,480px)] justify-self-center [&_svg]:max-w-none">
-        <ClockChart hourCounts={summary.combined.hourCounts} ariaLabel={getString("recap_clock_subtitle")} />
+      <div className="w-[min(54vmin,480px)] justify-self-center [&_svg]:max-w-none">
+        <ClockChart hourCounts={summary.combined.hourCounts} ariaLabel={getString("recap_clock_subtitle")} sweep />
       </div>
     </Split>
   );

@@ -546,16 +546,20 @@
   }
 }
 
-@keyframes story-dial {
-  from {
-    opacity: 0;
-    transform: rotate(-24deg) scale(0.86);
-  }
+/* The story's clock dial: each hour's spoke draws out from the centre, clockwise from midnight. */
+.story-spoke {
+  stroke-dasharray: 1 3;
+  animation: story-spoke 700ms var(--story-ease) var(--story-delay, 0ms) both;
 }
 
-.story-dial {
-  animation: story-dial 520ms var(--motion-ease) both;
-  animation-delay: 120ms;
+@keyframes story-spoke {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
 }
 
 /*
@@ -700,7 +704,7 @@
     animation: story-fade 160ms ease-out both;
   }
 
-  .story-dial,
+  .story-spoke,
   .story-reveal > *,
   .story-draw,
   .story-grow,

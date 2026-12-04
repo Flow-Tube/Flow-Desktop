@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { downloadedMusicCollectionPath } from "../lib/musicRoutes";
 import { Download as DownloadIcon, Loader2, ListChecks, Search, Trash2 } from "lucide-react";
 
@@ -114,11 +114,26 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [chosenFilter, setFilter] = useState<DownloadsFilter>("all");
+  const [params] = useSearchParams();
+  const locationKey = useLocation().key;
+  const focusTitle = params.get("title");
+  const linkedTitles = params.get("filter") === "titles";
   const musicEnabled = useMusicEnabled();
   const titlesEnabled = useTitlesEnabled();
   const filter: DownloadsFilter =
     (!musicEnabled && (chosenFilter === "music" || chosenFilter === "albums")) || (!titlesEnabled && chosenFilter === "titles") ? "all" : chosenFilter;
   const savedTitles = useTitleDownloadsStore((state) => state.saved);
+  // The dock links here at a movie or show; the key makes a second click on the same link scroll again.
+  useEffect(() => {
+    if (linkedTitles) setFilter("titles");
+  }, [linkedTitles, locationKey]);
+  useEffect(() => {
+    if (!focusTitle) return;
+    const frame = requestAnimationFrame(() =>
+      document.querySelector(`[data-title-download="${CSS.escape(focusTitle)}"]`)?.scrollIntoView({ block: "start" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [focusTitle, locationKey, savedTitles]);
   const removeTitles = useTitleDownloadsStore((state) => state.remove);
   const titleActions = useTitleDownloadActions();
   const [sort, setSort] = useState<DownloadSort>(loadDownloadSort);

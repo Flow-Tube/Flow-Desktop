@@ -122,7 +122,7 @@ function SavedShow({ show, selection }: { show: ShowGroup; selection: TitleSelec
     </div>
   );
   return (
-    <div className="flex flex-col gap-3">
+    <div data-title-download={`title:t${show.tmdb}`} className="flex scroll-mt-24 flex-col gap-3">
       {selection ? (
         <SelectableRow selecting selected={allSelected} onToggle={() => selection.toggle(allSelected ? ids : ids.filter((id) => !selection.selected.has(id)))}>
           <div className="py-1 pe-10">{header}</div>
@@ -170,13 +170,15 @@ export function TitleDownloadsSections({ movies, shows, selection = null }: { mo
           </SectionTitle>
           <div className="flow-grid gap-y-8" style={gridStyle}>
             {movies.map((movie) => (
-              <SelectableRow key={movie.mediaId} card selecting={selection !== null} selected={selection?.selected.has(movie.mediaId) ?? false} onToggle={selection ? () => selection.toggle([movie.mediaId]) : undefined}>
-                <TitlePosterCard
-                  item={{ kind: "movie", tmdb: movie.tmdbId, title: movie.title, year: movie.year, poster: movie.posterUrl, badge: movie.height ? getString("titles_quality_height", movie.height) : null }}
-                  caption={joinIsolated([movie.year ? String(movie.year) : null, formatBytes(movie.sizeBytes), movie.available ? null : getString("titles_download_missing")])}
-                  onOpen={() => watch(savedPlayRequest(movie))}
-                />
-              </SelectableRow>
+              <div key={movie.mediaId} data-title-download={movie.mediaId} className="min-w-0 scroll-mt-24">
+                <SelectableRow card selecting={selection !== null} selected={selection?.selected.has(movie.mediaId) ?? false} onToggle={selection ? () => selection.toggle([movie.mediaId]) : undefined}>
+                  <TitlePosterCard
+                    item={{ kind: "movie", tmdb: movie.tmdbId, title: movie.title, year: movie.year, poster: movie.posterUrl, badge: movie.height ? getString("titles_quality_height", movie.height) : null }}
+                    caption={joinIsolated([movie.year ? String(movie.year) : null, formatBytes(movie.sizeBytes), movie.available ? null : getString("titles_download_missing")])}
+                    onOpen={() => watch(savedPlayRequest(movie))}
+                  />
+                </SelectableRow>
+              </div>
             ))}
           </div>
         </section>

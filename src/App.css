@@ -619,6 +619,31 @@
   line-height: 0.98;
 }
 
+/* Rolling digits (story/RollingNumber.tsx): each digit's column slides to its value. */
+.story-digit {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+}
+
+.story-digit-column {
+  display: block;
+  transform: translateY(var(--story-to));
+  animation: story-roll 1.25s var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+.story-digit-column > span {
+  display: block;
+  height: 1em;
+}
+
+@keyframes story-roll {
+  from {
+    transform: translateY(0);
+  }
+}
+
 /* The top artist's sleeve: the record slides out of it once the page is in. */
 .story-disc {
   border-radius: 9999px;
@@ -651,7 +676,8 @@
   .story-reveal > *,
   .story-draw,
   .story-grow,
-  .story-disc {
+  .story-disc,
+  .story-digit-column {
     animation: none;
   }
 }

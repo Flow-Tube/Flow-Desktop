@@ -135,6 +135,7 @@ RECAP
 - The recap story uses two new faces bundled with Flow: a condensed face for its big figures and headlines, and a mono face for its labels. Names and text in other scripts keep the app font.
 - Each recap story page now stands on a stage that fits what it is about: a monitor grid for channels and videos, a spotlight with slow sound lines for music, and the tinted ground of the old story for pages about you. The story stays dark in every theme, and its moving parts stand still on Linux.
 - Recap story pages are laid out like title cards: words rise into place, thin rules draw across, and the top artist's record slides out of its sleeve. Each page is in place in about a second and a half, and nothing moves with reduced motion on.
+- Figures in the recap story roll their digits into place like an odometer. The words around them stay put, so a time such as 59 min no longer jumps sideways as it turns into 1 h 0 min.
 
 KEYBOARD AND GESTURES
 - The keyboard shortcuts list (press ? or open Settings > Keyboard) now shows every key in Flow, including Shorts, tabs and windows, Back and Forward, and search. On macOS it shows keys the way the Mac menus do, such as ⇧⌘N.

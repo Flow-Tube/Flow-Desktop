@@ -114,6 +114,7 @@ PLAYER
 - When Google blocks your network for unusual traffic, a video now says YouTube is blocking this network, how long that usually lasts and what to try, instead of saying it couldn't read the stream (#770). Flow also stops at the first block page, where it used to ask about ten more times from the same blocked address.
 - The pop-out player keeps the speed you were watching at, and so does the full player when the video comes back to it or moves to a new window (#807). It used to start over at the default speed.
 - The player's gear menu shows when it holds more than fits: the last rows fade out and a More button scrolls on to the rest, so settings near the bottom such as the Equalizer are easy to find in a small player (#803). Long lists like Quality and Subtitles fade at the edge too.
+- New watch page layout, in Settings > Content & UI > Watch page > Layout (#819). Tabs beside the player puts Info, Comments and Related, plus Chapters, Live chat and the Queue when the video has them, in tabs next to the player, and only the open tab scrolls. The player's chapters, chat and queue buttons open their tab. Flow opens the tab you used last, and One page stays the default.
 
 COMMENTS
 - Oldest now starts from the oldest comment. YouTube has no oldest-first order, so Flow reads the Newest order to its end, up to about 500 comments on big videos, and turns it around. Past that it says how far it reached.

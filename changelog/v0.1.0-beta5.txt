@@ -101,6 +101,7 @@ SYNC
 - DeArrow's Use a video frame switch syncs with Flow for Android.
 
 DESKTOP
+- A portable Windows zip runs Flow from any folder, such as a USB drive, and keeps its data and downloads in that folder (#326). Settings > About can remove the keys and notification entry it leaves on a computer.
 - Tabs can be grouped into named, coloured stacks (#844), dragged into order, and searched with Search tabs (Ctrl+Shift+A). Close duplicate tabs closes repeats with Undo (#845), and background tabs show their name right away.
 - The update dialog is redesigned like Flow for Android's and lists only what changed since your version.
 - YouTube links open in Flow from the browser extension (#777) or from an Open in Flow bookmark in Safari and other browsers, starting at the link's time.

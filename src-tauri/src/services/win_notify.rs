@@ -76,6 +76,15 @@ pub fn ensure_setup(app: &AppHandle) {
     }
 }
 
+/// Removes the entry [`register_aumid`] writes, for a portable copy leaving this computer. An
+/// installed Flow writes it again on its next start.
+pub fn forget_registration() {
+    let path = format!("Software\\Classes\\AppUserModelId\\{AUMID}");
+    if let Err(error) = windows_registry::CURRENT_USER.remove_tree(path) {
+        tracing::warn!(%error, "Failed to remove the notification AppUserModelID");
+    }
+}
+
 /// Registers `HKCU\Software\Classes\AppUserModelId\{AUMID}` with a friendly name
 /// and icon so the toast header reads "Flow" and shows our logo.
 fn register_aumid(logo: &Path) -> windows_registry::Result<()> {

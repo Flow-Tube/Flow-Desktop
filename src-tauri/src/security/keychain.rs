@@ -1,6 +1,7 @@
 //! The OS keychain behind a small trait, so features keep secrets out of the settings table and
 //! tests can use memory instead.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use keyring_core::{CredentialStore as PlatformStore, Error as KeyringError};
@@ -153,8 +154,17 @@ impl Keychain {
         name: &str,
     ) -> Result<keyring_core::Entry, CredentialError> {
         store
-            .build(self.service, name, None)
+            .build(&self.platform_service(), name, None)
             .map_err(|error| describe(&error))
+    }
+
+    /// The service name in the platform store. A portable copy adds its own id, so it never
+    /// shares keys with the installed app or another copy.
+    fn platform_service(&self) -> Cow<'static, str> {
+        match crate::portable::keychain_suffix() {
+            Some(suffix) => Cow::Owned(format!("{}{suffix}", self.service)),
+            None => Cow::Borrowed(self.service),
+        }
     }
 }
 
@@ -193,6 +203,35 @@ impl CredentialStore for Keychain {
             Backend::Portal(store) => store.remove(self.service, name),
         }
     }
+}
+
+/// Removes every item a portable copy made, whichever feature made it: the Credential Manager
+/// finds them by the copy's suffix. Returns how many went.
+#[cfg(windows)]
+pub fn remove_portable_items(suffix: &str) -> Result<usize, CredentialError> {
+    let Backend::Platform(store) = backend()?;
+    let pattern = format!("{}$", regex_escape(suffix));
+    let entries = store
+        .search(&std::collections::HashMap::from([(
+            "pattern",
+            pattern.as_str(),
+        )]))
+        .map_err(|error| describe(&error))?;
+    let mut removed = 0;
+    for entry in entries {
+        match entry.delete_credential() {
+            Ok(()) => removed += 1,
+            Err(KeyringError::NoEntry) => {}
+            Err(error) => return Err(describe(&error)),
+        }
+    }
+    Ok(removed)
+}
+
+/// The suffix is letters, digits, dots and a dash; only the dots mean something in a pattern.
+#[cfg(windows)]
+fn regex_escape(text: &str) -> String {
+    text.replace('.', r"\.")
 }
 
 /// A fixed description per failure: the keyring errors can carry the stored bytes.

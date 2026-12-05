@@ -28,6 +28,10 @@ pub fn resolve_destination_directory(
         return Ok(path);
     }
 
+    // A portable copy keeps downloads in its own folder.
+    if let Some(downloads) = crate::portable::downloads() {
+        return Ok(downloads.join("Flow"));
+    }
     let base = match media_kind {
         DownloadMediaKind::Video => app.path().video_dir(),
         DownloadMediaKind::Music | DownloadMediaKind::Audio => app.path().audio_dir(),

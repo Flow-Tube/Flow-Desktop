@@ -25,6 +25,7 @@ pub mod music_queue;
 pub mod notes;
 pub mod notifications;
 pub mod pip;
+pub mod portable;
 pub mod process;
 pub mod profiles;
 pub mod recap;

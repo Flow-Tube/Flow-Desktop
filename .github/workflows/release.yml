@@ -292,8 +292,13 @@ jobs:
           }
 
           case "$TARGET" in
-            x86_64-pc-windows-msvc) stage "${prefix}_windows_x64-setup.exe" "$BUNDLE"/nsis/*-setup.exe ;;
-            aarch64-pc-windows-msvc) stage "${prefix}_windows_arm64-setup.exe" "$BUNDLE"/nsis/*-setup.exe ;;
+            x86_64-pc-windows-msvc | aarch64-pc-windows-msvc)
+              arch=x64
+              [[ "$TARGET" == aarch64-* ]] && arch=arm64
+              stage "${prefix}_windows_${arch}-setup.exe" "$BUNDLE"/nsis/*-setup.exe
+              pwsh -NoProfile -File scripts/package-portable.ps1 \
+                -Binary "$BUNDLE/../flow.exe" -Destination "${prefix}_windows_${arch}-portable.zip"
+              ;;
             *-apple-darwin)
               arch="${TARGET%%-*}"
               [[ "$arch" == "x86_64" ]] && arch=x64

@@ -86,11 +86,20 @@ Release builds are published through [GitHub Releases](https://github.com/Flow-T
 
 | Platform | Supported versions | Architectures | Packages |
 | --- | --- | --- | --- |
-| Windows | Windows 10 22H2, Windows 11 | x64, ARM64 | NSIS installer |
+| Windows | Windows 10 22H2, Windows 11 | x64, ARM64 | NSIS installer, portable zip |
 | macOS | macOS 13 Ventura or later | Intel x64, Apple Silicon | DMG |
 | Linux | Ubuntu 22.04+, Debian 12+, and comparable modern distributions | x64, ARM64 | AppImage, `.deb`, `.rpm`, Flatpak ([FlatPark](https://flatpark.org/apps/io.github.aedev.flow.desktop/)) |
 
 Linux builds require a compatible glibc, GTK 3, and WebKitGTK 4.1 environment. Legacy 32-bit systems are not supported. See [docs/LINUX.md](docs/LINUX.md) for which package to pick, graphics problems, codecs, sync and moving from Beta to Stable.
+
+### Portable Windows copy
+
+`Flow_<version>_windows_x64-portable.zip` (or `arm64`) runs Flow from any folder you can write to, such as a USB drive, without installing it. Unzip it and run `Flow.exe`. Everything Flow writes stays in that folder: `data\` for your library, history, settings and the web view's cache, and `Downloads\` for downloads. The empty `portable` file next to `Flow.exe` turns this on, so keep it.
+
+- Keys for Sync and Last.fm stay in this computer's Credential Manager, named after the copy, so the folder carries none. On another computer, Sync asks you to link the device again.
+- Settings > About > **Remove Flow's traces from this PC** deletes those keys and Flow's notification entry, then closes Flow. Use it before deleting the folder or leaving a shared computer.
+- A portable copy doesn't update itself: unzip the new version over the folder and your data stays. It doesn't open `flow://` links or links from the browser extension; those go to the installed Flow, which can run at the same time.
+- It needs the Microsoft Edge WebView2 Runtime, which Windows 10 and 11 usually have. The installer adds it when it's missing; the portable copy says so instead.
 
 ### Opening Flow on macOS
 

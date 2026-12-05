@@ -989,6 +989,8 @@ pub fn run() {
             #[cfg(feature = "media-ext")]
             commands::title_downloads::titles_download_cleanup_watched,
             #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_find_earlier,
+            #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_stremio_preview,
             #[cfg(feature = "media-ext")]
             commands::media_ext::media_ext_stremio_add,

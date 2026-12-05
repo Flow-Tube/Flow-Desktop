@@ -30,10 +30,10 @@ const RETRY_NONE_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 static RUNNING: AtomicBool = AtomicBool::new(false);
 
 /// What a file was matched to.
-struct Found {
-    media: TitleId,
-    summary: TitleSummary,
-    sure: bool,
+pub(crate) struct Found {
+    pub media: TitleId,
+    pub summary: TitleSummary,
+    pub sure: bool,
 }
 
 /// The chosen library folder a file is in: the deepest one holding it, else its own folder.
@@ -153,7 +153,11 @@ fn absolute_episode(seasons: &[(u32, u32)], number: u32) -> Option<(u32, u32)> {
     None
 }
 
-async fn find(tmdb: &Tmdb, pool: &SqlitePool, parsed: &ParsedName) -> AppResult<Option<Found>> {
+pub(crate) async fn find(
+    tmdb: &Tmdb,
+    pool: &SqlitePool,
+    parsed: &ParsedName,
+) -> AppResult<Option<Found>> {
     if parsed.part == Part::Whole {
         return Ok(search(tmdb, pool, parsed, TitleKind::Movie)
             .await?

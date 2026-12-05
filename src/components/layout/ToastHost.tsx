@@ -9,7 +9,7 @@ import { useUiStore, type ToastState } from "../../store/useUiStore";
 import { BOTTOM_INSET_VAR } from "../../lib/bottomChrome";
 
 // Toasts rise above whichever bar is docked at the bottom, as pages leave room for it.
-const ABOVE_BARS = `max(24px, var(${BOTTOM_INSET_VAR}))`;
+const ABOVE_BARS = `max(24px, var(${BOTTOM_INSET_VAR}, 0px))`;
 
 function ToastItem({ toast }: { toast: ToastState }) {
   const dismissToast = useUiStore((s) => s.dismissToast);

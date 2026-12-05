@@ -310,10 +310,10 @@ replace(
     "services/app_icon.rs",
     "fn decode(png: &[u8]) -> Option<Image<'static>> {",
     "#[cfg(desktop)]\n"
-    "fn set_window_icon<R: Runtime>(window: &WebviewWindow<R>, icon: Image<'static>) -> tauri::Result<()> {\n"
+    "fn set_window_icon<R: Runtime>(window: &WebviewWindow<R>, icon: Image<'_>) -> tauri::Result<()> {\n"
     "    window.set_icon(icon)\n}\n\n"
     "#[cfg(mobile)]\n"
-    "fn set_window_icon<R: Runtime>(_window: &WebviewWindow<R>, _icon: Image<'static>) -> tauri::Result<()> {\n"
+    "fn set_window_icon<R: Runtime>(_window: &WebviewWindow<R>, _icon: Image<'_>) -> tauri::Result<()> {\n"
     "    Ok(())\n}\n\n"
     "fn decode(png: &[u8]) -> Option<Image<'static>> {",
 )

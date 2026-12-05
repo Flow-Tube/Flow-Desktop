@@ -9,7 +9,7 @@ import { useWheelValue } from '../../../lib/useWheelValue';
 import { useBoolPref, usePreference, useNumberPref } from '../../../lib/usePreference';
 import { getPlural, getString } from '../../../lib/i18n/index';
 import { SETTINGS } from '../../../lib/settings/schema';
-import { videoEqAvailable } from '../../../lib/audio/mediaEqEngine';
+import { VolumeBoostSetting } from './VolumeBoostSetting';
 import { isSettingDisabledUntilWired } from '../../../lib/settings/values';
 import { SUBTITLE_FONT_SCALES } from '../../../store/usePlayerStore';
 import { LONG_PRESS_OFF } from '../../../lib/pointerGesture';
@@ -42,7 +42,6 @@ export function PlayerTab() {
   const [loop, setLoop] = useBoolPref(SETTINGS.VIDEO_LOOP_ENABLED, false);
   const [stableVolume, setStableVolume] = useBoolPref(SETTINGS.STABLE_VOLUME_ENABLED, false);
   const [videoLoudness, setVideoLoudness] = useBoolPref(SETTINGS.VIDEO_LOUDNESS_NORMALIZATION, false);
-  const [volumeBoost, setVolumeBoost] = useBoolPref(SETTINGS.ALLOW_VOLUME_BOOST, false);
 
   const [rememberSpeed, setRememberSpeed] = useBoolPref(SETTINGS.REMEMBER_PLAYBACK_SPEED, false);
   const [speedPerChannel, setSpeedPerChannel] = useBoolPref(SETTINGS.SPEED_PER_CHANNEL);
@@ -118,13 +117,7 @@ export function PlayerTab() {
         <SettingItem title={getString('settings_video_loudness')} description={getString('settings_video_loudness_desc')}>
           <ToggleSwitch checked={videoLoudness} onChange={setVideoLoudness} />
         </SettingItem>
-        <SettingItem
-          title={getString('settings_volume_boost')}
-          description={getString(videoEqAvailable() ? 'settings_volume_boost_desc' : 'settings_volume_boost_unavailable')}
-          disabled={!videoEqAvailable()}
-        >
-          <ToggleSwitch checked={volumeBoost} onChange={setVolumeBoost} disabled={!videoEqAvailable()} />
-        </SettingItem>
+        <VolumeBoostSetting />
       </SettingsGroup>
 
       <SettingsGroup title={getString('settings_group_speed')}>

@@ -30,7 +30,7 @@ import { SleepTimerLabel } from "../sleep/SleepTimerLabel";
 import { SleepTimerPanel } from "../sleep/SleepTimerPanel";
 import { MenuScrollBox } from "./MenuScrollBox";
 import { useEqActive } from "../../lib/audio/eq/useEqualizer";
-import { videoEqAvailable } from "../../lib/audio/mediaEqEngine";
+import { useVideoEqAvailable } from "../../lib/audio/useVideoEqAvailable";
 import { useEqStore } from "../../store/useEqStore";
 import { videoCodecLabel } from "../../lib/settings/playerRuntime";
 import { getString } from "../../lib/i18n/index";
@@ -151,6 +151,7 @@ export function PlayerSettingsMenu({
 }: PlayerSettingsMenuProps) {
   const [lookSpeed, setLookSpeed] = useLookSpeed();
   const eqActive = useEqActive();
+  const eqAvailable = useVideoEqAvailable();
   const eqEditorHosted = useEqStore((s) => s.editorHosted);
   const openEqEditor = useEqStore((s) => s.setEditorOpen);
   const videoFit = usePlayerStore((s) => s.videoFit);
@@ -309,8 +310,7 @@ export function PlayerSettingsMenu({
             {eqEditorHosted &&
               settingRow(
                 getString("music_equalizer"),
-                // Read when the menu draws: the self-test only settles once the equalizer is used.
-                getString(!videoEqAvailable() ? "eq_state_unavailable" : eqActive ? "eq_state_on" : "eq_state_off"),
+                getString(!eqAvailable ? "eq_state_unavailable" : eqActive ? "eq_state_on" : "eq_state_off"),
                 <SlidersHorizontal size={18} />,
                 () => {
                   onClose();

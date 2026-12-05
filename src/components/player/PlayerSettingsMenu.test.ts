@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../lib/audio/eq/useEqualizer", () => ({ useEqActive: () => false }));
-vi.mock("../../lib/audio/mediaEqEngine", () => ({ videoEqAvailable: () => false }));
+vi.mock("../../lib/audio/useVideoEqAvailable", () => ({ useVideoEqAvailable: () => false }));
 
 const { PlayerSettingsMenu } = await import("./PlayerSettingsMenu");
 const { useAppSettingsStore } = await import("../../store/useAppSettingsStore");

@@ -18,9 +18,17 @@ let routingWorks: Promise<boolean | null> | null = null;
 let unavailable = IS_LINUX_RUNTIME;
 const routedElements = new Set<HTMLMediaElement>();
 
+const errorText = (error: unknown): string =>
+  error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+
 function videoContext(): AudioContext | null {
   if (!sharedContext) {
-    sharedContext = createAudioContext();
+    try {
+      sharedContext = createAudioContext();
+    } catch (error) {
+      void logToBackend("warn", "video equalizer: could not create an AudioContext", { error: errorText(error) });
+      return null;
+    }
     if (sharedContext) keepRunning(sharedContext, () => [...routedElements].some((el) => !el.paused));
   }
   return sharedContext;
@@ -28,11 +36,16 @@ function videoContext(): AudioContext | null {
 
 /** Runs the routing self-test once per window; a test that could not run is tried again later. */
 function checkRouting(ctx: AudioContext): Promise<boolean | null> {
-  routingWorks ??= probeMediaElementRouting(ctx).then((works) => {
+  routingWorks ??= probeMediaElementRouting(ctx).then(({ works, peak, waitedMs }) => {
     if (works === null) routingWorks = null;
     if (works === false) {
       unavailable = true;
-      void logToBackend("warn", "video equalizer off: WebAudio returned silence from a media element");
+      void logToBackend("warn", "video equalizer off: WebAudio returned silence from a media element", {
+        state: ctx.state,
+        sampleRate: ctx.sampleRate,
+        peak,
+        waitedMs,
+      });
     }
     return works;
   });
@@ -105,6 +118,7 @@ export class MediaEqEngine {
     const ctx = videoContext();
     if (!ctx) {
       unavailable = true;
+      void logToBackend("warn", "video equalizer off: no AudioContext in this webview");
       return;
     }
     this.routing = true;
@@ -119,7 +133,11 @@ export class MediaEqEngine {
       for (const el of this.elements) this.connect(ctx, this.chain, el);
     } catch (error) {
       unavailable = true;
-      console.warn("[mediaEqEngine] WebAudio unavailable, video plays without the equalizer", error);
+      void logToBackend("warn", "video equalizer off: WebAudio failed", {
+        error: errorText(error),
+        state: ctx.state,
+        sampleRate: ctx.sampleRate,
+      });
     } finally {
       this.routing = false;
     }

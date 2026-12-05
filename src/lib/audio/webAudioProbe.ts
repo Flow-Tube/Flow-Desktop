@@ -43,15 +43,23 @@ const peak = (analyser: AnalyserNode, data: Float32Array<ArrayBuffer>): number =
   return max;
 };
 
+/** What the self-test found: `works` is null when it could not run, so it can be retried. */
+export interface ProbeResult {
+  works: boolean | null;
+  /** The loudest sample WebAudio delivered. */
+  peak: number;
+  waitedMs: number;
+}
+
 /**
  * Whether audio from a media element actually comes out of WebAudio here. WebKitGTK has shipped
  * builds where a MediaElementAudioSourceNode delivers only silence, and an element handed to
  * WebAudio can never play on its own again, so the real players are only routed once a throwaway
  * element has proved it works. The tone goes to a muted sink and is never heard.
  *
- * Null when the test could not run (the element was not allowed to play), so it can be retried.
+ * `works` is null when the test could not run (the element was not allowed to play).
  */
-export async function probeMediaElementRouting(ctx: AudioContext): Promise<boolean | null> {
+export async function probeMediaElementRouting(ctx: AudioContext): Promise<ProbeResult> {
   const url = URL.createObjectURL(toneWav(ctx.sampleRate));
   const el = new Audio();
   el.loop = true;
@@ -65,19 +73,21 @@ export async function probeMediaElementRouting(ctx: AudioContext): Promise<boole
   sink.connect(ctx.destination);
   try {
     await resumeWithin(ctx);
+    const started = Date.now();
     try {
       await el.play();
     } catch {
-      return null;
+      return { works: null, peak: 0, waitedMs: Date.now() - started };
     }
     const data = new Float32Array(analyser.fftSize);
-    const started = Date.now();
+    let loudest = 0;
     while (Date.now() - started < GIVE_UP_MS) {
-      if (peak(analyser, data) > AUDIBLE) return true;
+      loudest = Math.max(loudest, peak(analyser, data));
+      if (loudest > AUDIBLE) return { works: true, peak: loudest, waitedMs: Date.now() - started };
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
     // Only a running context that still delivered nothing proves the routing is broken.
-    return ctx.state === "running" ? false : null;
+    return { works: ctx.state === "running" ? false : null, peak: loudest, waitedMs: Date.now() - started };
   } finally {
     el.pause();
     source.disconnect();

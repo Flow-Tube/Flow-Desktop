@@ -12,3 +12,7 @@ export async function writeLyricsFile(path: string, contents: string): Promise<v
 export async function savePngImage(base64: string, suggestedName: string, title: string): Promise<boolean> {
   return invokeBackend<boolean>("save_recap_poster", { base64, suggestedName, title });
 }
+
+export async function writeCalendarFile(path: string, contents: string): Promise<void> {
+  return invokeBackend<void>("write_calendar_file", { path, contents });
+}

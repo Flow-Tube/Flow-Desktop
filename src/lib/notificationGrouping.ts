@@ -1,5 +1,6 @@
 import { getString, type StringKey } from "./i18n/index";
 import type { NotificationRecord } from "./api/notifications";
+import { titleIdPath } from "./titles/paths";
 import { shortsPlayerDisabledNow } from "./useShortsContent";
 
 const DAY_MS = 86_400_000;
@@ -64,12 +65,21 @@ export function notificationKindLabel(kind: string): string | null {
       return getString("notifications_kind_upcoming");
     case "NEW_SHORT":
       return getString("notifications_kind_short");
+    case "NEW_EPISODE":
+      return getString("notifications_kind_new_episode");
+    case "RELEASE":
+      return getString("notifications_kind_release");
     default:
       return null;
   }
 }
 
-/** Where opening it goes: a Short to the Shorts player unless that's off, anything else to the video. */
+/**
+ * Where opening it goes: a movie or episode to its page, a Short to the Shorts player unless that's
+ * off, anything else to the video.
+ */
 export function notificationRoute(notification: Pick<NotificationRecord, "kind" | "videoId">): string {
+  const title = titleIdPath(notification.videoId);
+  if (title) return title;
   return notification.kind === "NEW_SHORT" && !shortsPlayerDisabledNow() ? `/shorts/${notification.videoId}` : `/watch/${notification.videoId}`;
 }

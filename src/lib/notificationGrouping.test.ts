@@ -45,6 +45,13 @@ describe("notification kinds", () => {
     expect(notificationKindLabel("NEW_VIDEO")).toBeNull();
     expect(notificationKindLabel("UPCOMING_LIVE")).toBe("Now live");
     expect(notificationKindLabel("NEW_SHORT")).toBe("Short");
+    expect(notificationKindLabel("NEW_EPISODE")).toBe("New episode");
+    expect(notificationKindLabel("RELEASE")).toBe("Out now");
+  });
+
+  it("opens a new episode at its show's episode and a release at its movie", () => {
+    expect(notificationRoute({ kind: "NEW_EPISODE", videoId: "title:e1399:2:5" })).toBe("/titles/tv/1399?season=2&episode=5");
+    expect(notificationRoute({ kind: "RELEASE", videoId: "title:m603" })).toBe("/titles/movie/603");
   });
 
   it("opens a Short in the Shorts player", () => {

@@ -30,4 +30,19 @@ describe("useWheelSeek", () => {
     expect(seekTo).toHaveBeenCalledTimes(1);
     act(() => root.unmount());
   });
+
+  it("reads another player's time when given one", () => {
+    const seekTo = vi.fn();
+    const bar = document.createElement("div");
+    function Probe() {
+      const ref = useWheelSeek({ enabled: true, step: 10, duration: 300, seekTo, currentTime: () => 40 });
+      useEffect(() => ref(bar), [ref]);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Probe)));
+    bar.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, cancelable: true }));
+    expect(seekTo).toHaveBeenLastCalledWith(30);
+    act(() => root.unmount());
+  });
 });

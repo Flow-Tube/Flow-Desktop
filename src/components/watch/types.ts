@@ -46,6 +46,8 @@ export interface RelatedVideosProps {
   onLoadMore: () => void;
   onSelect: (item: RelatedContentItem) => void;
   onAddToQueue?: (video: VideoSummary) => void;
+  /** Off under a trailer opened from Movies & TV, which counts nowhere on the YouTube side. */
+  countSeen?: boolean;
 }
 
 export interface CommentsSectionProps {

@@ -1,25 +1,27 @@
 import { Copy, Download } from "lucide-react";
 
 import { getString } from "../../../lib/i18n/index";
-import type { useRecapPoster } from "../../../lib/recap/useRecapPoster";
+import type { PosterHandle } from "../../../lib/recap/useRecapPoster";
 import { Button } from "../../ui/Button";
 import { Body, Column, Headline, Label, Reveal, Split } from "./StoryType";
 
 interface StoryPosterPageProps {
   periodLabel: string;
-  poster: ReturnType<typeof useRecapPoster>;
+  poster: PosterHandle;
+  /** In place of "Your <period>, in one card". */
+  headline?: string;
 }
 
 const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
 
 /** The story's last page: the period in one card, to save or copy. */
-export function StoryPosterPage({ periodLabel, poster }: StoryPosterPageProps) {
+export function StoryPosterPage({ periodLabel, poster, headline }: StoryPosterPageProps) {
   const { previewUrl, failed, save, copy } = poster;
   return (
     <Split media="end">
       <Column>
         <Label delay={140}>{periodLabel}</Label>
-        <Headline delay={200}>{getString("recap_story_summary", periodLabel)}</Headline>
+        <Headline delay={200}>{headline ?? getString("recap_story_summary", periodLabel)}</Headline>
         <Body delay={290}>{getString("recap_story_summary_body")}</Body>
         <Reveal delay={440}>
           {/* Its buttons act on their own without stepping or holding the story. */}

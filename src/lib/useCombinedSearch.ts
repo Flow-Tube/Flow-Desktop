@@ -63,6 +63,8 @@ export interface UseCombinedSearchOptions {
   query: string;
   initialFilter?: SearchCategory;
   debounceMs?: number;
+  /** Off for words carried over from a Movies & TV search: FlowNeuro doesn't learn them. */
+  learn?: boolean;
 }
 
 export interface UseCombinedSearchReturn {
@@ -147,7 +149,7 @@ const FILTER_SETTLE_MS = 400;
 export function useCombinedSearch(
   options: UseCombinedSearchOptions,
 ): UseCombinedSearchReturn {
-  const { query, initialFilter = 'all', debounceMs = 350 } = options;
+  const { query, initialFilter = 'all', debounceMs = 350, learn = true } = options;
 
   const [filterType, setFilterType] = useState<SearchCategory>(initialFilter);
   const [sortBy, setSortBy] = useState<SearchSortBy>('relevance');
@@ -177,6 +179,8 @@ export function useCombinedSearch(
   const exactRef = useRef(exact);
   const hasNextRef = useRef(false);
   const learnedQueryRef = useRef<string | null>(null);
+  const learnRef = useRef(learn);
+  learnRef.current = learn;
   const fetchingRef = useRef(false);
   const musicEnabled = useMusicEnabled();
   const musicRef = useRef(musicEnabled);
@@ -209,7 +213,7 @@ export function useCombinedSearch(
       const seq = ++seqRef.current;
       const alive = () => seq === seqRef.current;
 
-      if (mode === 'reset' && q !== learnedQueryRef.current && (category === 'all' || category === 'videos' || category === 'live')) {
+      if (mode === 'reset' && learnRef.current && q !== learnedQueryRef.current && (category === 'all' || category === 'videos' || category === 'live')) {
         learnedQueryRef.current = q;
         void learnFromSearch(q).catch((err) => console.warn('Failed to learn from a search', err));
       }

@@ -50,6 +50,21 @@ import Subscriptions from "./pages/Subscriptions";
 import History from "./pages/History";
 import Downloads from "./pages/Downloads";
 import LocalMedia from "./pages/LocalMedia";
+import Titles from "./pages/Titles";
+import TitleDetails from "./pages/TitleDetails";
+import TitlesBrowse from "./pages/TitlesBrowse";
+import TitlesCollection from "./pages/TitlesCollection";
+import TitlesCompany from "./pages/TitlesCompany";
+import TitlesLibrary from "./pages/TitlesLibrary";
+import TitlesUpNext from "./pages/TitlesUpNext";
+import TitlesCalendar from "./pages/TitlesCalendar";
+import TitlesAnimeSeason from "./pages/TitlesAnimeSeason";
+import TitlesList from "./pages/TitlesList";
+import TitlePerson from "./pages/TitlePerson";
+import { TitlesOnly } from "./components/titles/TitlesOnly";
+import { TitlePlayerHost } from "./components/titles/player/TitlePlayerHost";
+import { MediaSourcesUpdater } from "./components/titles/sources/MediaSourcesUpdater";
+import { WatchHost } from "./components/titles/watch/WatchHost";
 import Likes from "./pages/Likes";
 import LibraryPage from "./pages/LibraryPage";
 import AlbumsLibrary from "./pages/AlbumsLibrary";
@@ -97,6 +112,8 @@ import { HistorySettleController } from "./components/sync/HistorySettleControll
 import { WellbeingController } from "./components/settings/WellbeingController";
 import { DownloadDialog } from "./components/downloads/DownloadDialog";
 import { DownloadActivity } from "./components/downloads/DownloadActivity";
+import { TitleDownloadDock } from "./components/titles/downloads/TitleDownloadDock";
+import { TitleDownloadsHost } from "./components/titles/downloads/TitleDownloadsHost";
 import { DonationPromptHost } from "./components/donations/DonationPrompt";
 import { UpdateManager } from "./components/updater/UpdateManager";
 import { ConfirmHost } from "./components/common/ConfirmHost";
@@ -269,6 +286,10 @@ function App() {
     <div style={titleBar.style} className="relative flex h-screen flex-col overflow-hidden bg-background text-chrome-zinc-100 font-sans">
       <ThemeController />
       <SelectionMenu />
+      <WatchHost />
+      <TitlePlayerHost />
+      <TitleDownloadsHost />
+      <MediaSourcesUpdater />
       <TitleBar shown={titleBar.shown} />
       <div data-app-content className="relative min-h-0 flex-1">
       <Routes>
@@ -355,6 +376,21 @@ function App() {
           <Route path="local-media" element={
             <LocalMedia />
           } />
+          <Route element={<TitlesOnly />}>
+            <Route path="titles" element={<Titles />} />
+            <Route path="titles/:kind/:tmdb" element={<TitleDetails />} />
+            <Route path="titles/browse/:key" element={<TitlesBrowse />} />
+            <Route path="titles/up-next" element={<TitlesUpNext />} />
+            <Route path="titles/calendar" element={<TitlesCalendar />} />
+            <Route path="titles/anime/season" element={<TitlesAnimeSeason />} />
+            <Route path="titles/lists/:id" element={<TitlesList />} />
+            <Route path="library/titles" element={<TitlesLibrary />} />
+            <Route path="titles/person/:id" element={<TitlePerson />} />
+            <Route path="titles/collection/:id" element={<TitlesCollection />} />
+            <Route path="titles/company/:id" element={<TitlesCompany kind="company" />} />
+            <Route path="titles/network/:id" element={<TitlesCompany kind="network" />} />
+            <Route path="titles/person/anilist/:anilistId" element={<TitlePerson />} />
+          </Route>
           <Route path="liked" element={
             <Likes onPlay={handlePlayVideo} />
           } />
@@ -417,7 +453,7 @@ function App() {
       <DiscordPresenceController />
       <LayoutGroup id="downloads">
         <DownloadDialog />
-        <DownloadActivity />
+        <DownloadActivity extra={<TitleDownloadDock />} />
       </LayoutGroup>
       <DonationPromptHost enabled={IS_MAIN_WINDOW && location.pathname !== "/onboarding"} />
       <UpdateManager enabled={IS_MAIN_WINDOW && location.pathname !== "/onboarding"} />

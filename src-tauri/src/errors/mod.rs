@@ -65,6 +65,34 @@ pub enum AppError {
     #[error("{0}")]
     ScrobbleKeyMissing(String),
 
+    /// Movies & TV needs a TMDB key and this build has none (and the user set none).
+    #[error("{0}")]
+    TitlesKeyMissing(String),
+
+    /// TMDB refused the TMDB key in use.
+    #[error("{0}")]
+    TitlesKeyRejected(String),
+
+    /// A Movies & TV source site blocked the request or showed a captcha.
+    #[error("{0}")]
+    ExtensionBlocked(String),
+
+    /// A Movies & TV extension broke: a script error, a timeout or a bad result.
+    #[error("{0}")]
+    ExtensionFailed(String),
+
+    /// Every enabled source was asked and none had the title.
+    #[error("{0}")]
+    NoSourcesFound(String),
+
+    /// A source repository's index is signed with a key other than the one pinned for it.
+    #[error("{0}")]
+    ExtensionRepoUntrusted(String),
+
+    /// An extension needs a newer extension API than this build has.
+    #[error("{0}")]
+    ExtensionIncompatible(String),
+
     /// The system keychain that holds scrobbling sessions cannot be used.
     #[error("Keychain error: {0}")]
     Keychain(String),
@@ -104,6 +132,10 @@ pub enum AppError {
     /// A library file outside the chosen folders, or not a media file.
     #[error("Local file refused: {0}")]
     LocalFileRefused(String),
+
+    /// A library file Flow's player can't show (its container or codecs), though another may.
+    #[error("Local file format unsupported: {0}")]
+    LocalFormatUnsupported(String),
 
     #[error("Streaming error: {0}")]
     #[allow(dead_code)]
@@ -150,6 +182,22 @@ impl AppError {
 impl From<std::io::Error> for AppError {
     fn from(error: std::io::Error) -> Self {
         AppError::Internal(format!("IO error: {error}"))
+    }
+}
+
+/// A site that blocked the extension is its own state; anything else the extension did wrong is
+/// one failure the user can only retry or skip.
+#[cfg(feature = "media-ext")]
+impl From<crate::media_ext::error::ExtError> for AppError {
+    fn from(error: crate::media_ext::error::ExtError) -> Self {
+        use crate::media_ext::error::{ErrorKind, ExtError};
+        match error {
+            ExtError::Flow {
+                kind: ErrorKind::Blocked,
+                message,
+            } => Self::ExtensionBlocked(message),
+            other => Self::ExtensionFailed(other.to_string()),
+        }
     }
 }
 
@@ -209,6 +257,13 @@ impl AppError {
             Self::Database(_) => "database",
             Self::ScrobbleSignInRejected(_) => "scrobbleSignInRejected",
             Self::ScrobbleKeyMissing(_) => "scrobbleKeyMissing",
+            Self::TitlesKeyMissing(_) => "titlesKeyMissing",
+            Self::TitlesKeyRejected(_) => "titlesKeyRejected",
+            Self::ExtensionBlocked(_) => "extensionBlocked",
+            Self::ExtensionFailed(_) => "extensionFailed",
+            Self::NoSourcesFound(_) => "noSourcesFound",
+            Self::ExtensionRepoUntrusted(_) => "extensionRepoUntrusted",
+            Self::ExtensionIncompatible(_) => "extensionIncompatible",
             Self::Keychain(_) => "keychain",
             Self::ProfileLimit(_) => "profileLimit",
             Self::ProfileName(_) => "profileName",
@@ -219,6 +274,7 @@ impl AppError {
             Self::ProfilePhotoInvalid(_) => "profilePhotoInvalid",
             Self::LocalFileMissing(_) => "localFileMissing",
             Self::LocalFileRefused(_) => "localFileRefused",
+            Self::LocalFormatUnsupported(_) => "localFormatUnsupported",
             Self::Streaming(_) => "streaming",
             Self::MediaDecode(_) => "mediaDecode",
             Self::StreamExpired(_) => "streamExpired",
@@ -248,7 +304,8 @@ impl From<AppError> for ErrorResponse {
                 tracing::error!(kind, error = %message, cause = %cause, "backend_error")
             }
             "extractor" | "streaming" | "validation" | "botCheckRequired" | "networkWall"
-            | "network" | "rateLimited" | "mediaDecode" | "streamExpired" | "keychain" => {
+            | "network" | "rateLimited" | "mediaDecode" | "streamExpired" | "keychain"
+            | "extensionFailed" => {
                 tracing::warn!(kind, error = %message, cause = %cause, "backend_error")
             }
             _ => tracing::debug!(kind, error = %message, "backend_error"),
@@ -289,6 +346,19 @@ mod tests {
                 AppError::ScrobbleKeyMissing("k".into()),
                 "scrobbleKeyMissing",
             ),
+            (AppError::TitlesKeyMissing("t".into()), "titlesKeyMissing"),
+            (AppError::TitlesKeyRejected("t".into()), "titlesKeyRejected"),
+            (AppError::ExtensionBlocked("b".into()), "extensionBlocked"),
+            (AppError::ExtensionFailed("f".into()), "extensionFailed"),
+            (AppError::NoSourcesFound("n".into()), "noSourcesFound"),
+            (
+                AppError::ExtensionRepoUntrusted("u".into()),
+                "extensionRepoUntrusted",
+            ),
+            (
+                AppError::ExtensionIncompatible("i".into()),
+                "extensionIncompatible",
+            ),
             (AppError::Keychain("c".into()), "keychain"),
             (AppError::ProfileLimit(5), "profileLimit"),
             (AppError::ProfileName("taken"), "profileName"),
@@ -301,6 +371,10 @@ mod tests {
             ),
             (AppError::LocalFileMissing("m".into()), "localFileMissing"),
             (AppError::LocalFileRefused("r".into()), "localFileRefused"),
+            (
+                AppError::LocalFormatUnsupported("f".into()),
+                "localFormatUnsupported",
+            ),
             (AppError::Internal("i".into()), "internal"),
         ];
         for (error, expected_kind) in cases {

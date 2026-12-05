@@ -43,7 +43,7 @@ impl RecapPeriod {
         value.parse().ok().map(Self::Year)
     }
 
-    fn previous(&self) -> Option<Self> {
+    pub(crate) fn previous(&self) -> Option<Self> {
         match self {
             Self::Month(year, 1) => Some(Self::Month(year - 1, 12)),
             Self::Month(year, month) => Some(Self::Month(*year, month - 1)),
@@ -52,7 +52,7 @@ impl RecapPeriod {
         }
     }
 
-    fn contains(&self, year: i32, month: u32) -> bool {
+    pub fn contains(&self, year: i32, month: u32) -> bool {
         match self {
             Self::Month(y, m) => *y == year && *m == month,
             Self::Year(y) => *y == year,
@@ -125,7 +125,7 @@ pub struct ActivityPattern {
 }
 
 impl ActivityPattern {
-    fn new(
+    pub(crate) fn new(
         total_ms: i64,
         days: BTreeMap<NaiveDate, i64>,
         hours: Vec<i64>,

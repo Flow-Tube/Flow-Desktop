@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { ArrowUpLeft, Clock, Link2, Search, TriangleAlert, X } from "lucide-react";
 import { filterSummary } from "../../lib/searchFilterOptions";
 import { IS_MACOS_RUNTIME } from "../../lib/platform";
+import { joinIsolated } from "../../lib/direction";
 import { getString } from "../../lib/i18n/index";
 import {
   musicItemImage,
@@ -33,6 +34,7 @@ type PanelProps = {
 
 const shapeClasses = {
   circle: "h-10 w-10 rounded-full",
+  poster: "h-14 w-10 rounded-md",
   square: "h-10 w-10 rounded-md",
   wide: "h-10 w-[71px] rounded-md",
 };
@@ -70,7 +72,10 @@ export function SearchSuggestionsPanel({
   const panelRef = useRef<HTMLDivElement>(null);
   useExitGhost(panelRef);
   const isEmptyQuery = !query.trim();
-  const hasSide = columns.side.length > 0;
+  // Movies & TV suggestions read as one list (past searches, titles, people); only YouTube Music's
+  // results sit in a column of their own.
+  const titleRows = columns.side.length > 0 && columns.side[0]!.kind !== "music";
+  const hasSide = columns.side.length > 0 && !titleRows;
 
   const rowProps = (row: SuggestionRow) => ({
     id: suggestionOptionId(row.key),
@@ -164,6 +169,22 @@ export function SearchSuggestionsPanel({
   };
 
   const renderSide = (row: SuggestionRow) => {
+    if (row.kind === "title" || row.kind === "person") {
+      const title = row.kind === "title" ? row.title : null;
+      const person = row.kind === "person" ? row.person : null;
+      const line = title
+        ? joinIsolated([getString(title.kind === "movie" ? "titles_kind_movie" : "titles_kind_tv"), title.year ? String(title.year) : null])
+        : joinIsolated([person!.department || null, person!.knownFor.join(", ") || null]);
+      return (
+        <div key={row.key} {...rowProps(row)} className={`${rowBase} py-1.5 ${activeClass(row)}`}>
+          <Picture src={title ? title.poster : person!.profile} shape={title ? "poster" : "circle"} />
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span dir="auto" className="truncate font-medium text-chrome-neutral-100">{title ? title.title : person!.name}</span>
+            <span className="truncate text-xs text-chrome-neutral-400">{line}</span>
+          </span>
+        </div>
+      );
+    }
     if (row.kind !== "music") return null;
     const item = row.item;
     return (
@@ -207,10 +228,23 @@ export function SearchSuggestionsPanel({
           </div>
         ) : null}
         {columns.main.map(renderMain)}
+        {titleRows
+          ? columns.side.map((row, index) => {
+              const label = row.kind !== columns.side[index - 1]?.kind ? (row.kind === "person" ? "titles_search_people" : "titles_suggest_titles") : null;
+              return (
+                <div key={row.key}>
+                  {label ? <p className="px-3 pb-1 pt-2 text-xs font-medium text-chrome-neutral-400">{getString(label)}</p> : null}
+                  {renderSide(row)}
+                </div>
+              );
+            })
+          : null}
       </div>
       {hasSide ? (
         <div className="min-w-0 border-t border-outline-soft pt-1.5 md:border-s md:border-t-0 md:ps-1.5 md:pt-0">
-          <p className="px-3 pb-1 pt-1.5 text-xs font-medium text-chrome-neutral-400">{getString("search_music_section")}</p>
+          <p className="px-3 pb-1 pt-1.5 text-xs font-medium text-chrome-neutral-400">
+            {getString("search_music_section")}
+          </p>
           {columns.side.map(renderSide)}
         </div>
       ) : null}

@@ -1,10 +1,12 @@
 import { useMemo, type CSSProperties } from "react";
 
 import type { RecapSummary } from "../api/recap";
+import type { TitlesRecap } from "../api/titles";
 import { useChannelAvatar } from "../useChannelAvatar";
 import { useDominantColor, type Rgb } from "../useDominantColor";
 import { useProxiedImageUrl } from "../useProxiedImageUrl";
 import type { StoryPage } from "./storyPages";
+import type { TitlesScene } from "./titlesStoryPages";
 
 /** The tones pages without artwork take in turn after the first (`--story-tone-*` in App.css). */
 const TONES = ["blue", "teal", "amber", "purple", "green", "orange", "pink"];
@@ -52,4 +54,25 @@ export function useStoryTints(pages: StoryPage[], summary: RecapSummary): CSSPro
       return seedTint(artwork ?? `var(--story-tone-${TONES[tones++ % TONES.length]!})`);
     });
   }, [pages, channelSeed, videoSeed, artistSeed]);
+}
+
+/** The Movies & TV story's colours: the most watched title's poster opens and closes it. */
+export function useTitlesStoryTints(scenes: TitlesScene[], recap: TitlesRecap): CSSProperties[] {
+  const featureSeed = useArtworkSeed(recap.feature?.title.image ?? undefined);
+  const bingeSeed = useArtworkSeed(recap.binge?.show.image ?? undefined);
+  const animeSeed = useArtworkSeed(recap.anime?.titles[0]?.title.image ?? undefined);
+  return useMemo(() => {
+    let tones = 0;
+    return scenes.map((scene) => {
+      const artwork =
+        scene === "opening" || scene === "feature" || scene === "wrap"
+          ? featureSeed
+          : scene === "binge"
+            ? bingeSeed
+            : scene === "anime" || scene === "animeTop"
+              ? animeSeed
+              : null;
+      return seedTint(artwork ?? `var(--story-tone-${TONES[tones++ % TONES.length]!})`);
+    });
+  }, [scenes, featureSeed, bingeSeed, animeSeed]);
 }

@@ -1,4 +1,5 @@
 import type { StoryPage } from "./storyPages";
+import type { TitlesScene } from "./titlesStoryPages";
 
 export const STORY_PAGE_MS = 6_500;
 /** Pages with a list to read stay up longer. */
@@ -13,6 +14,10 @@ export interface StoryPosition {
 }
 
 export const storyPageMs = (kind: StoryPage["kind"]): number => (LIST_PAGES.has(kind) ? LIST_PAGE_MS : STORY_PAGE_MS);
+
+const TITLES_LIST_SCENES: ReadonlySet<TitlesScene> = new Set(["genres", "starring", "studios", "animeTop", "days", "encore", "critics"]);
+
+export const titlesSceneMs = (scene: TitlesScene): number => (TITLES_LIST_SCENES.has(scene) ? LIST_PAGE_MS : STORY_PAGE_MS);
 
 /** Moves the story on by one frame. The last page waits, full, instead of advancing. */
 export function advanceStory(position: StoryPosition, frameMs: number, durations: readonly number[]): StoryPosition {

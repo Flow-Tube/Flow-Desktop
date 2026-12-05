@@ -210,6 +210,23 @@ DOWNLOADS
 - The Downloads page no longer redraws every saved video and song four times a second while something is downloading.
 - The download cards in the corner no longer re-measure the page on every progress update.
 
+MOVIES AND TV
+- New Movies & TV section, off until you turn it on in Settings > Content & UI. Browse a featured carousel and rows from TMDB and AniList, filter and sort any See all list, and open title, people, studio, network and collection pages.
+- Title pages have cast, trailers, where to watch in your country (from JustWatch), a ratings grid for every episode, and a note when there is a scene during or after the credits. Trailers never touch your YouTube history, recommendations or Recap.
+- Track every title and episode: a status, half-star ratings, notes and rewatches, Mark up to here and I've seen this show with Undo, a Library tab per status, a dated Diary, Continue watching and Up next.
+- A Calendar of upcoming movies, episodes and anime by month, week or agenda, with .ics export and Remind me notifications.
+- Custom lists in your own order, dynamic lists that fill themselves from saved filters, Pick for me, My streaming services and Change poster.
+- Anime gets its watch order from AniList, a Season chart, and Filler and Recap marks from MyAnimeList with a Hide filler setting.
+- Search covers movies, shows, anime and people with TMDB and AniList filters, and keeps its own history apart from YouTube's.
+- Import from Letterboxd, IMDb, Trakt, Simkl or MyAnimeList, with Undo, and export as a Flow file, a Letterboxd CSV or a spreadsheet.
+- Settings to hide watched titles, watched episodes, episode spoilers and adult titles, and a maximum age rating.
+- Streams come from signed source lists and Stremio add-ons, managed on the Extensions page with a language filter. Flow ranks them by quality, language and speed, gets the best match ready before you press Play, and moves to the next source when one fails.
+- The Movies & TV player has quality, audio and subtitle menus, OpenSubtitles and your own subtitle files, skip intro and credits, an episode list, ambient mode, extra audio tracks, MKV playback, and the YouTube player's gestures, keys and zoom. Torrents and other files open in VLC, IINA or mpv.
+- Download movies, episodes or whole seasons to watch offline, saved as MP4 named for Plex, Jellyfin and Kodi with subtitles beside them. Downloads resume after a restart and group in the downloads dock.
+- Your own video files are matched to movies and episodes and play as a source named Your file, counting toward the title.
+- Recap has a Movies & TV tab for a month, a year or all time, with its own story.
+- Everything stays on this computer and goes into master backups. None of it is synced.
+
 FIXES
 - Keyboard shortcuts now work with an Arabic, Persian, Urdu, Russian, Greek or other non-Latin keyboard layout. K, J, L, M, F, the tab keys and Ctrl or Cmd+K are read by where they sit on the keyboard, as on YouTube.
 - Fixed hidden helper windows staying open until Flow quit when a video took too long to resolve, which made Flow use more memory the longer it ran.

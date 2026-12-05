@@ -8,7 +8,7 @@ use webm_iterable::matroska_spec::{BlockLacing, Master, MatroskaSpec, SimpleBloc
 
 use crate::api::innertube::download::DownloadContainer;
 
-mod boxes;
+pub(crate) mod boxes;
 mod ilst;
 pub mod matroska;
 mod mp4_demux;

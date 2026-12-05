@@ -754,7 +754,7 @@
   "playing_from": "播放源自",
   "playlist_add_all": "加入我的播放清單",
   "playlist_add_modal_create": "建立新播放清單",
-  "playlist_add_modal_title": "加入播放清單",
+  "playlist_save_modal_title": "儲存至",
   "playlist_create": "建立",
   "playlist_description_optional": "描述（可選）",
   "playlist_edit": "編輯播放清單",

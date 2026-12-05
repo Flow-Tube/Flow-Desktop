@@ -1,95 +1,42 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { ListVideo, Plus, X } from "lucide-react";
 import { getString } from "../../lib/i18n/index";
 import { Button } from "../ui/Button";
 import { PlaylistChoiceCard } from "./PlaylistChoiceCard";
-import {
-  addVideoToStoredPlaylist,
-  createStoredPlaylist,
-  isProtectedPlaylistId,
-  loadStoredPlaylists,
-  PLAYLIST_LIBRARY_UPDATED_EVENT,
-  removeVideoFromWatchLater,
-  updateStoredPlaylistTracks,
-  type StoredPlaylist,
-} from "../../lib/playlistLibrary";
 import { usePlaylistModalStore } from "../../store/usePlaylistModalStore";
 import { useUiStore } from "../../store/useUiStore";
-import { noteVideoSaved } from "../../lib/videoSaved";
-import { showSaveFailedToast, showSaveToast, type SaveDestination } from "../../lib/saveToast";
+import { useVideoPlaylistMembership } from "../../lib/useVideoPlaylistMembership";
 
+/** The Save sheet: each row puts the video in that playlist or takes it out, and the sheet stays open (#868). */
 export function AddToPlaylistModal() {
   const addTarget = usePlaylistModalStore((s) => s.addTarget);
   const closeAddToPlaylist = usePlaylistModalStore((s) => s.closeAddToPlaylist);
   const showToast = useUiStore((s) => s.showToast);
+  const { loaded, choices, toggle, create } = useVideoPlaylistMembership(addTarget);
 
-  const [playlists, setPlaylists] = useState<StoredPlaylist[]>([]);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
 
-  const selectablePlaylists = useMemo(
-    () => playlists.filter((playlist) => playlist.source === "Owned"),
-    [playlists],
-  );
-
-  const load = async () => {
-    try {
-      setPlaylists(await loadStoredPlaylists());
-    } catch (error) {
-      console.warn("Failed to load playlists for add modal", error);
-      setPlaylists([]);
-    }
-  };
-
-  useEffect(() => {
-    if (!addTarget) return;
-    void load();
-
-    window.addEventListener(PLAYLIST_LIBRARY_UPDATED_EVENT, load);
-    return () => window.removeEventListener(PLAYLIST_LIBRARY_UPDATED_EVENT, load);
-  }, [addTarget]);
-
-  if (!addTarget) return null;
-
-  const close = () => {
+  const close = useCallback(() => {
     setCreating(false);
     setNewName("");
     closeAddToPlaylist();
-  };
+  }, [closeAddToPlaylist]);
 
-  const item = { title: addTarget.title, image: addTarget.thumbnailUrl, shape: "landscape" as const };
-  const video = addTarget;
-
-  const destinationFor = (playlistId: string, name: string): SaveDestination => (
-    isProtectedPlaylistId(playlistId) ? { kind: "watchLater" } : { kind: "playlist", id: playlistId, name }
-  );
-
-  const undoAdd = (playlistId: string) => (
-    isProtectedPlaylistId(playlistId)
-      ? removeVideoFromWatchLater(video.id)
-      : updateStoredPlaylistTracks(playlistId, (tracks) => tracks.filter((track) => track.id !== video.id))
-  );
-
-  const handleAdd = async (playlistId: string) => {
-    const playlist = playlists.find((stored) => stored.id === playlistId);
-    const destination = destinationFor(playlistId, playlist?.name ?? "");
-    const alreadyThere = !!playlist?.tracks.some((track) => track.id === video.id);
-    try {
-      const updated = await addVideoToStoredPlaylist(playlistId, video);
-      if (!updated) throw new Error("Playlist not found");
-      noteVideoSaved(video);
-
-      showSaveToast({
-        destination,
-        item,
-        undo: alreadyThere ? undefined : () => undoAdd(playlistId),
-      });
+  useEffect(() => {
+    if (!addTarget) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Claimed on the way down, so the player behind doesn't also act on it.
+      event.preventDefault();
+      event.stopPropagation();
       close();
-    } catch (error) {
-      console.error("Failed to add video to playlist", error);
-      showSaveFailedToast({ destination, item, retry: () => handleAdd(playlistId) });
-    }
-  };
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [addTarget, close]);
+
+  if (!addTarget) return null;
 
   const handleCreate = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -97,15 +44,9 @@ export function AddToPlaylistModal() {
     if (!name) return;
 
     try {
-      const playlist = await createStoredPlaylist(name);
-      await addVideoToStoredPlaylist(playlist.id, video);
-      noteVideoSaved(video);
-      showSaveToast({
-        destination: destinationFor(playlist.id, playlist.name),
-        item,
-        undo: () => undoAdd(playlist.id),
-      });
-      close();
+      await create(name);
+      setCreating(false);
+      setNewName("");
     } catch (error) {
       console.error("Failed to create playlist", error);
       showToast({
@@ -123,14 +64,14 @@ export function AddToPlaylistModal() {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={getString("playlist_add_modal_title")}
+        aria-label={getString("playlist_save_modal_title")}
         className="w-full max-w-sm rounded-2xl border border-outline-soft bg-surface-container p-5"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h3 className="text-lg font-bold text-chrome-neutral-100">
-              {getString("playlist_add_modal_title")}
+              {getString("playlist_save_modal_title")}
             </h3>
             <p dir="auto" className="mt-0.5 line-clamp-1 text-sm text-chrome-neutral-400">{addTarget.title}</p>
           </div>
@@ -145,16 +86,18 @@ export function AddToPlaylistModal() {
         </div>
 
         <div className="mt-4 max-h-72 space-y-1 overflow-y-auto">
-          {selectablePlaylists.map((playlist) => (
+          {choices.map(({ playlist, saved, busy }) => (
             <PlaylistChoiceCard
               key={playlist.id}
               fallbackThumbnailUrl={addTarget.thumbnailUrl}
               playlist={playlist}
-              onClick={() => void handleAdd(playlist.id)}
+              saved={saved}
+              busy={busy}
+              onClick={() => toggle(playlist.id)}
             />
           ))}
 
-          {selectablePlaylists.length === 0 && !creating && (
+          {loaded && choices.length === 0 && !creating && (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-chrome-neutral-800 px-4 py-8 text-center">
               <ListVideo className="h-6 w-6 text-chrome-neutral-600" />
               <p className="text-sm text-chrome-neutral-500">{getString("playlist_add_modal_empty")}</p>

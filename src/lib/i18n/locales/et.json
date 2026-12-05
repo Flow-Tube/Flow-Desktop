@@ -718,7 +718,7 @@
   "playing_from": "Mängib alates",
   "playlist_add_all": "Lisa minu esitusloendisse",
   "playlist_add_modal_create": "Koosta uus esitusloend",
-  "playlist_add_modal_title": "Lisa esitusloendisse",
+  "playlist_save_modal_title": "Salvesta asukohta",
   "playlist_create": "Loo",
   "playlist_description_optional": "Kirjeldus (kui tahad lisada)",
   "playlist_edit": "Redigeeri esitusloendit",

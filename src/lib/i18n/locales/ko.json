@@ -740,7 +740,7 @@
   "playing_from": "재생 출처",
   "playlist_add_all": "내 재생목록에 모두 추가",
   "playlist_add_modal_create": "새 재생목록 만들기",
-  "playlist_add_modal_title": "재생목록에 추가",
+  "playlist_save_modal_title": "저장 위치",
   "playlist_create": "만들기",
   "playlist_description_optional": "설명(선택사항)",
   "playlist_edit": "재생목록 수정",

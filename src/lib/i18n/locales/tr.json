@@ -1903,7 +1903,7 @@
   "playlist_add_all_title": "Tüm videoları şuraya ekle…",
   "playlist_add_modal_create": "Yeni oynatma listesi oluştur",
   "playlist_add_modal_empty": "Henüz düzenlenebilir bir oynatma listesi yok.",
-  "playlist_add_modal_title": "Oynatma listesine ekle",
+  "playlist_save_modal_title": "Buraya kaydet",
   "playlist_add_selected_title_one": "%d videoyu şuraya ekle…",
   "playlist_add_selected_title_other": "%d videoyu şuraya ekle…",
   "playlist_added_to_queue_one": "%d video kuyruğa eklendi",

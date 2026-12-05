@@ -1,15 +1,15 @@
-//! Where a download goes and what it is called: the layout Plex, Jellyfin and Kodi read. The
-//! `Movies` and `Shows` folders hold a `.nomedia` file, which the folder library already skips,
-//! so downloads aren't listed there a second time.
+//! Where a download goes and what it is called: the layout Plex, Jellyfin and Kodi read. A folder
+//! library holding the download folder lists the downloads too; hiding them is the library's
+//! Excluded folders.
 
 use std::path::{Path, PathBuf};
 
 use crate::commands::downloads::naming::sanitize_file_stem;
 
-/// The folder library skips any folder holding this file (`local_media::scan::walk`).
-pub const MARKER: &str = ".nomedia";
-/// Flow's own folders under the downloads root; only these get the marker, never a folder the
-/// user chose, which may hold other videos.
+/// Earlier builds put this empty file in `Movies` and `Shows`, which made the folder library skip
+/// them (`local_media::scan::walk`); it is taken out again, see [`clear_marker`].
+const MARKER: &str = ".nomedia";
+/// Flow's own folders under the downloads root.
 pub const KIND_FOLDERS: [&str; 2] = ["Movies", "Shows"];
 /// Unfinished files end in this, distinct from `YouTube` downloads' `.flowpart`.
 pub const PART_SUFFIX: &str = "flowtitlepart";
@@ -42,6 +42,16 @@ fn with_year(title: &str, year: Option<i32>) -> String {
         Some(year) => format!("{title} ({year})"),
         None => title.to_string(),
     }
+}
+
+/// Removes the empty marker an earlier build left in one of Flow's own folders; true when one went.
+/// One the user wrote (with something in it) stays.
+pub async fn clear_marker(kind_folder: &Path) -> bool {
+    let marker = kind_folder.join(MARKER);
+    tokio::fs::metadata(&marker)
+        .await
+        .is_ok_and(|meta| meta.is_file() && meta.len() == 0)
+        && tokio::fs::remove_file(marker).await.is_ok()
 }
 
 /// The file's path without its extension, e.g.

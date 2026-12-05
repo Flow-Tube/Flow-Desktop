@@ -763,7 +763,7 @@ async fn external_subtitles(
 }
 
 /// Where a title's artwork copies live, in app data.
-fn art_dir(app: &AppHandle, media_id: &str) -> Option<PathBuf> {
+pub(super) fn art_dir(app: &AppHandle, media_id: &str) -> Option<PathBuf> {
     use sha2::{Digest, Sha256};
     let hash = hex::encode(Sha256::digest(media_id.as_bytes()));
     app.path()
@@ -772,7 +772,7 @@ fn art_dir(app: &AppHandle, media_id: &str) -> Option<PathBuf> {
         .map(|dir| dir.join("title_downloads").join(&hash[..16]))
 }
 
-async fn save_art(url: Option<&str>, dir: Option<&Path>, name: &str) -> Option<String> {
+pub(super) async fn save_art(url: Option<&str>, dir: Option<&Path>, name: &str) -> Option<String> {
     let url = reqwest::Url::parse(url?).ok()?;
     if url.scheme() != "https" || !url.host_str().is_some_and(|h| ART_HOSTS.contains(&h)) {
         return None;
@@ -821,14 +821,16 @@ pub async fn remove_files(record: &TitleDownload) {
     {
         let _ = tokio::fs::remove_file(art).await;
     }
-    // `Season 01`, then the show's or movie's folder, while empty; `Shows` and `Movies` keep
-    // their marker.
+    // `Season 01`, then the show's or movie's folder, while empty; `Shows` and `Movies` stay.
     let mut dir = file.parent();
-    for _ in 0..3 {
+    for _ in 0..2 {
         let Some(current) = dir else {
             break;
         };
-        if current.join(paths::MARKER).exists() || tokio::fs::remove_dir(current).await.is_err() {
+        let kind_folder = current
+            .file_name()
+            .is_some_and(|name| paths::KIND_FOLDERS.iter().any(|k| name == *k));
+        if kind_folder || tokio::fs::remove_dir(current).await.is_err() {
             break;
         }
         dir = current.parent();
@@ -854,7 +856,7 @@ pub async fn stem_for(
     for folder in paths::KIND_FOLDERS {
         let dir = root.join(folder);
         if tokio::fs::create_dir_all(&dir).await.is_ok() {
-            let _ = tokio::fs::write(dir.join(paths::MARKER), b"").await;
+            let _ = paths::clear_marker(&dir).await;
         }
     }
     let episode = match TitleId::parse(media_id) {

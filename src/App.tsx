@@ -18,6 +18,7 @@ import { startWatchProgress } from "./store/useWatchProgressStore";
 import { useSubscriptionStore } from "./store/useSubscriptionStore";
 import { useNotificationStore } from "./store/useNotificationStore";
 import { getOnboardingStatus } from "./lib/api/recommendation";
+import { useProfileResetNotice } from "./lib/profiles/useProfileResetNotice";
 import { catchUpOnce } from "./lib/linked/catchUp";
 import { useStartupHealth } from "./lib/useStartupHealth";
 import { useSlowGraphicsNotice } from "./lib/graphicsTrial";
@@ -227,6 +228,7 @@ function App() {
   }, []);
 
   useEffect(() => startWatchProgress(), []);
+  useProfileResetNotice();
 
   // Check onboarding state from sqlite db setting
   useEffect(() => {

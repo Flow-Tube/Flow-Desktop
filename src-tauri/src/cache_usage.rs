@@ -71,8 +71,11 @@ pub fn artwork_cache_dirs(identifier: &str, product: &str) -> Vec<PathBuf> {
             dirs.push(cache.join(identifier).join("WebKit").join("NetworkCache"));
         }
     } else if cfg!(target_os = "windows") {
-        if let Some(local) = dirs::data_local_dir() {
-            let profile = local.join(identifier).join("EBWebView").join("Default");
+        // The web view lives in the app's local data folder, which a portable copy moves.
+        let local = crate::portable::data_dir()
+            .or_else(|| dirs::data_local_dir().map(|dir| dir.join(identifier)));
+        if let Some(local) = local {
+            let profile = local.join("EBWebView").join("Default");
             dirs.push(profile.join("Cache"));
             dirs.push(profile.join("Code Cache"));
         }

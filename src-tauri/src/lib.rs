@@ -37,6 +37,7 @@ mod macos_window;
 pub mod media_ext;
 pub mod models;
 mod music_brain;
+mod portable;
 pub mod profiles;
 mod recap;
 mod relaunch;
@@ -297,7 +298,20 @@ pub fn run() {
     // Resolve the embedded config up front so the Linux startup workarounds can
     // key their crash sentinel to the real bundle identifier. Must run before any
     // GTK/WebKitGTK init (which happens in `.build()` below).
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
+    if let Some(folder) = portable::folder() {
+        if let Some(problem) = portable::startup_problem() {
+            portable::show_startup_problem(problem);
+            return;
+        }
+        // A second launch from this folder has nothing to hand over: links never reach a
+        // portable copy.
+        if !portable::claim_folder(folder) {
+            portable::show_startup_problem("Flow is already running from this folder.");
+            return;
+        }
+        portable::apply(context.config_mut());
+    }
     relaunch::capture_launch_env();
     let crash_folder = profiles::app_data_dir(context.config().identifier.as_str())
         .map(|dir| services::crash_report::folder(&dir));
@@ -355,7 +369,10 @@ pub fn run() {
     // spawning a duplicate; we just raise the window here.
     #[cfg(desktop)]
     {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+        // A portable copy holds its own folder lock instead (`portable::claim_folder`), so it
+        // runs next to the installed app.
+        if portable::folder().is_none() {
+            builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // The desktop file's "New window" action launches Flow again with this flag.
             if argv.iter().any(|arg| arg == "--new-window") {
                 let handle = app.clone();
@@ -389,6 +406,7 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }));
+        }
 
         // Start maximized on the first launch, then restore the last normal
         // size/position and maximized state. Fullscreen is intentionally not

@@ -74,9 +74,10 @@ fn webview_script(active: &ActiveProfile) -> String {
     format!("window.__FLOW_PROFILE__ = Object.freeze({info});")
 }
 
-/// Tauri's `app_data_dir()` rule, available before the app is built.
+/// Tauri's `app_data_dir()` rule, available before the app is built. A portable copy keeps it
+/// next to Flow.exe.
 pub fn app_data_dir(identifier: &str) -> Option<PathBuf> {
-    dirs::data_dir().map(|dir| dir.join(identifier))
+    crate::portable::data_dir().or_else(|| dirs::data_dir().map(|dir| dir.join(identifier)))
 }
 
 /// Reads the registry, completing and repairing it, and clears `postSwitch`. Runs before

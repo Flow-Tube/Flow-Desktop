@@ -297,4 +297,25 @@ replace(
     "fn move_to_trash(path: &Path) -> Result<(), trash::Error> {",
 )
 
+# ---------------------------------------------------------------------------
+# services/app_icon.rs: the picked icon is a window or Dock icon. iOS has neither (its home screen
+# icon is fixed when the app is installed), and Tauri has no `set_icon` there.
+# ---------------------------------------------------------------------------
+replace(
+    "services/app_icon.rs",
+    "        && let Err(error) = window.set_icon(icon)\n",
+    "        && let Err(error) = set_window_icon(window, icon)\n",
+)
+replace(
+    "services/app_icon.rs",
+    "fn decode(png: &[u8]) -> Option<Image<'static>> {",
+    "#[cfg(desktop)]\n"
+    "fn set_window_icon<R: Runtime>(window: &WebviewWindow<R>, icon: Image<'static>) -> tauri::Result<()> {\n"
+    "    window.set_icon(icon)\n}\n\n"
+    "#[cfg(mobile)]\n"
+    "fn set_window_icon<R: Runtime>(_window: &WebviewWindow<R>, _icon: Image<'static>) -> tauri::Result<()> {\n"
+    "    Ok(())\n}\n\n"
+    "fn decode(png: &[u8]) -> Option<Image<'static>> {",
+)
+
 print("ios-port: done")

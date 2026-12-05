@@ -152,8 +152,9 @@ use commands::portable::{portable_info, portable_remove_traces, portable_reveal_
 use commands::process::relaunch_app;
 use commands::profiles::{
     profiles_cancel_switch, profiles_create, profiles_delete, profiles_hold_link, profiles_list,
-    profiles_prepare_switch, profiles_rename, profiles_set_ask_whos_watching, profiles_set_look,
-    profiles_set_photo, profiles_switch, profiles_take_held_link, profiles_take_launch_question,
+    profiles_prepare_switch, profiles_rename, profiles_reset, profiles_set_ask_whos_watching,
+    profiles_set_look, profiles_set_photo, profiles_switch, profiles_take_held_link,
+    profiles_take_launch_question, profiles_take_reset_outcome,
 };
 use commands::recommendation::{
     add_blocked_topic, add_preferred_topic, block_channel, bootstrap_from_history,
@@ -333,6 +334,10 @@ pub fn run() {
             ),
         };
 
+    // Read before the windows exist: their first page clears a reset profile's web storage.
+    let pending_reset = profiles::app_data_dir(context.config().identifier.as_str())
+        .and_then(|dir| profiles::reset::pending_for(&dir, &active_profile));
+
     // Before any window opens, since the web view holds its cache while it runs.
     if let Some(dir) = profiles::app_data_dir(context.config().identifier.as_str()) {
         let cache_dirs = cache_usage::artwork_cache_dirs(
@@ -433,7 +438,10 @@ pub fn run() {
     }
 
     builder
-        .plugin(profiles::webview_plugin(&active_profile))
+        .plugin(profiles::webview_plugin(
+            &active_profile,
+            pending_reset.as_ref().map(|pending| pending.token.as_str()),
+        ))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_os::init())
@@ -537,6 +545,9 @@ pub fn run() {
             // Each profile has its own YouTube visitor identity; a new one is fetched on first open.
             let profile_root = active_profile.root(&app_data_dir);
             std::fs::create_dir_all(&profile_root)?;
+            if pending_reset.is_some() {
+                profiles::reset::forget_visitor_identity(&profile_root);
+            }
             extractor.keep_identity_in(profile_root.join("visitor_identity.json"));
             let youtube_service = YoutubeService::new(extractor.clone());
             let link_resolver = commands::youtube::link_resolver(youtube_service.clone());
@@ -557,6 +568,23 @@ pub fn run() {
                 &active_profile,
             ))
             .map_err(|error| Box::new(std::io::Error::new(std::io::ErrorKind::Other, error)))?;
+
+            // Before anything reads the profile: the brains below load from these rows.
+            let reset_outcome = pending_reset.as_ref().map(|_| {
+                let wiped = tauri::async_runtime::block_on(profiles::reset::wipe(&pool));
+                profiles::reset::finish(&app_data_dir);
+                match wiped {
+                    Ok(()) => {
+                        tracing::info!(profile = %active_profile.id, "profile reset");
+                        "done"
+                    }
+                    Err(error) => {
+                        tracing::error!(profile = %active_profile.id, %error, "profile reset failed");
+                        "failed"
+                    }
+                }
+            });
+            app.manage(profiles::reset::ResetOutcome::new(reset_outcome));
 
             for key in commands::db::BACKEND_SETTINGS {
                 let value = tauri::async_runtime::block_on(db::settings::get_setting(&pool, key))

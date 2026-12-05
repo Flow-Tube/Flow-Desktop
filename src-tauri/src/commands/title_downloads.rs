@@ -316,11 +316,12 @@ pub async fn titles_download_options(
     let candidate = resolve::candidate(&resolve_id, stream_id).ok_or_else(|| {
         AppError::StreamExpired("That stream is no longer available; look for sources again".into())
     })?;
-    let videos = app
-        .path()
-        .video_dir()
-        .or_else(|_| app.path().download_dir())
-        .ok();
+    let videos = crate::portable::downloads().or_else(|| {
+        app.path()
+            .video_dir()
+            .or_else(|_| app.path().download_dir())
+            .ok()
+    });
     let root = paths::root(folder.as_deref(), videos).map_err(AppError::Validation)?;
     let mut out = DownloadOptions {
         kind: candidate.stream.kind,

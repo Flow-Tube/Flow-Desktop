@@ -844,11 +844,12 @@ pub async fn stem_for(
     folder: Option<&str>,
     app: &AppHandle,
 ) -> Result<PathBuf, String> {
-    let videos = app
-        .path()
-        .video_dir()
-        .or_else(|_| app.path().download_dir())
-        .ok();
+    let videos = crate::portable::downloads().or_else(|| {
+        app.path()
+            .video_dir()
+            .or_else(|_| app.path().download_dir())
+            .ok()
+    });
     let root = paths::root(folder, videos)?;
     tokio::fs::create_dir_all(&root)
         .await

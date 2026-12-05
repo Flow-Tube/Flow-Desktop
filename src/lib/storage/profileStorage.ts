@@ -103,6 +103,19 @@ export function removeProfileKeys(profileId: string): void {
   }
 }
 
+/** Drops every key of the active profile, keeping the device keys and the other profiles'. */
+export function clearActiveProfileKeys(): void {
+  const profile = activeProfile();
+  if (!profile.isDefault) {
+    removeProfileKeys(profile.id);
+    return;
+  }
+  const device = new Set<string>(DEVICE_STORAGE_KEYS);
+  for (const key of profileStorage.keys()) {
+    if (!device.has(key)) window.localStorage.removeItem(key);
+  }
+}
+
 // Session storage dies with the process, so a profile switch (a restart) clears it anyway.
 export const sessionStore = {
   getItem(key: string): string | null {

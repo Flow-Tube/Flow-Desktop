@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { Suspense, lazy, useEffect } from "react";
+import { Suspense, lazy, useEffect, type ReactNode } from "react";
 import { MessageSquareText } from "lucide-react";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { useFullscreenPanelHost } from "../../lib/fullscreenPanelHost";
@@ -11,6 +11,7 @@ import { Chapters } from "../player/chapters";
 import { QueuePanel } from "../player/QueuePanel";
 import { getString } from "../../lib/i18n/index";
 import { LiveChat } from "./LiveChat";
+import { WatchTabs } from "./WatchTabs";
 import type { VideoChapter } from "../../types/video";
 
 const CommentsSection = lazy(() => import("./CommentsSection"));
@@ -25,6 +26,11 @@ interface WatchSidePanelsProps {
   chapters: VideoChapter[];
   autoChapters: boolean;
   videoThumbnail?: string;
+  /**
+   * With the "Tabs beside the player" layout, the page's own sections to show as tabs next to
+   * these panels. A section left out isn't a tab; one given as null is a tab with nothing in it yet.
+   */
+  tabs?: { info?: ReactNode; comments?: ReactNode; related?: ReactNode };
 }
 
 /*
@@ -32,13 +38,14 @@ interface WatchSidePanelsProps {
   fullscreen, whichever one was opened there moves into the panel beside the video,
   and stays drawn while that panel slides shut.
 */
-export function WatchSidePanels({ videoId, chat, commentsAvailable, chapters, autoChapters, videoThumbnail }: WatchSidePanelsProps) {
+export function WatchSidePanels({ videoId, chat, commentsAvailable, chapters, autoChapters, videoThumbnail, tabs }: WatchSidePanelsProps) {
   const isFullscreen = usePlayerStore((s) => s.isVideoFullscreen);
   const fullscreenPanel = usePlayerStore((s) => s.fullscreenPanel);
   const setFullscreenPanel = usePlayerStore((s) => s.setFullscreenPanel);
   const isChaptersPanelOpen = usePlayerStore((s) => s.isChaptersPanelOpen);
   const setIsChaptersPanelOpen = usePlayerStore((s) => s.setIsChaptersPanelOpen);
   const isQueuePanelOpen = usePlayerStore((s) => s.isQueuePanelOpen);
+  const queueAvailable = usePlayerStore((s) => s.queue.length > 1 || s.playlistContext !== null);
   const setIsLiveChatAvailable = usePlayerStore((s) => s.setIsLiveChatAvailable);
   const setIsCommentsAvailable = usePlayerStore((s) => s.setIsCommentsAvailable);
   const captions = useCaptionsWithLocal(videoId, usePlayerStore((s) => s.captions));
@@ -71,7 +78,8 @@ export function WatchSidePanels({ videoId, chat, commentsAvailable, chapters, au
     />
   );
 
-  if (isFullscreen && host) {
+  const fullscreenContent = () => {
+    if (!isFullscreen || !host) return null;
     const content =
       shownPanel === "chapters" ? chaptersPanel
       : shownPanel === "queue" ? <QueuePanel />
@@ -85,7 +93,32 @@ export function WatchSidePanels({ videoId, chat, commentsAvailable, chapters, au
       )
       : null;
     return content ? createPortal(<div className="h-full">{content}</div>, host) : null;
+  };
+
+  if (tabs) {
+    // The tabs stay mounted in fullscreen so loaded comments survive it; only one live chat is drawn.
+    return (
+      <>
+        <WatchTabs
+          videoId={videoId}
+          chatIsReplay={chat?.isReplay}
+          panels={{
+            ...tabs,
+            chapters: chapters.length > 0 || captions.length > 0 ? chaptersPanel : undefined,
+            chat: chat
+              ? isFullscreen
+                ? null
+                : <LiveChat videoId={videoId} isReplay={chat.isReplay} fill onClose={() => setIsLiveChatOpen(false)} />
+              : undefined,
+            queue: queueAvailable ? <QueuePanel /> : undefined,
+          }}
+        />
+        {fullscreenContent()}
+      </>
+    );
   }
+
+  if (isFullscreen && host) return fullscreenContent();
 
   return (
     <>

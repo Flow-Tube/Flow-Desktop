@@ -5,7 +5,7 @@ import { getString } from '../../lib/i18n/index';
 import { tabsEnabled } from '../../lib/tabs/tabsEnabled';
 
 /** "Open in new tab" (when tabs are on) and "Open in new window" for a card's menu. */
-export function openActions(route: string): MediaMenuAction[] {
+export function openActions(route: string, title?: string): MediaMenuAction[] {
   const newTab: MediaMenuAction[] = tabsEnabled()
     ? [{
       id: 'open-tab',
@@ -13,7 +13,7 @@ export function openActions(route: string): MediaMenuAction[] {
       icon: <SquarePlus size={16} />,
       group: 'go',
       onSelect: () => {
-        openInNewTab(route);
+        openInNewTab(route, title);
       },
     }]
     : [];

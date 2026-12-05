@@ -57,6 +57,27 @@ export function closeOtherTabs(keepId: string): void {
   }
 }
 
+/**
+ * Closes every tab in a stack. The window keeps a tab: when the stack held
+ * them all, a Home tab opens first; and focus moves out of the stack before
+ * its tabs go, so it lands once rather than hopping through them.
+ */
+export function closeStack(stackId: string): void {
+  const start = useTabsStore.getState();
+  const members = new Set(start.tabs.filter((tab) => tab.stackId === stackId).map((tab) => tab.id));
+  if (members.size === 0) return;
+  if (start.tabs.every((tab) => members.has(tab.id))) start.openTab("/", { outsideStack: true });
+
+  const tabs = useTabsStore.getState().tabs;
+  if (members.has(useTabsStore.getState().activeId)) {
+    const first = tabs.findIndex((tab) => members.has(tab.id));
+    const last = tabs.length - 1 - [...tabs].reverse().findIndex((tab) => members.has(tab.id));
+    const target = tabs[last + 1] ?? tabs[first - 1];
+    if (target) switchToTab(target.id);
+  }
+  for (const id of members) closeTabWithPlayback(id);
+}
+
 export function closeTabWithPlayback(id: string): void {
   const tabs = useTabsStore.getState();
   const neighbor = neighborTab(tabs.tabs, id);

@@ -10,6 +10,7 @@ export const CATEGORY_LABEL_KEYS: Record<SearchCategory, StringKey> = {
   live: 'search_cat_live',
   movies: 'search_cat_movies',
   playlists: 'search_cat_playlists',
+  channels: 'search_cat_channels',
   artists: 'search_cat_artists',
   songs: 'search_cat_songs',
   albums: 'search_cat_albums',

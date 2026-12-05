@@ -29,6 +29,7 @@ const summary = {
     formatMs: { LONG: 60_000 },
     sponsorSavedMs: 0,
     actions: {},
+    topQueries: [],
   },
   music: { plays: 0, topArtists: [], topTracks: [], discoveredArtists: [], skippedTracks: [], activity: { totalMs: 0 } },
   combined: { totalMs: 60_000, activeDays: 1, longestStreak: 1, hourCounts: [0], dayMs: {}, busiestDay: null },
@@ -40,12 +41,16 @@ let root: Root;
 const onClose = vi.fn();
 
 const dialog = () => document.body.querySelector('[role="dialog"]')!;
+/** The page the story is on, as its segment reads it out. */
+const currentPage = () => dialog().querySelector('[aria-current="step"]')?.getAttribute("aria-label");
 const press = (key: string) =>
   act(() => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
   });
 
 beforeEach(() => {
+  // With reduced motion a step swaps the page at once, without waiting out the gate (useStoryTurn.test.ts).
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce") }));
   onClose.mockReset();
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -56,23 +61,33 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  vi.unstubAllGlobals();
 });
 
 describe("RecapStory", () => {
   it("opens on the intro, over the whole window", () => {
     expect(dialog().textContent).toContain("Your September 2026 in Flow");
-    expect(dialog().textContent).toContain("Page 1 of 3");
+    expect(currentPage()).toBe("Page 1 of 3");
     expect(dialog().className).toContain("fixed inset-0");
   });
 
   it("steps with the arrow keys and stays inside the story", () => {
     press("ArrowLeft");
-    expect(dialog().textContent).toContain("Page 1 of 3");
+    expect(currentPage()).toBe("Page 1 of 3");
     press("ArrowRight");
     expect(dialog().textContent).toContain("Your top channel");
     press("ArrowRight");
     press("ArrowRight");
-    expect(dialog().textContent).toContain("Page 3 of 3");
+    expect(currentPage()).toBe("Page 3 of 3");
+  });
+
+  it("says in its frame which recap is playing, where, and when it is paused", () => {
+    expect(dialog().textContent).toContain("Page 01 / 03");
+    expect(dialog().textContent).toContain("Flow Recap");
+    expect(dialog().textContent).toContain("Sep 2026");
+    expect(dialog().textContent).not.toContain("Paused");
+    press(" ");
+    expect(dialog().textContent).toContain("Paused");
   });
 
   it("pauses with space and closes with Esc", () => {
@@ -97,7 +112,7 @@ describe("RecapStory", () => {
 
   it("stays on the first page without restarting its clock when stepped back", () => {
     press("ArrowLeft");
-    expect(dialog().textContent).toContain("Page 1 of 3");
+    expect(currentPage()).toBe("Page 1 of 3");
     expect(dialog().querySelector('[aria-current="step"]')?.getAttribute("aria-label")).toBe("Page 1 of 3");
   });
 
@@ -148,37 +163,37 @@ describe("RecapStory", () => {
 
     it("plays through by itself, then offers to play again", () => {
       run(7_000);
-      expect(dialog().textContent).toContain("Page 2 of 3");
+      expect(currentPage()).toBe("Page 2 of 3");
       run(7_000);
-      expect(dialog().textContent).toContain("Page 3 of 3");
+      expect(currentPage()).toBe("Page 3 of 3");
       expect(dialog().querySelector('[aria-label="Pause"]')).not.toBeNull();
       run(7_000);
       expect(dialog().querySelector('[aria-label="Play again"]')).not.toBeNull();
 
       press(" ");
-      expect(dialog().textContent).toContain("Page 1 of 3");
+      expect(currentPage()).toBe("Page 1 of 3");
       expect(dialog().querySelector('[aria-label="Pause"]')).not.toBeNull();
       run(7_000);
-      expect(dialog().textContent).toContain("Page 2 of 3");
+      expect(currentPage()).toBe("Page 2 of 3");
     });
 
     it("stops the clock while paused and while the window is in the background", () => {
       press(" ");
       run(20_000);
-      expect(dialog().textContent).toContain("Page 1 of 3");
+      expect(currentPage()).toBe("Page 1 of 3");
       press(" ");
 
       act(() => {
         window.dispatchEvent(new Event("blur"));
       });
       run(20_000);
-      expect(dialog().textContent).toContain("Page 1 of 3");
+      expect(currentPage()).toBe("Page 1 of 3");
 
       act(() => {
         window.dispatchEvent(new Event("focus"));
       });
       run(7_000);
-      expect(dialog().textContent).toContain("Page 2 of 3");
+      expect(currentPage()).toBe("Page 2 of 3");
     });
   });
 });

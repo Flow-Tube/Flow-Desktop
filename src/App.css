@@ -276,63 +276,464 @@
   animation: pane-fade-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* The recap story: a page slides in the way it was stepped, then its parts rise in turn. */
-@keyframes story-page-next {
+/*
+  The recap story's two faces, Latin only (assets/fonts/OFL.txt): a condensed face for figures and
+  headlines, a mono face for labels. Other scripts fall through to the app's own fonts.
+*/
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/barlow-condensed-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/barlow-condensed-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --story-font-figure: "Barlow Condensed", "Inter", system-ui, -apple-system, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+  --story-font-label: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Arabic", "Noto Naskh Arabic", monospace;
+}
+
+/*
+  The recap story's stage (components/recap/story/stages). It is dark in every theme, as the player
+  is; each page's colours come from its artwork through storyTint.ts. Loops pause with the story and
+  stand still on Linux, where WebKitGTK repaints a moving layer this size on the CPU.
+*/
+:root {
+  --story-base: #0b0b0e;
+  --story-raised-base: #1b1a1f;
+  --story-ink: #f4efe8;
+  --story-tone-blue: #beddff;
+  --story-tone-teal: #8bf5e4;
+  --story-tone-amber: #ffd443;
+  --story-tone-purple: #fcccff;
+  --story-tone-green: #9bf897;
+  --story-tone-orange: #ffbc5d;
+  --story-tone-pink: #ffb2e6;
+  --story-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme-variant="amoled"] {
+  --story-base: #000000;
+  --story-raised-base: #141414;
+}
+
+.story-root {
+  color: var(--story-ink);
+  color-scheme: dark;
+  background-color: var(--story-base);
+}
+
+/*
+  Inside the story the theme's text, accent and raised surface take the stage's colours. Set one
+  level below the page's tint, which may itself start from the theme's accent.
+*/
+.story-theme {
+  --color-primary: var(--story-accent);
+  --color-on-primary: var(--story-ground);
+  --color-surface-container-high: var(--story-raised);
+  --color-on-surface: var(--story-ink);
+  --color-on-surface-variant: color-mix(in srgb, var(--story-ink) 66%, transparent);
+  --color-outline-variant: color-mix(in srgb, var(--story-ink) 22%, transparent);
+  --color-surface-container-highest: color-mix(in srgb, var(--story-ink) 10%, var(--story-raised));
+  --color-chrome-zinc-100: var(--story-ink);
+  --color-chrome-zinc-800: var(--story-raised);
+  --color-chrome-neutral-200: var(--story-ink);
+}
+
+.story-stage,
+.story-stage > * {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.story-stage {
+  overflow: hidden;
+  background-color: var(--story-ground);
+}
+
+.story-stage-broadcast {
+  background-color: color-mix(in srgb, var(--story-seed) 7%, var(--story-base));
+}
+
+.story-stage-audio {
+  background-color: color-mix(in srgb, var(--story-seed) 9%, var(--story-base));
+}
+
+.story-grain {
+  background-image: url("./assets/story-grain.png");
+  background-size: 128px;
+  opacity: 0.05;
+}
+
+/* Recap: today's tinted ground, lit from the top. */
+.story-wash {
+  background: radial-gradient(75% 60% at 50% -5%, color-mix(in srgb, var(--story-seed) 34%, transparent), transparent 72%);
+}
+
+/* Broadcast: a monitor's grid, its corner marks and a slow pass of the page's colour. */
+.story-grid {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--story-ink) 5.5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--story-ink) 5.5%, transparent) 1px, transparent 1px);
+  background-size: 80px 80px;
+  background-position: -1px -1px;
+}
+
+.story-stage > .story-sweep {
+  inset-block: -20%;
+  inset-inline: auto;
+  left: -45vw;
+  width: 44vw;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--story-seed) 24%, transparent), transparent);
+  transform: skewX(-12deg);
+  animation: story-sweep 10s var(--story-ease) infinite;
+}
+
+@keyframes story-sweep {
   from {
-    opacity: 0;
-    transform: translateX(48px);
+    transform: translateX(0) skewX(-12deg);
+  }
+  to {
+    transform: translateX(200vw) skewX(-12deg);
   }
 }
 
-@keyframes story-page-prev {
+.story-monitor > i {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 0 solid color-mix(in srgb, var(--story-ink) 38%, transparent);
+}
+
+.story-monitor > i:nth-child(1) { top: 7.5rem; inset-inline-start: 4rem; border-top-width: 1.5px; border-inline-start-width: 1.5px; }
+.story-monitor > i:nth-child(2) { top: 7.5rem; inset-inline-end: 4rem; border-top-width: 1.5px; border-inline-end-width: 1.5px; }
+.story-monitor > i:nth-child(3) { bottom: 3rem; inset-inline-start: 4rem; border-bottom-width: 1.5px; border-inline-start-width: 1.5px; }
+.story-monitor > i:nth-child(4) { bottom: 3rem; inset-inline-end: 4rem; border-bottom-width: 1.5px; border-inline-end-width: 1.5px; }
+
+/* Audio: a spotlight from the cover's colour over thin lines that breathe. */
+.story-spot {
+  background:
+    radial-gradient(48% 82% at 24% -6%, color-mix(in srgb, var(--story-seed) 52%, transparent), transparent 72%),
+    radial-gradient(40% 50% at 90% 100%, color-mix(in srgb, var(--story-seed) 22%, transparent), transparent 70%);
+}
+
+.story-stage > .story-waves {
+  inset-block: auto 9vh;
+  height: 30vh;
+  width: 100%;
+}
+
+.story-waves path {
+  fill: none;
+  stroke: var(--story-accent);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: story-breathe 7s ease-in-out infinite alternate;
+}
+
+.story-waves path:nth-child(1) { stroke-opacity: 0.2; }
+.story-waves path:nth-child(2) { stroke-opacity: 0.14; animation-delay: -1.5s; }
+.story-waves path:nth-child(3) { stroke-opacity: 0.1; animation-delay: -3s; }
+.story-waves path:nth-child(4) { stroke-opacity: 0.08; animation-delay: -4.5s; }
+
+@keyframes story-breathe {
   from {
-    opacity: 0;
-    transform: translateX(-48px);
+    transform: scaleY(0.55);
+  }
+  to {
+    transform: scaleY(1.1);
   }
 }
 
-@keyframes story-rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.97);
-  }
+.story-root[data-paused] .story-loop,
+.story-root[data-paused] .story-loop path {
+  animation-play-state: paused;
 }
 
-@keyframes story-dial {
-  from {
-    opacity: 0;
-    transform: rotate(-24deg) scale(0.86);
-  }
+:root[data-light-effects] .story-loop,
+:root[data-light-effects] .story-loop path {
+  animation: none;
 }
 
-.story-page-next {
-  animation: story-page-next 320ms var(--motion-ease) both;
-}
-
-.story-page-prev {
-  animation: story-page-prev 320ms var(--motion-ease) both;
-}
-
-.story-stagger > * {
-  animation: story-rise 420ms var(--motion-ease) both;
-}
-
-.story-stagger > :nth-child(2) { animation-delay: 60ms; }
-.story-stagger > :nth-child(3) { animation-delay: 120ms; }
-.story-stagger > :nth-child(4) { animation-delay: 180ms; }
-.story-stagger > :nth-child(5) { animation-delay: 240ms; }
-.story-stagger > :nth-child(n + 6) { animation-delay: 300ms; }
-
-.story-dial {
-  animation: story-dial 520ms var(--motion-ease) both;
-  animation-delay: 120ms;
+:root[data-light-effects] .story-stage > .story-sweep {
+  transform: translateX(80vw) skewX(-12deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .story-page-next,
-  .story-page-prev,
-  .story-stagger > *,
-  .story-dial {
+  .story-loop,
+  .story-loop path {
+    animation: none;
+  }
+
+  .story-stage > .story-sweep {
+    transform: translateX(80vw) skewX(-12deg);
+  }
+}
+
+/* The story frame's registration marks, one in each corner of the window. */
+.story-marks > i {
+  position: absolute;
+  z-index: 20;
+  width: 18px;
+  height: 18px;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.story-marks > i::before,
+.story-marks > i::after {
+  content: "";
+  position: absolute;
+  background-color: var(--story-ink);
+}
+
+.story-marks > i::before { inset-inline-start: 8.5px; top: 0; width: 1px; height: 18px; }
+.story-marks > i::after { top: 8.5px; inset-inline-start: 0; width: 18px; height: 1px; }
+.story-marks > i:nth-child(1) { top: 20px; inset-inline-start: 20px; }
+.story-marks > i:nth-child(2) { top: 20px; inset-inline-end: 20px; }
+.story-marks > i:nth-child(3) { bottom: 20px; inset-inline-start: 20px; }
+.story-marks > i:nth-child(4) { bottom: 20px; inset-inline-end: 20px; }
+
+/*
+  The gate between story pages (story/StoryGate.tsx): it shuts fast, the page swaps behind it, and it
+  opens on the next. With reduced motion there is no gate and the next page fades in.
+*/
+.story-gate {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.story-gate > i {
+  position: absolute;
+  inset-inline: 0;
+  height: 50.5%;
+  background-color: var(--story-base);
+  transform: scaleY(0);
+  transition: transform 160ms cubic-bezier(0.7, 0, 0.84, 0);
+}
+
+.story-gate > i:first-child {
+  top: 0;
+  transform-origin: top;
+}
+
+.story-gate > i:last-child {
+  bottom: 0;
+  transform-origin: bottom;
+}
+
+.story-gate[data-phase="closing"] > i {
+  transform: scaleY(1);
+}
+
+.story-gate[data-phase="opening"] > i {
+  transition-duration: 320ms;
+  transition-timing-function: var(--story-ease);
+}
+
+@keyframes story-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The story's clock dial: each hour's spoke draws out from the centre, clockwise from midnight. */
+.story-spoke {
+  stroke-dasharray: 1 3;
+  animation: story-spoke 700ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+@keyframes story-spoke {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+}
+
+/*
+  A page's parts (story/StoryType.tsx). Each enters once on one curve and the page is whole by about
+  1.5 s, then holds: words rise out of a mask, rules draw from the start side, bars grow from their base.
+  --story-delay sets each part's turn.
+*/
+.story-reveal {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.story-reveal > * {
+  display: block;
+  animation: story-up 950ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+@keyframes story-up {
+  from {
+    transform: translateY(112%);
+  }
+}
+
+.story-rule {
+  display: block;
+  height: 1px;
+  background-color: color-mix(in srgb, var(--story-ink) 22%, transparent);
+}
+
+.story-draw {
+  transform-origin: left center;
+  animation: story-draw 900ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+:root[dir="rtl"] .story-draw {
+  transform-origin: right center;
+}
+
+@keyframes story-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.story-grow {
+  transform-origin: bottom;
+  animation: story-grow 900ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+@keyframes story-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.story-label {
+  font-family: var(--story-font-label);
+  font-size: clamp(0.6875rem, 1.6vmin, 0.8125rem);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+/* Arabic letters join, so they take no tracking, and the mono face has none of them. */
+:root[dir="rtl"] .story-label {
+  font-family: inherit;
+  letter-spacing: 0;
+}
+
+.story-figure,
+.story-headline {
+  font-family: var(--story-font-figure);
+  font-weight: 700;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-headline {
+  text-transform: uppercase;
+  line-height: 0.98;
+}
+
+/* Rolling digits (story/RollingNumber.tsx): each digit's column slides to its value. */
+.story-digit {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+}
+
+.story-digit-column {
+  display: block;
+  transform: translateY(var(--story-to));
+  animation: story-roll 1.25s var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+.story-digit-column > span {
+  display: block;
+  height: 1em;
+}
+
+@keyframes story-roll {
+  from {
+    transform: translateY(0);
+  }
+}
+
+/* The top artist's sleeve: the record slides out of it once the page is in. */
+.story-disc {
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle, var(--story-accent) 0 15%, var(--story-base) 15.5% 17%, transparent 17.5%),
+    repeating-radial-gradient(circle, #121214 0 2px, #1e1c1d 2px 4px);
+  transform: translateX(44%);
+  animation: story-disc 1.4s var(--story-ease) 450ms both;
+}
+
+:root[dir="rtl"] .story-disc {
+  transform: translateX(-44%);
+}
+
+@keyframes story-disc {
+  from {
+    transform: translateX(0);
+  }
+}
+
+.story-size-hero { font-size: clamp(4rem, 19vmin, 10.5rem); }
+.story-size-xl { font-size: clamp(2.75rem, 12.5vmin, 7rem); }
+.story-size-l { font-size: clamp(2rem, 7.5vmin, 4.25rem); }
+.story-size-m { font-size: clamp(1.5rem, 4.5vmin, 2.5rem); }
+
+@media (prefers-reduced-motion: reduce) {
+  .story-gate {
+    display: none;
+  }
+
+  .story-turn {
+    animation: story-fade 160ms ease-out both;
+  }
+
+  .story-spoke,
+  .story-reveal > *,
+  .story-draw,
+  .story-grow,
+  .story-disc,
+  .story-digit-column {
     animation: none;
   }
 }

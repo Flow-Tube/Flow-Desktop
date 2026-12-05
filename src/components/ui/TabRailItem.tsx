@@ -10,9 +10,15 @@ type TabRailItemProps = {
   playing: boolean;
   /** Icon only, with the label as a tooltip. */
   collapsed: boolean;
+  /** Picked for a stack or a group close, with Cmd/Ctrl- or Shift-click. */
+  selected?: boolean;
+  selectedLabel?: string;
+  /** Inside a stack: indented, with a thin line in the stack's colour (these classes). */
+  stackLineClass?: string;
   closeLabel: string;
   playingLabel: string;
-  onSelect: () => void;
+  /** Gets the click, so the caller can tell a plain click from a Cmd/Ctrl- or Shift-click. */
+  onSelect: (event: MouseEvent) => void;
   onClose: () => void;
   onOpenMenu: (point: { x: number; y: number }) => void;
 };
@@ -24,6 +30,9 @@ export function TabRailItem({
   active,
   playing,
   collapsed,
+  selected = false,
+  selectedLabel,
+  stackLineClass,
   closeLabel,
   playingLabel,
   onSelect,
@@ -40,10 +49,14 @@ export function TabRailItem({
 
   return (
     <div
-      className={`group relative mx-2 flex h-10 shrink-0 items-center rounded-full text-sm transition-colors duration-200 ease-out ${
-        active
-          ? 'bg-surface-container-high font-medium text-chrome-neutral-100'
-          : 'text-chrome-neutral-300 hover:bg-surface-container-low hover:text-chrome-neutral-100'
+      className={`group relative flex h-10 shrink-0 items-center rounded-full text-sm transition-colors duration-200 ease-out ${
+        stackLineClass && !collapsed ? 'ms-5 me-2' : 'mx-2'
+      } ${
+        selected
+          ? `bg-primary/15 text-chrome-neutral-100 ${active ? 'font-medium' : ''}`
+          : active
+            ? 'bg-surface-container-high font-medium text-chrome-neutral-100'
+            : 'text-chrome-neutral-300 hover:bg-surface-container-low hover:text-chrome-neutral-100'
       }`}
       onAuxClick={onAuxClick}
       onContextMenu={(event) => {
@@ -51,13 +64,19 @@ export function TabRailItem({
         onOpenMenu({ x: event.clientX, y: event.clientY });
       }}
     >
+      {stackLineClass && (
+        <span
+          aria-hidden
+          className={`pointer-events-none absolute inset-y-1.5 w-[3px] rounded-full ${collapsed ? 'start-1' : '-start-2.5'} ${stackLineClass}`}
+        />
+      )}
       <button
         type="button"
         aria-current={active ? 'page' : undefined}
         aria-label={collapsed ? label : undefined}
-        onClick={() => {
+        onClick={(event) => {
           setTooltipAnchor(null);
-          onSelect();
+          onSelect(event);
         }}
         onMouseEnter={collapsed ? (event) => setTooltipAnchor(event.currentTarget.getBoundingClientRect()) : undefined}
         onMouseLeave={collapsed ? () => setTooltipAnchor(null) : undefined}
@@ -77,7 +96,10 @@ export function TabRailItem({
             </span>
           )}
         </span>
-        <span className="sidebar-label min-w-0 flex-1 truncate pe-10">{label}</span>
+        <span className="sidebar-label min-w-0 flex-1 pe-10">
+          <span dir="auto" className="block truncate">{label}</span>
+        </span>
+        {selected && selectedLabel && <span className="sr-only">{selectedLabel}</span>}
       </button>
       {!collapsed && (
         <button

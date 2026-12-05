@@ -3,7 +3,7 @@ import type { StoryPage } from "./storyPages";
 export const STORY_PAGE_MS = 6_500;
 /** Pages with a list to read stay up longer. */
 const LIST_PAGE_MS = 8_500;
-const LIST_PAGES: ReadonlySet<StoryPage["kind"]> = new Set(["topics", "songs", "newToYou", "passedOn"]);
+const LIST_PAGES: ReadonlySet<StoryPage["kind"]> = new Set(["topics", "searches", "songs", "week", "newToYou", "passedOn", "sponsor", "standout"]);
 /** Longer gaps between frames are time the story wasn't on screen. */
 const MAX_FRAME_MS = 100;
 

@@ -1,4 +1,4 @@
-import { SettingsLayout, type SettingsCategory } from '../components/settings/SettingsLayout';
+import { SettingsLayout, type SettingsTab } from '../components/settings/SettingsLayout';
 import { PlayerTab } from '../components/settings/tabs/PlayerTab';
 import { MusicTab } from '../components/settings/tabs/MusicTab';
 import { ContentTab } from '../components/settings/tabs/ContentTab';
@@ -17,7 +17,7 @@ import { PrivacyTab } from '../components/settings/tabs/PrivacyTab';
 import { WellbeingTab } from '../components/settings/tabs/WellbeingTab';
 import { LanguageTab } from '../components/settings/tabs/LanguageTab';
 
-const tabComponents: Record<SettingsCategory, React.FC> = {
+const tabComponents: Record<SettingsTab, React.FC> = {
   appearance: AppearanceTab,
   profiles: ProfilesTab,
   player: PlayerTab,

@@ -1,9 +1,9 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { SettingsLayout, type SettingsCategory } from "./SettingsLayout";
+import { SettingsLayout, type SettingsTab } from "./SettingsLayout";
 import { useSettingsSearchStore } from "../../store/useSettingsSearchStore";
 import { getString } from "../../lib/i18n/index";
 
@@ -18,7 +18,7 @@ const renderSettingsLayout = () => {
       MemoryRouter,
       { initialEntries: ["/settings"] },
       createElement(SettingsLayout, {
-        children: (tab: SettingsCategory) => createElement("div", null, `Tab: ${tab}`),
+        children: (tab: SettingsTab) => createElement("div", null, `Tab: ${tab}`),
       }),
     ),
   );
@@ -67,6 +67,47 @@ describe("SettingsLayout", () => {
 
     // Results view should show matching settings (e.g. Theme variant / Appearance)
     expect(host.textContent).toContain("Theme variant");
+  });
+
+  it("opens an Extensions result on the Extensions page, naming its row", async () => {
+    const ExtensionsMarker = () => {
+      const state = useLocation().state as { settingTitle?: string } | null;
+      return createElement("div", null, `Extensions page: ${state?.settingTitle ?? ""}`);
+    };
+    act(() => {
+      root.render(
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/settings"] },
+          createElement(
+            Routes,
+            null,
+            createElement(Route, {
+              path: "/settings",
+              element: createElement(SettingsLayout, { children: (tab: SettingsTab) => createElement("div", null, `Tab: ${tab}`) }),
+            }),
+            createElement(Route, { path: "/sponsorblock", element: createElement(ExtensionsMarker) }),
+          ),
+        ),
+      );
+    });
+    act(() => {
+      useSettingsSearchStore.getState().setQuery("dearrow");
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+
+    const result = Array.from(host.querySelectorAll("li button")).find((button) =>
+      button.textContent?.startsWith(getString("extensions_de_arrow_thumbnails_only")),
+    );
+    expect(result?.textContent).toContain(getString("extensions"));
+    act(() => {
+      result?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+
+    expect(host.textContent).toBe(`Extensions page: ${getString("extensions_de_arrow_thumbnails_only")}`);
+    expect(useSettingsSearchStore.getState().query).toBe("");
   });
 
   it("clears query when clicking a category tab", () => {

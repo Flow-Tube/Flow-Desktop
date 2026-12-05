@@ -18,7 +18,12 @@ export type SettingsCategory =
   | "language"
   | "downloads"
   | "data"
-  | "about";
+  | "about"
+  /** The Extensions page, outside Settings: opening one of its rows goes there. */
+  | "extensions";
+
+/** The categories that are tabs of the Settings page. */
+export type SettingsTab = Exclude<SettingsCategory, "extensions">;
 
 export const SETTINGS_CATEGORY_LABELS: Record<SettingsCategory, StringKey> = {
   appearance: "settings_appearance",
@@ -38,6 +43,7 @@ export const SETTINGS_CATEGORY_LABELS: Record<SettingsCategory, StringKey> = {
   downloads: "settings_downloads",
   data: "settings_data_backup",
   about: "settings_about",
+  extensions: "extensions",
 };
 
 export interface SettingEntry {
@@ -52,7 +58,10 @@ export interface SettingEntry {
 const rows = (category: SettingsCategory, entries: Omit<SettingEntry, "category">[]): SettingEntry[] =>
   entries.map((entry) => ({ ...entry, category }));
 
-/** Every option in Settings, in the order the tabs show them. `settingsIndex.test.ts` checks it covers them all. */
+/**
+ * Every option in Settings, in the order the tabs show them, then the Extensions page's.
+ * `settingsIndex.test.ts` checks it covers them all.
+ */
 export const SETTINGS_INDEX: SettingEntry[] = [
   ...rows("appearance", [
     { title: "settings_theme_follow_system", summary: "settings_theme_follow_system_desc", keywords: ["dark", "light", "auto"] },
@@ -215,6 +224,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_home_subscriptions", summary: "settings_home_subscriptions_desc" },
     { title: "settings_home_refresh_on_reselect", summary: "settings_home_refresh_on_reselect_desc" },
     { title: "settings_home_max_age", summary: "settings_home_max_age_desc" },
+    { title: "settings_watch_layout", summary: "settings_watch_layout_desc", keywords: ["tabs", "watch page", "sidebar", "columns"] },
     { title: "settings_comments", summary: "settings_comments_desc" },
     { title: "settings_comment_gifs", summary: "settings_comment_gifs_desc", keywords: ["gif", "animated", "image"] },
     { title: "settings_notes", summary: "settings_notes_desc" },
@@ -367,5 +377,25 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_version" },
     { title: "about_changelog", summary: "about_changelog_summary", keywords: ["release notes", "what's new"] },
     { title: "about_notices", summary: "about_notices_summary", keywords: ["licence", "license", "open source", "third party"] },
+  ]),
+  ...rows("extensions", [
+    { title: "extensions_sponsor_block", summary: "extensions_sponsor_block_description", keywords: ["sponsor", "skip", "segments", "intro", "outro"] },
+    { title: "extensions_de_arrow", summary: "extensions_de_arrow_description", keywords: ["clickbait", "titles", "thumbnails"] },
+    { title: "extensions_de_arrow_random_frame", summary: "extensions_de_arrow_random_frame_description", keywords: ["dearrow", "thumbnail", "frame"] },
+    { title: "extensions_de_arrow_thumbnails_only", summary: "extensions_de_arrow_thumbnails_only_description", keywords: ["dearrow", "clickbait", "frame"] },
+    { title: "extensions_de_arrow_badge", summary: "extensions_de_arrow_badge_description", keywords: ["dearrow"] },
+    { title: "extensions_return_dislike", summary: "extensions_return_dislike_description", keywords: ["dislikes", "ryd", "thumbs down"] },
+    { title: "discord_title", summary: "discord_description", keywords: ["rich presence", "status", "activity"] },
+    { title: "extensions_submit_segments", summary: "extensions_submit_segments_description", keywords: ["sponsorblock", "submit", "segments"] },
+    { title: "ai_list_block_title", summary: "ai_list_block_summary", keywords: ["ai", "slop", "generated"] },
+    { title: "ai_list_warn_title", summary: "ai_list_warn_summary", keywords: ["ai", "slop", "generated"] },
+    { title: "ai_music_block_title", summary: "ai_music_block_summary", keywords: ["ai", "generated", "songs"] },
+    { title: "ai_list_status_title", keywords: ["ai", "aislist", "refresh"] },
+    { title: "ai_list_source_title", keywords: ["ai", "server", "aislist"] },
+    { title: "ai_list_attribution_title", keywords: ["ai", "aislist"] },
+    { title: "ai_music_attribution_soul_title", keywords: ["ai", "music"] },
+    { title: "ai_music_attribution_blocker_title", keywords: ["ai", "music", "spotify"] },
+    { title: "ai_report_enabled_title", summary: "ai_report_enabled_summary", keywords: ["ai", "report"] },
+    { title: "ai_report_name_title", keywords: ["ai", "report", "name"] },
   ]),
 ];

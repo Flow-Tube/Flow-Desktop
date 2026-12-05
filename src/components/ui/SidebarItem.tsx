@@ -14,8 +14,8 @@ type SidebarItemProps = {
   rightElement?: ReactNode;
   /** Icon only, with the label as a tooltip. */
   collapsed?: boolean;
-  /** Middle-click or Cmd/Ctrl-click on a link: open its page in a background tab. Returns false when none opened. */
-  onOpenInNewTab?: (to: string) => boolean;
+  /** Middle-click or Cmd/Ctrl-click on a link: open its page in a background tab, named `title`. Returns false when none opened. */
+  onOpenInNewTab?: (to: string, title?: string) => boolean;
   /** Right-click: the point to open a menu at. */
   onContextMenu?: (point: { x: number; y: number }) => void;
 };
@@ -78,14 +78,14 @@ export function SidebarItem({
           end={end}
           onClick={(event) => {
             setTooltipAnchor(null);
-            if (onOpenInNewTab && wantsBackgroundTab(event) && onOpenInNewTab(to)) {
+            if (onOpenInNewTab && wantsBackgroundTab(event) && onOpenInNewTab(to, label)) {
               event.preventDefault();
               return;
             }
             onClick?.();
           }}
           onAuxClick={(event) => {
-            if (event.button === 1 && onOpenInNewTab?.(to)) event.preventDefault();
+            if (event.button === 1 && onOpenInNewTab?.(to, label)) event.preventDefault();
           }}
           className={({ isActive: navActive }) => `${baseClasses} ${(isActive ?? navActive) ? activeClasses : idleClasses}`}
           {...tooltipHandlers}

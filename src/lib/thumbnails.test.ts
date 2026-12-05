@@ -46,6 +46,30 @@ describe("resolveYoutubeThumbnailCandidates", () => {
     expect(resolveYoutubeThumbnailCandidates(null, cover, 200)).toEqual([...tier(HQDEFAULT), cover]);
   });
 
+  it("tries an override, such as DeArrow's image, ahead of YouTube's own files", () => {
+    vi.stubGlobal("devicePixelRatio", 1);
+    const dearrow = `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=${ID}&time=42`;
+    expect(resolveYoutubeThumbnailCandidates(ID, HQ720, undefined, { url: dearrow })).toEqual([dearrow, ...tier(HQDEFAULT), HQ720]);
+  });
+
+  it("falls back to YouTube's own frames, never the uploader's thumbnail, when a frame is wanted", () => {
+    vi.stubGlobal("devicePixelRatio", 2);
+    const dearrow = `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=${ID}&time=42`;
+    const frame = (name: string) => tier(`https://i.ytimg.com/vi/${ID}/${name}.jpg`);
+    expect(resolveYoutubeThumbnailCandidates(ID, HQ720, 780, { url: dearrow, youTubeFrames: true })).toEqual([
+      dearrow,
+      ...frame("maxres2"),
+      ...frame("sd2"),
+      ...frame("hq2"),
+      ...tier(HQDEFAULT),
+    ]);
+    expect(resolveYoutubeThumbnailCandidates(ID, HQ720, 100, { youTubeFrames: true })).toEqual([
+      ...frame("mq2"),
+      ...frame("hq2"),
+      ...tier(HQDEFAULT),
+    ]);
+  });
+
   it("keeps a non-YouTube URL as the last resort", () => {
     vi.stubGlobal("devicePixelRatio", 1);
     const url = "https://example.com/thumb.jpg";

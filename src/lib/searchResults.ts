@@ -383,6 +383,7 @@ const OFFERABLE: Partial<Record<string, string[]>> = {
   songs: ['songs'],
   albums: ['albums'],
   playlists: ['community_playlists', 'featured_playlists'],
+  artists: ['artists'],
   podcasts: ['podcasts'],
   episodes: ['episodes'],
 };

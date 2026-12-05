@@ -16,8 +16,6 @@ import { SearchChannelCard, ShelfHeader, VideoShelves, toPlaylistSummary } from 
 import { TopResultHero } from './TopResultHero';
 import type { ResultActions } from './useResultActions';
 
-type ArtistOrChannel = { kind: 'artist'; item: ArtistItem } | { kind: 'channel'; item: SearchChannel };
-
 interface AllResultsProps {
   search: UseCombinedSearchReturn;
   visible: VisibleSearchResults;
@@ -30,10 +28,6 @@ interface AllResultsProps {
 export function AllResults({ search, visible, actions, onPlayVideo, onAddToQueue }: AllResultsProps) {
   const { creator, results: r } = visible;
   const { setFilterType } = search;
-  const artistsChannels: ArtistOrChannel[] = [
-    ...r.artists.map((item): ArtistOrChannel => ({ kind: 'artist', item })),
-    ...r.channels.map((item): ArtistOrChannel => ({ kind: 'channel', item })),
-  ];
 
   return (
     <div className="flex flex-col gap-10 pb-12">
@@ -95,6 +89,16 @@ export function AllResults({ search, visible, actions, onPlayVideo, onAddToQueue
         </section>
       )}
 
+      {r.channels.length > 0 && (
+        <MusicShelf<SearchChannel>
+          title={getString('search_section_channels')}
+          onSeeAll={() => setFilterType('channels')}
+          skeletonShape="circle"
+          items={r.channels}
+          renderItem={(c) => <SearchChannelCard channel={c} />}
+        />
+      )}
+
       {r.albums.length > 0 && (
         <MusicShelf<AlbumItem>
           title={getString('search_cat_albums')}
@@ -119,18 +123,13 @@ export function AllResults({ search, visible, actions, onPlayVideo, onAddToQueue
         />
       )}
 
-      {artistsChannels.length > 0 && (
-        <MusicShelf<ArtistOrChannel>
-          title={getString('search_section_artists_channels')}
+      {r.artists.length > 0 && (
+        <MusicShelf<ArtistItem>
+          title={getString('search_cat_artists')}
+          onSeeAll={() => setFilterType('artists')}
           skeletonShape="circle"
-          items={artistsChannels}
-          renderItem={(it) =>
-            it.kind === 'artist' ? (
-              <ArtistCard artist={it.item} onOpen={() => actions.openArtist(it.item)} />
-            ) : (
-              <SearchChannelCard channel={it.item} />
-            )
-          }
+          items={r.artists}
+          renderItem={(a) => <ArtistCard artist={a} onOpen={() => actions.openArtist(a)} />}
         />
       )}
 

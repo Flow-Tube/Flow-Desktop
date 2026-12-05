@@ -51,6 +51,7 @@ const SHARED: &[Shared] = &[
     ),
     shared("dearrow_enabled", "dearrow_enabled", Kind::Bool),
     shared("dearrow_badge_enabled", "dearrow_badge_enabled", Kind::Bool),
+    shared("dearrow_random_frame", "dearrow_random_frame", Kind::Bool),
     shared("subtitles_enabled", "subtitles_enabled", Kind::Bool),
     shared("trending_region", "trending_region", Kind::Text),
     shared("hide_watched_videos", "hide_watched_videos", Kind::Bool),
@@ -117,6 +118,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "mini_player_continue_watching_enabled",
     "mini_player_size",
     "paid_promotion_label",
+    "watch_layout",
     "idle_progress_strip_enabled",
     "player_controls_shade",
     "frame_step_buttons_enabled",
@@ -400,6 +402,19 @@ mod tests {
             to_wire("subs_manual_order", "UCa,UCb").map(|(key, _)| key),
             Some("desktop.subs_manual_order".to_string())
         );
+    }
+
+    #[test]
+    fn the_dearrow_frame_switch_crosses_with_android_and_thumbnails_only_stays() {
+        assert_eq!(
+            to_wire("dearrow_random_frame", "false"),
+            Some(("dearrow_random_frame".to_string(), json!(false)))
+        );
+        assert_eq!(
+            from_wire("dearrow_random_frame", &json!(true)),
+            Some(("dearrow_random_frame", "true".to_string()))
+        );
+        assert_eq!(to_wire("dearrow_thumbnails_only", "true"), None);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 import { originalImageUrl } from "./imageProxy";
-import { pickThumbnailTier, squareCropTier, thumbnailSources } from "./thumbnailTiers";
+import { frameSources, pickThumbnailTier, squareCropTier, thumbnailSources } from "./thumbnailTiers";
 
 export type ThumbnailQuality = "standard" | "large";
 
@@ -87,6 +87,13 @@ export function buildThumbnailSources(
   ];
 }
 
+export interface ThumbnailOverride {
+  /** DeArrow's image, tried ahead of YouTube's own files: they always load, so anything after them never shows. */
+  url?: string | null;
+  /** Fall back to YouTube's frames from the video instead of the uploader's thumbnail. */
+  youTubeFrames?: boolean;
+}
+
 /**
  * The thumbnail files for a card drawn `cssWidth` CSS px wide, best first; an unknown width
  * leaves the choice to the screen. A non-YouTube image is the last resort.
@@ -95,11 +102,18 @@ export function resolveYoutubeThumbnailCandidates(
   videoId?: string | null,
   fallbackUrl?: string | null,
   cssWidth?: number,
+  override: ThumbnailOverride = {},
 ): string[] {
   const raw = fallbackUrl?.trim();
   const resolvedId = isYoutubeVideoId(videoId) ? videoId : thumbnailVideoId(raw);
 
-  const candidates = resolvedId ? thumbnailSources(resolvedId, pickThumbnailTier(cssWidth)) : [];
+  const first = override.url?.trim();
+  const candidates = first ? [first] : [];
+  if (resolvedId) {
+    const tier = pickThumbnailTier(cssWidth);
+    if (override.youTubeFrames) return [...new Set([...candidates, ...frameSources(resolvedId, tier)])];
+    candidates.push(...thumbnailSources(resolvedId, tier));
+  }
   if (raw) {
     candidates.push(upgradeThumbnailUrl(raw, "standard"), raw);
   }

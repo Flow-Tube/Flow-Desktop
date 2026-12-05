@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useImageFallback } from '../../lib/useImageFallback';
 import { deArrowThumbnail } from '../../lib/api/foss';
+import { cardThumbnail } from './cardThumbnail';
 import { dontRecommendLabel } from '../../lib/dontRecommendLabel';
 import { useDeArrowOverrideState } from '../../lib/useDeArrowOverride';
 import { useOriginalTitle } from '../../lib/useOriginalTitle';
@@ -200,16 +201,6 @@ function VideoCardComponent({
   const publishedText = formatPublishedText(video);
   // A Short known from its card opens in the Shorts player, whatever the list.
   const route = routeForVideo(video);
-  const play = useCallback((event?: React.MouseEvent) => {
-    if (openedInBackgroundTab(event, route)) return;
-    if (route.startsWith("/shorts/")) navigate(route);
-    else {
-      onPlay(video);
-      continueFromPreview(video.id);
-    }
-  }, [video, navigate, onPlay, route]);
-  const tabClickProps = useMemo(() => backgroundTabClickProps(route), [route]);
-  const cardKeys = useMemo(() => cardKeyboardProps(() => play(), route), [play, route]);
 
   useEffect(() => {
     if (video.isLive) markLive(video.id);
@@ -252,7 +243,18 @@ function VideoCardComponent({
   );
   const overriddenTitle = dearrowOverride?.title || null;
   const dearrowRandomFrame = useAppSettingsStore((state) => state.values[SETTINGS.DEARROW_RANDOM_FRAME] !== "false");
-  const overriddenThumbnail = deArrowThumbnail(dearrowOverride, dearrowRandomFrame) || null;
+  const dearrowThumbnailsOnly = useAppSettingsStore((state) => state.values[SETTINGS.DEARROW_THUMBNAILS_ONLY] === "true");
+  const thumbnailsOnly = dearrowEnabled && dearrowThumbnailsOnly;
+  const dearrowThumbnail = cardThumbnail(
+    { isShort: video.isShort, isLive: isLiveVideo, isUpcoming: video.isUpcoming, isLocalFile, isChannel },
+    deArrowThumbnail(video.id, dearrowOverride, {
+      randomFrame: dearrowRandomFrame || thumbnailsOnly,
+      cardDurationSeconds: video.durationSeconds,
+      liveOrUpcoming: isLiveVideo || !!video.isUpcoming,
+    }),
+    dearrowSettled,
+    thumbnailsOnly,
+  );
 
   // Asked only once DeArrow has none to give: its title would replace this one.
   const originalTitle = useOriginalTitle(
@@ -260,10 +262,23 @@ function VideoCardComponent({
     cardRef,
   );
   const displayTitle = overriddenTitle || originalTitle || video.title;
+  const play = useCallback((event?: React.MouseEvent) => {
+    if (openedInBackgroundTab(event, route, displayTitle)) return;
+    if (route.startsWith("/shorts/")) navigate(route);
+    else {
+      onPlay(video);
+      continueFromPreview(video.id);
+    }
+  }, [video, navigate, onPlay, route, displayTitle]);
+  const tabClickProps = useMemo(() => backgroundTabClickProps(route, displayTitle), [route, displayTitle]);
+  const cardKeys = useMemo(() => cardKeyboardProps(() => play(), route, displayTitle), [play, route, displayTitle]);
   const drawnThumbnailWidth = thumbnailWidth ?? ROW_THUMBNAIL_WIDTHS[variant];
   const thumbnailCandidates = useMemo(
-    () => resolveYoutubeThumbnailCandidates(video.id, overriddenThumbnail || video.thumbnailUrl, drawnThumbnailWidth),
-    [drawnThumbnailWidth, overriddenThumbnail, video.id, video.thumbnailUrl],
+    () => dearrowThumbnail.hold ? [] : resolveYoutubeThumbnailCandidates(video.id, video.thumbnailUrl, drawnThumbnailWidth, {
+      url: dearrowThumbnail.url,
+      youTubeFrames: dearrowThumbnail.youTubeFrames,
+    }),
+    [drawnThumbnailWidth, dearrowThumbnail.hold, dearrowThumbnail.url, dearrowThumbnail.youTubeFrames, video.id, video.thumbnailUrl],
   );
   const {
     src: displayThumbnail,
@@ -563,7 +578,7 @@ function VideoCardComponent({
         onSelect: () => onRemoveFromLikes(video.id),
       }]
       : []),
-    ...openActions(route),
+    ...openActions(route, displayTitle),
     {
       id: "channel",
       label: getString("video_view_channel"),

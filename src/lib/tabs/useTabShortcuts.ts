@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useTabsStore } from "../../store/useTabsStore";
+import { useUiStore } from "../../store/useUiStore";
 import { IS_MACOS_RUNTIME } from "../platform";
 import { closeTabWithPlayback, switchToTab } from "./tabPlayback";
 import { tabShortcutForKey } from "./tabShortcuts";
@@ -16,7 +17,7 @@ export function useTabShortcuts(): void {
       const at = tabs.findIndex((tab) => tab.id === activeId);
 
       if (shortcut.kind === "new") {
-        openTab("/", { activate: true });
+        openTab("/", { activate: true, outsideStack: true });
       } else if (shortcut.kind === "new-window") {
         void openInNewWindow("/");
       } else if (shortcut.kind === "reopen") {
@@ -24,6 +25,9 @@ export function useTabShortcuts(): void {
       } else if (shortcut.kind === "close") {
         // The last tab stays; the key still must not reach the window's own close.
         closeTabWithPlayback(activeId);
+      } else if (shortcut.kind === "search") {
+        const { isTabSearchOpen, setTabSearchOpen } = useUiStore.getState();
+        setTabSearchOpen(!isTabSearchOpen);
       } else if (shortcut.kind === "cycle") {
         const next = tabs[(at + shortcut.step + tabs.length) % tabs.length];
         if (next) switchToTab(next.id);

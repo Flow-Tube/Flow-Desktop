@@ -7,7 +7,7 @@ vi.mock("../streamResolution", () => ({ prefetchStreamInfo: vi.fn() }));
 const { usePlayerStore } = await import("../../store/usePlayerStore");
 const { activeTab, useTabsStore } = await import("../../store/useTabsStore");
 const { createEntry } = await import("./tabHistory");
-const { closeOtherTabs, closeTabWithPlayback, expandPlayerInOwnerTab, installTabPlaybackSync, switchToTab } = await import("./tabPlayback");
+const { closeOtherTabs, closeStack, closeTabWithPlayback, expandPlayerInOwnerTab, installTabPlaybackSync, switchToTab } = await import("./tabPlayback");
 
 const video = (id: string): VideoSummary => ({ id, title: id, channelName: "Flow" });
 const flush = () => new Promise<void>((resolve) => queueMicrotask(resolve));
@@ -37,6 +37,7 @@ beforeEach(() => {
     playerTabId: null,
     parked: {},
     titles: {},
+    stacks: [],
   });
   uninstall = installTabPlaybackSync();
 });
@@ -113,6 +114,40 @@ describe("tab playback", () => {
     expect(tabs().tabs.map((tab) => tab.id)).toEqual(["b"]);
     expect(tabs().activeId).toBe("b");
     expect(usePlayerStore.getState().currentVideo).toBeNull();
+  });
+
+  it("closes a stack's tabs and lands once, just after the stack", async () => {
+    useTabsStore.setState({
+      tabs: [
+        { id: "a", entries: [createEntry("/")], index: 0 },
+        { id: "s1", entries: [createEntry("/")], index: 0, stackId: "s" },
+        { id: "s2", entries: [createEntry("/")], index: 0, stackId: "s" },
+        { id: "b", entries: [createEntry("/feed")], index: 0 },
+      ],
+      stacks: [{ id: "s", name: "", color: null, collapsed: false }],
+      activeId: "s1",
+    });
+    playFromCard("p");
+    await flush();
+    closeStack("s");
+    expect(tabs().tabs.map((tab) => tab.id)).toEqual(["a", "b"]);
+    expect(tabs().activeId).toBe("b");
+    expect(tabs().stacks).toEqual([]);
+    expect(usePlayerStore.getState().currentVideo).toBeNull();
+  });
+
+  it("keeps a Home tab when the stack held every tab", () => {
+    useTabsStore.setState({
+      tabs: [
+        { id: "s1", entries: [createEntry("/feed")], index: 0, stackId: "s" },
+        { id: "s2", entries: [createEntry("/feed")], index: 0, stackId: "s" },
+      ],
+      stacks: [{ id: "s", name: "", color: null, collapsed: false }],
+      activeId: "s1",
+    });
+    closeStack("s");
+    expect(tabs().tabs).toHaveLength(1);
+    expect(pathOf(tabs().activeId)).toBe("/");
   });
 
   it("never closes the last tab", () => {

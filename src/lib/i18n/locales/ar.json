@@ -756,7 +756,7 @@
   "playing_from": "اللعب من",
   "playlist_add_all": "أضف إلى قائمة التشغيل الخاصة بي",
   "playlist_add_modal_create": "أنشئ قائمة تشغيل جديدة",
-  "playlist_add_modal_title": "إضافة لقائمة التشغيل",
+  "playlist_save_modal_title": "أضف إلى",
   "playlist_create": "إنشاء",
   "playlist_description_optional": "الوصف (اختياري)",
   "playlist_edit": "تعديل قائمة التشغيل",

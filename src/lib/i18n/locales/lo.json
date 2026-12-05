@@ -728,7 +728,7 @@
   "playing_from": "ຫຼີ້ນຈາກ",
   "playlist_add_all": "ເພີ່ມໃສ່ລາຍການຫຼິ້ນຂອງຂ້ອຍ",
   "playlist_add_modal_create": "ສ້າງລາຍການຫຼິ້ນໃໝ່",
-  "playlist_add_modal_title": "ເພີ່ມໃສ່ລາຍການຫຼິ້ນ",
+  "playlist_save_modal_title": "ບັນທຶກໃສ່",
   "playlist_create": "ສ້າງ",
   "playlist_description_optional": "ຄຳອະທິບາຍ (ທາງເລືອກ)",
   "playlist_edit": "ແກ້ໄຂລາຍການຫຼິ້ນ",

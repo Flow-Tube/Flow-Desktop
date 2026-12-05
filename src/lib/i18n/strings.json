@@ -918,7 +918,7 @@
   "video_remove_download": "Remove download",
   "video_download_removed_toast": "Removed from downloads",
   "video_add_to_playlist_failed": "Could not update playlist",
-  "playlist_add_modal_title": "Add to playlist",
+  "playlist_save_modal_title": "Save to",
   "playlist_add_modal_empty": "No editable playlists yet.",
   "playlist_add_modal_create": "Create new playlist",
   "playlist_name_placeholder": "e.g. Weekend queue",

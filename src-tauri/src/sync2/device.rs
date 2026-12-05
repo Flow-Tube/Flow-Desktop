@@ -54,13 +54,18 @@ fn encode(keys: &MemberSecrets) -> Result<String, CredentialError> {
         .map_err(|_| CredentialError::failed("Could not encode the device keys"))
 }
 
-/// Loads the keys, creating them on first use. A damaged item is an error and is never replaced:
-/// new keys would silently take this device out of its group.
-fn device_keys(store: &dyn CredentialStore) -> Result<MemberSecrets, CredentialError> {
+/// Loads the keys, creating them on first use. A damaged item is an error and is never replaced,
+/// and neither is a missing one while `linked`: new keys would silently take this device out of
+/// its group.
+fn device_keys(
+    store: &dyn CredentialStore,
+    linked: bool,
+) -> Result<MemberSecrets, CredentialError> {
     match store.read(DEVICE_ENTRY)? {
         Some(value) => decode(&value).ok_or(CredentialError::failed(
             "The device keys in the keychain are damaged",
         )),
+        None if linked => Err(KEYS_MISSING),
         None => renew_device_keys(store),
     }
 }
@@ -81,6 +86,12 @@ fn forget_device_keys(store: &dyn CredentialStore) -> Result<(), CredentialError
 pub const WAITING: CredentialError = CredentialError::new(
     KeychainProblem::Waiting,
     "Waiting for access to the keychain",
+);
+
+/// The keychain has no keys for a device that is in a group.
+pub const KEYS_MISSING: CredentialError = CredentialError::new(
+    KeychainProblem::KeysMissing,
+    "This device's keys are missing from the keychain",
 );
 
 enum Slot {
@@ -112,9 +123,9 @@ impl DeviceKeys {
         }
     }
 
-    /// The keys, creating them on first use. One read at a time: other callers get [`WAITING`]
-    /// rather than a prompt each.
-    pub async fn get(&self) -> Result<MemberSecrets, CredentialError> {
+    /// The keys, creating them on first use unless this device is `linked` to a group. One read
+    /// at a time: other callers get [`WAITING`] rather than a prompt each.
+    pub async fn get(&self, linked: bool) -> Result<MemberSecrets, CredentialError> {
         {
             let mut slot = lock(&self.slot);
             match &*slot {
@@ -127,7 +138,7 @@ impl DeviceKeys {
         let (store, slot) = (Arc::clone(&self.store), Arc::clone(&self.slot));
         // Settled on the blocking thread, so a caller that stops waiting can't leave it reading.
         off_thread(move || {
-            let read = device_keys(store.as_ref());
+            let read = device_keys(store.as_ref(), linked);
             *lock(&slot) = match &read {
                 Ok(keys) => Slot::Loaded(keys.clone()),
                 Err(error) => {
@@ -195,8 +206,8 @@ mod tests {
     #[test]
     fn keys_are_created_once_and_read_back() {
         let store = MemoryStore::default();
-        let first = device_keys(&store).unwrap();
-        let again = device_keys(&store).unwrap();
+        let first = device_keys(&store, false).unwrap();
+        let again = device_keys(&store, false).unwrap();
         assert_eq!(first.did, again.did);
         assert_eq!(first.sig_seed, again.sig_seed);
         assert_eq!(first.kem_secret, again.kem_secret);
@@ -205,19 +216,41 @@ mod tests {
     #[test]
     fn each_membership_gets_fresh_keys_and_leaving_deletes_them() {
         let store = MemoryStore::default();
-        let first = device_keys(&store).unwrap();
+        let first = device_keys(&store, false).unwrap();
         let renewed = renew_device_keys(&store).unwrap();
         assert_ne!(first.did, renewed.did);
-        assert_eq!(device_keys(&store).unwrap().did, renewed.did);
+        assert_eq!(device_keys(&store, false).unwrap().did, renewed.did);
         forget_device_keys(&store).unwrap();
         assert_eq!(store.read(DEVICE_ENTRY).unwrap(), None);
+    }
+
+    #[test]
+    fn a_linked_device_never_gets_new_keys_in_place_of_missing_ones() {
+        let store = MemoryStore::default();
+        assert_eq!(device_keys(&store, true).err(), Some(KEYS_MISSING));
+        assert_eq!(store.read(DEVICE_ENTRY).unwrap(), None);
+
+        let kept = renew_device_keys(&store).unwrap();
+        assert_eq!(device_keys(&store, true).unwrap().did, kept.did);
+    }
+
+    #[tokio::test]
+    async fn missing_keys_stay_reported_until_the_group_is_forgotten() {
+        let keys = DeviceKeys::new(Arc::new(MemoryStore::default()));
+        assert_eq!(keys.get(true).await.err(), Some(KEYS_MISSING));
+        assert_eq!(keys.problem(), Some(KeychainProblem::KeysMissing));
+        assert_eq!(keys.get(true).await.err(), Some(KEYS_MISSING));
+
+        keys.forget().await.unwrap();
+        assert_eq!(keys.problem(), None);
+        assert!(keys.get(false).await.is_ok());
     }
 
     #[test]
     fn a_damaged_item_is_reported_and_kept() {
         let store = MemoryStore::default();
         store.write(DEVICE_ENTRY, "not json").unwrap();
-        assert!(device_keys(&store).is_err());
+        assert!(device_keys(&store, false).is_err());
         assert_eq!(
             store.read(DEVICE_ENTRY).unwrap().as_deref(),
             Some("not json")
@@ -239,7 +272,7 @@ mod tests {
             }
         }
         assert_eq!(
-            device_keys(&Refusing).err(),
+            device_keys(&Refusing, false).err(),
             Some(CredentialError::failed("refused"))
         );
     }
@@ -283,17 +316,17 @@ mod tests {
 
         let first = tokio::spawn({
             let keys = Arc::clone(&keys);
-            async move { keys.get().await }
+            async move { keys.get(false).await }
         });
         while store.reads.load(Ordering::SeqCst) == 0 {
             tokio::task::yield_now().await;
         }
-        assert_eq!(keys.get().await.err(), Some(WAITING));
+        assert_eq!(keys.get(false).await.err(), Some(WAITING));
         assert_eq!(keys.problem(), Some(KeychainProblem::Waiting));
 
         answer.send(()).unwrap();
         let read = first.await.unwrap().unwrap();
-        assert_eq!(keys.get().await.unwrap().did, read.did);
+        assert_eq!(keys.get(false).await.unwrap().did, read.did);
         assert_eq!(store.reads.load(Ordering::SeqCst), 1);
         assert_eq!(keys.problem(), None);
     }
@@ -304,14 +337,14 @@ mod tests {
         store.refuse.store(true, Ordering::SeqCst);
         let keys = DeviceKeys::new(store.clone());
 
-        assert!(keys.get().await.is_err());
-        assert!(keys.get().await.is_err());
+        assert!(keys.get(false).await.is_err());
+        assert!(keys.get(false).await.is_err());
         assert_eq!(store.reads.load(Ordering::SeqCst), 1);
         assert_eq!(keys.problem(), Some(KeychainProblem::Locked));
 
         store.refuse.store(false, Ordering::SeqCst);
         keys.retry();
-        assert!(keys.get().await.is_ok());
+        assert!(keys.get(false).await.is_ok());
         assert_eq!(store.reads.load(Ordering::SeqCst), 2);
         assert_eq!(keys.problem(), None);
     }
@@ -319,13 +352,13 @@ mod tests {
     #[tokio::test]
     async fn renewing_and_forgetting_change_the_keys_in_memory() {
         let keys = DeviceKeys::new(Arc::new(MemoryStore::default()));
-        let first = keys.get().await.unwrap();
+        let first = keys.get(false).await.unwrap();
         let renewed = keys.renew().await.unwrap();
         assert_ne!(first.did, renewed.did);
         assert_eq!(keys.loaded().unwrap().did, renewed.did);
 
         keys.forget().await.unwrap();
         assert!(keys.loaded().is_none());
-        assert_ne!(keys.get().await.unwrap().did, renewed.did);
+        assert_ne!(keys.get(false).await.unwrap().did, renewed.did);
     }
 }

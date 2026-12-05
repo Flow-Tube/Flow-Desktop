@@ -25,4 +25,13 @@ describe("keychainCopy", () => {
     expect(keychainCopy("unavailable", "linux").title).toBe("linked_keychain_title_missing");
     expect(keychainCopy("locked", "linux").title).toBe("linked_keychain_title");
   });
+
+  it("asks a device whose keys are gone to link again, on every system", () => {
+    for (const platform of ["macos", "linux", "windows"] as const) {
+      expect(keychainCopy("keysMissing", platform)).toEqual({
+        title: "linked_keys_missing_title",
+        body: "linked_keys_missing_body",
+      });
+    }
+  });
 });

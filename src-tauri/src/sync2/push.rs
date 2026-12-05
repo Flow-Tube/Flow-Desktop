@@ -87,7 +87,7 @@ pub fn spawn(app: AppHandle) {
             // The keys are read only once there is something to send to a group; without them
             // the timer sync sends it.
             let device = if matches!(load_group(&state_pool(&app)).await, Ok(Some(_))) {
-                DEVICE_KEYS.get().await.ok()
+                DEVICE_KEYS.get(true).await.ok()
             } else {
                 None
             };

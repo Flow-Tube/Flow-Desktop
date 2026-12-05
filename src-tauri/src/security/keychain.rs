@@ -18,6 +18,9 @@ pub enum KeychainProblem {
     Unavailable,
     /// Anything else, a damaged item included.
     Failed,
+    /// This device is in a group, but its keys are gone from the keychain. New keys would quietly
+    /// take it out of the group, so it has to be forgotten here and linked again.
+    KeysMissing,
 }
 
 /// Why the keychain could not be used. Carries no secret material.

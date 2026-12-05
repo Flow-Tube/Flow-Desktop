@@ -11,6 +11,7 @@ export function keychainCopy(
   problem: KeychainProblem,
   platform: KeychainPlatform = KEYCHAIN_PLATFORM,
 ): { title: StringKey; body: StringKey } {
+  if (problem === "keysMissing") return { title: "linked_keys_missing_title", body: "linked_keys_missing_body" };
   if (problem === "unavailable") {
     return {
       title: "linked_keychain_title_missing",

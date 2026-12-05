@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::oneshot;
 
 use super::actions::{Local, local, open_session, start_membership};
-use super::codes::{Code, StoreLocation, new_offer, read_code};
+use super::codes::{Code, Offer, StoreLocation, new_offer, read_code};
 use super::engine::{EngineError, Result};
 use super::join_requests::wait_for_code;
 use super::lan_peers::remember;
@@ -18,7 +18,7 @@ use super::linking::{
     Reach, WelcomeStore, Welcomed, add_device, add_scanned, answer_shown, finish_join,
     finish_lan_join, join, join_on_lan,
 };
-use super::pipe::{Pipe, listen};
+use super::pipe::{Listening, Pipe, listen};
 use super::server::ServerStore;
 use super::service::sync_soon;
 use super::state::{GroupRecord, StoreKind, load_group};
@@ -34,9 +34,11 @@ pub enum LinkPhase {
     Idle,
     /// Waiting for a linked device to accept this device's request to join.
     Asking,
-    /// Waiting for the other device, with the `code` this device shows, if any.
+    /// Waiting for the other device, with the `code` this device shows, if any, and the `port`
+    /// that code tells the other device to dial, when it pairs over the LAN.
     Waiting {
         code: Option<String>,
+        port: Option<u16>,
     },
     Confirm {
         sas: String,
@@ -111,11 +113,12 @@ pub fn cancel(app: &AppHandle) {
     set_phase(app, LinkPhase::Idle);
 }
 
-fn show(app: &AppHandle, code: &str) {
+fn show(app: &AppHandle, offer: &Offer) {
     set_phase(
         app,
         LinkPhase::Waiting {
-            code: Some(code.to_owned()),
+            code: Some(offer.qr.clone()),
+            port: offer.listening.as_ref().map(Listening::port),
         },
     );
 }
@@ -123,7 +126,13 @@ fn show(app: &AppHandle, code: &str) {
 /// Runs a pairing; one over the LAN leaves where the other device listens, to meet it there later.
 fn start(app: &AppHandle, work: impl Future<Output = Result<Option<Reach>>> + Send + 'static) {
     cancel(app);
-    set_phase(app, LinkPhase::Waiting { code: None });
+    set_phase(
+        app,
+        LinkPhase::Waiting {
+            code: None,
+            port: None,
+        },
+    );
     let finished = app.clone();
     let handle = tauri::async_runtime::spawn(async move {
         let phase = match work.await {
@@ -188,7 +197,7 @@ async fn add(app: &AppHandle, request: Option<String>) -> Result<()> {
                 let server = session.store().server().ok_or(EngineError::Unexpected)?;
                 server.answer_join(id, &offer.qr).await?;
             }
-            None => show(&task, &offer.qr),
+            None => show(&task, &offer),
         }
         let (_, reach) = add_device(&session, offer, &local.device, welcome, |sas| {
             confirm(task.clone(), sas)
@@ -257,7 +266,13 @@ pub async fn start_asking(app: &AppHandle, url: &str, admin_token: &str) -> Resu
         set_phase(&task, LinkPhase::Asking);
         let store = ServerStore::connect(&url, local.device.clone(), None, None).await?;
         let code = wait_for_code(&store, &admin_token, &local.meta.name).await?;
-        set_phase(&task, LinkPhase::Waiting { code: None });
+        set_phase(
+            &task,
+            LinkPhase::Waiting {
+                code: None,
+                port: None,
+            },
+        );
         let confirm = |sas| confirm(task.clone(), sas);
         join(
             &local.pool,
@@ -280,7 +295,7 @@ pub async fn start_showing(app: &AppHandle) -> Result<()> {
     let task = app.clone();
     start(app, async move {
         let offer = new_offer(None, &local.meta.name, Some(listening));
-        show(&task, &offer.qr);
+        show(&task, &offer);
         let welcomed = answer_shown(offer, &local.device, local.meta.clone(), |sas| {
             confirm(task.clone(), sas)
         })
@@ -361,4 +376,22 @@ pub async fn start_with_code(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LinkPhase;
+    use serde_json::json;
+
+    #[test]
+    fn a_shown_code_tells_the_page_which_port_it_lists() {
+        let phase = LinkPhase::Waiting {
+            code: Some("{}".to_owned()),
+            port: Some(47901),
+        };
+        assert_eq!(
+            serde_json::to_value(phase).unwrap(),
+            json!({ "phase": "waiting", "code": "{}", "port": 47901 })
+        );
+    }
 }

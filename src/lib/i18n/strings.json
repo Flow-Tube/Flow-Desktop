@@ -3138,6 +3138,8 @@
   "sync_not_connecting_hint": "Not connecting? Check that both devices are on the same Wi-Fi. On Windows, set this network to Private and allow Flow through Windows Firewall.",
   "sync_not_connecting_hint_linux": "Not connecting? Check that both devices are on the same Wi-Fi. A firewall on this computer may be stopping the other device from reaching Flow. To let it through, run this in a terminal:",
   "sync_not_connecting_hint_linux_port": "Not connecting? Check that both devices are on the same Wi-Fi, and that a firewall on this computer allows incoming connections on TCP port %s.",
+  "sync_not_connecting_hint_linux_ports": "Not connecting? Check that both devices are on the same Wi-Fi, and that a firewall on this computer allows incoming connections on TCP ports %s.",
+  "sync_not_connecting_hint_flatpak": "Not connecting? Check that both devices are on the same Wi-Fi. A firewall on this computer may be stopping the other device from reaching Flow. To let it through, run the line for your firewall (ufw or firewalld) in a terminal:",
   "sync_not_connecting_hint_other": "Not connecting? Check that both devices are on the same Wi-Fi and that a VPN or firewall isn't blocking Flow.",
   "sync_not_connecting_scan_instead": "Or start on the other device and scan its code here. This computer then connects to it, which a firewall here doesn't block.",
   "sync_copy_command": "Copy command",

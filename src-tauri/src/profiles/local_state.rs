@@ -18,6 +18,8 @@ pub struct LocalState {
     pub keychain_deletes: Vec<String>,
     /// The cache limits, and an artwork clear waiting for the next start.
     pub cache: crate::cache_usage::CacheLocalState,
+    /// A reset waiting for its profile's next start.
+    pub pending_reset: Option<super::reset::PendingReset>,
 }
 
 pub fn read(dir: &Path) -> LocalState {

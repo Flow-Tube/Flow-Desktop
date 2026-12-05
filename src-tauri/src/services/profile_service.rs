@@ -319,6 +319,28 @@ impl ProfileService {
         Ok(())
     }
 
+    /// Marks the running profile for a reset at the next start and removes its scrobbling
+    /// login now, while the keychain can still ask. Refused while sync runs or during a switch.
+    pub async fn request_reset(&self, sync_busy: bool) -> AppResult<()> {
+        if sync_busy {
+            return Err(AppError::ProfileSwitchRefused("syncRunning"));
+        }
+        if self.is_switching() {
+            return Err(AppError::ProfileSwitchRefused("switching"));
+        }
+        if self.running.is_default {
+            let removed = tokio::task::spawn_blocking(forget_default_in_keychain).await;
+            if !matches!(removed, Ok(true)) {
+                tracing::warn!("Default's scrobbling keychain item not removed by the reset");
+            }
+        } else {
+            self.forget_keychain_item(self.running.id.clone()).await;
+        }
+        crate::profiles::reset::request(&self.app_data_dir, &self.running);
+        tracing::info!(profile = %self.running.id, "profile reset requested");
+        Ok(())
+    }
+
     pub fn cancel_switch(&self) {
         *self.switching.lock().expect("switch lock") = None;
     }
@@ -643,6 +665,12 @@ fn keychain_for(id: &str) -> ProfileScoped<Keychain> {
     ProfileScoped::new(credentials::keychain(), &owner)
 }
 
+/// Default's item keeps the bare name, which `keychain_for` never gives.
+fn forget_default_in_keychain() -> bool {
+    let default = ActiveProfile::fallback_default();
+    credentials::forget(&ProfileScoped::new(credentials::keychain(), &default)).is_ok()
+}
+
 fn forget_in_keychain(id: &str) -> bool {
     credentials::forget(&keychain_for(id)).is_ok()
 }
@@ -717,6 +745,36 @@ mod tests {
         pool.close().await;
         keys.sort();
         keys
+    }
+
+    #[tokio::test]
+    async fn a_reset_waits_for_sync_and_a_switch_then_marks_the_profile() {
+        let dir = temp_dir();
+        let study = ActiveProfile {
+            id: "study".into(),
+            is_default: false,
+            after_switch: false,
+            default_name: String::new(),
+        };
+        let mut service = ProfileService::new(dir.clone(), study.clone());
+        service.forget_keychain_item = |_| true;
+        std::fs::create_dir_all(&dir).unwrap();
+
+        assert!(matches!(
+            service.request_reset(true).await,
+            Err(AppError::ProfileSwitchRefused("syncRunning"))
+        ));
+        *service.switching.lock().unwrap() = Some("other".into());
+        assert!(matches!(
+            service.request_reset(false).await,
+            Err(AppError::ProfileSwitchRefused("switching"))
+        ));
+        assert_eq!(crate::profiles::reset::pending_for(&dir, &study), None);
+
+        service.cancel_switch();
+        service.request_reset(false).await.unwrap();
+        assert!(crate::profiles::reset::pending_for(&dir, &study).is_some());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]

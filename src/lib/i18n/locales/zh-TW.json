@@ -821,6 +821,7 @@
   "quality_auto": "自動",
   "queue_added_label": "已加入佇列",
   "queue_now_playing": "正在播放",
+  "queue_remove_from_playlist": "從播放清單中移除",
   "queue_title": "佇列",
   "recap_active_days": "活躍天數",
   "recap_blocked": "已封鎖",

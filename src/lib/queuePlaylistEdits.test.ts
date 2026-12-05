@@ -22,7 +22,7 @@ vi.mock("./saveToast", () => ({
 }));
 
 import { WATCH_LATER_PLAYLIST_ID, getStoredPlaylistById } from "./playlistLibrary";
-import { removeVideoFromQueuePlaylist } from "./queuePlaylistEdits";
+import { followPlaylistRemoval, removeVideoFromQueuePlaylist } from "./queuePlaylistEdits";
 import { usePlayerStore } from "../store/usePlayerStore";
 
 const video = (id: string): VideoSummary => ({ id, title: id, channelName: "chan", thumbnailUrl: `thumb-${id}` });
@@ -83,5 +83,36 @@ describe("removeVideoFromQueuePlaylist", () => {
     expect(showSaveFailedToast).toHaveBeenCalledWith(
       expect.objectContaining({ destination: { kind: "watchLater" }, removed: true, retry: expect.any(Function) }),
     );
+  });
+});
+
+describe("removing the playing video", () => {
+  it("keeps it playing, and Undo puts it back in the playlist and keeps it in the queue", async () => {
+    usePlayerStore.getState().detachFromPlaylist("a");
+    await removeVideoFromQueuePlaylist(context, video("a"), 0);
+    expect(await storedIds()).toEqual(["b", "c"]);
+    expect(usePlayerStore.getState().currentVideo?.id).toBe("a");
+
+    const { undo } = showSaveToast.mock.calls[0]?.[0] as { undo: () => Promise<void> };
+    await undo();
+    expect(await storedIds()).toEqual(["a", "b", "c"]);
+    expect(usePlayerStore.getState().leavingQueueId).toBeNull();
+    expect(queueIds()).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("followPlaylistRemoval", () => {
+  it("follows a removal from the playlist the queue plays", () => {
+    followPlaylistRemoval(WATCH_LATER_PLAYLIST_ID, "c");
+    expect(queueIds()).toEqual(["a", "b"]);
+    followPlaylistRemoval(WATCH_LATER_PLAYLIST_ID, "a");
+    expect(usePlayerStore.getState().leavingQueueId).toBe("a");
+  });
+
+  it("leaves the queue alone for another playlist or a video added by hand", () => {
+    followPlaylistRemoval("other", "c");
+    usePlayerStore.getState().addToQueue(video("m"));
+    followPlaylistRemoval(WATCH_LATER_PLAYLIST_ID, "m");
+    expect(queueIds()).toEqual(["a", "m", "b", "c"]);
   });
 });

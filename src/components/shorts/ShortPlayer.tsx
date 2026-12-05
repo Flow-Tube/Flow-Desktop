@@ -17,9 +17,13 @@ import { ShortActionBar } from "./ShortActionBar";
 import { ShortSidePanel } from "./ShortSidePanel";
 import { Slider } from "../ui/Slider";
 import { useWheelVolume } from "../../lib/useWheelVolume";
+import { useElementSize } from "../../lib/useElementSize";
+import { useMediaQuery } from "../../lib/useMediaQuery";
+import { SHORT_PANEL_MAX, shortStageLayout } from "../../lib/shortStageLayout";
 import type { ShortItem, ShortsPanelState } from "../../types/shorts";
 
-const SIDE_PANEL_WIDTH = 560;
+/** The stage's `py-6`, which its measured height includes. */
+const STAGE_PADDING_Y = 48;
 
 interface ShortPlayerProps {
   short: ShortItem;
@@ -66,6 +70,18 @@ export function ShortPlayer({
   const [rydData, setRydData] = useState<RydData | null>(null);
   const commentCountText = short.commentCountText ?? fetchedCommentCountText;
   const volumeWheelRef = useWheelVolume({ volume, muted, onVolumeChange, onUnmute: onToggleMute });
+  const stageRef = useRef<HTMLDivElement>(null);
+  const stage = useElementSize(stageRef);
+  const wide = useMediaQuery("(width >= 64rem)");
+  // An open panel takes width from the row, never height from the video (#856).
+  const layout =
+    panelOpen && stage.width > 0 ? shortStageLayout(stage.width, stage.height - STAGE_PADDING_Y, wide) : null;
+  const panelWidth = layout?.panel ?? SHORT_PANEL_MAX;
+  const stageVars = (
+    panelOpen
+      ? { "--short-panel": `${panelWidth}px`, ...(layout && { "--short-sides": `${layout.sides}px` }) }
+      : { "--short-panel": "0px" }
+  ) as CSSProperties;
 
   useEffect(() => {
     if (!active || !rytdEnabled) {
@@ -119,8 +135,9 @@ export function ShortPlayer({
 
   return (
     <div
+      ref={stageRef}
       className="short-stage relative h-full w-full overflow-hidden flex items-end justify-center py-6"
-      style={{ "--short-panel": panelOpen ? `${SIDE_PANEL_WIDTH}px` : "0px" } as CSSProperties}
+      style={stageVars}
     >
       {ambient.enabled && thumbnail && active && !IS_LINUX_RUNTIME && (
         <img
@@ -135,23 +152,25 @@ export function ShortPlayer({
 
       <motion.div
         layout={active}
-        className="relative z-10 flex h-full w-full max-w-none flex-row items-end justify-center gap-6 px-6 lg:gap-8"
+        className={`relative z-10 flex h-full w-full max-w-none flex-row items-end justify-center gap-6 ps-6 lg:gap-8 ${
+          panelOpen ? "pe-20" : "pe-6"
+        }`}
       >
-        {active ? (
+        {!active ? (
+          <div className="mb-4 w-[260px] lg:w-[280px]" />
+        ) : layout?.compact ? null : (
           <ShortMetadata
             short={short}
             details={details}
             onOpenDescription={() => onRequestPanel("description")}
           />
-        ) : (
-          <div className="mb-4 w-[260px] lg:w-[280px]" />
         )}
 
         <motion.div
           layout={active}
-          className="short-frame flex flex-row overflow-hidden rounded-2xl bg-chrome-black ring-1 ring-chrome-white/10"
+          className="short-frame flex shrink-0 flex-row self-center overflow-hidden rounded-2xl bg-chrome-black ring-1 ring-chrome-white/10"
         >
-          <div className="relative z-20 aspect-[9/16] h-full bg-chrome-black">
+          <div className="short-video relative z-20 h-full shrink-0 bg-chrome-black">
             <ShortVideoSurface
               videoId={short.id}
               dashUrl={active ? dashUrl : null}
@@ -190,6 +209,15 @@ export function ShortPlayer({
               </div>
             )}
 
+            {active && layout?.compact && (
+              <ShortMetadata
+                short={short}
+                details={details}
+                onOpenDescription={() => onRequestPanel("description")}
+                variant="overlay"
+              />
+            )}
+
             {active && (
               <div ref={volumeWheelRef} className="group/volume absolute end-4 top-4 z-20 flex items-center rounded-full bg-chrome-black/55 transition-colors duration-200 ease-out hover:bg-chrome-black/75 hover:pe-3">
                 <button
@@ -223,7 +251,7 @@ export function ShortPlayer({
           <motion.div
             layout={active}
             initial={{ width: 0, opacity: 0 }}
-            animate={{ width: panelOpen ? SIDE_PANEL_WIDTH : 0, opacity: 1 }}
+            animate={{ width: panelOpen ? panelWidth : 0, opacity: 1 }}
             transition={{ type: "spring", bounce: 0, duration: 0.4 }}
             className={`flex h-full flex-col overflow-hidden bg-surface-container-high ${
               panelOpen ? "border-s border-outline-soft" : ""
@@ -248,6 +276,7 @@ export function ShortPlayer({
             details={details}
             rydData={rydData}
             commentCountText={commentCountText}
+            panelOpen={panelOpen}
             onRequestPanel={onRequestPanel}
             onRequestAdvance={onRequestAdvance}
             onMoreLikeThis={onMoreLikeThis}

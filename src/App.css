@@ -1657,8 +1657,12 @@
 /*
   A Short fills its slide's height, but its 9:16 width must still fit beside the
   two side columns and an open side panel, or a tall narrow window clips it.
-  `--short-sides` is both 260/280px columns plus the row's gaps and padding. The
-  floor keeps the video usable on a small window; the side panel narrows instead.
+  `--short-sides` is both 260/280px columns plus the row's gaps and padding. With
+  a panel open, ShortPlayer sets both variables from `shortStageLayout`, which
+  narrows the panel and the columns first. The floor keeps the video usable on a
+  small window. The video box gets its width from the same height: WebKit left an
+  `aspect-ratio` box inside this shrink-to-fit frame at a stale wider size, which
+  showed as a black strip beside the video.
 */
 .short-stage {
   container-type: size;
@@ -1672,11 +1676,16 @@
 }
 
 .short-frame {
-  height: clamp(
-    min(100%, 360px),
+  --short-frame-h: clamp(
+    min(100cqh, 360px),
     calc((100cqw - var(--short-sides) - var(--short-panel, 0px)) * 16 / 9),
-    100%
+    100cqh
   );
+  height: var(--short-frame-h);
+}
+
+.short-video {
+  width: calc(var(--short-frame-h) * 9 / 16);
 }
 
 /*

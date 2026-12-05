@@ -17,6 +17,10 @@ describe("parseUpdateSupport", () => {
     });
   });
 
+  it("keeps a portable copy", () => {
+    expect(parseUpdateSupport({ supported: false, reason: "portable" })).toEqual({ supported: false, reason: "portable" });
+  });
+
   it("treats a supported install as supported", () => {
     expect(parseUpdateSupport({ supported: true, reason: null })).toEqual({
       supported: true,
@@ -37,5 +41,6 @@ describe("updateBlockedStringKey", () => {
     expect(updateBlockedStringKey("package-manager")).toBe("settings_updates_managed_package_manager");
     expect(updateBlockedStringKey("unbundled")).toBe("settings_updates_unbundled");
     expect(updateBlockedStringKey("read-only-location")).toBe("settings_updates_move_to_applications");
+    expect(updateBlockedStringKey("portable")).toBe("settings_updates_portable");
   });
 });

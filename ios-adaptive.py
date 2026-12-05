@@ -22,13 +22,18 @@ import sys
 
 
 def replace(rel, old, new, count=1):
+    """`old` may be a tuple of alternative spellings (upstream changed a class name between syncs);
+    `new` may be a function of the spelling that was found."""
     with open(rel, encoding="utf-8") as f:
         text = f.read()
-    found = text.count(old)
-    if found != count:
-        sys.exit(f"ios-adaptive: {rel}: expected {count} match(es), found {found} for:\n{old}")
+    candidates = old if isinstance(old, tuple) else (old,)
+    hits = [c for c in candidates if text.count(c) == count]
+    if not hits:
+        found = [text.count(c) for c in candidates]
+        sys.exit(f"ios-adaptive: {rel}: expected {count} match(es), found {found} for:\n{candidates[0]}")
+    chosen = hits[0]
     with open(rel, "w", encoding="utf-8", newline="\n") as f:
-        f.write(text.replace(old, new))
+        f.write(text.replace(chosen, new(chosen) if callable(new) else new))
     print(f"patched {rel}")
 
 
@@ -163,18 +168,23 @@ replace(
     "  // Desktop always splits from `lg`; the adaptive layouts split only a landscape expanded window.\n"
     '  const wide = !IS_ADAPTIVE_LAYOUT || usePlayerLayoutMode() === "wide";\n',
 )
-replace(
-    WL,
+# Upstream's page width class has been "max-w-[1800px]" and is now the "max-w-watch" utility; the
+# edit keeps whichever one it finds so the desktop width is unchanged.
+_GRID_OLD = (
     '          "mx-auto grid w-full grid-cols-1 items-start gap-x-6 gap-y-5 lg:grid-rows-[auto_1fr]",\n'
     "          isTheaterMode\n"
     '            ? "max-w-full px-0 pt-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1100px)_400px_minmax(0,1fr)]"\n'
-    '            : "max-w-[1800px] px-4 pt-4 md:px-6 md:pt-6 lg:grid-cols-[1fr_400px]",\n',
+    '            : "{width} px-4 pt-4 md:px-6 md:pt-6 lg:grid-cols-[1fr_400px]",\n'
+)
+_GRID_NEW = (
     '          "mx-auto grid w-full grid-cols-1 items-start gap-x-6 gap-y-5",\n'
     '          wide && "lg:grid-rows-[auto_1fr]",\n'
     "          isTheaterMode\n"
     '            ? cx("max-w-full px-0 pt-0", wide && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1100px)_400px_minmax(0,1fr)]")\n'
-    '            : cx("max-w-[1800px] px-4 pt-4 md:px-6 md:pt-6", wide && "lg:grid-cols-[1fr_400px]"),\n',
+    '            : cx("{width} px-4 pt-4 md:px-6 md:pt-6", wide && "lg:grid-cols-[1fr_400px]"),\n'
 )
+_GRID = {_GRID_OLD.replace("{width}", w): _GRID_NEW.replace("{width}", w) for w in ("max-w-[1800px]", "max-w-watch")}
+replace(WL, tuple(_GRID), lambda matched: _GRID[matched])
 replace(
     WL,
     '            "w-full min-w-0 lg:row-start-1",\n'
@@ -191,12 +201,20 @@ replace(
     '            wide && "lg:row-start-2",\n'
     '            wide && (isTheaterMode ? "lg:col-start-2" : "lg:col-start-1"),\n',
 )
+# The related list: sticky beside the video, with a height that depends on whether it holds tabs.
 replace(
     WL,
-    '            "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain lg:sticky lg:top-6 lg:max-h-[calc(100vh-6.5rem)] lg:self-start lg:overflow-y-auto lg:p-2",\n'
+    '            "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain lg:sticky lg:top-6 lg:self-start",\n'
+    "            tabs\n"
+    '              ? "lg:h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-hidden"\n'
+    '              : "lg:max-h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-y-auto lg:p-2",\n'
     '            isTheaterMode ? "lg:col-start-3 lg:row-start-2" : "lg:col-start-2 lg:row-span-2 lg:row-start-1",\n',
     '            "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain",\n'
-    '            wide && "lg:sticky lg:top-6 lg:max-h-[calc(100vh-6.5rem)] lg:self-start lg:overflow-y-auto lg:p-2",\n'
+    '            wide && "lg:sticky lg:top-6 lg:self-start",\n'
+    "            wide &&\n"
+    "              (tabs\n"
+    '                ? "lg:h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-hidden"\n'
+    '                : "lg:max-h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-y-auto lg:p-2"),\n'
     '            wide && (isTheaterMode ? "lg:col-start-3 lg:row-start-2" : "lg:col-start-2 lg:row-span-2 lg:row-start-1"),\n',
 )
 
@@ -226,14 +244,12 @@ replace(
 )
 replace(
     SL,
-    '    <div className="mx-auto w-full h-[calc(100vh-64px)] flex">\n'
-    '      <nav className="w-56 shrink-0 border-e border-outline-soft overflow-y-auto py-6 px-3 flex flex-col gap-1">\n',
-    "    <div className={`mx-auto w-full flex ${IS_ADAPTIVE_LAYOUT ? 'h-full' : 'h-[calc(100vh-64px)]'}`}>\n"
+    '      <nav className="w-56 shrink-0 border-e border-outline-soft overflow-y-auto pt-6 pb-app-chrome px-3 flex flex-col gap-1">\n',
     "      <nav\n"
     "        className={\n"
     "          stacked && detailShown\n"
     "            ? 'hidden'\n"
-    "            : `${stacked ? 'w-full' : 'w-56 shrink-0 border-e border-chrome-neutral-800'} overflow-y-auto py-6 px-3 flex flex-col gap-1`\n"
+    "            : `${stacked ? 'w-full' : 'w-56 shrink-0 border-e border-chrome-neutral-800'} overflow-y-auto pt-6 pb-app-chrome px-3 flex flex-col gap-1`\n"
     "        }\n"
     "      >\n",
 )
@@ -244,11 +260,11 @@ replace(
 )
 replace(
     SL,
-    '      <div ref={paneRef} className="flex-1 overflow-y-auto py-6 ps-10 pe-4">\n'
+    '      <div ref={paneRef} className="flex-1 overflow-y-auto pt-6 pb-app-chrome ps-10 pe-4">\n'
     "        {searching ? <SettingsSearchResults results={results} onOpen={openResult} /> : children(activeTab)}\n",
     "      <div\n"
     "        ref={paneRef}\n"
-    "        className={`${stacked && !detailShown ? 'hidden' : 'flex-1'} overflow-y-auto py-6 ${stacked ? 'px-4' : 'ps-10 pe-4'}`}\n"
+    "        className={`${stacked && !detailShown ? 'hidden' : 'flex-1'} overflow-y-auto pt-6 pb-app-chrome ${stacked ? 'px-4' : 'ps-10 pe-4'}`}\n"
     "      >\n"
     "        {stacked && !searching && (\n"
     "          <button\n"

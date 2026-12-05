@@ -14,11 +14,15 @@ def replace_group(rel, edits, what):
     except OSError:
         print(f"ios-sheet-fade: SKIPPED {what}: {rel} not found")
         return
-    for old, _ in edits:
-        if text.count(old) != 1:
-            print(f"ios-sheet-fade: SKIPPED {what}: snippet not found once in {rel}:\n{old[:120]}")
-            return
+    plan = []
     for old, new in edits:
+        candidates = old if isinstance(old, tuple) else (old,)
+        hits = [c for c in candidates if text.count(c) == 1]
+        if not hits:
+            print(f"ios-sheet-fade: SKIPPED {what}: snippet not found once in {rel}:\n{candidates[0][:120]}")
+            return
+        plan.append((hits[0], new(hits[0]) if callable(new) else new))
+    for old, new in plan:
         text = text.replace(old, new)
     with open(rel, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
@@ -29,8 +33,12 @@ replace_group(
     "src/components/watch/WatchLayout.tsx",
     [
         (
-            '    <div className="min-h-screen bg-background pb-32 text-chrome-neutral-100">\n',
-            '    <div data-flow-watch-body className="min-h-screen bg-background pb-32 text-chrome-neutral-100">\n',
+            # Upstream's page wrapper has had `pb-32` and has dropped it, so both spellings are accepted.
+            (
+                '    <div className="min-h-screen bg-background pb-32 text-chrome-neutral-100">\n',
+                '    <div className="min-h-screen bg-background text-chrome-neutral-100">\n',
+            ),
+            lambda matched: matched.replace("<div ", "<div data-flow-watch-body ", 1),
         ),
     ],
     "watch page fade target",

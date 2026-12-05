@@ -16,21 +16,32 @@ If PageWrapper.tsx has changed so the line no longer matches, that part is skipp
 """
 
 PAGE = "src/components/layout/PageWrapper.tsx"
-OLD = '              : "flex-1 overflow-y-auto"\n'
-NEW = (
-    "              : IS_ADAPTIVE_LAYOUT\n"
-    '                ? "flex-1 overflow-y-auto overflow-x-hidden"\n'
-    '                : "flex-1 overflow-y-auto"\n'
-)
+# Upstream's scroller class is "flex-1 overflow-y-auto", plus "pb-app-chrome" since it started
+# clearing the bars docked at the bottom. Whichever is there is kept.
+SPELLINGS = ("flex-1 overflow-y-auto pb-app-chrome", "flex-1 overflow-y-auto")
+
+
+def line(classes):
+    return f'              : "{classes}"\n'
+
+
+def patched(classes):
+    return (
+        "              : IS_ADAPTIVE_LAYOUT\n"
+        f'                ? "{classes} overflow-x-hidden"\n'
+        f'                : "{classes}"\n'
+    )
+
 
 try:
     with open(PAGE, encoding="utf-8") as f:
         text = f.read()
-    if text.count(OLD) != 1 or "IS_ADAPTIVE_LAYOUT" not in text:
+    found = [c for c in SPELLINGS if text.count(line(c)) == 1]
+    if not found or "IS_ADAPTIVE_LAYOUT" not in text:
         print(f"ios-no-sideways-scroll: SKIPPED page scroller: snippet not found once in {PAGE}")
     else:
         with open(PAGE, "w", encoding="utf-8", newline="\n") as f:
-            f.write(text.replace(OLD, NEW))
+            f.write(text.replace(line(found[0]), patched(found[0])))
         print(f"patched {PAGE}")
 except OSError:
     print(f"ios-no-sideways-scroll: SKIPPED page scroller: {PAGE} not found")

@@ -42,7 +42,7 @@ import { ShortScrubber, ShortStats, ShortSubtitles } from "./ShortTimeViews";
 import { noteShortEnded, noteShortProgress } from "../../lib/shortViews";
 import { listenForShortsKeys } from "../../lib/shortsKeys";
 import { useVideoEq } from "../../lib/audio/useVideoEq";
-import { videoEqAvailable } from "../../lib/audio/mediaEqEngine";
+import { useVideoEqAvailable } from "../../lib/audio/useVideoEqAvailable";
 import { useEqActive } from "../../lib/audio/eq/useEqualizer";
 import { useEqStore } from "../../store/useEqStore";
 
@@ -187,6 +187,7 @@ export function ShortVideoSurface({
   const hasSeparateAudio = useDirect && !!audioUrl && audioUrl !== videoUrl;
   useVideoEq(videoRef, audioRef, hasSeparateAudio ? audioUrl : null, 1);
   const eqActive = useEqActive();
+  const eqAvailable = useVideoEqAvailable();
   const eqEditorHosted = useEqStore((s) => s.editorHosted);
   const openEqEditor = useEqStore((s) => s.setEditorOpen);
   const [likeBurst, setLikeBurst] = useState(false);
@@ -804,7 +805,7 @@ export function ShortVideoSurface({
                 <SettingsRow
                   icon={<SlidersHorizontal size={18} />}
                   label={getString("music_equalizer")}
-                  value={getString(!videoEqAvailable() ? "eq_state_unavailable" : eqActive ? "eq_state_on" : "eq_state_off")}
+                  value={getString(!eqAvailable ? "eq_state_unavailable" : eqActive ? "eq_state_on" : "eq_state_off")}
                   onClick={() => {
                     setSettingsOpen(false);
                     openEqEditor(true);

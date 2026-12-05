@@ -8,7 +8,7 @@ import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { usePlayerStore } from "../../store/usePlayerStore";
 
 const webAudio = vi.hoisted(() => ({ works: true }));
-vi.mock("./mediaEqEngine", () => ({ videoEqAvailable: () => webAudio.works, MediaEqEngine: class {} }));
+vi.mock("./useVideoEqAvailable", () => ({ useVideoEqAvailable: () => webAudio.works }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

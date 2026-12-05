@@ -69,7 +69,7 @@ async function freshEngine(linux = false) {
   vi.resetModules();
   vi.doMock("../platform", () => ({ IS_LINUX_RUNTIME: linux }));
   const module = await import("./mediaEqEngine");
-  return { engine: new module.MediaEqEngine(), available: module.videoEqAvailable };
+  return { engine: new module.MediaEqEngine(), available: module.videoEqAvailable, module };
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(2_000);
@@ -136,14 +136,20 @@ describe("MediaEqEngine", () => {
     expect(contexts).toHaveLength(0);
   });
 
-  it("falls back to plain playback when WebAudio returns silence", async () => {
+  it("falls back to plain playback once WebAudio returns silence three times in a row", async () => {
     probeSignal = 0;
     const { engine, available } = await freshEngine();
     const video = media<HTMLVideoElement>("video");
     engine.setElements([video, null]);
     engine.setEq(rock, true);
     await settle();
+    expect(contexts[0]!.sources).not.toContain(video);
+    expect(available()).toBe(true);
 
+    for (let i = 0; i < 2; i++) {
+      video.dispatchEvent(new Event("play"));
+      await settle();
+    }
     expect(contexts[0]!.sources).not.toContain(video);
     expect(available()).toBe(false);
   });
@@ -171,5 +177,69 @@ describe("MediaEqEngine", () => {
     engine.setEq(rock, true);
     await settle();
     expect(contexts[0]!.sources).not.toContain(video);
+  });
+  it("routes the video after a silent self-test when the next one works", async () => {
+    probeSignal = 0;
+    const { engine, available } = await freshEngine();
+    const video = media<HTMLVideoElement>("video");
+    engine.setElements([video, null]);
+    engine.setEq(rock, true);
+    await settle();
+    expect(contexts[0]!.sources).not.toContain(video);
+
+    probeSignal = 0.2;
+    video.dispatchEvent(new Event("play"));
+    await settle();
+    expect(contexts[0]!.sources).toContain(video);
+    expect(available()).toBe(true);
+  });
+
+  it("keeps the video routed when WebAudio refuses the separate audio element", async () => {
+    const { engine, available } = await freshEngine();
+    const video = media<HTMLVideoElement>("video");
+    const audio = media<HTMLAudioElement>("audio");
+    const create = FakeContext.prototype.createMediaElementSource;
+    vi.spyOn(FakeContext.prototype, "createMediaElementSource").mockImplementation(function (this: FakeContext, el) {
+      if (el === audio) throw new DOMException("already connected", "InvalidStateError");
+      return create.call(this, el);
+    });
+    engine.setElements([video, audio]);
+    engine.setBoost(1.5);
+    await settle();
+    expect(contexts[0]!.sources).toContain(video);
+    expect(contexts[0]!.sources).not.toContain(audio);
+    expect(available()).toBe(true);
+  });
+
+  it("comes back from Try again and tells its listeners", async () => {
+    probeSignal = 0;
+    const { engine, available, module } = await freshEngine();
+    const video = media<HTMLVideoElement>("video");
+    engine.setElements([video, null]);
+    engine.setBoost(2);
+    await settle();
+    for (let i = 0; i < 2; i++) {
+      video.dispatchEvent(new Event("play"));
+      await settle();
+    }
+    expect(available()).toBe(false);
+
+    const listener = vi.fn();
+    const stop = module.onVideoEqAvailabilityChange(listener);
+    probeSignal = 0.2;
+    const retried = module.retryVideoEq();
+    await settle();
+    await expect(retried).resolves.toBe(true);
+    expect(available()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(contexts[0]!.sources).toContain(video);
+    stop();
+  });
+
+  it("never comes back on WebKitGTK, even from Try again", async () => {
+    const { available, module } = await freshEngine(true);
+    await expect(module.retryVideoEq()).resolves.toBe(false);
+    expect(available()).toBe(false);
+    expect(contexts).toHaveLength(0);
   });
 });

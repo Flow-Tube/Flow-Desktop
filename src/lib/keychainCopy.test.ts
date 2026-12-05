@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { getString } from "./i18n/index";
-import { keychainCopy } from "./keychainCopy";
+import { keychainCopy, keychainPlatform } from "./keychainCopy";
 
 const body = (...args: Parameters<typeof keychainCopy>) => getString(keychainCopy(...args).body);
 
@@ -33,5 +33,13 @@ describe("keychainCopy", () => {
         body: "linked_keys_missing_body",
       });
     }
+  });
+
+  it("sends a Flatpak to the Secret portal, not to a keyring it can't reach", () => {
+    expect(body("unavailable", "flatpak")).toContain("Secret portal");
+    expect(body("locked", "flatpak")).toContain("Secret portal");
+    expect(body("unavailable", "flatpak")).not.toContain("KDE Wallet");
+    expect(keychainPlatform(true)).toBe("flatpak");
+    expect(keychainPlatform(false)).toBe(keychainPlatform());
   });
 });

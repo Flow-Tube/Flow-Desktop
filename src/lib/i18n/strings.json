@@ -3344,6 +3344,8 @@
   "linked_keychain_locked_linux": "Flow keeps this device's keys in your keychain, such as KDE Wallet or GNOME Keyring, which is locked or refused access. Unlock it, then try again.",
   "linked_keychain_unavailable": "Flow keeps this device's keys in the system keychain, and it could not be opened. Try again, and restart Flow if it keeps failing.",
   "linked_keychain_unavailable_linux": "Flow keeps this device's keys in a keychain that speaks the Secret Service, such as KDE Wallet or GNOME Keyring, and none answered. Start or install one, then try again.",
+  "linked_keychain_unavailable_flatpak": "In the Flatpak, Flow keeps this device's keys through the Secret portal, and nothing on your desktop answered it. Install a keyring that provides the portal, such as GNOME Keyring, then try again.",
+  "linked_keychain_locked_flatpak": "In the Flatpak, Flow keeps this device's keys through the Secret portal, and your keyring is locked or refused access. Unlock it, then try again.",
   "linked_keychain_failed": "The system keychain could not give Flow this device's keys. Try again, and restart Flow if it keeps failing.",
   "linked_keys_missing_title": "This device's keys are gone",
   "linked_keys_missing_body": "The keychain no longer has the keys this device syncs with, so it can't take part in its group. Stop syncing on this device, then link it again. Nothing on your other devices changes.",

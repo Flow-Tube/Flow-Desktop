@@ -21,7 +21,9 @@ finish-args:
   - --device=dri
   # tauri-plugin-notification talks to the notification daemon directly.
   - --talk-name=org.freedesktop.Notifications
-  # Sync device keys and scrobbling sign-ins live in the Secret Service keyring.
+  # Secrets go through the Secret portal, which needs no grant. This one only lets
+  # nightly testers' items move from the Secret Service on the first launch;
+  # remove it after 0.1.0-beta5.
   - --talk-name=org.freedesktop.secrets
   # Show in folder for downloads asks the file manager over D-Bus.
   - --talk-name=org.freedesktop.FileManager1

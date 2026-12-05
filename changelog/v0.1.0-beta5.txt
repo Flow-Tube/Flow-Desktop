@@ -7,6 +7,7 @@ ABOUT
 Flow Desktop is a privacy-first YouTube and YouTube Music client - no account, no ads, no analytics, no telemetry. It is the desktop companion to Flow for Android.
 
 LINUX
+- In the Flatpak, Sync and Last.fm keep their keys through the Secret portal, so they work without access to your keyring (#805). Keys from a keyring you granted before move over on the first launch.
 - Try faster graphics, in Settings > Appearance and in a one-time notice, restarts Flow on a faster graphics mode and goes back on its own if the window stays blank. Computers that 0.1.0-beta3 moved onto a slower mode get one try at the fast one (#660).
 - Settings > Appearance > Paint the page on the processor chooses where the page is drawn, also in the Flatpak. Try Processor if pictures go black or flicker while the text stays.
 - Settings > About names the graphics path in use and why, and the GPUs Flow can draw with. Its Device rows can be copied.

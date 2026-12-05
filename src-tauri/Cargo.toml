@@ -186,6 +186,9 @@ zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] 
 # tauri-plugin-deep-link 2.6.2 builds `ini::ParseOption` with only the fields rust-ini 0.21.1
 # has, so 0.21.3 breaks its Linux build. Drop this pin once deep-link ships a fix.
 [target.'cfg(target_os = "linux")'.dependencies]
+# Secrets in a Flatpak: the Secret portal's key unlocks a keyring file in the sandbox (security/portal_store.rs).
+# 0.6 keeps zbus at 5, the version the rest of the tree uses.
+oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_crypto"] }
 rust-ini = "=0.21.3"
 # The version wry uses, for the web-process-terminated signal (src/web_process.rs).
 webkit2gtk = { version = "=2.0.2", features = ["v2_20"] }
@@ -210,6 +213,8 @@ codegen-units = 16
 
 
 [dev-dependencies]
+# The portal store's file keyring, tested on every platform.
+oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_crypto"] }
 tokio = { version = "1", features = ["test-util"] }
 wiremock = "0.6"
 # In-process WebDAV server for the FLOW-SYNC/2 WebDAV store tests.

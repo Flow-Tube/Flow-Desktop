@@ -153,6 +153,11 @@ export function cleanupWatchedTitles(): Promise<number> {
   return invokeBackend("titles_download_cleanup_watched");
 }
 
+/** Adds files in the download folder the list doesn't have, from another install or an earlier build; returns how many. */
+export function findEarlierTitleDownloads(): Promise<number> {
+  return invokeBackend("titles_download_find_earlier");
+}
+
 export function openSavedTitle(mediaId: string): Promise<OpenedDownload> {
   return invokeBackend("titles_download_open", { mediaId });
 }

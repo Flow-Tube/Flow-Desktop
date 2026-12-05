@@ -6,8 +6,8 @@ import { usePreference } from "./usePreference";
 /** The Library page's shelves, each of which can be hidden. The ids are stored, so they must never be renamed. */
 export const LIBRARY_SECTIONS = [
   { id: "HISTORY", title: "library_history_label" },
-  { id: "TITLES_WATCHLIST", title: "library_titles_watchlist_label" },
   { id: "PLAYLISTS", title: "library_playlists_label" },
+  { id: "TITLES_WATCHLIST", title: "library_titles_watchlist_label" },
   { id: "ALBUMS", title: "albums_title" },
   { id: "SAVED_SHORTS", title: "library_saved_shorts_label" },
   { id: "WATCH_LATER", title: "library_watch_later_label" },

@@ -330,9 +330,6 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({ onPlay, onAddToQueue }
         </LibraryShelf>
       )}
 
-      {!hidden.has("TITLES_WATCHLIST") && <TitlesWatchlistShelf />}
-      {!hidden.has("TITLE_DOWNLOADS") && <TitleDownloadsShelf />}
-
       {!hidden.has("PLAYLISTS") && (
         <LibraryShelf
           title={getString("library_playlists_label")}
@@ -343,6 +340,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({ onPlay, onAddToQueue }
           <PlaylistShelfRow playlists={playlists} />
         </LibraryShelf>
       )}
+
+      {!hidden.has("TITLES_WATCHLIST") && <TitlesWatchlistShelf />}
 
       {!hidden.has("ALBUMS") && (
         <LibraryShelf
@@ -411,6 +410,8 @@ export const LibraryPage: React.FC<LibraryPageProps> = ({ onPlay, onAddToQueue }
           <MusicDownloadShelfRow songs={musicDownloads} />
         </LibraryShelf>
       )}
+
+      {!hidden.has("TITLE_DOWNLOADS") && <TitleDownloadsShelf />}
     </div>
   );
 };

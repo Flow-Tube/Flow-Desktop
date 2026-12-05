@@ -148,6 +148,7 @@ use commands::pip::{
     PipState, close_pip_window, focus_main_window, focus_pip_source_window, open_pip_window,
     pip_session, pip_window_ready, set_pip_always_on_top,
 };
+use commands::portable::{portable_info, portable_remove_traces, portable_reveal_folder};
 use commands::process::relaunch_app;
 use commands::profiles::{
     profiles_cancel_switch, profiles_create, profiles_delete, profiles_hold_link, profiles_list,
@@ -1108,6 +1109,9 @@ pub fn run() {
             clear_logs,
             logs_dir_path,
             reveal_logs_folder,
+            portable_info,
+            portable_reveal_folder,
+            portable_remove_traces,
             open_external,
             reset_visitor_identity,
             startup_render_ok,

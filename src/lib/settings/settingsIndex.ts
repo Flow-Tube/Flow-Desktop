@@ -397,6 +397,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_version" },
     { title: "about_changelog", summary: "about_changelog_summary", keywords: ["release notes", "what's new"] },
     { title: "about_notices", summary: "about_notices_summary", keywords: ["licence", "license", "open source", "third party"] },
+    { title: "settings_portable_folder", keywords: ["portable", "usb", "folder"] },
+    { title: "settings_portable_remove", summary: "settings_portable_remove_desc", keywords: ["portable", "credential manager", "clean up", "uninstall"] },
   ]),
   ...rows("extensions", [
     { title: "extensions_sponsor_block", summary: "extensions_sponsor_block_description", keywords: ["sponsor", "skip", "segments", "intro", "outro"] },

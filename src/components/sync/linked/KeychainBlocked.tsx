@@ -4,6 +4,7 @@ import { keychainCopy } from "../../../lib/keychainCopy";
 import { useLinkedDevicesStore } from "../../../store/useLinkedDevicesStore";
 import { Button } from "../../ui/Button";
 import { Card } from "./Card";
+import { ConfirmedAction } from "./ConfirmedAction";
 
 /** Shown while the keychain hasn't given this device's keys, with what to do about it on this system. */
 export function KeychainBlocked({ problem }: { problem: KeychainProblem }) {
@@ -11,9 +12,13 @@ export function KeychainBlocked({ problem }: { problem: KeychainProblem }) {
   const copy = keychainCopy(problem);
   return (
     <Card title={getString(copy.title)} subtitle={getString(copy.body)}>
-      <Button className="self-start" disabled={busy} onClick={() => void retryKeychain()}>
-        {getString("linked_retry")}
-      </Button>
+      {problem === "keysMissing" ? (
+        <ConfirmedAction action="forget" label={getString("linked_forget")} confirm={getString("linked_forget_confirm")} />
+      ) : (
+        <Button className="self-start" disabled={busy} onClick={() => void retryKeychain()}>
+          {getString("linked_retry")}
+        </Button>
+      )}
     </Card>
   );
 }

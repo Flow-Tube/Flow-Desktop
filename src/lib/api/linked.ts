@@ -36,6 +36,8 @@ export interface LinkedStatus {
   loginWaiting?: string[] | null;
   /** Why the keychain hasn't given this device's keys, if it hasn't. */
   keychain?: KeychainProblem | null;
+  /** Whether the keys go through the Secret portal, in a Flatpak. */
+  keychainSandboxed?: boolean;
   recoverySaved: boolean;
   /** Words the end of a restore had to make, to show once. */
   replacedWords?: string | null;

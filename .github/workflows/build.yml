@@ -346,7 +346,11 @@ jobs:
           }
 
           case "$RUNNER_OS" in
-            Windows) stage "$prefix-setup.exe" "$BUNDLE"/nsis/*-setup.exe ;;
+            Windows)
+              stage "$prefix-setup.exe" "$BUNDLE"/nsis/*-setup.exe
+              pwsh -NoProfile -File scripts/package-portable.ps1 \
+                -Binary "$BUNDLE/../flow.exe" -Destination "$prefix-portable.zip"
+              ;;
             macOS)
               stage "$prefix.dmg" "$BUNDLE"/dmg/*.dmg
               apps=("$BUNDLE"/macos/*.app)
@@ -551,7 +555,7 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           cd upload
-          for kind in windows-x64-setup.exe windows-arm64-setup.exe \
+          for kind in windows-x64-setup.exe windows-arm64-setup.exe windows-x64-portable.zip windows-arm64-portable.zip \
             macos-x64.dmg macos-arm64.dmg macos-x64.app.tar.gz macos-arm64.app.tar.gz \
             linux-x64.deb linux-x64.rpm linux-x64.AppImage linux-arm64.deb linux-arm64.rpm linux-arm64.AppImage; do
             matches=(Flow-Nightly_*_"$kind")
@@ -630,7 +634,7 @@ jobs:
 
           **Not for daily use.** Nightly builds can break. They install as **Flow Nightly**, keep their own data apart from Flow, and are replaced by every new build. For the stable app, use the [latest release](https://github.com/${GH_REPO}/releases/latest).
 
-          Pick the file for your system: \`-setup.exe\` for Windows, \`.dmg\` for macOS, \`.deb\`, \`.rpm\` or \`.AppImage\` for Linux. \`SHA256SUMS\` lists the checksum of every file.
+          Pick the file for your system: \`-setup.exe\` for Windows (\`-portable.zip\` to run it from a folder), \`.dmg\` for macOS, \`.deb\`, \`.rpm\` or \`.AppImage\` for Linux. \`SHA256SUMS\` lists the checksum of every file.
 
           <!-- nightly-run: ${RUN_NUMBER} -->
           EOF

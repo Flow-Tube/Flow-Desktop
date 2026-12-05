@@ -9,6 +9,7 @@ pub(crate) mod manager;
 pub mod media;
 pub mod nal;
 pub mod paths;
+pub(crate) mod recover;
 pub mod request;
 pub mod sidecar;
 pub mod subtitles;

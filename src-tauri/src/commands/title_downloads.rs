@@ -653,6 +653,29 @@ pub async fn titles_download_cleanup_watched(pool: State<'_, SqlitePool>) -> Com
     Ok(deleted)
 }
 
+/// Adds files in the download folder the list doesn't have (from another install or an earlier
+/// build); returns how many.
+#[tauri::command]
+pub async fn titles_download_find_earlier(
+    app: AppHandle,
+    pool: State<'_, SqlitePool>,
+) -> CommandResult<usize> {
+    use tauri::Manager;
+    let folder = crate::db::settings::get_setting(
+        crate::db::device::pool(&pool),
+        "titles_download_location",
+    )
+    .await?;
+    let videos = app
+        .path()
+        .video_dir()
+        .or_else(|_| app.path().download_dir())
+        .ok();
+    let root = paths::root(folder.as_deref(), videos).map_err(AppError::Validation)?;
+    let tmdb = crate::titles::tmdb::Tmdb::from_settings();
+    Ok(crate::media_ext::download::recover::run(&app, &tmdb, &pool, &root).await)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

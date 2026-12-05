@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { downloadedMusicCollectionPath } from "../lib/musicRoutes";
-import { Download as DownloadIcon, Loader2, ListChecks, Search, Trash2 } from "lucide-react";
+import { Download as DownloadIcon, FolderSearch, Loader2, ListChecks, Search, Trash2 } from "lucide-react";
 
 import type { VideoSummary } from "../types/video";
 import type { SongItem } from "../types/music";
@@ -342,6 +342,17 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
               </div>
             ) : (
               <div className="flex shrink-0 gap-2">
+                {!isEmpty ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={loading || recovery.running !== null}
+                    onClick={() => void recovery.findEarlier()}
+                  >
+                    {recovery.running !== null ? <Loader2 size={16} className="animate-spin" /> : <FolderSearch size={16} />}
+                    {getString(recovery.running !== null ? "downloads_find_earlier_running" : "downloads_find_earlier")}
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
                   variant="secondary"

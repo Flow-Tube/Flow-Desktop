@@ -94,6 +94,7 @@ setting	home_max_video_age	PROFILE	settings	Home preference
 setting	hide_seen_videos	PROFILE	settings	Home preference
 setting	notifications_enabled	PROFILE	settings	New-upload alerts
 setting	titles_enabled	PROFILE	settings	Movies & TV on; the episode and release reminders run only while it is
+setting	titles_download_location	DEVICE	settings	Movies & TV download folder on this machine; the scan for files the list lost reads it
 setting	notif_check_interval_minutes	PROFILE	settings	Android twin subscription_check_interval_minutes is per profile
 setting	notif_shorts_enabled	PROFILE	settings	Alerts for new Shorts
 setting	shorts_content_enabled	PROFILE	settings	Master Show Shorts switch, read when alerting

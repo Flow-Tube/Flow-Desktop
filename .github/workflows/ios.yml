@@ -79,6 +79,39 @@ jobs:
       - name: Generate iOS project
         run: pnpm tauri ios init --ci
 
+      - name: Put the Flow icon into the Xcode project
+        run: |
+          python3 - <<'PY'
+          # `tauri ios init` fills the project's AppIcon set with Tauri's stock icon and never reads
+          # src-tauri/icons/ios. Write every size the set asks for from Assets/ios-icon.png instead
+          # (1024px, opaque: iOS refuses transparent app icons).
+          import glob, json, os, sys
+          from PIL import Image
+
+          found = glob.glob('src-tauri/gen/apple/**/AppIcon.appiconset', recursive=True)
+          if len(found) != 1:
+              sys.exit(f'ios icon: expected one AppIcon.appiconset in the Xcode project, found {found}')
+          folder = found[0]
+          contents_path = os.path.join(folder, 'Contents.json')
+          with open(contents_path) as f:
+              contents = json.load(f)
+          source = Image.open('Assets/ios-icon.png').convert('RGB')
+
+          written = 0
+          for entry in contents.get('images', []):
+              base, scale = float(entry['size'].split('x')[0]), int(entry['scale'].rstrip('x'))
+              pixels = round(base * scale)
+              name = entry.get('filename') or f"AppIcon-{entry['size']}@{entry['scale']}-{entry['idiom']}.png"
+              entry['filename'] = name
+              source.resize((pixels, pixels), Image.Resampling.LANCZOS).save(os.path.join(folder, name), 'PNG')
+              written += 1
+          if written == 0:
+              sys.exit(f'ios icon: {contents_path} lists no images')
+          with open(contents_path, 'w') as f:
+              json.dump(contents, f, indent=2)
+          print(f'wrote {written} icon sizes into {folder}')
+          PY
+
       - name: Disable code signing in Xcode project
         run: |
           python3 - <<'PY'

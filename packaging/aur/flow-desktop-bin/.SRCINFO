@@ -1,6 +1,6 @@
 pkgbase = flow-desktop-bin
 	pkgdesc = Privacy-first YouTube and YouTube Music client, the desktop companion to Flow for Android (binary release)
-	pkgver = 0.1.0beta3
+	pkgver = 0.1.0beta4
 	pkgrel = 1
 	url = https://github.com/Flow-Tube/Flow-Desktop
 	arch = x86_64
@@ -27,9 +27,9 @@ pkgbase = flow-desktop-bin
 	conflicts = flow-desktop
 	options = !strip
 	options = !debug
-	source_x86_64 = flow-desktop-bin-0.1.0beta3-x86_64.deb::https://github.com/Flow-Tube/Flow-Desktop/releases/download/v0.1.0-beta3/Flow_0.1.0-beta3_linux_amd64.deb
-	sha256sums_x86_64 = 9590693b8c4862a0e55ec2d71a56b3685b8b27fc2cafcbd2cee7b2c64660dfcc
-	source_aarch64 = flow-desktop-bin-0.1.0beta3-aarch64.deb::https://github.com/Flow-Tube/Flow-Desktop/releases/download/v0.1.0-beta3/Flow_0.1.0-beta3_linux_arm64.deb
-	sha256sums_aarch64 = 8b50812b8b5102aefe0670cb0731dc4695e2823e92528cb36778e89caa059568
+	source_x86_64 = flow-desktop-bin-0.1.0beta4-x86_64.deb::https://github.com/Flow-Tube/Flow-Desktop/releases/download/v0.1.0-beta4/Flow_0.1.0-beta4_linux_amd64.deb
+	sha256sums_x86_64 = 8e939c2c247f48b24b94df106cafc8f0cdb91cd78bfa53636fbafcb0bb46f261
+	source_aarch64 = flow-desktop-bin-0.1.0beta4-aarch64.deb::https://github.com/Flow-Tube/Flow-Desktop/releases/download/v0.1.0-beta4/Flow_0.1.0-beta4_linux_arm64.deb
+	sha256sums_aarch64 = 3763eb4b599a2a4bd25a69d1873c90ce6901cfdf5150d0aca60f64a5476afc7f
 
 pkgname = flow-desktop-bin

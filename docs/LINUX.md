@@ -10,7 +10,7 @@ supported systems, see the [README](../README.md#downloads-and-supported-systems
 | Debian, Ubuntu, Linux Mint, Pop!_OS | `.deb` | `sudo apt install ./Flow_*.deb` |
 | Fedora, RHEL and its rebuilds | `.rpm` | `sudo dnf install ./Flow_*.rpm` |
 | openSUSE | `.rpm` | `sudo zypper install ./Flow_*.rpm` |
-| Arch, Manjaro, EndeavourOS | AUR | `flow-desktop-bin` (prebuilt) or `flow-desktop` (built from source) |
+| Arch, Manjaro, EndeavourOS | PKGBUILD from this repository (not on the AUR yet) | See [Arch Linux](#arch-linux) |
 | Any distribution with Flatpak, including immutable ones (Fedora Silverblue, SteamOS) | Flatpak from [FlatPark](https://flatpark.org/apps/io.github.aedev.flow.desktop/) | `flatpak remote-add --if-not-exists flatpark https://dl.flatpark.org/flatpark.flatpakrepo`, then `flatpak install flatpark io.github.aedev.flow.desktop` |
 | Anything else | AppImage | Make it executable and run it |
 
@@ -25,6 +25,23 @@ GNOME runtime with its codecs, and updates through `flatpak update` (Flow's
 own updater stays off there). It follows the latest release, betas included,
 keeps its data inside its sandbox, and has no access to your files. Flow's own
 Flatpak is still in testing in the nightly builds.
+
+### Arch Linux
+
+Flow isn't on the AUR yet: the AUR isn't taking new accounts right now,
+and Flow's packages go up as soon as it can. Until then, build them from the
+PKGBUILDs in this repository, which follow the latest release:
+
+```sh
+git clone --depth 1 https://github.com/Flow-Tube/Flow-Desktop.git
+cd Flow-Desktop/packaging/aur/flow-desktop-bin
+makepkg -si
+```
+
+`flow-desktop-bin` repackages the release `.deb` for x86_64 and aarch64.
+Use `flow-desktop` instead to build the release from source, or
+`flow-desktop-git` for the latest `main`. Pull and run `makepkg -si` again to
+update; Flow's own updater stays off in these packages.
 
 ### Stable, Beta and Nightly
 

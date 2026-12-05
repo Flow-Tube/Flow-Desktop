@@ -90,6 +90,7 @@ KEYBOARD AND GESTURES
 - Keyboard shortcuts work with Arabic, Russian, Greek and other non-Latin keyboard layouts.
 
 BACKUPS AND IMPORT
+- Reset this profile, in Settings > Data & Backup and in the profile's menu in Settings > Profiles, erases everything the profile keeps and restarts Flow into setup (#865). Downloads, other profiles and the settings every profile shares stay, and the dialog offers a backup first.
 - Fixed Flow closing while it read a Google Takeout export with folder names in Russian, Chinese and other non-Latin languages (#661).
 
 SYNC

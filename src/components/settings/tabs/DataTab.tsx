@@ -9,6 +9,7 @@ import { saveBackupFile } from '../../../lib/backup/exportFile';
 import type { BackupFileKind } from '../../../lib/api/backup';
 import { getPlural, getString } from '../../../lib/i18n/index';
 import { AutoBackupGroup } from './AutoBackupGroup';
+import { ResetProfileItem } from './ResetProfileItem';
 import { getSetting, resetAppData, getWatchHistory } from '../../../lib/api/db';
 import { confirmAction } from '../../../lib/dialogs';
 import { leaveGroupFirst } from '../../../lib/linked/leaveFirst';
@@ -96,6 +97,7 @@ export function DataTab() {
         <SettingItem title={getString('settings_clear_cache')} description={getString('settings_clear_cache_desc')}>
           <Button variant="destructive" size="sm" onClick={handleClearData} disabled={clearing}><Trash2 size={14} />{clearing ? getString('settings_clearing') : getString('clear')}</Button>
         </SettingItem>
+        <ResetProfileItem />
       </SettingsGroup>
     </div>
   );

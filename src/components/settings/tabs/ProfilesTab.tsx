@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { Loader2, MoreVertical, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { MediaMenu } from "../../ui/MediaMenu";
@@ -18,6 +18,7 @@ import { profileErrorMessage } from "../../../lib/profiles/profileErrors";
 import { useProfilesStore } from "../../../store/useProfilesStore";
 import { useUiStore } from "../../../store/useUiStore";
 import { alignToEnd } from "../../../lib/direction";
+import { askToResetProfile } from "../../../lib/profiles/resetProfile";
 
 type Editing = { profile?: Profile } | null;
 
@@ -89,6 +90,9 @@ function ProfileRow({ profile, onEdit }: { profile: Profile; onEdit: (profile: P
           onClose={() => setMenu(null)}
           actions={[
             { id: "edit", label: getString("profiles_edit"), icon: <Pencil size={18} />, group: "library", onSelect: () => onEdit(profile) },
+            ...(isActive
+              ? [{ id: "reset", label: getString("settings_reset_profile"), icon: <RotateCcw size={18} />, group: "library" as const, danger: true, onSelect: () => void askToResetProfile() }]
+              : []),
             ...(isActive || isDefault
               ? []
               : [{ id: "delete", label: getString("profiles_delete"), icon: <Trash2 size={18} />, group: "library" as const, danger: true, onSelect: onDelete }]),

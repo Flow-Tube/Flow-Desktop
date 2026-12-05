@@ -723,6 +723,7 @@
   "quality_auto": "Automatisch",
   "queue_added_label": "Zur Warteschlange hinzugefügt",
   "queue_now_playing": "Jetzt spielen",
+  "queue_remove_from_playlist": "Aus der Playlist entfernen",
   "queue_title": "Warteschlange",
   "recap_active_days": "Tage aktiv",
   "recap_blocked": "Gesperrt",

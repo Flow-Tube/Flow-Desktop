@@ -801,6 +801,7 @@
   "quality_auto": "自動",
   "queue_added_label": "キューに追加されました",
   "queue_now_playing": "プレイ中",
+  "queue_remove_from_playlist": "再生リストから削除",
   "queue_title": "列",
   "recap_active_days": "アクティブな日",
   "recap_blocked": "ブロックされました",

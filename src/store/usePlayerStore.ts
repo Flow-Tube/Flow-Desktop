@@ -123,6 +123,8 @@ export interface PlayerState {
   queueAdvanceVideoId: string | null;
   /** Videos added with Add to queue during a playlist: they play next and are never saved to it. */
   manualQueueIds: Set<string>;
+  /** The playing video, taken out of its playlist: it leaves the queue once playback moves on. */
+  leavingQueueId: string | null;
   playMode: PlayMode;
   currentTime: number;
   duration: number;
@@ -184,6 +186,8 @@ export interface PlayerState {
   /** Puts the video right after the current one, moving it there if it is already queued. */
   playVideoNext: (video: VideoSummary) => QueueAddResult;
   removeFromQueue: (index: number) => void;
+  /** Follows a video out of the playlist the queue plays: the playing one stays until playback moves on. */
+  detachFromPlaylist: (videoId: string) => void;
   /** Puts a removed video back at its old place, for Undo. */
   restoreQueueItem: (video: VideoSummary, index: number) => void;
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
@@ -265,6 +269,26 @@ export type VideoFit = "fit" | "fill" | "zoom";
 
 export type FullscreenPanel = "chapters" | "queue" | "chat" | "comments";
 
+/**
+ * The queue and index for moving to `index`: a video taken out of its playlist while it played
+ * leaves the queue now, unless it is the one being played again.
+ */
+function leaveFor(
+  state: Pick<PlayerState, "queue" | "leavingQueueId" | "unshuffledQueue">,
+  index: number,
+): Pick<PlayerState, "currentIndex" | "leavingQueueId"> & Partial<Pick<PlayerState, "queue" | "unshuffledQueue">> {
+  const { queue, leavingQueueId, unshuffledQueue } = state;
+  const at = leavingQueueId ? queue.findIndex((item) => item.id === leavingQueueId) : -1;
+  if (at < 0) return { currentIndex: index, leavingQueueId: null };
+  if (at === index) return { currentIndex: index, leavingQueueId };
+  return {
+    queue: queue.filter((_, i) => i !== at),
+    unshuffledQueue: unshuffledQueue?.filter((item) => item.id !== leavingQueueId) ?? null,
+    currentIndex: at < index ? index - 1 : index,
+    leavingQueueId: null,
+  };
+}
+
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentVideo: null,
   isPlaying: false,
@@ -280,6 +304,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   unshuffledQueue: null,
   queueAdvanceVideoId: null,
   manualQueueIds: new Set<string>(),
+  leavingQueueId: null,
   playMode: "video",
   currentTime: 0,
   duration: 0,
@@ -377,6 +402,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       currentIndex: Math.max(0, at),
       playlistContext: null,
       manualQueueIds: new Set<string>(),
+      leavingQueueId: null,
       unshuffledQueue: isShuffle ? queue : null,
     });
   },
@@ -402,6 +428,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       isShuffle: unshuffledQueue !== null,
       unshuffledQueue: unshuffledQueue && appendUniqueVideos([], unshuffledQueue),
       manualQueueIds: new Set<string>(),
+      leavingQueueId: null,
       currentVideo: nextVideo,
       isPlaying: queue.length > 0,
       videoPlayerMode: "watch",
@@ -519,9 +546,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     });
   },
 
-  restoreQueueItem: (video, index) => {
+  detachFromPlaylist: (videoId) => {
     const { queue, currentIndex } = get();
-    if (queue.some((item) => item.id === video.id)) return;
+    const index = queue.findIndex((item) => item.id === videoId);
+    if (index < 0) return;
+    if (index === currentIndex) set({ leavingQueueId: videoId });
+    else get().removeFromQueue(index);
+  },
+
+  restoreQueueItem: (video, index) => {
+    const { queue, currentIndex, leavingQueueId } = get();
+    if (queue.some((item) => item.id === video.id)) {
+      if (leavingQueueId === video.id) set({ leavingQueueId: null });
+      return;
+    }
     const at = Math.max(0, Math.min(index, queue.length));
     set({
       queue: [...queue.slice(0, at), video, ...queue.slice(at)],
@@ -559,7 +597,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const item = get().queue[index];
     if (!item) return;
     set({
-      currentIndex: index,
+      ...leaveFor(get(), index),
       currentVideo: item,
       queueAdvanceVideoId: null,
       isPlaying: true,
@@ -635,7 +673,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const prevItem = queue[prevIndex];
       if (prevItem) {
         set({
-          currentIndex: prevIndex,
+          ...leaveFor(get(), prevIndex),
           currentVideo: prevItem,
           queueAdvanceVideoId: prevItem.id,
           isPlaying: true,
@@ -650,7 +688,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const lastItem = queue[lastIndex];
       if (lastItem) {
         set({
-          currentIndex: lastIndex,
+          ...leaveFor(get(), lastIndex),
           currentVideo: lastItem,
           queueAdvanceVideoId: lastItem.id,
           isPlaying: true,
@@ -736,6 +774,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     isShuffle: false,
     unshuffledQueue: null,
     manualQueueIds: new Set<string>(),
+    leavingQueueId: null,
     currentVideo: null,
     isPlaying: false,
     currentTime: 0,

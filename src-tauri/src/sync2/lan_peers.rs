@@ -168,6 +168,23 @@ pub async fn save_addresses(app: &AppHandle, pool: &SqlitePool, saved: &mut Addr
     }
 }
 
+async fn saved_port(pool: &SqlitePool) -> Option<u16> {
+    get_setting(pool, PORT)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|port| port.parse::<u16>().ok())
+}
+
+/// The port Linked devices listens on, or before its service started (no group yet), the one
+/// [`listen`] tries first.
+pub async fn linked_port(pool: &SqlitePool) -> u16 {
+    match service_port() {
+        Some(port) => port,
+        None => saved_port(pool).await.unwrap_or(LINKED_PORT),
+    }
+}
+
 /// The first of `ports` that binds, or any free port.
 async fn bind_first_free(ports: impl IntoIterator<Item = u16>) -> std::io::Result<TcpListener> {
     for port in ports {
@@ -181,11 +198,7 @@ async fn bind_first_free(ports: impl IntoIterator<Item = u16>) -> std::io::Resul
 /// Listens on the port used last when it is free, so members that kept it still reach this device,
 /// then on [`LINKED_PORT`], then on any free port.
 pub async fn listen(pool: &SqlitePool) -> std::io::Result<TcpListener> {
-    let last = get_setting(pool, PORT)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|port| port.parse::<u16>().ok());
+    let last = saved_port(pool).await;
     let listener = bind_first_free(last.into_iter().chain([LINKED_PORT])).await?;
     let port = listener.local_addr()?.port();
     SERVICE_PORT.store(port, Ordering::Relaxed);

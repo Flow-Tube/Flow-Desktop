@@ -15,8 +15,11 @@ export interface RecoveryNotice {
   atMs: number;
 }
 
-/** Why the keychain didn't answer: a read waits for access, it is locked, none is running, or it failed. */
-export type KeychainProblem = "waiting" | "locked" | "unavailable" | "failed";
+/**
+ * Why the keychain didn't answer: a read waits for access, it is locked, none is running, it failed,
+ * or it no longer holds the keys of a device that is in a group.
+ */
+export type KeychainProblem = "waiting" | "locked" | "unavailable" | "failed" | "keysMissing";
 
 export interface LinkedStatus {
   /** The group this device is in: on a Flow server, in a WebDAV folder, or on its devices on the network. */

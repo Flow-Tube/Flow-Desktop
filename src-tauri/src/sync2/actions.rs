@@ -81,8 +81,9 @@ pub async fn local(app: &AppHandle) -> Result<Local> {
         name: ledger::device_name(&pool).await?,
         platform: std::env::consts::OS.to_owned(),
     };
+    let linked = load_group(&pool).await?.is_some();
     Ok(Local {
-        device: DEVICE_KEYS.get().await?,
+        device: DEVICE_KEYS.get(linked).await?,
         data: app.state::<SqlitePool>().inner().clone(),
         running_profile,
         default_profile,

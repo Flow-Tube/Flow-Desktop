@@ -37,6 +37,23 @@
 - SponsorBlock, DeArrow, Return YouTube Dislike, and Discord Rich Presence integrations.
 - Imports from Flow backups, Google Takeout, NewPipe, LibreTube, FreeTube, and OPML.
 
+### Movies & TV
+
+An optional section, off until you turn it on in Settings, for browsing and tracking movies, shows, and anime with data from TMDB and AniList.
+
+- **Browse:** a home carousel with trending, genre, world cinema, streaming service, studio, franchise, and anime rows; filterable See all lists; search across movies, shows, anime, and people.
+- **Title pages:** cast, trailers that never touch your YouTube history, where to watch in your country, credits scene notes, an episode ratings grid, and a custom poster picker.
+- **People, studios, and collections:** filmography timelines, studio and network pages, collections in release order, and AniList anime watch order, each counting how much you've finished.
+- **Anime extras:** a seasonal chart and filler and recap badges with a Hide filler setting.
+- **Tracking:** statuses, half-star ratings, notes, rewatches, episode ratings, bulk marking with Undo, custom and dynamic lists, Pick for me, and a dated diary.
+- **What's next:** Continue watching, Up next, a month, week, and agenda calendar with .ics export, and new episode or release reminders.
+- **Recap:** time watched, top genres, actors, directors, and studios, your busiest days, and your ratings next to TMDB's.
+- **Import and export:** Letterboxd, IMDb, Trakt, Simkl, and MyAnimeList imports with Undo; exports as a Flow file, a Letterboxd CSV, or a spreadsheet.
+- **Your choices:** spoiler blur, hiding watched titles or episodes, an adult titles switch, and a maximum age rating.
+- **Sources:** Stremio add-on support, managed on the Extensions page.
+
+Everything stays on your computer and goes into backups. None of it is synced, and nothing is tracked online.
+
 ### FlowNeuro
 
 FlowNeuro is Flow's native local recommendation engine. It learns from watches, skips, likes, dislikes, searches, topic preferences, and creator affinity, and ranks content on your device without sending a recommendation profile to a Flow server.

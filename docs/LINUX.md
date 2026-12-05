@@ -258,6 +258,26 @@ firewalld command; run the one for yours.
 Both devices must be on the same network, and a VPN can block the
 connection.
 
+### Where Sync keeps its keys
+
+Each linked device has keys that prove it belongs to its group. Flow keeps
+them, with the WebDAV login and your Last.fm sign-in, in your keyring:
+
+- The `.deb`, `.rpm`, AUR packages and the AppImage use the Secret Service,
+  which KDE Wallet and GNOME Keyring provide.
+- The Flatpak uses the Secret portal instead, so it needs no access to your
+  keyring and never sees other apps' passwords. The portal gives Flow a key of
+  its own, which unlocks a keyring file inside the Flatpak's data folder
+  (`~/.var/app/<app id>/data/keyrings`). Your desktop needs a keyring that
+  provides the portal, such as GNOME Keyring. If you granted the Flatpak
+  access to the Secret Service before
+  (`flatpak override --talk-name=org.freedesktop.secrets`), Flow moves its
+  items from there on the first launch, and you can remove the override
+  afterwards.
+
+Removing the Flatpak with its data removes the keys too. Link the device again
+after reinstalling.
+
 ## Media keys
 
 **Settings > Keyboard Shortcuts > Global media keys** makes your keyboard's

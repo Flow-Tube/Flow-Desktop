@@ -2061,6 +2061,7 @@
   "queue_now_playing": "Şu anda oynatılıyor",
   "queue_play_item": "%s öğesini oynat",
   "queue_playlist_position": "%s / %s",
+  "queue_remove_from_playlist": "Oynatma Listesinden Çıkar",
   "queue_repeat_all": "Kuyruğu tekrarla",
   "queue_repeat_off": "Tekrarlama kapalı",
   "queue_repeat_one": "Tek parçayı tekrarla",

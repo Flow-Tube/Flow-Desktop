@@ -809,6 +809,7 @@
   "quality_auto": "自动",
   "queue_added_label": "已添加至队列",
   "queue_now_playing": "正在播放",
+  "queue_remove_from_playlist": "从播放列表中删除",
   "queue_title": "队列",
   "recap_active_days": "活跃天数",
   "recap_blocked": "被阻止",

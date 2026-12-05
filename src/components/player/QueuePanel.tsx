@@ -54,11 +54,13 @@ interface QueueRowProps {
   index: number;
   isCurrent: boolean;
   isManual: boolean;
+  /** The playing row can only leave its playlist, not the queue. */
+  canRemove: boolean;
   onPlay: (index: number) => void;
   onRemove: (index: number) => void;
 }
 
-function QueueRow({ video, index, isCurrent, isManual, onPlay, onRemove }: QueueRowProps) {
+function QueueRow({ video, index, isCurrent, isManual, canRemove, onPlay, onRemove }: QueueRowProps) {
   const toSrc = useProxyImageSrc();
   const {
     attributes,
@@ -140,9 +142,9 @@ function QueueRow({ video, index, isCurrent, isManual, onPlay, onRemove }: Queue
 
       <button
         type="button"
-        title={getString("remove")}
-        aria-label={getString("remove")}
-        disabled={isCurrent}
+        title={getString(isCurrent ? "queue_remove_from_playlist" : "remove")}
+        aria-label={getString(isCurrent ? "queue_remove_from_playlist" : "remove")}
+        disabled={!canRemove}
         onClick={() => onRemove(index)}
         className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-chrome-neutral-500 transition-colors hover:bg-chrome-red-950/30 hover:text-chrome-red-400 disabled:opacity-25"
       >
@@ -163,6 +165,8 @@ export function QueuePanel() {
   const setIsQueuePanelOpen = usePlayerStore((state) => state.setIsQueuePanelOpen);
   const playQueueItem = usePlayerStore((state) => state.playQueueItem);
   const removeFromQueue = usePlayerStore((state) => state.removeFromQueue);
+  const detachFromPlaylist = usePlayerStore((state) => state.detachFromPlaylist);
+  const leavingQueueId = usePlayerStore((state) => state.leavingQueueId);
   const moveQueueItem = usePlayerStore((state) => state.moveQueueItem);
   const clearUpcoming = usePlayerStore((state) => state.clearUpcoming);
   const cycleRepeatMode = usePlayerStore((state) => state.cycleRepeatMode);
@@ -170,8 +174,9 @@ export function QueuePanel() {
 
   const upcomingCount = Math.max(0, queue.length - currentIndex - 1);
 
-  // Hand-added items sit in the queue but aren't part of the playlist.
-  const isPlaylistItem = (item: VideoSummary) => !manualQueueIds.has(item.id);
+  // Hand-added items sit in the queue but aren't part of the playlist, nor is a playing one taken out of it.
+  const isPlaylistItem = (item: VideoSummary) => !manualQueueIds.has(item.id) && item.id !== leavingQueueId;
+  const leavesPlaylist = (item: VideoSummary) => Boolean(playlistContext?.editable) && isPlaylistItem(item);
   const playlistPosition = queue.slice(0, currentIndex + 1).filter(isPlaylistItem).length;
   const playlistLength = queue.filter(isPlaylistItem).length;
 
@@ -199,10 +204,16 @@ export function QueuePanel() {
 
   const handleRemove = (index: number) => {
     const removed = queue[index];
-    removeFromQueue(index);
-    if (removed && playlistContext?.editable && isPlaylistItem(removed)) {
-      void removeVideoFromQueuePlaylist(playlistContext, removed, index);
+    if (!removed) return;
+    const fromPlaylist = playlistContext && leavesPlaylist(removed) ? playlistContext : null;
+    // The playing video keeps playing: it only leaves its playlist, and the queue once playback moves on.
+    if (index === currentIndex) {
+      if (!fromPlaylist) return;
+      detachFromPlaylist(removed.id);
+    } else {
+      removeFromQueue(index);
     }
+    if (fromPlaylist) void removeVideoFromQueuePlaylist(fromPlaylist, removed, index);
   };
 
   return (
@@ -308,6 +319,7 @@ export function QueuePanel() {
                     index={index}
                     isCurrent={index === currentIndex}
                     isManual={manualQueueIds.has(video.id)}
+                    canRemove={index !== currentIndex || leavesPlaylist(video)}
                     onPlay={playQueueItem}
                     onRemove={handleRemove}
                   />

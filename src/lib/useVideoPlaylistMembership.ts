@@ -8,6 +8,7 @@ import {
   type StoredPlaylist,
 } from "./playlistLibrary";
 import { playlistsHolding, savablePlaylists, setVideoInPlaylist } from "./playlistMembership";
+import { followPlaylistRemoval } from "./queuePlaylistEdits";
 import { showSaveFailedToast, type SaveDestination } from "./saveToast";
 import { noteVideoSaved } from "./videoSaved";
 import type { VideoSummary } from "../types/video";
@@ -85,6 +86,7 @@ export function useVideoPlaylistMembership(video: VideoSummary | null) {
     try {
       await setVideoInPlaylist(playlist.id, video, saved);
       if (saved) noteVideoSaved(video);
+      else followPlaylistRemoval(playlist.id, video.id);
       // Read back before dropping the pending state, so the row never shows the old library.
       settle(await loadStoredPlaylists().catch(() => undefined));
     } catch (error) {

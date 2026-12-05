@@ -869,6 +869,7 @@
   "queue_view_playlist": "View playlist",
   "reorder_item": "Reorder %s",
   "queue_added_label": "Added to queue",
+  "queue_remove_from_playlist": "Remove from playlist",
   "queue_clear_upcoming": "Clear upcoming",
   "queue_empty": "Queue is empty",
   "queue_empty_body": "Add videos from any video card menu.",

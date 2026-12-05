@@ -823,6 +823,7 @@
   "quality_auto": "تلقائي",
   "queue_added_label": "تمت إضافته إلى قائمة الانتظار",
   "queue_now_playing": "يُشغّل الآن",
+  "queue_remove_from_playlist": "إزالة من قائمة التشغيل",
   "queue_title": "قائمة التشغيل",
   "recap_active_days": "أيام النشاط",
   "recap_blocked": "محظور",

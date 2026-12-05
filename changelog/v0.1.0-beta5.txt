@@ -72,7 +72,7 @@ COMMENTS
 - Long comments stop at four lines with Read more, more comments load as you scroll, Timed opens much faster, and post comments can be sorted.
 
 LIBRARY AND PLAYLISTS
-- The Save menu shows which playlists hold the video, and choosing one again takes it out, as on Flow for Android (#868).
+- The Save menu shows which playlists hold the video, and choosing one again takes it out, as on Flow for Android (#868). The remove button on the playing video in the queue takes it out of its playlist too.
 
 MUSIC
 - Songs start sooner, most of all on Linux, where AAC songs now play too (#806).

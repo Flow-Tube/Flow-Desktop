@@ -53,3 +53,13 @@ export async function removeVideoFromQueuePlaylist(
     });
   }
 }
+
+/**
+ * Keeps the queue in step when a video is taken out of the playlist it plays from elsewhere, as
+ * the Save sheet does: an upcoming video goes, and the playing one leaves once playback moves on.
+ */
+export function followPlaylistRemoval(playlistId: string, videoId: string): void {
+  const player = usePlayerStore.getState();
+  if (player.playlistContext?.id !== playlistId || player.manualQueueIds.has(videoId)) return;
+  player.detachFromPlaylist(videoId);
+}

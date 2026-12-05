@@ -140,6 +140,19 @@
 }
 
 /*
+  The watch page's side column, sticky beside the player: the page pane's height (the window less
+  the title bar and the 3.5rem top bar) less the page's 1.5rem top padding and the pane's end
+  padding (`pb-app-chrome`). With tabs it is exactly this tall, so a page that fits never scrolls (#867).
+*/
+@utility h-watch-side {
+  height: calc(100vh - var(--app-titlebar-height, 0px) - 6.5rem - var(--app-bottom-inset, 0px));
+}
+
+@utility max-h-watch-side {
+  max-height: calc(100vh - var(--app-titlebar-height, 0px) - 6.5rem - var(--app-bottom-inset, 0px));
+}
+
+/*
   The end of a scrolling area clears the bars docked at the bottom of the window (#794). Scroll
   padding keeps a row focused by keyboard clear of them as well. See src/lib/bottomChrome.ts.
 */

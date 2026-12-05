@@ -1,6 +1,6 @@
 pkgbase = flow-desktop
 	pkgdesc = Privacy-first YouTube and YouTube Music client, the desktop companion to Flow for Android
-	pkgver = 0.1.0beta3
+	pkgver = 0.1.0beta4
 	pkgrel = 1
 	url = https://github.com/Flow-Tube/Flow-Desktop
 	arch = x86_64
@@ -28,7 +28,7 @@ pkgbase = flow-desktop
 	optdepends = libayatana-appindicator: music controls in the system tray
 	conflicts = flow-desktop-bin
 	options = !debug
-	source = flow-desktop-0.1.0beta3.tar.gz::https://github.com/Flow-Tube/Flow-Desktop/archive/refs/tags/v0.1.0-beta3.tar.gz
-	sha256sums = 96bf1ee079042b181102f8f32a866aef6546d99d03cbb49850abb50f376f431a
+	source = flow-desktop-0.1.0beta4.tar.gz::https://github.com/Flow-Tube/Flow-Desktop/archive/refs/tags/v0.1.0-beta4.tar.gz
+	sha256sums = f4385f38840db570d19c863d1e1f2f9dba7ad8138e3cc9a0fedc992fc34f874e
 
 pkgname = flow-desktop

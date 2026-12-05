@@ -15,6 +15,13 @@ export interface ConfirmRequest {
   item?: ConfirmItem;
   confirmLabel?: string;
   destructive?: boolean;
+  /** A third button at the start of the row that does something without answering, such as a backup. */
+  sideAction?: ConfirmSideAction;
+}
+
+export interface ConfirmSideAction {
+  label: string;
+  onSelect: () => void;
 }
 
 interface PendingConfirm extends ConfirmRequest {

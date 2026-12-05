@@ -390,6 +390,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_export_history", summary: "settings_export_history_desc", keywords: ["takeout", "libretube"] },
     { title: "settings_export_newpipe", summary: "settings_export_newpipe_desc", keywords: ["subscriptions"] },
     { title: "settings_clear_cache", summary: "settings_clear_cache_desc", keywords: ["reset", "delete"] },
+    { title: "settings_reset_profile", summary: "settings_reset_profile_desc", keywords: ["factory reset", "start over", "erase", "wipe"] },
   ]),
   ...rows("about", [
     { title: "settings_auto_update", summary: "settings_auto_update_desc" },

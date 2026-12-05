@@ -1511,4 +1511,18 @@ replace(
     "    if (!video || !document.pictureInPictureEnabled) return;\n",
 )
 
+# 22. A tap on the video has to reach the video once the controls have faded. Upstream wraps the bottom controls
+#     (title, pills, seek bar) in a box that stays interactive and swallows clicks even when everything in it is
+#     invisible. With a mouse that is harmless, since moving it shows the controls again; on a touchscreen the
+#     box covers a band of about 125pt across the bottom of fullscreen, where the seek bar was and where a
+#     finger goes to bring it back, and a tap there did nothing. While the controls are hidden the box now lets
+#     touches through to the video, whose tap shows them.
+replace(
+    PLAYER_FILE,
+    '          className="pointer-events-auto"\n'
+    "          onClick={(event) => event.stopPropagation()}\n",
+    '          className={IS_MOBILE_RUNTIME && !shouldShowControls ? "pointer-events-none" : "pointer-events-auto"}\n'
+    "          onClick={(event) => event.stopPropagation()}\n",
+)
+
 print("ios-ui: done")

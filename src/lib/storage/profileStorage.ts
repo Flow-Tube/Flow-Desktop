@@ -4,9 +4,39 @@
 
 export type StorageScope = "profile" | "device";
 
+/**
+ * Every key kept for the whole install rather than for one profile. Device keys are bare in
+ * every profile, so a reset of Default can only tell them from its own keys by this list; the
+ * "device" scope takes no other key.
+ */
+export const DEVICE_STORAGE_KEYS = [
+  "dash_measured_speed_kbps",
+  "video_decode_failures",
+  "flow_graphics_notice_seen",
+  "flow_animated_artwork_v2",
+  "flow_animated_artwork",
+  "flow.titles.bandwidthBps",
+  "flow_switching_to",
+  "flow_app_language",
+  "flow_reset_done",
+] as const;
+export type DeviceStorageKey = (typeof DEVICE_STORAGE_KEYS)[number];
+
 interface ActiveProfileInfo {
   id: string;
   isDefault: boolean;
+  /** Set on the first start after this profile was reset. */
+  resetToken?: string;
+}
+
+interface ScopedStorage {
+  getItem(key: string, scope?: "profile"): string | null;
+  getItem(key: DeviceStorageKey, scope: "device"): string | null;
+  setItem(key: string, value: string, scope?: "profile"): void;
+  setItem(key: DeviceStorageKey, value: string, scope: "device"): void;
+  removeItem(key: string, scope?: "profile"): void;
+  removeItem(key: DeviceStorageKey, scope: "device"): void;
+  keys(): string[];
 }
 
 declare global {
@@ -30,7 +60,7 @@ export function storageKey(key: string, scope: StorageScope = "profile"): string
 }
 
 // Same throwing behaviour as localStorage, so callers keep their own error handling.
-export const profileStorage = {
+export const profileStorage: ScopedStorage = {
   getItem(key: string, scope?: StorageScope): string | null {
     return window.localStorage.getItem(storageKey(key, scope));
   },

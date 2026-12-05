@@ -837,6 +837,17 @@ pub async fn remove_files(record: &TitleDownload) {
     }
 }
 
+/// The folder the default downloads root sits in: a portable copy's own `Downloads`, else the
+/// videos folder.
+pub fn videos_folder(app: &AppHandle) -> Option<PathBuf> {
+    crate::portable::downloads().or_else(|| {
+        app.path()
+            .video_dir()
+            .or_else(|_| app.path().download_dir())
+            .ok()
+    })
+}
+
 /// The path a new download is saved under, without its extension, and its root made ready.
 pub async fn stem_for(
     info: &TitleInfo,
@@ -844,12 +855,7 @@ pub async fn stem_for(
     folder: Option<&str>,
     app: &AppHandle,
 ) -> Result<PathBuf, String> {
-    let videos = app
-        .path()
-        .video_dir()
-        .or_else(|_| app.path().download_dir())
-        .ok();
-    let root = paths::root(folder, videos)?;
+    let root = paths::root(folder, videos_folder(app))?;
     tokio::fs::create_dir_all(&root)
         .await
         .map_err(|e| format!("Could not create the download folder: {e}"))?;

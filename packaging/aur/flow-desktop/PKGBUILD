@@ -1,9 +1,9 @@
 # Maintainer: A-EDev
 
 pkgname=flow-desktop
-pkgver=0.1.0beta3
+pkgver=0.1.0beta4
 pkgrel=1
-# Release tags are v0.1.0-beta3 or v0.1.0; pkgver can't hold a "-".
+# Release tags are v0.1.0-beta4 or v0.1.0; pkgver can't hold a "-".
 _tag=${pkgver/beta/-beta}
 _tag=${_tag/rc/-rc}
 pkgdesc='Privacy-first YouTube and YouTube Music client, the desktop companion to Flow for Android'
@@ -34,7 +34,7 @@ conflicts=("$pkgname-bin")
 # The release profile already strips symbols, so a debug package would be empty.
 options=('!debug')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$_tag.tar.gz")
-sha256sums=('96bf1ee079042b181102f8f32a866aef6546d99d03cbb49850abb50f376f431a')
+sha256sums=('f4385f38840db570d19c863d1e1f2f9dba7ad8138e3cc9a0fedc992fc34f874e')
 
 # --- Shared flow-desktop install steps: keep identical in every PKGBUILD. ---
 

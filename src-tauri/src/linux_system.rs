@@ -67,9 +67,18 @@ pub fn detect_codec_source() -> CodecSource {
     let os_release = std::fs::read_to_string("/etc/os-release")
         .or_else(|_| std::fs::read_to_string("/usr/lib/os-release"))
         .unwrap_or_default();
-    let flatpak =
-        std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists();
-    codec_source(&os_release, std::env::var_os("APPIMAGE").is_some(), flatpak)
+    codec_source(
+        &os_release,
+        std::env::var_os("APPIMAGE").is_some(),
+        in_flatpak(),
+    )
+}
+
+/// Whether Flow runs in a Flatpak sandbox, where the host's own programs are out of sight.
+#[cfg(target_os = "linux")]
+#[must_use]
+pub fn in_flatpak() -> bool {
+    std::env::var_os("FLATPAK_ID").is_some() || std::path::Path::new("/.flatpak-info").exists()
 }
 
 /// The graphics facts a Linux bug report needs and the page cannot see.

@@ -4,7 +4,7 @@ import { Check, Copy } from "lucide-react";
 import { getString } from "../../lib/i18n/index";
 import { copyText } from "../../lib/clipboard";
 import { IS_LINUX_RUNTIME, IS_WINDOWS_RUNTIME } from "../../lib/platform";
-import { firewallCommands, useSyncFirewallHelp } from "../../lib/syncFirewall";
+import { pairingFirewallCommands, useSyncFirewallHelp } from "../../lib/syncFirewall";
 
 /// How long the QR waits before suggesting network and firewall checks.
 const NOT_CONNECTING_AFTER_MS = 45_000;
@@ -69,9 +69,9 @@ function CommandLine({ command }: { command: string }) {
 interface NotConnectingHintProps {
   /** Restarts the wait when the code changes. */
   since: string;
-  /** The port the other device dials; Linked devices reads its own. */
-  port?: number;
-  /** Linked devices: its own port, plus discovery on the network. */
+  /** The port the code tells the other device to dial. */
+  port?: number | null;
+  /** Linked devices: the port it syncs on after pairing too, plus discovery on the network. */
   linked?: boolean;
   /** One-time transfer can start on the phone instead, which needs nothing let in here. */
   scanInstead?: boolean;
@@ -89,12 +89,15 @@ export function NotConnectingHint({ since, port, linked = false, scanInstead = f
   }, [since]);
 
   if (!show) return null;
-  const listening = linked ? (help?.linkedPort ?? undefined) : port;
-  const commands = IS_LINUX_RUNTIME && help && listening ? firewallCommands(help.firewalls, listening, linked) : [];
+  // Pairing listens on its own port, so Linked devices needs that one and its service's (#853).
+  const listening = [...new Set([port, linked ? help?.linkedPort : null].filter((p): p is number => p != null))];
+  const commands = IS_LINUX_RUNTIME && help ? pairingFirewallCommands(help, listening, linked) : [];
   let message: string;
   if (IS_WINDOWS_RUNTIME) message = getString("sync_not_connecting_hint");
+  else if (commands.length > 0 && help?.firewalls.length === 0) message = getString("sync_not_connecting_hint_flatpak");
   else if (commands.length > 0) message = getString("sync_not_connecting_hint_linux");
-  else if (IS_LINUX_RUNTIME && listening) message = getString("sync_not_connecting_hint_linux_port", String(listening));
+  else if (IS_LINUX_RUNTIME && listening.length === 1) message = getString("sync_not_connecting_hint_linux_port", String(listening[0]));
+  else if (IS_LINUX_RUNTIME && listening.length > 1) message = getString("sync_not_connecting_hint_linux_ports", listening.join(", "));
   else message = getString("sync_not_connecting_hint_other");
 
   return (

@@ -109,8 +109,10 @@ export function getSyncStatus(): Promise<SyncStatus> {
 export interface FirewallHelp {
   /** `ufw` and/or `firewalld`, when installed; always empty off Linux. */
   firewalls: string[];
-  /** The port Linked devices listens on, once its service started. */
-  linkedPort: number | null;
+  /** In a Flatpak, which cannot see the host's firewall, so `firewalls` is empty either way. */
+  sandboxed: boolean;
+  /** The port Linked devices listens on, or will once its service starts. */
+  linkedPort: number;
 }
 
 export function getSyncFirewallHelp(): Promise<FirewallHelp> {

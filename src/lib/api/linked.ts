@@ -67,7 +67,7 @@ export interface Received {
 export type LinkPhase =
   | { phase: "idle" }
   | { phase: "asking" }
-  | { phase: "waiting"; code?: string | null }
+  | { phase: "waiting"; code?: string | null; port?: number | null }
   | { phase: "confirm"; sas: string }
   | { phase: "linking" }
   | { phase: "done" }

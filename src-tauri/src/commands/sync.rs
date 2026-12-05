@@ -129,15 +129,19 @@ pub async fn sync_cancel(
 pub struct FirewallHelp {
     /// `ufw` and/or `firewalld`, when installed (Linux only).
     pub firewalls: Vec<&'static str>,
-    /// The port Linked devices listens on, once its service started.
-    pub linked_port: Option<u16>,
+    /// In a Flatpak, which cannot see the host's firewall, so `firewalls` is empty either way.
+    pub sandboxed: bool,
+    /// The port Linked devices listens on, or will once its service starts.
+    pub linked_port: u16,
 }
 
 #[tauri::command]
-#[must_use]
-pub fn sync_firewall_help() -> FirewallHelp {
-    FirewallHelp {
+pub async fn sync_firewall_help(
+    pool: State<'_, SqlitePool>,
+) -> Result<FirewallHelp, ErrorResponse> {
+    Ok(FirewallHelp {
         firewalls: crate::sync::firewall::installed(),
-        linked_port: crate::sync2::lan_peers::service_port(),
-    }
+        sandboxed: crate::sync::firewall::hidden_from_sandbox(),
+        linked_port: crate::sync2::lan_peers::linked_port(pool.inner()).await,
+    })
 }

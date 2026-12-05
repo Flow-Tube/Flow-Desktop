@@ -93,6 +93,7 @@ BACKUPS AND IMPORT
 SYNC
 - Try again on the keychain card really asks the keychain again, and the card says what to do on your system (#659). Flow no longer opens the keychain at launch when this computer is in no sync group.
 - A device removed from a group finds out and stops syncing, instead of showing Linked forever (#662).
+- When a phone can't reach this computer while linking, the hint and the firewall command name both ports Linked devices needs, 47900 and 47901, and the Flatpak shows the command for ufw and for firewalld (#853).
 - New installs are named after the computer, and devices with the same name show their id and last sync.
 - When a sync server or WebDAV folder can't be reached, Flow says why.
 - DeArrow's Use a video frame switch syncs with Flow for Android.

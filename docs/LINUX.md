@@ -200,9 +200,10 @@ YouTube's bot check. The packages recommend `nodejs`. Ubuntu 22.04's own
 Sync talks to your phone over your local network. If your firewall blocks
 incoming connections, allow these:
 
-- TCP port 47900 for Linked devices and 47901 for a one-time transfer. Flow
-  uses another port only when one of these is taken; the pairing screen shows
-  the port in use as the last part of **This PC: address:port**;
+- TCP port 47900 for Linked devices, and 47901 while a code is on screen:
+  pairing a new device and one-time transfer both use it. Flow uses another
+  port only when one of these is taken; the pairing screen's hint names the
+  ports in use;
 - UDP port 5353, which devices use to find each other (mDNS).
 
 The stable `.deb` and `.rpm` include a `flow-desktop` profile for both
@@ -220,7 +221,7 @@ sudo firewall-cmd --add-service=flow-desktop --permanent
 sudo firewall-cmd --reload
 ```
 
-Without the profile (AppImage, Beta, Nightly), open the ports by number:
+Without the profile (AppImage, Flatpak, Beta, Nightly), open the ports by number:
 
 ```sh
 sudo ufw allow 47900:47901/tcp
@@ -233,7 +234,9 @@ sudo firewall-cmd --reload
 ```
 
 If the phone still can't connect after 45 seconds, the pairing screen shows the
-command for your firewall with the port Flow is using, ready to copy.
+command for your firewall with the ports Flow is using, ready to copy. The
+Flatpak can't see which firewall you have, so it shows the ufw and the
+firewalld command; run the one for yours.
 
 Both devices must be on the same network, and a VPN can block the
 connection.

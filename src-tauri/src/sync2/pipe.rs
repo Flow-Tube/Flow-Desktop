@@ -202,6 +202,7 @@ where
 /// Where this device listens while it shows a code.
 pub struct Listening {
     listener: TcpListener,
+    port: u16,
     pub addresses: Vec<LanAddress>,
 }
 
@@ -225,6 +226,7 @@ pub async fn listen_on(addresses: Vec<String>) -> Result<Listening> {
     let (listener, port) = bind().await?;
     Ok(Listening {
         listener,
+        port,
         addresses: addresses
             .into_iter()
             .map(|a| LanAddress { a, p: port })
@@ -233,6 +235,12 @@ pub async fn listen_on(addresses: Vec<String>) -> Result<Listening> {
 }
 
 impl Listening {
+    /// The port the code lists, which a firewall here must let the scanner reach.
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
     /// Waits for a scanner that read the code and returns its key. Connections that don't prove
     /// that are dropped, and none is served after the one that does.
     pub async fn accept(self, token: &[u8; 16]) -> Result<(LanPipe<TcpStream>, [u8; KEY_SIZE])> {
@@ -318,5 +326,14 @@ mod tests {
             wrong[KEY_SIZE] ^= 1;
             prop_assert_eq!(scanner_key(&wrong, &token), None);
         }
+    }
+
+    #[tokio::test]
+    async fn the_port_is_the_one_every_listed_address_carries() {
+        let addresses = vec!["192.168.1.70".to_owned(), "10.8.0.3".to_owned()];
+        let listening = listen_on(addresses).await.unwrap();
+        let bound = listening.listener.local_addr().unwrap().port();
+        assert_eq!(listening.port(), bound);
+        assert!(listening.addresses.iter().all(|a| a.p == bound));
     }
 }

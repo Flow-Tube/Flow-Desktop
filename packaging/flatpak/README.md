@@ -71,7 +71,7 @@ Startup logging can be raised with
 
 | Permission | Why |
 | --- | --- |
-| `--share=network`, `--share=ipc` | YouTube, the local streaming proxy, the browser extension bridge and LAN sync (plain TCP, paired by QR code) |
+| `--share=network`, `--share=ipc` | YouTube, the local streaming proxy, the browser extension bridge and LAN sync (plain TCP, paired by QR code). A host firewall must let in TCP 47900 to 47901 and UDP 5353; see `docs/LINUX.md` |
 | `--socket=wayland`, `--socket=fallback-x11` | The window. X11 is only exposed when there is no Wayland |
 | `--socket=pulseaudio` | Audio |
 | `--device=dri` | GPU rendering and video decoding |

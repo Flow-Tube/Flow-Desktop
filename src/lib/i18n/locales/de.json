@@ -659,7 +659,7 @@
   "playing_from": "Wiedergeben von",
   "playlist_add_all": "Zu meiner Playlist hinzufügen",
   "playlist_add_modal_create": "Neue Playlist erstellen",
-  "playlist_add_modal_title": "Zu Playlist hinzufügen",
+  "playlist_save_modal_title": "Speichern unter",
   "playlist_create": "Erstellen",
   "playlist_description_optional": "Beschreibung (optional)",
   "playlist_edit": "Playlist bearbeiten",

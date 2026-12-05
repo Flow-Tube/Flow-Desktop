@@ -742,7 +742,7 @@
   "playing_from": "播放自",
   "playlist_add_all": "添加到我的播放列表",
   "playlist_add_modal_create": "创建新的播放列表",
-  "playlist_add_modal_title": "添加到播放列表",
+  "playlist_save_modal_title": "保存到",
   "playlist_create": "创建",
   "playlist_description_optional": "说明（可选）",
   "playlist_edit": "编辑播放列表",

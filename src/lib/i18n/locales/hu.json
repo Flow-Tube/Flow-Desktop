@@ -712,7 +712,7 @@
   "playing_from": "Lejátszás innen",
   "playlist_add_all": "Hozzáadás a lejátszási listámhoz",
   "playlist_add_modal_create": "Új lejátszási lista létrehozása",
-  "playlist_add_modal_title": "Hozzáadás a lejátszási listához",
+  "playlist_save_modal_title": "Mentés ide",
   "playlist_create": "Teremt",
   "playlist_description_optional": "Leírás (nem kötelező)",
   "playlist_edit": "Lejátszási lista szerkesztése",

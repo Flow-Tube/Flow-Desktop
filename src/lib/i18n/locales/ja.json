@@ -734,7 +734,7 @@
   "playing_from": "からの再生",
   "playlist_add_all": "プレイリストに追加する",
   "playlist_add_modal_create": "新しい再生リスト",
-  "playlist_add_modal_title": "プレイリストに追加",
+  "playlist_save_modal_title": "動画の保存先",
   "playlist_create": "作成する",
   "playlist_description_optional": "説明 (オプション)",
   "playlist_edit": "プレイリストを編集する",

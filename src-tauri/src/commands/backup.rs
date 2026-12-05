@@ -36,6 +36,9 @@ const SUBSCRIPTIONS_SETTING_KEY: &str = "subscriptions";
 /// Extra master-backup entry (not a sync collection): the recap ledger, in a one-item array
 /// because importers keep only arrays. As on Android, it never travels by sync.
 pub const RECAP_STATS_ENTRY: &str = "recap_stats";
+/// Extra master-backup entry: the Movies & TV tracker, in a one-item array like the ledger. It
+/// never travels by sync, and Flow for Android skips it.
+pub const TITLES_TRACKER_ENTRY: &str = "titles_tracker";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -195,6 +198,15 @@ pub async fn export_backup(pool: &SqlitePool, scope: &str) -> Result<BackupExpor
             RECAP_STATS_ENTRY.to_string(),
             Value::Array(vec![serde_json::to_value(ledger)?]),
         );
+        let tracker = crate::titles::backup::export(pool)
+            .await
+            .map_err(|e| SyncError::Protocol(format!("titles tracker: {e}")))?;
+        if !tracker.is_empty() {
+            map.insert(
+                TITLES_TRACKER_ENTRY.to_string(),
+                Value::Array(vec![serde_json::to_value(tracker)?]),
+            );
+        }
     }
 
     Ok(BackupExport {
@@ -335,6 +347,22 @@ pub async fn import_backup(pool: &SqlitePool, payload: &Value) -> Result<ImportS
             summary.collections.push(CollectionImportSummary {
                 collection: RECAP_STATS_ENTRY.to_string(),
                 added: months,
+                ..Default::default()
+            });
+        }
+    }
+
+    if let Some(Value::Array(trackers)) = collections.get(TITLES_TRACKER_ENTRY) {
+        // A file with no readable tracker leaves this profile's own in place.
+        if let Some(backup) = trackers.first().and_then(|value| {
+            serde_json::from_value::<crate::titles::backup::TrackerBackup>(value.clone()).ok()
+        }) {
+            let restored = crate::titles::backup::restore(pool, &backup)
+                .await
+                .map_err(|e| SyncError::Protocol(format!("titles tracker: {e}")))?;
+            summary.collections.push(CollectionImportSummary {
+                collection: TITLES_TRACKER_ENTRY.to_string(),
+                added: restored.total(),
                 ..Default::default()
             });
         }

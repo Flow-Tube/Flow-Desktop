@@ -8,6 +8,17 @@ default-run = "flow"
 license = "GPL-3.0-only"
 repository = "https://github.com/Flow-Tube/Flow-Desktop"
 
+[features]
+default = ["media-ext"]
+media-ext = ["dep:rquickjs", "dep:scraper", "dep:url", "dep:regex", "dep:aes", "dep:cbc", "dep:ctr", "dep:ecb", "dep:p256", "dep:salsa20", "dep:poly1305"]
+# The `flow-ext` developer CLI (run and test extensions on the real host). Never bundled.
+flow-ext-cli = ["media-ext"]
+
+[[bin]]
+name = "flow-ext"
+path = "src/bin/flow-ext.rs"
+required-features = ["flow-ext-cli"]
+
 [lib]
 name = "flow_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -112,6 +123,20 @@ mp4-atom = { version = "0.17", default-features = false }
 deunicode = "1.6.2"
 trash = "5"
 encoding_rs = "0.8"
+
+# Movies & TV extension host (src/media_ext). Extensions are JS run on embedded QuickJS without
+# the std/os modules; parsing, decoding and crypto are Rust host calls.
+rquickjs = { version = "0.15", optional = true }
+scraper = { version = "0.29", default-features = false, features = ["deterministic"], optional = true }
+url = { version = "2", optional = true }
+regex = { version = "1", optional = true }
+aes = { version = "0.9", optional = true }
+cbc = { version = "0.2", features = ["alloc"], optional = true }
+ctr = { version = "0.10", optional = true }
+ecb = { version = "0.2", features = ["alloc"], optional = true }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "arithmetic"], optional = true }
+salsa20 = { version = "0.11", optional = true }
+poly1305 = { version = "0.9", optional = true }
 
 # Native Windows toast notifications: build the toast XML directly so we can attach
 # the app logo + a video thumbnail (hero image) and register a proper AppUserModelID,

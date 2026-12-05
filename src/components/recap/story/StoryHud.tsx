@@ -1,9 +1,7 @@
 import { Pause, Play, RotateCcw, X } from "lucide-react";
 import type { CSSProperties, RefObject } from "react";
 
-import { APP_LOCALE, getString, type StringKey } from "../../../lib/i18n/index";
-import { scopeOf, shortMonthLabel } from "../../../lib/recap/recapFormat";
-import type { StoryPage } from "../../../lib/recap/storyPages";
+import { APP_LOCALE, getString } from "../../../lib/i18n/index";
 import { IconButton } from "../../ui/IconButton";
 
 export const STORY_CONTROL = "hover:bg-[var(--story-raised)] focus-visible:ring-2 focus-visible:ring-primary";
@@ -13,31 +11,18 @@ export const STORY_CONTROL = "hover:bg-[var(--story-raised)] focus-visible:ring-
  */
 const EMPTY_BAR: CSSProperties = { transform: "scaleX(0)" };
 
-/** What each page is called on its bar. */
-const PAGE_NAMES: Record<StoryPage["kind"], StringKey> = {
-  intro: "recap_total_time",
-  topChannel: "recap_story_top_channel",
-  onRepeat: "recap_story_repeat",
-  topics: "recap_topics_title",
-  searches: "recap_story_searches",
-  topArtist: "recap_story_artist",
-  songs: "recap_top_tracks",
-  clock: "recap_story_clock",
-  week: "recap_story_week",
-  newToYou: "recap_story_new",
-  formats: "recap_story_formats",
-  kept: "recap_story_kept",
-  passedOn: "recap_story_passed",
-  sponsor: "recap_story_sponsor",
-  standout: "recap_insights_title",
-  summary: "recap_story_card",
-};
+/** What the frame's line says: the counter's wording, whose story it is, and its period. */
+export interface StoryHudLine {
+  counter: "recap_story_hud_page" | "recap_story_hud_scene";
+  brand: string;
+  when: string;
+}
 
 interface StoryHudProps {
-  pages: StoryPage[];
+  /** What each page is called on its bar. */
+  names: string[];
+  line: StoryHudLine;
   page: number;
-  period: string;
-  periodLabel: string;
   paused: boolean;
   finished: boolean;
   progressBar: RefObject<HTMLDivElement | null>;
@@ -50,21 +35,20 @@ interface StoryHudProps {
  * The story's frame: a thin bar per page, named on hover, the line that says which recap is playing
  * and where, and the playback and close buttons. It stays above the gate between pages.
  */
-export function StoryHud({ pages, page, period, periodLabel, paused, finished, progressBar, onPage, onPlayback, onClose }: StoryHudProps) {
+export function StoryHud({ names, line, page, paused, finished, progressBar, onPage, onPlayback, onClose }: StoryHudProps) {
   const twoDigits = new Intl.NumberFormat(APP_LOCALE, { minimumIntegerDigits: 2 });
-  const counter = getString("recap_story_hud_page", twoDigits.format(page + 1), twoDigits.format(pages.length));
-  const when = scopeOf(period) === "month" ? shortMonthLabel(period) : periodLabel;
+  const counter = getString(line.counter, twoDigits.format(page + 1), twoDigits.format(names.length));
   const playbackLabel = getString(finished ? "recap_story_replay" : paused ? "recap_story_play" : "recap_story_pause");
   return (
     <>
       <div className="relative z-20 flex gap-1.5 px-5 pt-2">
-        {pages.map((item, index) => (
+        {names.map((name, index) => (
           <button
             key={index}
             type="button"
-            aria-label={getString("recap_story_page", index + 1, pages.length)}
+            aria-label={getString("recap_story_page", index + 1, names.length)}
             aria-current={index === page ? "step" : undefined}
-            title={`${twoDigits.format(index + 1)} · ${getString(PAGE_NAMES[item.kind])}`}
+            title={`${twoDigits.format(index + 1)} · ${name}`}
             onClick={() => onPage(index)}
             className="group/segment flex h-4 flex-1 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
@@ -79,9 +63,9 @@ export function StoryHud({ pages, page, period, periodLabel, paused, finished, p
         <p aria-hidden="true" className="story-label flex flex-wrap items-center gap-x-2 px-2 text-on-surface-variant">
           <bdi>{counter}</bdi>
           <span>·</span>
-          <bdi>{getString("recap_title")}</bdi>
+          <bdi>{line.brand}</bdi>
           <span>·</span>
-          <bdi>{when}</bdi>
+          <bdi>{line.when}</bdi>
           {paused && !finished && <span className="ms-2 rounded-sm bg-on-surface px-1.5 text-[var(--story-base)]">{getString("recap_story_paused")}</span>}
         </p>
         <div className="flex items-center gap-1">

@@ -9,6 +9,7 @@ import { useBoolPref, usePreference, useNumberPref } from '../../../lib/usePrefe
 import { getString } from '../../../lib/i18n/index';
 import { SETTINGS } from '../../../lib/settings/schema';
 import { isSettingDisabledUntilWired } from '../../../lib/settings/values';
+import { useTitlesEnabled } from '../../../lib/titles/useTitlesEnabled';
 
 export function NetworkTab() {
   const [bufferProfile, setBufferProfile] = usePreference(SETTINGS.BUFFER_PROFILE, 'STABLE');
@@ -18,6 +19,8 @@ export function NetworkTab() {
   const [rebufferBuffer, setRebufferBuffer] = useNumberPref(SETTINGS.BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS, 5000);
   const [remoteSignatures, setRemoteSignatures] = useBoolPref(SETTINGS.REMOTE_SIGNATURE_FALLBACK, true);
   const [preferIpv4, setPreferIpv4] = useBoolPref(SETTINGS.PREFER_IPV4, false);
+  const titlesEnabled = useTitlesEnabled();
+  const [encryptedDns, setEncryptedDns] = usePreference(SETTINGS.MEDIA_EXT_ENCRYPTED_DNS, 'fallback');
   const [proxyEnabled, setProxyEnabled] = useBoolPref(SETTINGS.PROXY_ENABLED, false);
   const [proxyType, setProxyType] = usePreference(SETTINGS.PROXY_TYPE, 'http');
   const [proxyHost, setProxyHost] = usePreference(SETTINGS.PROXY_HOST, '');
@@ -76,6 +79,11 @@ export function NetworkTab() {
         <SettingItem title={getString('settings_prefer_ipv4')} description={getString('settings_prefer_ipv4_desc')}>
           <ToggleSwitch checked={preferIpv4} onChange={setPreferIpv4} />
         </SettingItem>
+        {titlesEnabled && (
+          <SettingItem title={getString('settings_media_encrypted_dns')} description={getString('settings_media_encrypted_dns_desc')}>
+            <ToggleSwitch checked={encryptedDns !== 'off'} onChange={(on) => setEncryptedDns(on ? 'fallback' : 'off')} />
+          </SettingItem>
+        )}
       </SettingsGroup>
 
       <SettingsGroup title={getString('settings_group_proxy')}>

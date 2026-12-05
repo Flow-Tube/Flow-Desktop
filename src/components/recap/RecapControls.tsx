@@ -1,19 +1,21 @@
-import type { RecapSource } from "../../lib/api/recap";
 import { getString } from "../../lib/i18n/index";
 import { ALL_TIME, scopeOf, shortMonthLabel, type PeriodScope } from "../../lib/recap/recapFormat";
+import type { RecapTab } from "../../lib/recap/useRecap";
 import { Chip } from "../ui/Chip";
 import { SegmentedControl } from "../ui/SegmentedControl";
 
 interface RecapControlsProps {
   months: string[];
   period: string;
-  source: RecapSource;
+  source: RecapTab;
+  /** Movies & TV is on, so it gets a choice of its own. */
+  titles: boolean;
   onPeriod: (period: string) => void;
-  onSource: (source: RecapSource) => void;
+  onSource: (source: RecapTab) => void;
 }
 
 /** Month, year or all time, which one, and from what. */
-export function RecapControls({ months, period, source, onPeriod, onSource }: RecapControlsProps) {
+export function RecapControls({ months, period, source, titles, onPeriod, onSource }: RecapControlsProps) {
   const scope = scopeOf(period);
   const years = [...new Set(months.map((month) => month.slice(0, 4)))];
   const pickScope = (next: PeriodScope) => {
@@ -44,6 +46,7 @@ export function RecapControls({ months, period, source, onPeriod, onSource }: Re
             { value: "ALL", label: getString("recap_source_all") },
             { value: "VIDEO", label: getString("recap_source_video") },
             { value: "MUSIC", label: getString("recap_source_music") },
+            ...(titles ? [{ value: "TITLES" as const, label: getString("titles_recap_tab") }] : []),
           ]}
         />
       </div>

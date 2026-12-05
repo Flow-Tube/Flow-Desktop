@@ -17,6 +17,7 @@ import { useShortsEnabled } from '../../lib/useShortsContent';
 import { useMusicEnabled } from '../../lib/useMusicContent';
 import { SETTINGS } from '../../lib/settings/schema';
 import { useNotesEnabled } from '../../lib/useNotes';
+import { useTitlesEnabled } from '../../lib/titles/useTitlesEnabled';
 
 type SidebarProps = {
   mode?: 'normal' | 'overlay';
@@ -67,6 +68,7 @@ export function Sidebar({ mode = 'normal' }: SidebarProps) {
   const showMusicNav = musicEnabled && musicNavEnabled;
   const showCategoriesNav = useAppSettingsStore((state) => state.values[SETTINGS.CATEGORIES_NAV_TAB_ENABLED] !== 'false');
   const notesEnabled = useNotesEnabled();
+  const titlesEnabled = useTitlesEnabled();
 
   const isOverlay = mode === 'overlay';
   const expanded = isOverlay || isSidebarExpanded;
@@ -104,6 +106,7 @@ export function Sidebar({ mode = 'normal' }: SidebarProps) {
           {showShortsNav && <SidebarItem onOpenInNewTab={openInNewTab} to="/shorts" {...shortsNavIconPair} label={getString('sidebar_shorts')} onClick={closeOverlay} collapsed={collapsed} />}
           {showCategoriesNav && <SidebarItem onOpenInNewTab={openInNewTab} to="/explore" {...navIconPair('explore')} label={getString('sidebar_explore')} onClick={closeOverlay} collapsed={collapsed} />}
           {showMusicNav && <SidebarItem onOpenInNewTab={openInNewTab} to="/music" {...navIconPair('music')} label={getString('sidebar_music')} onClick={closeOverlay} collapsed={collapsed} />}
+          {titlesEnabled && <SidebarItem onOpenInNewTab={openInNewTab} to="/titles" {...navIconPair('titles')} label={getString('titles_nav')} onClick={closeOverlay} collapsed={collapsed} />}
         </nav>
 
         <SidebarTabs collapsed={collapsed} onNavigate={closeOverlay} />

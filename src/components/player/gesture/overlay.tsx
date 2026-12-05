@@ -103,7 +103,20 @@ type PlayerGestureOverlayProps = {
   onWheelVolume?: (step: -1 | 1) => void;
   /** A sideways two-finger swipe over the unzoomed video moves through it, as in QuickTime Player. */
   swipeToScrub?: boolean;
+  /** Another player's time and length; the YouTube player's come from its store. */
+  clock?: () => PlayerClock;
+  /** Another player's right-click menu in place of the YouTube one; `say` shows a short note over the video. */
+  menuGroups?: (say: (label: string) => void) => PlayerContextMenuItem[][];
+  /** Told when the right-click menu opens and closes, for a player whose own keys would act on Escape. */
+  onContextMenuChange?: (open: boolean) => void;
 };
+
+type PlayerClock = { currentTime: number; duration: number };
+
+function youtubeClock(): PlayerClock {
+  const { currentTime, duration } = usePlayerStore.getState();
+  return { currentTime, duration };
+}
 
 const LINE_PX = 33;
 const SCRUB_FLUSH_MS = 80;
@@ -161,6 +174,9 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
   wheelAction = "scroll",
   onWheelVolume,
   swipeToScrub = false,
+  clock = youtubeClock,
+  menuGroups: ownMenuGroups,
+  onContextMenuChange,
   settingsOpen,
   onCloseSettings,
 }) => {
@@ -200,6 +216,8 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
   onWheelVolumeRef.current = onWheelVolume;
   const seekByRef = useRef(seekBy);
   seekByRef.current = seekBy;
+  const clockRef = useRef(clock);
+  clockRef.current = clock;
 
   // A pinch or Ctrl/Cmd and the wheel zooms about the pointer. Once zoomed, a plain two-finger
   // scroll pans the picture, as in Photos and Maps, unless the wheel itself is set to zoom. Unzoomed,
@@ -223,7 +241,7 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
     let flushTimer: number | undefined;
     // Seeks are gathered for a moment, so a swipe doesn't ask the stream for dozens of positions.
     const scrubBy = (px: number) => {
-      const { duration } = usePlayerStore.getState();
+      const { duration } = clockRef.current();
       if (!(duration > 0) || layer.clientWidth <= 0) return;
       // A swipe across the whole video moves through a third of it, and never less than 0.05 s per pixel.
       pendingSeconds += px * Math.max(0.05, duration / (layer.clientWidth * 3));
@@ -498,6 +516,11 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
     await item.action();
   };
 
+  const contextMenuOpen = contextMenu !== null;
+  useEffect(() => {
+    onContextMenuChange?.(contextMenuOpen);
+  }, [contextMenuOpen, onContextMenuChange]);
+
   // Opening the settings menu closes this one: one player menu at a time.
   useEffect(() => {
     if (settingsOpen) setContextMenu(null);
@@ -544,7 +567,7 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
 
   const copyDebugInfo = async () => {
     const video = videoRef.current;
-    const { currentTime, duration } = usePlayerStore.getState();
+    const { currentTime, duration } = clockRef.current();
     const copied = await copyText(JSON.stringify({
       title,
       src,
@@ -558,7 +581,7 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
     showCopied(getString(copied ? "player_debug_info_copied" : "player_debug_info_copy_failed"));
   };
 
-  const menuGroups: PlayerContextMenuItem[][] = [
+  const menuGroups: PlayerContextMenuItem[][] = ownMenuGroups ? ownMenuGroups(showCopied) : [
     [
       {
         label: getString(loopEnabled ? "player_menu_loop_on" : "player_menu_loop"),

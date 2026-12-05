@@ -15,6 +15,7 @@ import { TextInput } from "../components/ui/TextInput";
 import { SponsorBlockCategoryRow } from "../components/extensions/SponsorBlockCategoryRow";
 import { SponsorBlockStatsDashboard } from "../components/extensions/SponsorBlockStatsDashboard";
 import { AiListSettings } from "../components/extensions/AiListSettings";
+import { MediaSourcesSettings } from "../components/titles/sources/MediaSourcesSettings";
 import { SB_CATEGORY_META } from "../lib/sponsorBlockCategories";
 import { useSponsorBlockCategoryStats } from "../lib/useSponsorBlockCategoryStats";
 import { SETTINGS } from "../lib/settings/schema";
@@ -306,6 +307,10 @@ export const ExtensionsPage: React.FC = () => {
             </SettingsGroup>
           </section>
         )}
+
+        <section className="col-span-12 flex flex-col gap-4 md:gap-6">
+          <MediaSourcesSettings />
+        </section>
       </div>
     </div>
   );

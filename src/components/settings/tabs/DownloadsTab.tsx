@@ -1,5 +1,6 @@
 import { FolderOpen } from 'lucide-react';
 import { LocalMediaSettings } from '../LocalMediaSettings';
+import { TitlesDownloadSettingsGroup } from '../TitlesDownloadSettingsGroup';
 import { SettingsGroup } from '../SettingsGroup';
 import { SettingItem } from '../SettingItem';
 import { ToggleSwitch } from '../../ui/ToggleSwitch';
@@ -148,6 +149,8 @@ export function DownloadsTab() {
           </Button>
         </SettingItem>
       </SettingsGroup>
+
+      <TitlesDownloadSettingsGroup />
 
       <LocalMediaSettings />
     </div>

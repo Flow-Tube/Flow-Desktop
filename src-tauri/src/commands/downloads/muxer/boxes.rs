@@ -2,60 +2,60 @@
 
 /// Appends big-endian fields to a payload.
 #[derive(Default)]
-pub(super) struct Payload(Vec<u8>);
+pub(crate) struct Payload(Vec<u8>);
 
 impl Payload {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::default()
     }
 
-    pub(super) fn u8(&mut self, value: u8) -> &mut Self {
+    pub(crate) fn u8(&mut self, value: u8) -> &mut Self {
         self.0.push(value);
         self
     }
 
-    pub(super) fn u16(&mut self, value: u16) -> &mut Self {
+    pub(crate) fn u16(&mut self, value: u16) -> &mut Self {
         self.0.extend_from_slice(&value.to_be_bytes());
         self
     }
 
-    pub(super) fn u32(&mut self, value: u32) -> &mut Self {
+    pub(crate) fn u32(&mut self, value: u32) -> &mut Self {
         self.0.extend_from_slice(&value.to_be_bytes());
         self
     }
 
-    pub(super) fn i32(&mut self, value: i32) -> &mut Self {
+    pub(crate) fn i32(&mut self, value: i32) -> &mut Self {
         self.0.extend_from_slice(&value.to_be_bytes());
         self
     }
 
-    pub(super) fn u64(&mut self, value: u64) -> &mut Self {
+    pub(crate) fn u64(&mut self, value: u64) -> &mut Self {
         self.0.extend_from_slice(&value.to_be_bytes());
         self
     }
 
-    pub(super) fn i64(&mut self, value: i64) -> &mut Self {
+    pub(crate) fn i64(&mut self, value: i64) -> &mut Self {
         self.0.extend_from_slice(&value.to_be_bytes());
         self
     }
 
-    pub(super) fn bytes(&mut self, value: &[u8]) -> &mut Self {
+    pub(crate) fn bytes(&mut self, value: &[u8]) -> &mut Self {
         self.0.extend_from_slice(value);
         self
     }
 
-    pub(super) fn zeros(&mut self, count: usize) -> &mut Self {
+    pub(crate) fn zeros(&mut self, count: usize) -> &mut Self {
         self.0.resize(self.0.len() + count, 0);
         self
     }
 
-    pub(super) fn finish(&mut self) -> Vec<u8> {
+    pub(crate) fn finish(&mut self) -> Vec<u8> {
         std::mem::take(&mut self.0)
     }
 }
 
 /// A plain box: 32-bit size, four-character type, payload.
-pub(super) fn mp4_box(kind: &[u8], payload: &[u8]) -> Vec<u8> {
+pub(crate) fn mp4_box(kind: &[u8], payload: &[u8]) -> Vec<u8> {
     debug_assert_eq!(kind.len(), 4, "box types are four bytes");
     let size = u32::try_from(8 + payload.len()).expect("a metadata box stays under 4 GiB");
     let mut out = Vec::with_capacity(8 + payload.len());
@@ -66,12 +66,12 @@ pub(super) fn mp4_box(kind: &[u8], payload: &[u8]) -> Vec<u8> {
 }
 
 /// A box made of child boxes.
-pub(super) fn container(kind: &[u8], children: &[Vec<u8>]) -> Vec<u8> {
+pub(crate) fn container(kind: &[u8], children: &[Vec<u8>]) -> Vec<u8> {
     mp4_box(kind, &children.concat())
 }
 
 /// A `FullBox`: version and 24-bit flags ahead of the payload.
-pub(super) fn full_box(kind: &[u8], version: u8, flags: u32, payload: &[u8]) -> Vec<u8> {
+pub(crate) fn full_box(kind: &[u8], version: u8, flags: u32, payload: &[u8]) -> Vec<u8> {
     let mut body = Vec::with_capacity(4 + payload.len());
     body.push(version);
     body.extend_from_slice(&flags.to_be_bytes()[1..]);

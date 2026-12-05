@@ -17,10 +17,10 @@ use crate::backup::android_brain::{
 use crate::backup::app_data::{DESKTOP_KEY, from_app_data, is_android_app_data};
 use crate::backup::archive::{
     APP_DATA_ENTRY, AVATARS_DIR, ENGINE_ENTRY, MANIFEST_ENTRY, MUSIC_ENTRY, PROFILES_DIR,
-    RECAP_ENTRY,
+    RECAP_ENTRY, TITLES_ENTRY,
 };
 use crate::backup::import::{ImportKind, open_zip};
-use crate::commands::backup::RECAP_STATS_ENTRY;
+use crate::commands::backup::{RECAP_STATS_ENTRY, TITLES_TRACKER_ENTRY};
 use crate::flow_neuro::scoring::UserBrain;
 use crate::sync::brainmap::{musicbrain_to_snapshot, userbrain_to_snapshot};
 use crate::sync::canonical::Hlc;
@@ -115,6 +115,22 @@ fn read_recap<R: Read + Seek>(
     let bytes = read_limited(archive, &name, MAX_RECAP_BYTES, budget)?;
     if let Some(ledger) = bytes.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()) {
         collections.insert(RECAP_STATS_ENTRY.to_string(), json!([ledger]));
+    }
+    Ok(())
+}
+
+/// A slice's Movies & TV tracker; one that can't be parsed is left out, which keeps the profile's
+/// own.
+fn read_titles<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    prefix: &str,
+    collections: &mut Map<String, Value>,
+    budget: &mut u64,
+) -> Result<(), ReadError> {
+    let name = format!("{prefix}{TITLES_ENTRY}");
+    let bytes = read_limited(archive, &name, MAX_RECAP_BYTES, budget)?;
+    if let Some(tracker) = bytes.and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok()) {
+        collections.insert(TITLES_TRACKER_ENTRY.to_string(), json!([tracker]));
     }
     Ok(())
 }
@@ -273,6 +289,7 @@ fn read_archive<R: Read + Seek>(
     let (settings, mut collections) =
         slice_to_desktop(app_data.as_ref(), engine.as_ref(), music.as_ref(), now_ms);
     read_recap(archive, "", &mut collections, &mut budget)?;
+    read_titles(archive, "", &mut collections, &mut budget)?;
     let mut backup = json!({
         "schemaVersion": 2,
         "scope": "MASTER",
@@ -309,6 +326,7 @@ fn read_archive<R: Read + Seek>(
         let (settings, mut collections) =
             slice_to_desktop(app.as_ref(), engine.as_ref(), music.as_ref(), now_ms);
         read_recap(archive, &prefix, &mut collections, &mut budget)?;
+        read_titles(archive, &prefix, &mut collections, &mut budget)?;
         if app.is_some() || engine.is_some() || music.is_some() || !collections.is_empty() {
             profiles.insert(
                 id.clone(),

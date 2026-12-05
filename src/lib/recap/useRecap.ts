@@ -6,9 +6,12 @@ import { flushRecapQueue } from "./recapQueue";
 
 const SOURCE_KEY = "flow_recap_source";
 
-function rememberedSource(): RecapSource {
+/** What the recap shows: the watch ledger's sources, or Movies & TV, which has its own fold. */
+export type RecapTab = RecapSource | "TITLES";
+
+function rememberedSource(): RecapTab {
   const saved = profileStorage.getItem(SOURCE_KEY);
-  return saved === "VIDEO" || saved === "MUSIC" ? saved : "ALL";
+  return saved === "VIDEO" || saved === "MUSIC" || saved === "TITLES" ? saved : "ALL";
 }
 
 export interface RecapState {
@@ -16,18 +19,22 @@ export interface RecapState {
   error: boolean;
   index: RecapIndex | null;
   period: string;
-  source: RecapSource;
+  source: RecapTab;
   summary: RecapSummary | null;
   selectPeriod: (period: string) => void;
-  selectSource: (source: RecapSource) => void;
+  selectSource: (source: RecapTab) => void;
   retry: () => void;
 }
 
-/** The recap page's data: the ledger's index, then one fold per period and source picked. */
-export function useRecap(startAt?: string | null): RecapState {
+/**
+ * The recap page's data: the ledger's index, then one fold per period and source picked.
+ * A remembered Movies & TV choice reads as All while Movies & TV is off.
+ */
+export function useRecap(startAt?: string | null, titlesOn = false): RecapState {
   const [index, setIndex] = useState<RecapIndex | null>(null);
   const [period, setPeriod] = useState(startAt ?? "");
-  const [source, setSource] = useState<RecapSource>(rememberedSource);
+  const [picked, setSource] = useState<RecapTab>(rememberedSource);
+  const source = picked === "TITLES" && !titlesOn ? "ALL" : picked;
   const [summary, setSummary] = useState<RecapSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -61,6 +68,10 @@ export function useRecap(startAt?: string | null): RecapState {
   useEffect(() => {
     if (!index || !period) return;
     const request = ++latest.current;
+    if (source === "TITLES") {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(false);
     void getRecapSummary(period, source)
@@ -77,7 +88,7 @@ export function useRecap(startAt?: string | null): RecapState {
       });
   }, [index, period, source]);
 
-  const selectSource = useCallback((next: RecapSource) => {
+  const selectSource = useCallback((next: RecapTab) => {
     profileStorage.setItem(SOURCE_KEY, next);
     setSource(next);
   }, []);

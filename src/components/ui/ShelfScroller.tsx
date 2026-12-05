@@ -5,19 +5,21 @@ import { createFrameScheduler, type FrameScheduler } from '../../lib/frameSchedu
 import { isRtl } from '../../lib/direction';
 
 const NAV_BUTTON =
-  'absolute top-1/2 z-20 grid h-10 w-10 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-chrome-neutral-800 bg-surface-container-high text-chrome-neutral-300 opacity-0 transition-colors duration-200 ease-out hover:bg-surface-container-highest hover:text-chrome-neutral-100 group-hover/shelfnav:opacity-100';
+  'absolute z-20 grid h-10 w-10 -translate-y-1/2 cursor-pointer place-items-center rounded-full border border-chrome-neutral-800 bg-surface-container-high text-chrome-neutral-300 opacity-0 transition-colors duration-200 ease-out hover:bg-surface-container-highest hover:text-chrome-neutral-100 group-hover/shelfnav:opacity-100';
 
 export interface ShelfScrollerProps {
   children: ReactNode;
   /** Classes for the scrolling element itself — gap, padding, snap, grid flow. */
   className?: string;
+  /** Where the arrows sit, centred on this line; the middle of the shelf by default. */
+  navTopClassName?: string;
 }
 
 /**
  * Horizontal shelf with the scroll-position-aware arrows, so every shelf in the
  * app navigates the same way instead of each one re-deriving the limits.
  */
-export function ShelfScroller({ children, className = '' }: ShelfScrollerProps) {
+export function ShelfScroller({ children, className = '', navTopClassName = 'top-1/2' }: ShelfScrollerProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -87,7 +89,7 @@ export function ShelfScroller({ children, className = '' }: ShelfScrollerProps) 
           type="button"
           onClick={() => scrollByPage(-1)}
           aria-label={getString('shelf_scroll_left')}
-          className={`${NAV_BUTTON} left-0 -ml-2 sm:-ml-4`}
+          className={`${NAV_BUTTON} ${navTopClassName} left-0 -ml-2 sm:-ml-4`}
         >
           <ChevronLeft size={20} strokeWidth={2.5} />
         </button>
@@ -102,7 +104,7 @@ export function ShelfScroller({ children, className = '' }: ShelfScrollerProps) 
           type="button"
           onClick={() => scrollByPage(1)}
           aria-label={getString('shelf_scroll_right')}
-          className={`${NAV_BUTTON} right-0 -mr-2 sm:-mr-4`}
+          className={`${NAV_BUTTON} ${navTopClassName} right-0 -mr-2 sm:-mr-4`}
         >
           <ChevronRight size={20} strokeWidth={2.5} />
         </button>

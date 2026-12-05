@@ -16,6 +16,7 @@ export function RelatedVideos({
   onLoadMore,
   onSelect,
   onAddToQueue,
+  countSeen = true,
 }: RelatedVideosProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const entries = useMemo(
@@ -24,7 +25,7 @@ export function RelatedVideos({
   );
   const videos = useMemo(() => entries.map((entry) => entry.video), [entries]);
   // Cards seen here count for "Hide videos you've already seen", but teach the ranker nothing.
-  useFeedImpressions(listRef, videos, !loading, noteSeen);
+  useFeedImpressions(listRef, videos, !loading && countSeen, noteSeen);
 
   if (loading) {
     return <Loader2 className="mx-auto mt-10 animate-spin text-chrome-neutral-500" size={24} />;

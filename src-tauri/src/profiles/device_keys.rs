@@ -5,7 +5,7 @@
 
 /// Device settings defined in `src/lib/settings/schema.ts` (`SETTING_SCOPES`); a test keeps the
 /// two lists equal.
-pub const SCHEMA_DEVICE_KEYS: [&str; 74] = [
+pub const SCHEMA_DEVICE_KEYS: [&str; 78] = [
     "allow_volume_boost",
     "player_volume",
     "player_volume_boost",
@@ -22,6 +22,7 @@ pub const SCHEMA_DEVICE_KEYS: [&str; 74] = [
     "trending_region",
     "app_language",
     "content_language",
+    "titles_tmdb_token",
     "default_quality_wifi",
     "default_video_codec",
     "fast_quality_switch_enabled",
@@ -36,6 +37,9 @@ pub const SCHEMA_DEVICE_KEYS: [&str; 74] = [
     "buffer_for_playback_after_rebuffer_ms",
     "remote_signature_fallback",
     "network_prefer_ipv4",
+    "media_ext_encrypted_dns",
+    "titles_download_location",
+    "titles_download_delete_watched",
     "highlight_new_settings",
     "highlight_new_settings_days",
     "proxy_enabled",

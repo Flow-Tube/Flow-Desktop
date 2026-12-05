@@ -33,6 +33,8 @@ mod macos_dock;
 mod macos_trackpad;
 #[cfg(target_os = "macos")]
 mod macos_window;
+#[cfg(feature = "media-ext")]
+pub mod media_ext;
 pub mod models;
 mod music_brain;
 pub mod profiles;
@@ -44,6 +46,7 @@ mod services;
 mod streaming;
 pub mod sync;
 pub mod sync2;
+pub mod titles;
 mod update_support;
 #[cfg(any(target_os = "linux", test))]
 mod web_process;
@@ -85,7 +88,9 @@ use commands::downloads::{
     show_download_notification, start_download,
 };
 use commands::external::open_external;
-use commands::files::{save_recap_poster, write_backup_file, write_lyrics_file};
+use commands::files::{
+    save_recap_poster, write_backup_file, write_calendar_file, write_lyrics_file,
+};
 use commands::linked::{
     linked_accept_join, linked_add_device, linked_added_by, linked_answer,
     linked_answer_recovery_notice, linked_ask_to_join, linked_cancel, linked_cancel_login_change,
@@ -551,6 +556,10 @@ pub fn run() {
             // Manage database pool
             app.manage(pool.clone());
             app.manage(ai_list::AiListService::new(&app_data_dir));
+            #[cfg(feature = "media-ext")]
+            app.manage(media_ext::repo::MediaSources::new(&app_data_dir));
+            #[cfg(feature = "media-ext")]
+            app.manage(media_ext::download::manager::TitleDownloads::default());
             let scrobbler = Arc::new(scrobble::scrobbler::Scrobbler::new(
                 pool.clone(),
                 Arc::new(scrobble::credentials::ProfileScoped::new(
@@ -809,6 +818,7 @@ pub fn run() {
             write_backup_file,
             save_recap_poster,
             write_lyrics_file,
+            write_calendar_file,
             get_cached_lyrics,
             put_cached_lyrics,
             evict_cached_lyrics,
@@ -845,6 +855,155 @@ pub fn run() {
             retag_older_downloads,
             get_downloaded_video_ids,
             get_offline_stream,
+            commands::titles::titles_status,
+            commands::titles::titles_browse,
+            commands::titles::titles_for_you,
+            commands::titles::titles_continue,
+            commands::titles::titles_up_next,
+            commands::titles::titles_calendar,
+            commands::titles::titles_hero,
+            commands::titles::titles_dismiss_continue,
+            commands::titles::titles_browse_page,
+            commands::titles::titles_search,
+            commands::titles::titles_search_suggest,
+            commands::titles::titles_genres,
+            commands::titles::titles_movie,
+            commands::titles::titles_show,
+            commands::titles::titles_season,
+            commands::titles::titles_episode_ratings,
+            commands::titles::titles_facts,
+            commands::titles::titles_services,
+            commands::titles::titles_collection,
+            commands::titles::titles_library,
+            commands::titles::titles_library_set,
+            commands::titles::titles_progress,
+            commands::titles::titles_set_watched,
+            commands::titles::titles_save_progress,
+            commands::titles::titles_anime_rows,
+            commands::titles::titles_anime_chart,
+            commands::titles::titles_certifications,
+            commands::titles::titles_company,
+            commands::titles::titles_company_count,
+            commands::titles::titles_brands,
+            commands::titles::titles_recap,
+            commands::titles::titles_anime_watch_order,
+            commands::titles::titles_anime_details,
+            commands::titles::titles_anilist_staff,
+            commands::titles::titles_person,
+            commands::titles::titles_skips,
+            commands::titles::titles_episode_flags,
+            commands::titles::titles_poster_choices,
+            commands::titles::titles_picked_posters,
+            commands::titles::titles_pick_poster,
+            commands::titles::titles_match_anilist,
+            commands::title_imports::titles_import_read,
+            commands::title_imports::titles_import_apply,
+            commands::title_imports::titles_import_cancel,
+            commands::title_imports::titles_imports,
+            commands::title_imports::titles_import_undo,
+            commands::title_imports::titles_export,
+            commands::title_local_matches::titles_local_match_run,
+            commands::title_local_matches::titles_local_matches,
+            commands::title_local_matches::titles_local_files_reachable,
+            commands::title_local_matches::titles_local_match_set,
+            commands::title_lists::titles_lists,
+            commands::title_lists::titles_list_items,
+            commands::title_lists::titles_list_create,
+            commands::title_lists::titles_list_rename,
+            commands::title_lists::titles_list_set_rules,
+            commands::title_lists::titles_dynamic_page,
+            commands::title_lists::titles_list_delete,
+            commands::title_lists::titles_lists_order,
+            commands::title_lists::titles_list_add,
+            commands::title_lists::titles_list_remove,
+            commands::title_lists::titles_list_order,
+            commands::title_lists::titles_list_memberships,
+            commands::title_tracker::titles_track,
+            commands::title_tracker::titles_rate_progress,
+            commands::title_tracker::titles_diary,
+            commands::title_tracker::titles_diary_add,
+            commands::title_tracker::titles_diary_edit,
+            commands::title_tracker::titles_diary_remove,
+            commands::title_tracker::titles_mark_show,
+            commands::title_tracker::titles_undo_mark,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_close_stream,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_repo_preview,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_repo_add,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_repo_remove,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_repos,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_extensions,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_set_enabled,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_set_order,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_update,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_resolve,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_resolve_cancel,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_open,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_warm,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stream_progress,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_recent_searches,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_report_failed,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_subtitles,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_open_subtitle,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_open_local_subtitle,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_start,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_pause,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_resume,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_cancel,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_progress,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_downloads,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_delete,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_reveal,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_options,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_open,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_local_file_open,
+            #[cfg(feature = "media-ext")]
+            commands::title_downloads::titles_download_cleanup_watched,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stremio_preview,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stremio_add,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stremio_addons,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stremio_remove,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_stremio_set_enabled,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_external_players,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_open_external,
+            #[cfg(feature = "media-ext")]
+            commands::media_ext::media_ext_sections,
             commands::local_media::local_media_library,
             commands::local_media::local_media_add_folder,
             commands::local_media::local_media_remove_folder,

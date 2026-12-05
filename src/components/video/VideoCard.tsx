@@ -52,7 +52,7 @@ import { CardByline, CardPills, ChannelLabel, CollabAvatars, UpcomingBadge } fro
 import { collaboratorsByline } from "../../lib/collaborators";
 import { backgroundTabClickProps, cardKeyboardProps, openedInBackgroundTab, routeForVideo } from '../../lib/openTarget';
 import { openActions } from '../common/openActions';
-import { isLocalMediaId } from '../../lib/localMediaId';
+import { isNonYoutubeId } from '../../lib/titleId';
 import { alignToEnd, growFromPoint } from "../../lib/direction";
 import { VideoHoverPreview } from './VideoHoverPreview';
 import { continueFromPreview } from '../../lib/inlinePreviewHandoff';
@@ -190,8 +190,9 @@ function VideoCardComponent({
   const thumbnailRef = useRef<HTMLImageElement>(null);
 
   const isChannel = video.id.startsWith("channel:");
-  // A file on this computer has no channel, and nothing on YouTube to look up its title by.
-  const isLocalFile = isLocalMediaId(video.id);
+  // A file on this computer or a Movies & TV title has no channel, and nothing on YouTube to look
+  // up its title or a preview by.
+  const isLocalFile = isNonYoutubeId(video.id);
   const cleanId = isChannel ? video.id.replace("channel:", "") : video.id;
   const channelId = video.channelId || "";
 
@@ -289,7 +290,7 @@ function VideoCardComponent({
   const thumbnailWashSample = isYoutubeVideoId(video.id) ? thumbnailColorSample(video.id) : displayThumbnail;
 
   // Channels, live streams, premieres and local files have no storyboard to preview.
-  const hoverPreview = isHovered && !isChannel && !isLiveVideo && !video.isUpcoming && !isLocalMediaId(video.id) ? (
+  const hoverPreview = isHovered && !isChannel && !isLiveVideo && !video.isUpcoming && !isLocalFile ? (
     <VideoHoverPreview
       videoId={video.id}
       durationSeconds={video.durationSeconds}

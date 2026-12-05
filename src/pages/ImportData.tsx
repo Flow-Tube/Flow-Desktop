@@ -8,6 +8,8 @@ import { getString } from "../lib/i18n/index";
 import { IMPORT_EVERYTHING, IMPORT_FILE_EXTENSIONS, importFile, type ImportCounts, type ImportSelection, type ImportStage } from "../lib/backup/importFile";
 import { ImportSourceChooser } from "../components/import/ImportSourceChooser";
 import { ImportCountsList } from "../components/import/ImportCountsList";
+import { TitleImportSection } from "../components/titles/import/TitleImportSection";
+import { useTitlesEnabled } from "../lib/titles/useTitlesEnabled";
 
 export const ImportData: React.FC = () => {
   const [selection, setSelection] = useState<ImportSelection>(IMPORT_EVERYTHING);
@@ -16,6 +18,7 @@ export const ImportData: React.FC = () => {
   const [statusMessage, setStatusMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [counts, setCounts] = useState<ImportCounts | null>(null);
+  const titlesEnabled = useTitlesEnabled();
 
   const handleCardClick = () => {
     if (["reading", "parsing", "saving"].includes(importState)) return;
@@ -139,6 +142,8 @@ export const ImportData: React.FC = () => {
               </div>
             )}
           </div>
+
+          {titlesEnabled && <TitleImportSection />}
         </div>
 
         <div className="col-span-12 space-y-6 lg:col-span-5">

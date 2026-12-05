@@ -226,16 +226,26 @@ pub async fn local_media_report_playback(
     pool: State<'_, SqlitePool>,
 ) -> Result<(), ErrorResponse> {
     validate_local_media_id(&id)?;
-    db::record_play(
+    let play = LocalMediaPlay {
+        file_id: id,
+        position_ms: seconds_to_ms(position_seconds),
+        duration_ms: seconds_to_ms(duration_seconds),
+        last_played_ms: now_ms(),
+    };
+    db::record_play(&pool, &play).await?;
+    // A file matched to a movie or an episode moves that title on too; the play itself is saved.
+    if let Err(error) = crate::titles::local_match::played(
+        &crate::titles::tmdb::Tmdb::from_settings(),
         &pool,
-        &LocalMediaPlay {
-            file_id: id,
-            position_ms: seconds_to_ms(position_seconds),
-            duration_ms: seconds_to_ms(duration_seconds),
-            last_played_ms: now_ms(),
-        },
+        &play.file_id,
+        play.position_ms,
+        play.duration_ms,
+        play.last_played_ms,
     )
-    .await?;
+    .await
+    {
+        tracing::warn!(%error, file = %play.file_id, "[titles] saving a matched file's progress failed");
+    }
     Ok(())
 }
 

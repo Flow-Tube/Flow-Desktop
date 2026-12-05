@@ -29,6 +29,8 @@ const LEFT_TO_RIGHT_FILES: Record<string, string> = {
   "components/watch/FlowPlayerCore.tsx": "its badge renders inside the video frame",
   "components/watch/GlobalVideoPlayer.tsx": "the floating video frame is dir=ltr",
   "components/ui/MediaScrubber.tsx": "a timeline is dir=ltr in every language",
+  "components/titles/player/TitlePlayerControls.tsx": "inside the Movies & TV video frame: timeline and transport",
+  "components/titles/player/TitleSeekBar.tsx": "a timeline is dir=ltr in every language",
   "components/ui/WindowResizeEdges.tsx": "the window's own edges don't mirror",
   "components/ui/ShelfScroller.tsx": "each arrow sits on the side it scrolls toward and says so",
   "components/music/QueueSwipeRow.tsx": "a swipe shows its action on the side the row leaves",
@@ -45,6 +47,10 @@ const ALLOWED_IN_FILE: Record<string, { tokens: string[]; reason: string }> = {
   "components/player/PlayerSettingsMenu.tsx": {
     tokens: ["right-3", "sm:right-5", "origin-bottom-right"],
     reason: "opens over the gear in the left-to-right player, though its rows read in the interface direction",
+  },
+  "components/titles/player/TitleSettingsMenu.tsx": {
+    tokens: ["right-3", "sm:right-5", "origin-bottom-right"],
+    reason: "opens over the gear in the left-to-right Movies & TV player, like the YouTube player's menu",
   },
 };
 

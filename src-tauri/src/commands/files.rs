@@ -9,6 +9,7 @@ use crate::errors::{AppError, ErrorResponse};
 // A master backup carries every profile, each with its whole history.
 const MAX_BACKUP_BYTES: usize = 200 * 1024 * 1024;
 const MAX_LYRICS_BYTES: usize = 1024 * 1024;
+const MAX_CALENDAR_BYTES: usize = 4 * 1024 * 1024;
 
 /// A path the user picked in a save dialog, checked for its extension, size and folder.
 fn checked_save_path(
@@ -89,6 +90,13 @@ pub async fn write_backup_file(path: String, contents: String) -> Result<(), Err
 #[tauri::command]
 pub async fn write_lyrics_file(path: String, contents: String) -> Result<(), ErrorResponse> {
     let path = checked_save_path(&path, &contents, &["lrc"], MAX_LYRICS_BYTES, "Lyrics")?;
+    write_text(path, contents).await
+}
+
+/// Saves the Movies & TV calendar as an `.ics` file where the user chose to put it.
+#[tauri::command]
+pub async fn write_calendar_file(path: String, contents: String) -> Result<(), ErrorResponse> {
+    let path = checked_save_path(&path, &contents, &["ics"], MAX_CALENDAR_BYTES, "Calendar")?;
     write_text(path, contents).await
 }
 

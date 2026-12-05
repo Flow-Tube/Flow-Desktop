@@ -1,4 +1,5 @@
 import { getString } from "./i18n/index";
+import type { PersonSummary, TitleSummary } from "./api/titles";
 import type { SearchSuggestion, SuggestionEntity } from "../types/video";
 import type { YTItem } from "../types/music";
 import type { SearchHistoryEntry } from "../store/useSearchHistoryStore";
@@ -21,7 +22,10 @@ export type SuggestionRow =
   /** A pasted link Flow opens directly. */
   | { kind: "link"; key: string; parsed: ParsedYoutubeUrl }
   | { kind: "query"; key: string; text: string; entity: SuggestionEntity | null }
-  | { kind: "music"; key: string; item: SuggestedMusicItem };
+  | { kind: "music"; key: string; item: SuggestedMusicItem }
+  /** Movies & TV scope: a movie or show, or a person, from TMDB. */
+  | { kind: "title"; key: string; title: TitleSummary }
+  | { kind: "person"; key: string; person: PersonSummary };
 
 export interface SuggestionColumns {
   /** History and text suggestions. */
@@ -195,4 +199,12 @@ export function linkLabel(parsed: ParsedYoutubeUrl): string {
     case "resolveChannel":
       return getString("search_link_open_channel");
   }
+}
+
+/** The side column in the Movies & TV scope: titles, then people. */
+export function titleSideRows(titles: TitleSummary[], people: PersonSummary[]): SuggestionRow[] {
+  return [
+    ...titles.map((title): SuggestionRow => ({ kind: "title", key: `title:${title.id}`, title })),
+    ...people.map((person): SuggestionRow => ({ kind: "person", key: `person:${person.id}`, person })),
+  ];
 }

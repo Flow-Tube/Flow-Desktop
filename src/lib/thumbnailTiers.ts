@@ -15,9 +15,9 @@ const [MQ, HQ, , HQ720] = THUMBNAIL_TIERS;
 const MQ_HEIGHT = 180;
 
 // A tier slightly narrower than the card is upscaled by too little to see, and saves a whole step.
-const MIN_COVERAGE = 0.9;
+export const MIN_COVERAGE = 0.9;
 
-function screenPixelRatio(): number {
+export function screenPixelRatio(): number {
   return typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
 }
 

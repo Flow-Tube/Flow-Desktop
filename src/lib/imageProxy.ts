@@ -3,7 +3,7 @@
 // (src-tauri/src/streaming/images.rs). Keep this host list in step with the
 // backend's, which is the one that enforces it.
 const PROXIED_HOST_RE =
-  /^(?:(?:[\w-]+\.)*(?:ytimg\.com|ggpht\.com|googleusercontent\.com)|img\.youtube\.com|dearrow-thumb\.ajay\.app)$/i;
+  /^(?:(?:[\w-]+\.)*(?:ytimg\.com|ggpht\.com|googleusercontent\.com)|img\.youtube\.com|dearrow-thumb\.ajay\.app|image\.tmdb\.org)$/i;
 const IMAGE_ROUTE_RE = /^http:\/\/127\.0\.0\.1:\d+\/img\/[^/?#]+$/;
 
 /** `url` routed through the image proxy at `base`, or unchanged when no proxy is needed or allowed. */

@@ -12,6 +12,7 @@ import { bugReportUrl } from "../lib/crashReport";
 import { getGraphicsReport } from "../lib/graphicsReport";
 import { useUiStore } from "../store/useUiStore";
 import { CrashReportSection } from "../components/diagnostics/CrashReportSection";
+import { TitleSearchesSection } from "../components/diagnostics/TitleSearchesSection";
 
 export const Diagnostics: React.FC = () => {
   const showToast = useUiStore((state) => state.showToast);
@@ -147,6 +148,8 @@ export const Diagnostics: React.FC = () => {
       </div>
 
       <CrashReportSection />
+
+      <TitleSearchesSection />
 
       <div className="max-w-2xl space-y-3 rounded-2xl surface-panel p-5">
         <h3 className="text-xs font-semibold uppercase tracking-widest text-chrome-neutral-500">

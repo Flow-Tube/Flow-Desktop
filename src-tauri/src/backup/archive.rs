@@ -13,6 +13,7 @@ pub const APP_DATA_ENTRY: &str = "app_data.json";
 pub const ENGINE_ENTRY: &str = "engine_brain.json";
 pub const MUSIC_ENTRY: &str = "music_brain.json";
 pub const RECAP_ENTRY: &str = "recap_stats.json";
+pub const TITLES_ENTRY: &str = "titles_tracker.json";
 pub const MANIFEST_ENTRY: &str = "manifest.json";
 pub const PROFILES_DIR: &str = "profiles/";
 pub const AVATARS_DIR: &str = "profile_avatars/";
@@ -23,6 +24,8 @@ pub struct Slice {
     pub engine: Option<Value>,
     pub music: Option<Value>,
     pub recap: Option<Value>,
+    /// The Movies & TV tracker, which Flow for Android doesn't read.
+    pub titles: Option<Value>,
 }
 
 /// A master or brain backup. Default's slice sits at the root, where an older app restores it.
@@ -86,6 +89,9 @@ fn write_slice<W: Write + io::Seek>(
     }
     if let Some(recap) = &slice.recap {
         entry(RECAP_ENTRY, recap)?;
+    }
+    if let Some(titles) = &slice.titles {
+        entry(TITLES_ENTRY, titles)?;
     }
     Ok(())
 }

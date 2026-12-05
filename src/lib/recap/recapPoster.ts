@@ -1,10 +1,12 @@
 import type { CSSProperties } from "react";
 
 import type { RecapSummary } from "../api/recap";
+import type { TitlesRecap } from "../api/titles";
 import { APP_LOCALE, getPlural, getString } from "../i18n/index";
 import { fitText } from "../canvasImage";
 import { resolveCssColors } from "../color/resolveCssColor";
 import { INSIGHT_LABELS, spentTimeLabel } from "./recapFormat";
+import { coverRect } from "./softBackdrop";
 
 export const POSTER_WIDTH = 1080;
 export const POSTER_HEIGHT = 1920;
@@ -14,31 +16,69 @@ const TILE_HEIGHT = 168;
 const MAX_PORTRAIT = 520;
 /** How much of a portrait the second one covers. */
 const PORTRAIT_OVERLAP = 0.24;
+/** Width over height of a movie or show poster. */
+const POSTER_FACE_ASPECT = 2 / 3;
+const POSTER_FACE_RADIUS = 28;
 const HEADER_BOTTOM = PADDING + 136;
 
 export interface PosterData {
+  /** Whose card it is, above the period. */
+  brand: string;
   periodLabel: string;
   totalTime: string;
+  /** What the time figure counts. */
+  timeLabel: string;
   tiles: [value: string, label: string][];
-  channelName: string | null;
-  artistName: string | null;
+  /** The names the card lists, top first; the first two also have their faces drawn, in this order. */
+  named: { label: string; name: string }[];
   insight: string | null;
+  /** Round portraits for channels and artists, 2:3 posters for movies and shows. */
+  faces: "round" | "poster";
 }
 
 export function posterData(summary: RecapSummary, periodLabel: string): PosterData {
   const insight = summary.insights[0];
   return {
+    brand: getString("recap_title"),
     periodLabel,
     totalTime: spentTimeLabel(summary.combined.totalMs),
+    timeLabel: getString("recap_total_time"),
     tiles: [
       [String(summary.video.views), getString("recap_views")],
       [String(summary.music.plays), getString("recap_plays")],
       [String(summary.combined.activeDays), getString("recap_active_days")],
       [getPlural("recap_days", summary.combined.longestStreak), getString("recap_streak")],
     ],
-    channelName: summary.video.topChannels[0]?.name || null,
-    artistName: summary.music.topArtists[0]?.name || null,
+    named: [
+      { label: getString("recap_summary_top_channel"), name: summary.video.topChannels[0]?.name ?? "" },
+      { label: getString("recap_summary_top_artist"), name: summary.music.topArtists[0]?.name ?? "" },
+    ].filter((row) => row.name),
     insight: insight ? getString(INSIGHT_LABELS[insight][0]) : null,
+    faces: "round",
+  };
+}
+
+/** The Movies & TV card: the two most watched titles as its faces, with the top genre. */
+export function titlesPosterData(recap: TitlesRecap, periodLabel: string): PosterData {
+  const [first, second] = recap.topTitles;
+  return {
+    brand: getString("recap_story_brand_cinema"),
+    periodLabel,
+    totalTime: spentTimeLabel(recap.activity.totalMs),
+    // Watched anywhere, not only in Flow.
+    timeLabel: getString("titles_recap_time"),
+    tiles: [
+      [String(recap.movies), getString("titles_recap_movies")],
+      [String(recap.episodes), getString("titles_recap_episodes")],
+      [String(recap.shows), getString("titles_recap_shows")],
+      [String(recap.activity.activeDays), getString("recap_active_days")],
+    ],
+    named: [
+      { label: getString("titles_recap_top_titles"), name: first?.name ?? "" },
+      { label: getString("titles_story_second"), name: second?.name ?? "" },
+    ].filter((row) => row.name),
+    insight: recap.genres[0]?.name ?? null,
+    faces: "poster",
   };
 }
 
@@ -91,44 +131,34 @@ function setFont(ctx: CanvasRenderingContext2D, font: string, size: number, trac
   if ("letterSpacing" in ctx) ctx.letterSpacing = `${tracking * size}px`;
 }
 
-function drawPortrait(
+/** A face on the card: a round portrait, or a poster with rounded corners. */
+function drawFace(
   ctx: CanvasRenderingContext2D,
   image: HTMLImageElement | null,
   name: string,
-  x: number,
-  y: number,
-  size: number,
+  box: { x: number; y: number; width: number; height: number; round: boolean },
   fill: string,
   ink: string,
   font: string,
 ) {
-  const radius = size / 2;
+  const { x, y, width, height, round } = box;
   ctx.save();
   ctx.beginPath();
-  ctx.arc(x + radius, y + radius, radius, 0, Math.PI * 2);
+  if (round) ctx.arc(x + width / 2, y + height / 2, width / 2, 0, Math.PI * 2);
+  else ctx.roundRect(x, y, width, height, POSTER_FACE_RADIUS);
   ctx.closePath();
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.clip();
   if (image) {
-    const side = Math.min(image.naturalWidth, image.naturalHeight);
-    ctx.drawImage(
-      image,
-      (image.naturalWidth - side) / 2,
-      (image.naturalHeight - side) / 2,
-      side,
-      side,
-      x,
-      y,
-      size,
-      size,
-    );
+    const { sx, sy, sw, sh } = coverRect(image.naturalWidth, image.naturalHeight, width, height);
+    ctx.drawImage(image, sx, sy, sw, sh, x, y, width, height);
   } else {
     ctx.fillStyle = ink;
-    ctx.font = `700 ${Math.round(size * 0.42)}px ${font}`;
+    ctx.font = `700 ${Math.round(width * 0.42)}px ${font}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(name.slice(0, 1).toLocaleUpperCase(APP_LOCALE), x + radius, y + radius);
+    ctx.fillText(name.slice(0, 1).toLocaleUpperCase(APP_LOCALE), x + width / 2, y + height / 2);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
   }
@@ -157,8 +187,8 @@ function drawFinish(ctx: CanvasRenderingContext2D, grain: HTMLImageElement | nul
 }
 
 export interface PosterImages {
-  channel: HTMLImageElement | null;
-  artist: HTMLImageElement | null;
+  /** The faces of `named`'s first two rows, in the same order. */
+  faces: (HTMLImageElement | null)[];
   grain: HTMLImageElement | null;
 }
 
@@ -184,7 +214,7 @@ export function drawPoster(ctx: CanvasRenderingContext2D, data: PosterData, imag
   ctx.fillStyle = ink;
   ctx.textBaseline = "alphabetic";
   setFont(ctx, label, 30, tracking);
-  ctx.fillText(labelText(getString("recap_title")), PADDING, PADDING + 36);
+  ctx.fillText(labelText(data.brand), PADDING, PADDING + 36);
   setFont(ctx, figure, 104);
   ctx.fillText(fitText(ctx, caps(data.periodLabel), contentWidth), PADDING, HEADER_BOTTOM);
 
@@ -199,12 +229,8 @@ export function drawPoster(ctx: CanvasRenderingContext2D, data: PosterData, imag
   }
   y -= 88;
 
-  const named: [string, string | null][] = [
-    [getString("recap_summary_top_artist"), data.artistName],
-    [getString("recap_summary_top_channel"), data.channelName],
-  ];
-  for (const [name, value] of named) {
-    if (!value) continue;
+  // Drawn upwards from the foot of the card, so the last name sits lowest.
+  for (const { label: name, name: value } of [...data.named].reverse()) {
     setFont(ctx, figure, 58);
     ctx.fillText(fitText(ctx, caps(value), contentWidth), PADDING, y);
     setFont(ctx, label, 26, tracking);
@@ -231,23 +257,25 @@ export function drawPoster(ctx: CanvasRenderingContext2D, data: PosterData, imag
 
   ctx.fillStyle = ink;
   setFont(ctx, label, 28, tracking);
-  ctx.fillText(labelText(getString("recap_total_time")), PADDING, tilesTop - 32);
+  ctx.fillText(labelText(data.timeLabel), PADDING, tilesTop - 32);
   setFont(ctx, figure, FIGURE_SIZE);
   const figureBaseline = tilesTop - 84;
   ctx.fillText(fitText(ctx, caps(data.totalTime), contentWidth), PADDING, figureBaseline);
 
   // The two faces fill what the words leave, so the card has no hole in the middle.
   const room = figureBaseline - FIGURE_SIZE * 0.78 - HEADER_BOTTOM - 2 * TILE_GAP;
-  const faces = [data.channelName, data.artistName].filter(Boolean).length;
-  const across = faces > 1 ? contentWidth / (2 - PORTRAIT_OVERLAP) : contentWidth;
-  const size = Math.min(MAX_PORTRAIT, room, across);
-  const portraitsY = HEADER_BOTTOM + TILE_GAP + (room - size) / 2;
-  let portraitX = PADDING;
-  if (data.channelName) {
-    drawPortrait(ctx, images.channel, data.channelName, portraitX, portraitsY, size, tile, tileInk, figureFont);
-    portraitX += size * (1 - PORTRAIT_OVERLAP);
-  }
-  if (data.artistName) drawPortrait(ctx, images.artist, data.artistName, portraitX, portraitsY, size, ink, ground, figureFont);
+  const faces = data.named.slice(0, 2);
+  const round = data.faces === "round";
+  const aspect = round ? 1 : POSTER_FACE_ASPECT;
+  const across = faces.length > 1 ? contentWidth / (2 - PORTRAIT_OVERLAP) : contentWidth;
+  const width = Math.min(MAX_PORTRAIT, room * aspect, across);
+  const height = width / aspect;
+  const top = HEADER_BOTTOM + TILE_GAP + (room - height) / 2;
+  faces.forEach((face, index) => {
+    const x = PADDING + index * width * (1 - PORTRAIT_OVERLAP);
+    const [fill, faceInk] = index === 0 ? [tile, tileInk] : [ink, ground];
+    drawFace(ctx, images.faces[index] ?? null, face.name, { x, y: top, width, height, round }, fill, faceInk, figureFont);
+  });
 }
 
 /** Draws the poster and encodes it. A portrait that can't be read back never loses the poster. */
@@ -269,5 +297,5 @@ export async function renderPosterBlob(data: PosterData, images: PosterImages, p
         resolve(null);
       }
     });
-  return (await encode(images)) ?? (await encode({ channel: null, artist: null, grain: images.grain }));
+  return (await encode(images)) ?? (await encode({ faces: [], grain: images.grain }));
 }

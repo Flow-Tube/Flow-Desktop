@@ -70,6 +70,40 @@ it("names the stream's video only once that video's source is set", async () => 
   } finally { await act(async () => root.unmount()); }
 });
 
+describe("a trailer opened from Movies & TV", () => {
+  const info = {
+    streamId: "s", localUrl: "video", expiresAt: "", captions: [], dashManifestUrl: "manifest",
+    variants: [{ id: "v", localUrl: "video", mimeType: 'video/mp4; codecs="avc1.4d401f"', qualityLabel: "720p", isPlayable: true, isDefault: true, hasAudio: true, isVideoOnly: false, deliveryMethod: "progressive" }],
+    audioTracks: [],
+  };
+
+  async function play(video: { id: string; title: string; channelName: string; origin?: "titleTrailer" }) {
+    vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
+    useDownloadsLibraryStore.setState({ loaded: true, records: [] });
+    useAppSettingsStore.setState({ values: {} });
+    vi.mocked(getStreamInfo).mockReset().mockResolvedValue(info as never);
+    vi.mocked(addWatchRecord).mockClear();
+    usePlayerStore.setState({ currentVideo: video, queue: [video] });
+    let latest!: ReturnType<typeof useVideoStream>;
+    function Harness() { latest = useVideoStream(video.id); return null; }
+    const root = createRoot(document.createElement("div"));
+    try {
+      await act(async () => root.render(createElement(Harness)));
+      expect(latest.streamVideoId).toBe(video.id);
+    } finally { await act(async () => root.unmount()); }
+  }
+
+  it("plays without a watch history row", async () => {
+    await play({ id: "trailer1234", title: "Official Trailer", channelName: "", origin: "titleTrailer" });
+    expect(addWatchRecord).not.toHaveBeenCalled();
+  });
+
+  it("is recorded as usual when the same video is opened from YouTube", async () => {
+    await play({ id: "trailer1234", title: "Official Trailer", channelName: "" });
+    expect(addWatchRecord).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("recovering a long video", () => {
   const info = {
     streamId: "s", localUrl: "video", expiresAt: "", captions: [], dashManifestUrl: "manifest",

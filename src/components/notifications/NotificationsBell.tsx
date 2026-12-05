@@ -11,6 +11,8 @@ import {
 } from "../../lib/api/notifications";
 import { useProxiedImageUrl } from "../../lib/useProxiedImageUrl";
 import { prefetchStreamInfo } from "../../lib/streamResolution";
+import { isTitleId } from "../../lib/titleId";
+import { titleIdPath } from "../../lib/titles/paths";
 import { getString } from "../../lib/i18n/index";
 import {
   BUCKET_TITLES,
@@ -94,6 +96,7 @@ function NotificationItem({
         {!notification.isRead && (
           <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-primary)]" aria-hidden />
         )}
+        {isTitleId(notification.videoId) ? null : (
         <button
           type="button"
           title={getString("notifications_save_to_watch_later")}
@@ -106,6 +109,7 @@ function NotificationItem({
         >
           <Clock3 size={15} />
         </button>
+        )}
         <button
           type="button"
           title={getString("notifications_dismiss")}
@@ -162,8 +166,9 @@ export function NotificationsBell() {
     let unlisten: (() => void) | undefined;
     let active = true;
     void onNotificationActivated((videoId) => {
-      prefetchStreamInfo(videoId);
-      navigate(`/watch/${videoId}`);
+      const title = titleIdPath(videoId);
+      if (!title) prefetchStreamInfo(videoId);
+      navigate(title ?? `/watch/${videoId}`);
     }).then((fn) => {
       if (active) unlisten = fn;
       else fn();
@@ -193,7 +198,7 @@ export function NotificationsBell() {
   const handleOpen = useCallback(
     (notification: NotificationRecord) => {
       closePanel();
-      prefetchStreamInfo(notification.videoId);
+      if (!isTitleId(notification.videoId)) prefetchStreamInfo(notification.videoId);
       navigate(notificationRoute(notification));
     },
     [closePanel, navigate],

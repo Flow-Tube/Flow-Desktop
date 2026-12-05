@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { RecapSummary } from "../api/recap";
-import { drawPoster, POSTER_HEIGHT, POSTER_WIDTH, posterData } from "./recapPoster";
+import type { TitlesRecap } from "../api/titles";
+import { drawPoster, POSTER_HEIGHT, POSTER_WIDTH, posterData, titlesPosterData } from "./recapPoster";
 
 const item = (name: string) => ({ id: name, name, count: 1, durationMs: 0, detail: "", imageUrl: "", kind: "OTHER" as const });
 
@@ -48,8 +49,11 @@ describe("posterData", () => {
     expect(data.tiles).toHaveLength(4);
     expect(data.tiles[0]![0]).toBe("12");
     expect(data.tiles[3]![0]).toBe("3 days");
-    expect(data.channelName).toBe("A channel");
-    expect(data.artistName).toBe("An artist");
+    expect(data.named).toEqual([
+      { label: "Top channel", name: "A channel" },
+      { label: "Top artist", name: "An artist" },
+    ]);
+    expect(data.faces).toBe("round");
     expect(data.insight).toBe("Night owl");
   });
 });
@@ -57,7 +61,7 @@ describe("posterData", () => {
 describe("drawPoster", () => {
   it("writes every figure inside the poster, without overlapping the portraits", () => {
     const { ctx, texts } = fakeContext();
-    drawPoster(ctx, posterData(summary, "September 2026"), { channel: null, artist: null, grain: null }, palette);
+    drawPoster(ctx, posterData(summary, "September 2026"), { faces: [], grain: null }, palette);
     const written = texts.map((entry) => entry.text);
     for (const text of ["FLOW RECAP", "SEPTEMBER 2026", "1 H 5 MIN", "12", "3 DAYS", "A CHANNEL", "AN ARTIST", "NIGHT OWL", "MADE WITH FLOW"]) {
       expect(written).toContain(text);
@@ -73,7 +77,7 @@ describe("drawPoster", () => {
 
   it("sets figures in the story's condensed face and labels in its mono face", () => {
     const { ctx, texts } = fakeContext();
-    drawPoster(ctx, posterData(summary, "September 2026"), { channel: null, artist: null, grain: null }, palette);
+    drawPoster(ctx, posterData(summary, "September 2026"), { faces: [], grain: null }, palette);
     const fontOf = (text: string) => texts.find((entry) => entry.text === text)!.font;
     expect(fontOf("1 H 5 MIN")).toContain("condensed");
     expect(fontOf("A CHANNEL")).toContain("condensed");
@@ -83,14 +87,36 @@ describe("drawPoster", () => {
 
   it("keeps labels as written where letters join", () => {
     const { ctx, texts } = fakeContext();
-    drawPoster(ctx, posterData(summary, "September 2026"), { channel: null, artist: null, grain: null }, { ...palette, tracked: false });
+    drawPoster(ctx, posterData(summary, "September 2026"), { faces: [], grain: null }, { ...palette, tracked: false });
     expect(texts.map((entry) => entry.text)).toContain("Made with Flow");
   });
 
   it("still draws with no channel, artist or insight", () => {
     const { ctx, texts } = fakeContext();
-    const data = { ...posterData(summary, "2026"), channelName: null, artistName: null, insight: null };
-    drawPoster(ctx, data, { channel: null, artist: null, grain: null }, palette);
+    const data = { ...posterData(summary, "2026"), named: [], insight: null };
+    drawPoster(ctx, data, { faces: [], grain: null }, palette);
     expect(texts.map((entry) => entry.text)).toContain("MADE WITH FLOW");
+  });
+
+  it("draws the Movies & TV card with poster faces", () => {
+    const { ctx, texts } = fakeContext();
+    const rects: number[][] = [];
+    (ctx as unknown as { roundRect: (...args: number[]) => void }).roundRect = (...args: number[]) => rects.push(args);
+    const title = (name: string) => ({ id: name, name, image: null, count: 90, value: null });
+    const recap = {
+      activity: { totalMs: 5_400_000, activeDays: 3 },
+      movies: 2,
+      episodes: 6,
+      shows: 1,
+      topTitles: [title("Arrival"), title("Severance")],
+      genres: [title("Drama")],
+    } as unknown as TitlesRecap;
+    drawPoster(ctx, titlesPosterData(recap, "November 2026"), { faces: [], grain: null }, palette);
+    const written = texts.map((entry) => entry.text);
+    for (const text of ["FLOW CINEMA", "1 H 30 MIN", "TIME WATCHING", "ARRIVAL", "SEVERANCE", "MOST WATCHED", "RUNNER-UP", "DRAMA"]) expect(written).toContain(text);
+    // Four tiles, then two faces in a poster's 2:3 shape.
+    const faces = rects.slice(4);
+    expect(faces).toHaveLength(2);
+    expect(faces[0]![3]! / faces[0]![2]!).toBeCloseTo(1.5);
   });
 });

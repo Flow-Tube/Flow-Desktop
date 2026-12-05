@@ -11,6 +11,7 @@ import { useHideWatched } from '../../../lib/useWatchedFilter';
 import { BlockedKeywordsPanel } from '../BlockedKeywordsPanel';
 import { LibrarySectionsGroup } from '../LibrarySectionsGroup';
 import { YouTubeLinksGroup } from '../YouTubeLinksGroup';
+import { TitlesSettingsGroup } from '../TitlesSettingsGroup';
 import { startPageChoices, startPagePath, START_PAGES } from '../../../lib/startPage';
 import { HOVER_PREVIEW_MODES, HOVER_PREVIEW_MODE_LABELS, useHoverPreviewMode } from '../../../lib/hoverPreviewMode';
 
@@ -137,6 +138,8 @@ export function ContentTab() {
         <SettingItem title={getString('settings_related_videos')} description={getString('settings_related_videos_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.SHOW_RELATED_VIDEOS)}><ToggleSwitch checked={relatedVideos} onChange={setRelatedVideos} disabled={isSettingDisabledUntilWired(SETTINGS.SHOW_RELATED_VIDEOS)} /></SettingItem>
         <SettingItem title={getString('settings_live_chat')} description={getString('settings_live_chat_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.LIVE_CHAT_ENABLED)}><ToggleSwitch checked={liveChat} onChange={setLiveChat} disabled={isSettingDisabledUntilWired(SETTINGS.LIVE_CHAT_ENABLED)} /></SettingItem>
       </SettingsGroup>
+
+      <TitlesSettingsGroup />
 
       <SettingsGroup title={getString('settings_group_watched_videos')}>
         <SettingItem title={getString('settings_show_watch_progress')} description={getString('settings_show_watch_progress_desc')}><ToggleSwitch checked={showWatchProgress} onChange={setShowWatchProgress} /></SettingItem>

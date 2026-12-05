@@ -12,7 +12,8 @@ use crate::backup::android_brain::{music_brain_to_android, user_brain_to_android
 use crate::backup::app_data::{AppDataParts, to_app_data};
 use crate::backup::archive::{Archive, Slice};
 use crate::commands::backup::{
-    BackupExport, RECAP_STATS_ENTRY, export_backup, get_setting_value, raw_settings,
+    BackupExport, RECAP_STATS_ENTRY, TITLES_TRACKER_ENTRY, export_backup, get_setting_value,
+    raw_settings,
 };
 use crate::flow_neuro::scoring::UserBrain;
 use crate::music_brain::model::MusicBrain;
@@ -64,6 +65,14 @@ fn take_recap(collections: &mut Map<String, Value>) -> Option<Value> {
         .then_some(ledger)
 }
 
+/// The Movies & TV tracker gets its own entry too, which Android leaves alone.
+fn take_titles(collections: &mut Map<String, Value>) -> Option<Value> {
+    let Value::Array(mut trackers) = collections.remove(TITLES_TRACKER_ENTRY)? else {
+        return None;
+    };
+    trackers.pop()
+}
+
 fn desktop_section(export: &BackupExport, settings: &HashMap<String, String>, now: u64) -> Value {
     json!({
         "schemaVersion": 2,
@@ -86,6 +95,7 @@ pub async fn build_slice(
 ) -> Result<Slice, SyncError> {
     let mut export = export_backup(pool, scope).await?;
     let recap = take_recap(&mut export.collections);
+    let titles = take_titles(&mut export.collections);
     let is_brain_only = scope == "BRAIN";
     let settings = if is_brain_only {
         HashMap::new()
@@ -122,6 +132,7 @@ pub async fn build_slice(
             .filter(|_| with_brains)
             .map(|music| music_brain_to_android(&music)),
         recap,
+        titles,
     })
 }
 

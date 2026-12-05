@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityPattern, RecapIndex, RecapSummary } from "../lib/api/recap";
+import type { TitlesRecap } from "../lib/api/titles";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -12,6 +13,8 @@ const api = vi.hoisted(() => ({
   getRecapSummary: vi.fn(),
 }));
 vi.mock("../lib/api/recap", () => api);
+const titlesApi = vi.hoisted(() => ({ getTitlesRecap: vi.fn() }));
+vi.mock("../lib/api/titles", async (importOriginal) => ({ ...(await importOriginal<object>()), ...titlesApi }));
 vi.mock("../lib/recap/recapQueue", () => ({ flushRecapQueue: async () => {} }));
 vi.mock("../lib/useChannelAvatar", () => ({ useChannelAvatar: () => null }));
 vi.mock("../lib/useProxiedImageUrl", () => ({ useProxiedImageUrl: (src?: string) => src }));
@@ -21,6 +24,11 @@ vi.mock("../lib/recap/useRecapPoster", () => ({
 }));
 
 const { default: RecapPage } = await import("./RecapPage");
+const { useAppSettingsStore } = await import("../store/useAppSettingsStore");
+
+function titlesOn(on: boolean) {
+  useAppSettingsStore.setState((state) => ({ values: { ...state.values, titles_enabled: String(on) } }));
+}
 
 const pattern = (totalMs: number): ActivityPattern => ({
   totalMs,
@@ -89,6 +97,8 @@ async function open(entry = "/recap") {
 beforeEach(() => {
   api.getRecapIndex.mockReset();
   api.getRecapSummary.mockReset();
+  titlesApi.getTitlesRecap.mockReset();
+  titlesOn(false);
   localStorage.clear();
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -164,5 +174,71 @@ describe("RecapPage", () => {
     api.getRecapSummary.mockResolvedValue(summary({ videoMs: 60_000, estimated: true }));
     await open();
     expect(host.textContent).toContain("rough estimate");
+  });
+
+  it("shows Movies & TV from its own fold while it is on, and All while it is off", async () => {
+    const matrix = { id: "title:m603", name: "The Matrix", image: null, count: 136, value: null };
+    const titles: TitlesRecap = {
+      months: ["2026-11"],
+      activity: pattern(136 * 60_000),
+      previousTotalMs: null,
+      movies: 1,
+      episodes: 0,
+      shows: 0,
+      rewatches: 0,
+      busiestMonth: ["2026-11", 1],
+      genres: [{ id: "", name: "Science Fiction", image: null, count: 1, value: null }],
+      actors: [],
+      directors: [],
+      studios: [],
+      topTitles: [matrix],
+      rewatched: [],
+      finished: [],
+      binge: null,
+      first: { title: matrix, at: 1, season: null, episode: null },
+      last: { title: matrix, at: 1, season: null, episode: null },
+      averageRating: 9,
+      rated: 1,
+      topRated: [{ ...matrix, value: 9 }],
+      differed: [],
+      feature: null,
+      anime: null,
+    };
+    api.getRecapIndex.mockResolvedValue(index([]));
+    api.getRecapSummary.mockResolvedValue(summary({ videoMs: 60_000 }));
+    titlesApi.getTitlesRecap.mockResolvedValue(titles);
+    localStorage.setItem("flow_recap_source", "TITLES");
+    titlesOn(true);
+    await open("/recap?period=2026-11");
+    expect(titlesApi.getTitlesRecap).toHaveBeenCalledWith("2026-11");
+    expect(api.getRecapSummary).not.toHaveBeenCalled();
+    for (const text of ["Movies & TV", "The Matrix", "Science Fiction", "Your top rated", "4.5 ★", "2 h 16 min"]) {
+      expect(host.textContent).toContain(text);
+    }
+
+    act(() => titlesOn(false));
+    expect(host.textContent).not.toContain("Movies & TV");
+    expect(host.textContent).toContain("Your recap starts now");
+  });
+
+  it("explains Movies & TV before anything is watched", async () => {
+    api.getRecapIndex.mockResolvedValue(index());
+    titlesApi.getTitlesRecap.mockResolvedValue({ months: [] });
+    localStorage.setItem("flow_recap_source", "TITLES");
+    titlesOn(true);
+    await open();
+    expect(host.textContent).toContain("No movies or episodes yet");
+    expect(api.getRecapSummary).not.toHaveBeenCalled();
+  });
+
+  it("says so when Movies & TV has nothing in the period picked", async () => {
+    api.getRecapIndex.mockResolvedValue(index());
+    titlesApi.getTitlesRecap.mockResolvedValue({ months: ["2025-06"], movies: 0, episodes: 0, activity: pattern(0) });
+    localStorage.setItem("flow_recap_source", "TITLES");
+    titlesOn(true);
+    await open();
+    expect(titlesApi.getTitlesRecap).toHaveBeenCalledWith("2026-09");
+    expect(host.textContent).toContain("Nothing recorded for this period");
+    expect(host.textContent).toContain("Jun 2025");
   });
 });

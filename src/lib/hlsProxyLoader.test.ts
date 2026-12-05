@@ -50,6 +50,21 @@ describe('relative segments', () => {
   });
 });
 
+describe('Movies & TV streams', () => {
+  const proxied = 'http://127.0.0.1:9/mext/abc?url=https%3A%2F%2Forigin.example%2Fmaster.m3u8';
+
+  it('sends segments on another CDN and key files through the same /mext/ session', () => {
+    const prefix = hlsProxyPrefix(proxied);
+    expect(prefix).toBe('http://127.0.0.1:9/mext/abc?url=');
+    const Loader = hlsProxyLoader(proxied) as new (config: unknown) => { load: (c: { url?: string }, config: unknown, cb: unknown) => void };
+    for (const url of ['https://cdn-7.other.example/v/seg1.ts?sig=a&b=c', 'https://keys.example/k.bin']) {
+      new Loader({}).load({ url }, {}, { onSuccess: () => {} });
+      expect(loaded.calls[loaded.calls.length - 1]!.url).toBe(`${prefix}${encodeURIComponent(url)}`);
+      expect(upstreamOf(loaded.calls[loaded.calls.length - 1]!.url!, prefix)).toBe(url);
+    }
+  });
+});
+
 // Tauri applies this CSP to packaged builds only, so a dev run can't show a loop being blocked.
 describe('release CSP', () => {
   it('lets the loop play through the local proxy with hls.js', async () => {

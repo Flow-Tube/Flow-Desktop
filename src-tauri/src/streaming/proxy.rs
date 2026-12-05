@@ -78,7 +78,7 @@ pub(super) const MEDIA_STALL_TIMEOUT: std::time::Duration = std::time::Duration:
 
 static IMAGE_FETCH_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(6);
 
-pub(super) const CORS_HEADERS: &str = "Access-Control-Allow-Origin: *\r\n\
+pub(crate) const CORS_HEADERS: &str = "Access-Control-Allow-Origin: *\r\n\
 Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n\
 Access-Control-Allow-Headers: Range, Content-Type, Origin, Accept\r\n\
 Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\n";
@@ -456,6 +456,42 @@ async fn write_options(socket: &mut TcpStream) -> std::io::Result<()> {
 // nothing, which HTTP/1.1 reads as keep-alive — leaves the client holding a
 // connection that is already gone, and GStreamer's HTTP source (WebKitGTK's
 // media stack) reacts to that mid-stream by stalling rather than reconnecting.
+/// TMDB artwork for the Movies & TV pages, fetched whole with no headers of the app's own.
+async fn relay_title_image(
+    socket: &mut TcpStream,
+    url: &str,
+    head_only: bool,
+) -> std::io::Result<()> {
+    const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+    let response = crate::api::http::shared_client()
+        .get(url)
+        .timeout(IMAGE_UPSTREAM_TIMEOUT)
+        .send()
+        .await;
+    let Ok(response) = response.and_then(reqwest::Response::error_for_status) else {
+        return write_status_only(socket, 502, "Bad Gateway", "Image unavailable").await;
+    };
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| value.starts_with("image/"))
+        .map_or_else(|| super::images::image_content_type(url), str::to_string);
+    match response.bytes().await {
+        Ok(body) if body.len() <= MAX_IMAGE_BYTES => {
+            write_full_body(
+                socket,
+                &content_type,
+                "public, max-age=604800",
+                &body,
+                head_only,
+            )
+            .await
+        }
+        _ => write_status_only(socket, 502, "Bad Gateway", "Image unavailable").await,
+    }
+}
+
 async fn write_full_body(
     socket: &mut TcpStream,
     content_type: &str,
@@ -647,6 +683,9 @@ async fn handle_connection(
             .query_pairs()
             .find_map(|(key, value)| (key == "u").then(|| value.into_owned()))
             .unwrap_or_default();
+        if let Some(target_url) = super::images::title_image_target(token, &url) {
+            return relay_title_image(&mut socket, &target_url, head_only).await;
+        }
         let Some(target_url) = super::images::image_route_target(token, &url) else {
             write_status_only(&mut socket, 403, "Forbidden", "Image URL not allowed").await?;
             return Ok(());
@@ -669,6 +708,26 @@ async fn handle_connection(
             &target_url,
             head.range.as_deref(),
             &path,
+            head_only,
+        )
+        .await;
+    }
+
+    // Movies & TV streams: their own sessions and handler, never `relay_remote` (host-changes Y13).
+    #[cfg(feature = "media-ext")]
+    if let Some(token) = path.strip_prefix("/mext/") {
+        let query = |name: &str| {
+            request_url
+                .query_pairs()
+                .find_map(|(key, value)| (key == name).then(|| value.into_owned()))
+        };
+        let (target, part) = (query("url"), query("part"));
+        return crate::media_ext::playback::relay::serve(
+            &mut socket,
+            token,
+            target.as_deref(),
+            part.as_deref(),
+            head.range.as_deref(),
             head_only,
         )
         .await;

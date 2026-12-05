@@ -6,6 +6,7 @@ import { usePreference } from "./usePreference";
 /** The Library page's shelves, each of which can be hidden. The ids are stored, so they must never be renamed. */
 export const LIBRARY_SECTIONS = [
   { id: "HISTORY", title: "library_history_label" },
+  { id: "TITLES_WATCHLIST", title: "library_titles_watchlist_label" },
   { id: "PLAYLISTS", title: "library_playlists_label" },
   { id: "ALBUMS", title: "albums_title" },
   { id: "SAVED_SHORTS", title: "library_saved_shorts_label" },
@@ -13,6 +14,7 @@ export const LIBRARY_SECTIONS = [
   { id: "LIKES", title: "library_likes_label" },
   { id: "VIDEO_DOWNLOADS", title: "library_video_downloads_label" },
   { id: "MUSIC_DOWNLOADS", title: "library_music_downloads_label" },
+  { id: "TITLE_DOWNLOADS", title: "library_title_downloads_label" },
   { id: "NOTES", title: "notes_title" },
 ] as const satisfies readonly { id: string; title: StringKey }[];
 
@@ -34,17 +36,22 @@ export function toggledHiddenSections(hidden: ReadonlySet<string>, id: LibrarySe
   return JSON.stringify([...next]);
 }
 
-/** Saved Shorts goes with the Show Shorts switch as well as its own, and Albums and Music downloads with Show Music. */
+/**
+ * Saved Shorts goes with the Show Shorts switch as well as its own, Albums and Music downloads with
+ * Show Music, and the Movies & TV watchlist and downloads with Movies & TV.
+ */
 export function hiddenOnLibraryPage(
   hidden: ReadonlySet<string>,
   shortsEnabled: boolean,
   musicEnabled = true,
+  titlesEnabled = true,
 ): ReadonlySet<string> {
-  if (shortsEnabled && musicEnabled) return hidden;
+  if (shortsEnabled && musicEnabled && titlesEnabled) return hidden;
   return new Set([
     ...hidden,
     ...(shortsEnabled ? [] : ["SAVED_SHORTS"]),
     ...(musicEnabled ? [] : ["ALBUMS", "MUSIC_DOWNLOADS"]),
+    ...(titlesEnabled ? [] : ["TITLES_WATCHLIST", "TITLE_DOWNLOADS"]),
   ]);
 }
 

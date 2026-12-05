@@ -40,6 +40,19 @@ pub fn image_route_target(token: &str, url: &str) -> Option<String> {
         .then(|| proxyable_image_url(&parsed))
 }
 
+/// The upstream URL for an `/img/` request for TMDB artwork. TMDB images get their own fetch,
+/// without the `YouTube` Music headers `relay_remote` adds (host-changes Y19).
+pub fn title_image_target(token: &str, url: &str) -> Option<String> {
+    if token != route_token() {
+        return None;
+    }
+    let parsed = reqwest::Url::parse(url).ok()?;
+    (parsed.scheme() == "https"
+        && parsed.host_str() == Some("image.tmdb.org")
+        && parsed.path().starts_with("/t/p/"))
+    .then(|| parsed.to_string())
+}
+
 /// True for hosts that resolve to this machine, which the proxy must never
 /// fetch for the webview.
 pub fn is_local_host(host: &str) -> bool {
@@ -97,7 +110,26 @@ pub fn proxyable_image_url(parsed: &reqwest::Url) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{image_route_target, is_local_host, route_token};
+    use super::{image_route_target, is_local_host, route_token, title_image_target};
+
+    #[test]
+    fn tmdb_artwork_has_its_own_route() {
+        let poster = "https://image.tmdb.org/t/p/w342/abc.jpg";
+        assert_eq!(
+            title_image_target(route_token(), poster).as_deref(),
+            Some(poster)
+        );
+        assert_eq!(image_route_target(route_token(), poster), None);
+        assert_eq!(title_image_target("wrong", poster), None);
+        assert_eq!(
+            title_image_target(route_token(), "https://image.tmdb.org/other"),
+            None
+        );
+        assert_eq!(
+            title_image_target(route_token(), "http://image.tmdb.org/t/p/w342/a.jpg"),
+            None
+        );
+    }
 
     #[test]
     fn youtube_image_hosts_are_proxied() {

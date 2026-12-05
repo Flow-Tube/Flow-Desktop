@@ -19,6 +19,9 @@ function cx(...parts: Array<string | false | null | undefined>): string {
   height and the tab content scrolls inside it, keeping the tab bar in view; the tabs carry the
   padding themselves.
 
+  The page is only as tall as its columns: the pane around it is shorter than the window, so a
+  full-window minimum left empty space to scroll under the tabs (#867).
+
   z-[31] puts both columns above the player frame's z-30, so its glow passes behind them, and
   below the top bar's z-40, whose search suggestions hang down over this page.
 */
@@ -32,7 +35,7 @@ export function WatchLayout({ player, metadata, description, comments, sidebar, 
   usePageEnterMotion(sideRef, layoutKey, false);
 
   return (
-    <div className="min-h-screen bg-background text-chrome-neutral-100">
+    <div className="bg-background text-chrome-neutral-100">
       <div
         className={cx(
           "mx-auto grid w-full grid-cols-1 items-start gap-x-6 gap-y-5 lg:grid-rows-[auto_1fr]",
@@ -67,8 +70,8 @@ export function WatchLayout({ player, metadata, description, comments, sidebar, 
           className={cx(
             "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain lg:sticky lg:top-6 lg:self-start",
             tabs
-              ? "lg:h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-hidden"
-              : "lg:max-h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-y-auto lg:p-2",
+              ? "lg:h-watch-side lg:overflow-hidden"
+              : "lg:max-h-watch-side lg:overflow-y-auto lg:p-2",
             isTheaterMode ? "lg:col-start-3 lg:row-start-2" : "lg:col-start-2 lg:row-span-2 lg:row-start-1",
           )}
         >

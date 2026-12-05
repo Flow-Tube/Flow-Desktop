@@ -42,6 +42,8 @@ interface ShortActionBarProps {
   details?: VideoDetails | null;
   rydData?: RydData | null;
   commentCountText?: string | null;
+  /** A panel beside the video: the column shrinks to its buttons so the video keeps its height. */
+  panelOpen: boolean;
   onRequestPanel: (panel: ShortsPanelState) => void;
   onRequestAdvance?: () => void;
   onMoreLikeThis: () => void;
@@ -54,6 +56,7 @@ export function ShortActionBar({
   details,
   rydData,
   commentCountText,
+  panelOpen,
   onRequestPanel,
   onRequestAdvance,
   onMoreLikeThis,
@@ -242,7 +245,10 @@ export function ShortActionBar({
   };
 
   return (
-    <motion.div layout className="mb-4 flex w-[260px] flex-col items-start gap-5 lg:w-[280px]">
+    <motion.div
+      layout
+      className={`mb-4 flex flex-col items-start gap-5 ${panelOpen ? "w-14" : "w-[260px] lg:w-[280px]"}`}
+    >
       <ActionButton
         ariaLabel={getString('like')}
         active={state === "liked"}

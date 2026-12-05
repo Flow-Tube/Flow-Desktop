@@ -857,6 +857,8 @@ pub fn run() {
             profiles_prepare_switch,
             profiles_cancel_switch,
             profiles_switch,
+            profiles_reset,
+            profiles_take_reset_outcome,
             profiles_hold_link,
             profiles_take_held_link,
             profiles_take_launch_question,

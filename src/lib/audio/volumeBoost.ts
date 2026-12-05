@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { videoEqAvailable } from "./mediaEqEngine";
+import { useVideoEqAvailable } from "./useVideoEqAvailable";
 import { SETTINGS } from "../settings/schema";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { usePlayerStore } from "../../store/usePlayerStore";
@@ -23,7 +23,8 @@ export function volumeLevel(volume: number, boost: number, allowBoost: boolean):
 /** The player's volume as one number that can pass 100% while Volume boost is on. */
 export function useVolumeLevel() {
   // The extra gain is WebAudio's, so where WebAudio failed the slider stops at what it can deliver.
-  const allowBoost = useAppSettingsStore((s) => s.values[SETTINGS.ALLOW_VOLUME_BOOST] === "true") && videoEqAvailable();
+  const eqAvailable = useVideoEqAvailable();
+  const allowBoost = useAppSettingsStore((s) => s.values[SETTINGS.ALLOW_VOLUME_BOOST] === "true") && eqAvailable;
   const volume = usePlayerStore((s) => s.volume);
   const boost = usePlayerStore((s) => s.volumeBoost);
   const setVolume = usePlayerStore((s) => s.setVolume);

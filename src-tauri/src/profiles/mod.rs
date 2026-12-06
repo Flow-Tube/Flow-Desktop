@@ -64,20 +64,21 @@ pub async fn open_database(
 
 /// Tells every webview which profile is active before any page script runs, so web storage
 /// can be scoped per profile (`src/lib/storage/profileStorage.ts`). On the first start after a
-/// reset it also carries the reset's token, so the page clears the profile's web storage once.
+/// reset it also carries the reset's token and scope, so the page clears its web storage once.
 pub fn webview_plugin<R: tauri::Runtime>(
     active: &ActiveProfile,
-    reset_token: Option<&str>,
+    reset: Option<&reset::PendingReset>,
 ) -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("flow-profile")
-        .js_init_script(webview_script(active, reset_token))
+        .js_init_script(webview_script(active, reset))
         .build()
 }
 
-fn webview_script(active: &ActiveProfile, reset_token: Option<&str>) -> String {
+fn webview_script(active: &ActiveProfile, reset: Option<&reset::PendingReset>) -> String {
     let mut info = serde_json::json!({ "id": active.id, "isDefault": active.is_default });
-    if let Some(token) = reset_token {
-        info["resetToken"] = token.into();
+    if let Some(reset) = reset {
+        info["resetToken"] = reset.token.as_str().into();
+        info["resetScope"] = reset.scope.as_str().into();
     }
     format!("window.__FLOW_PROFILE__ = Object.freeze({info});")
 }
@@ -148,9 +149,15 @@ mod tests {
             webview_script(&study, None),
             r#"window.__FLOW_PROFILE__ = Object.freeze({"id":"study","isDefault":false});"#
         );
+        let reset = reset::PendingReset {
+            profile: "study".into(),
+            token: "t1".into(),
+            scope: reset::ResetScope::Profile,
+            delete_downloads: false,
+        };
         assert_eq!(
-            webview_script(&study, Some("t1")),
-            r#"window.__FLOW_PROFILE__ = Object.freeze({"id":"study","isDefault":false,"resetToken":"t1"});"#
+            webview_script(&study, Some(&reset)),
+            r#"window.__FLOW_PROFILE__ = Object.freeze({"id":"study","isDefault":false,"resetScope":"profile","resetToken":"t1"});"#
         );
     }
 

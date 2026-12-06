@@ -110,6 +110,8 @@ pub struct ProfileService {
     /// Removes a deleted profile's scrobbling item; tests swap it so they never touch the
     /// real keychain.
     forget_keychain_item: fn(&str) -> bool,
+    /// The same for Default's bare-named item, swapped by tests too.
+    forget_default_keychain_item: fn() -> bool,
 }
 
 impl ProfileService {
@@ -121,6 +123,7 @@ impl ProfileService {
             switching: std::sync::Mutex::new(None),
             launch_question_taken: std::sync::atomic::AtomicBool::new(false),
             forget_keychain_item: forget_in_keychain,
+            forget_default_keychain_item: forget_default_in_keychain,
         }
     }
 
@@ -320,8 +323,15 @@ impl ProfileService {
     }
 
     /// Marks the running profile for a reset at the next start and removes its scrobbling
-    /// login now, while the keychain can still ask. Refused while sync runs or during a switch.
-    pub async fn request_reset(&self, sync_busy: bool) -> AppResult<()> {
+    /// login now, while the keychain can still ask. With only Default left the reset covers the
+    /// whole install, and Default loses its name, colour and photo now. Refused while sync runs
+    /// or during a switch.
+    pub async fn request_reset(
+        &self,
+        sync_busy: bool,
+        delete_downloads: bool,
+    ) -> AppResult<crate::profiles::reset::ResetScope> {
+        use crate::profiles::reset::{self, ResetScope};
         if sync_busy {
             return Err(AppError::ProfileSwitchRefused("syncRunning"));
         }
@@ -329,16 +339,31 @@ impl ProfileService {
             return Err(AppError::ProfileSwitchRefused("switching"));
         }
         if self.running.is_default {
-            let removed = tokio::task::spawn_blocking(forget_default_in_keychain).await;
+            let removed = tokio::task::spawn_blocking(self.forget_default_keychain_item).await;
             if !matches!(removed, Ok(true)) {
                 tracing::warn!("Default's scrobbling keychain item not removed by the reset");
             }
         } else {
             self.forget_keychain_item(self.running.id.clone()).await;
         }
-        crate::profiles::reset::request(&self.app_data_dir, &self.running);
-        tracing::info!(profile = %self.running.id, "profile reset requested");
-        Ok(())
+        let mut state = self.load()?;
+        let scope = if self.running.is_default && state.profiles.len() == 1 {
+            ResetScope::App
+        } else {
+            ResetScope::Profile
+        };
+        if scope == ResetScope::App {
+            reset::forget_default_look(&mut state);
+            self.save(&state)?;
+        }
+        reset::request(&self.app_data_dir, &self.running, scope, delete_downloads);
+        tracing::info!(
+            profile = %self.running.id,
+            scope = scope.as_str(),
+            delete_downloads,
+            "profile reset requested"
+        );
+        Ok(scope)
     }
 
     pub fn cancel_switch(&self) {
@@ -719,6 +744,7 @@ mod tests {
         }
         let mut service = ProfileService::new(dir.clone(), running);
         service.forget_keychain_item = |_| true;
+        service.forget_default_keychain_item = || true;
         (dir, service, pool)
     }
 
@@ -748,6 +774,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_reset_covers_the_install_only_while_default_is_alone() {
+        use crate::profiles::reset::{self, ResetScope};
+        let (dir, service, pool) = setup().await;
+        let mut state = registry::load(&dir).unwrap();
+        state.profiles[0].name = "Me".into();
+        registry::save(&dir, &state).unwrap();
+
+        assert_eq!(
+            service.request_reset(false, true).await.unwrap(),
+            ResetScope::App
+        );
+        let pending = reset::pending_for(&dir, &service.running).unwrap();
+        assert!(pending.delete_downloads);
+        assert_eq!(registry::load(&dir).unwrap().profiles[0].name, "");
+
+        state
+            .profiles
+            .push(registry::Profile::new("study".into(), 1));
+        registry::save(&dir, &state).unwrap();
+        assert_eq!(
+            service.request_reset(false, true).await.unwrap(),
+            ResetScope::Profile
+        );
+        assert!(
+            !reset::pending_for(&dir, &service.running)
+                .unwrap()
+                .delete_downloads
+        );
+        assert_eq!(registry::load(&dir).unwrap().profiles[0].name, "Me");
+        pool.close().await;
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
     async fn a_reset_waits_for_sync_and_a_switch_then_marks_the_profile() {
         let dir = temp_dir();
         let study = ActiveProfile {
@@ -761,18 +821,26 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
 
         assert!(matches!(
-            service.request_reset(true).await,
+            service.request_reset(true, false).await,
             Err(AppError::ProfileSwitchRefused("syncRunning"))
         ));
         *service.switching.lock().unwrap() = Some("other".into());
         assert!(matches!(
-            service.request_reset(false).await,
+            service.request_reset(false, false).await,
             Err(AppError::ProfileSwitchRefused("switching"))
         ));
         assert_eq!(crate::profiles::reset::pending_for(&dir, &study), None);
 
         service.cancel_switch();
-        service.request_reset(false).await.unwrap();
+        let mut state = registry::RegistryState::default().completed(1);
+        state
+            .profiles
+            .push(registry::Profile::new("study".into(), 1));
+        registry::save(&dir, &state).unwrap();
+        assert_eq!(
+            service.request_reset(false, true).await.unwrap(),
+            crate::profiles::reset::ResetScope::Profile
+        );
         assert!(crate::profiles::reset::pending_for(&dir, &study).is_some());
         std::fs::remove_dir_all(dir).unwrap();
     }

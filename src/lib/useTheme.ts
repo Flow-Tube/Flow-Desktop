@@ -21,6 +21,7 @@ import { useSystemDarkMode } from "./useSystemDarkMode";
 import { useThemeFileSync } from "./useThemeFile";
 import { saveBootTheme } from "./profiles/bootTheme";
 import { useAppFont } from "./appFont";
+import { useScrollbars } from "./scrollbars";
 
 export function useTheme() {
   const pickedThemeId = useAppSettingsStore((state) => state.values[SETTINGS.THEME_ID] ?? "default");
@@ -107,6 +108,7 @@ export function ThemeController() {
   }, [followSystem, theme, variant]);
 
   useAppFont();
+  useScrollbars();
 
   return null;
 }

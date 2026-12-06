@@ -98,8 +98,9 @@ export function finishProfileSwitch(id: string): Promise<void> {
  * Flow, which erases the profile's data before it loads. Refused while sync runs or during a
  * switch.
  */
-export function resetRunningProfile(): Promise<void> {
-  return invokeBackend<void>("profiles_reset");
+/** With only Default left the reset covers the whole install, downloads only when asked. */
+export function resetRunningProfile(deleteDownloads = false): Promise<void> {
+  return invokeBackend<void>("profiles_reset", { deleteDownloads });
 }
 
 /** "done" or "failed" once, on the first start after a reset. */

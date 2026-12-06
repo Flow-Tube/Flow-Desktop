@@ -712,7 +712,7 @@ pub async fn reset_local_data(pool: &SqlitePool, syncs: bool) -> Result<()> {
 }
 
 /// Forgets the device keys and the `WebDAV` login kept for the group.
-async fn forget_keys() -> Result<()> {
+pub async fn forget_keys() -> Result<()> {
     DEVICE_KEYS.forget().await?;
     Ok(forget_login().await?)
 }

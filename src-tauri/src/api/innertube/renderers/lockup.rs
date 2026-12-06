@@ -119,6 +119,14 @@ pub fn is_live(lockup: &Value) -> bool {
     })
 }
 
+/// A collection's size from its thumbnail badge ("100 songs"), for cards whose rows name none.
+fn collection_count(lockup: &Value) -> Option<String> {
+    thumbnail_badges(lockup)
+        .filter_map(|badge| badge["text"].as_str())
+        .find(|text| text.chars().any(|c| c.is_ascii_digit()))
+        .map(ToOwned::to_owned)
+}
+
 fn duration(lockup: &Value) -> Option<u64> {
     thumbnail_badges(lockup).find_map(|badge| badge["text"].as_str().and_then(parse_duration))
 }
@@ -142,13 +150,29 @@ fn is_stats_row(row: &[Part<'_>], lone_live_row: bool) -> bool {
             }))
 }
 
+/// The narrowest cover worth drawing on a card, in pixels.
+const CARD_COVER_WIDTH: u64 = 480;
+
 fn thumbnail(lockup: &Value) -> Option<String> {
     let image = &lockup["contentImage"];
     thumbnail_url_from_array(&image["thumbnailViewModel"]["image"]["sources"]).or_else(|| {
-        thumbnail_url_from_array(
+        card_cover(
             &image["collectionThumbnailViewModel"]["primaryThumbnail"]["thumbnailViewModel"]["image"]["sources"],
         )
     })
+}
+
+/// A collection's cover at card size: the smallest source wide enough, since a station's largest
+/// is a full-size PNG of over a megabyte that a shelf of them would wait on.
+fn card_cover(sources: &Value) -> Option<String> {
+    sources
+        .as_array()?
+        .iter()
+        .filter_map(|source| Some((source["width"].as_u64()?, source["url"].as_str()?)))
+        .filter(|(width, _)| *width >= CARD_COVER_WIDTH)
+        .min_by_key(|(width, _)| *width)
+        .map(|(_, url)| normalize_youtube_image_url(url))
+        .or_else(|| thumbnail_url_from_array(sources))
 }
 
 fn command(lockup: &Value) -> &Value {
@@ -217,7 +241,7 @@ fn ids(lockup: &Value, is_video: bool, is_playlist: bool) -> Option<Ids> {
 }
 
 /// One lockup as a related item: a video, a playlist (podcasts, albums and
-/// courses are playlists here) or a mix. Channel lockups and anything else are
+/// courses are playlists here) or a mix (a station is one). Channel lockups and anything else are
 /// skipped.
 #[must_use]
 pub fn lockup_item(lockup: &Value) -> Option<RelatedContentItem> {
@@ -228,6 +252,7 @@ pub fn lockup_item(lockup: &Value) -> Option<RelatedContentItem> {
                 | "LOCKUP_CONTENT_TYPE_PODCAST"
                 | "LOCKUP_CONTENT_TYPE_ALBUM"
                 | "LOCKUP_CONTENT_TYPE_COURSE"
+                | "LOCKUP_CONTENT_TYPE_STATION"
         )
     );
     let is_video = lockup["contentType"] == "LOCKUP_CONTENT_TYPE_VIDEO";
@@ -269,7 +294,8 @@ pub fn lockup_item(lockup: &Value) -> Option<RelatedContentItem> {
                         && part.text.chars().any(|c| c.is_ascii_digit())
                 })
         })
-        .map(|part| part.text.to_string());
+        .map(|part| part.text.to_string())
+        .or_else(|| is_playlist.then(|| collection_count(lockup)).flatten());
     let image = &metadata(lockup)["image"];
     let collaborators = collaborators_in(&image["avatarStackViewModel"]);
     let avatar_command = &image["decoratedAvatarViewModel"]["rendererContext"]["commandContext"]["onTap"]
@@ -508,7 +534,7 @@ mod tests {
     }
 
     #[test]
-    fn albums_and_courses_are_playlists_and_collabs_take_the_lead() {
+    fn albums_courses_and_stations_are_playlists_and_collabs_take_the_lead() {
         let album = json!({
             "contentType": "LOCKUP_CONTENT_TYPE_ALBUM",
             "contentId": "OLAK5uy_album",
@@ -517,6 +543,33 @@ mod tests {
         let item = lockup_item(&album).unwrap();
         assert_eq!(item.item_type, "playlist");
         assert_eq!(item.id, "OLAK5uy_album");
+
+        let station = json!({
+            "contentType": "LOCKUP_CONTENT_TYPE_STATION",
+            "contentId": "RDCLAK5uy_station",
+            "contentImage": { "collectionThumbnailViewModel": { "primaryThumbnail": { "thumbnailViewModel": {
+                "image": { "sources": [
+                    { "url": "https://i9.ytimg.com/s_p/RDCLAK5uy_station/mqdefault.jpg", "width": 180 },
+                    { "url": "https://i9.ytimg.com/s_p/RDCLAK5uy_station/sddefault.jpg", "width": 640 },
+                    { "url": "https://i9.ytimg.com/s_p/RDCLAK5uy_station/maxresdefault.jpg", "width": 1200 }
+                ] },
+                "overlays": [{ "thumbnailOverlayBadgeViewModel": { "thumbnailBadges": [
+                    { "thumbnailBadgeViewModel": { "text": "100 songs" } }
+                ] } }]
+            } } } },
+            "rendererContext": { "commandContext": { "onTap": { "innertubeCommand": {
+                "watchPlaylistEndpoint": { "playlistId": "RDCLAK5uy_station" }
+            } } } },
+            "metadata": { "lockupMetadataViewModel": { "title": { "content": "Hits" } } }
+        });
+        let item = lockup_item(&station).unwrap();
+        assert_eq!(item.item_type, "mix");
+        assert_eq!(item.playlist_id.as_deref(), Some("RDCLAK5uy_station"));
+        assert_eq!(item.view_count_text.as_deref(), Some("100 songs"));
+        assert_eq!(
+            item.thumbnail_url.as_deref(),
+            Some("https://i9.ytimg.com/s_p/RDCLAK5uy_station/sddefault.jpg")
+        );
 
         let collab = json!({
             "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",

@@ -35,8 +35,8 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
 export function shelvesWithShorts(shelves: ExploreShelf[], shortsEnabled: boolean): ExploreShelf[] {
   if (shortsEnabled) return shelves;
   return shelves
-    .map((shelf) => ({ ...shelf, videos: videosWithShorts(shelf.videos, false) }))
-    .filter((shelf) => shelf.videos.length > 0 || (shelf.playlists?.length ?? 0) > 0);
+    .map((shelf) => ({ ...shelf, videos: videosWithShorts(shelf.videos, false), shorts: [] }))
+    .filter((shelf) => shelf.videos.length > 0 || (shelf.playlists?.length ?? 0) > 0 || (shelf.games?.length ?? 0) > 0);
 }
 
 /** The playlist a shelf's "See all" names (`VL` + its id), which opens as a playlist, not a grid. */

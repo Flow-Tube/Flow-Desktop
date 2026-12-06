@@ -1,5 +1,7 @@
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChannelPlaylistsGrid } from '../channel/ChannelGrids';
+import { ChannelPlaylistsGrid, ChannelShortsGrid } from '../channel/ChannelGrids';
+import { ExploreGamesGrid } from './ExploreGamesGrid';
 import { ShelfActionButton } from '../ui/ShelfActionButton';
 import { VideoGrid } from '../video/VideoGrid';
 import { getString } from '../../lib/i18n/index';
@@ -18,12 +20,15 @@ type ExploreShelfSectionProps = {
   onAddToQueue: (video: VideoSummary) => void;
 };
 
-/** One Explore shelf: its title, its "See all", and its videos or its playlist and mix cards. */
+/** One Explore shelf: its title, its "See all", and its videos, Shorts, playlists and mixes, or games. */
 export function ExploreShelfSection({ shelf, whole, onSeeAll, onPlay, onAddToQueue }: ExploreShelfSectionProps) {
   const navigate = useNavigate();
   const preview = <T,>(items: T[]) => (whole ? items : items.slice(0, SHELF_PREVIEW));
   const playlistId = seeAllPlaylistId(shelf);
   const playlists = shelf.playlists ?? [];
+  // ShortCard queues by identity, so the list keeps one across renders.
+  const shorts = useMemo(() => (shelf.shorts ?? []).map((short) => ({ type: 'short' as const, ...short })), [shelf.shorts]);
+  const games = shelf.games ?? [];
 
   return (
     <section className="flex flex-col">
@@ -39,7 +44,9 @@ export function ExploreShelfSection({ shelf, whole, onSeeAll, onPlay, onAddToQue
       {shelf.videos.length > 0 && (
         <VideoGrid videos={preview(shelf.videos)} onPlay={onPlay} onAddToQueue={onAddToQueue} />
       )}
+      {shorts.length > 0 && <ChannelShortsGrid shorts={shorts} />}
       {playlists.length > 0 && <ChannelPlaylistsGrid playlists={preview(playlists)} />}
+      {games.length > 0 && <ExploreGamesGrid games={games} />}
     </section>
   );
 }

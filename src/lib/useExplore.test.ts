@@ -17,13 +17,20 @@ describe("shelvesWithShorts", () => {
 
   it("takes Shorts out and drops a shelf left empty", () => {
     const shelves = [shelf("Mixed", [video("a", true), video("b", false)]), shelf("Reels", [video("c", true)])];
-    expect(shelvesWithShorts(shelves, false)).toEqual([shelf("Mixed", [video("b", false)])]);
+    expect(shelvesWithShorts(shelves, false)).toEqual([{ ...shelf("Mixed", [video("b", false)]), shorts: [] }]);
     expect(shelvesWithShorts(shelves, true)).toBe(shelves);
   });
 
-  it("keeps a shelf of playlists, which has no videos", () => {
+  it("keeps a shelf of playlists or games, which has no videos", () => {
     const mixes: ExploreShelf = { title: "Mixes", videos: [], playlists: [{ type: "playlist", id: "RDCLAK5uy_a", title: "A" }] };
-    expect(shelvesWithShorts([mixes], false)).toEqual([mixes]);
+    const games: ExploreShelf = { title: "Games", videos: [], games: [{ title: "G", channelId: "UCg" }] };
+    expect(shelvesWithShorts([mixes, games], false)).toEqual([{ ...mixes, shorts: [] }, { ...games, shorts: [] }]);
+  });
+
+  it("drops a row of Shorts when Shorts are hidden", () => {
+    const reels: ExploreShelf = { title: "Featured Shorts", videos: [], shorts: [{ id: "s", title: "S" }] };
+    expect(shelvesWithShorts([reels], false)).toEqual([]);
+    expect(shelvesWithShorts([reels], true)).toEqual([reels]);
   });
 });
 

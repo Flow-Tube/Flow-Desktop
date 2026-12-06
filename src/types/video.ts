@@ -707,8 +707,17 @@ export interface ExploreShelf {
   videos: VideoSummary[];
   /** Playlist and mix cards, on shelves that hold them instead of videos. */
   playlists?: PlaylistSummary[];
+  shorts?: Omit<ShortVideoSummary, "type">[];
+  /** Gaming's "Top live games". */
+  games?: ExploreGame[];
   /** The grid "See all" opens. */
   more?: ExploreTarget | null;
+}
+
+export interface ExploreGame {
+  title: string;
+  boxArtUrl?: string | null;
+  channelId: string;
 }
 
 export interface ExploreTab {

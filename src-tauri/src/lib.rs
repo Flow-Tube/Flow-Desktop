@@ -186,9 +186,9 @@ use commands::tray::{
 };
 use commands::window::{PlayerFullscreenState, set_player_fullscreen};
 use commands::youtube::{
-    fetch_subtitles, get_channel_about, get_channel_details, get_channel_page, get_channel_tab,
-    get_comments, get_dearrow_override, get_explore_destination, get_explore_grid,
-    get_explore_page, get_live_chat, get_mix_playlist, get_more_related_videos,
+    detect_content_country, fetch_subtitles, get_channel_about, get_channel_details,
+    get_channel_page, get_channel_tab, get_comments, get_dearrow_override, get_explore_destination,
+    get_explore_grid, get_explore_page, get_live_chat, get_mix_playlist, get_more_related_videos,
     get_non_music_segments, get_original_title, get_paid_promotion, get_playlist_details,
     get_post_comments, get_related_videos, get_return_youtube_dislike, get_sabr_debug_state,
     get_search_suggestions, get_short_comments, get_sponsorblock_segments, get_stream_info,
@@ -838,6 +838,7 @@ pub fn run() {
             get_short_comments,
             get_post_comments,
             get_live_chat,
+            detect_content_country,
             get_explore_destination,
             get_explore_page,
             get_explore_grid,

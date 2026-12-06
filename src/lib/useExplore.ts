@@ -36,7 +36,13 @@ export function shelvesWithShorts(shelves: ExploreShelf[], shortsEnabled: boolea
   if (shortsEnabled) return shelves;
   return shelves
     .map((shelf) => ({ ...shelf, videos: videosWithShorts(shelf.videos, false) }))
-    .filter((shelf) => shelf.videos.length > 0);
+    .filter((shelf) => shelf.videos.length > 0 || (shelf.playlists?.length ?? 0) > 0);
+}
+
+/** The playlist a shelf's "See all" names (`VL` + its id), which opens as a playlist, not a grid. */
+export function seeAllPlaylistId(shelf: ExploreShelf): string | null {
+  const browseId = shelf.more?.browseId;
+  return browseId?.startsWith('VL') ? browseId.slice(2) : null;
 }
 
 /** What a failed Explore load says: being limited is nothing a refresh can fix, so it reads apart. */

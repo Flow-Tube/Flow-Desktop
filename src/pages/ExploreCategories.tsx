@@ -5,8 +5,8 @@ import { Button } from '../components/ui/Button';
 import { Chip } from '../components/ui/Chip';
 import { IconButton } from '../components/ui/IconButton';
 import { Select } from '../components/ui/Select';
-import { ShelfActionButton } from '../components/ui/ShelfActionButton';
 import { VideoGrid } from '../components/video/VideoGrid';
+import { ExploreShelfSection } from '../components/explore/ExploreShelfSection';
 import { getString } from '../lib/i18n/index';
 import { EXPLORE_DESTINATIONS, exploreDestinationFrom, shelvesWithShorts, useExplore } from '../lib/useExplore';
 import { useSearchParams } from 'react-router-dom';
@@ -21,9 +21,6 @@ type ExploreCategoriesProps = {
   onPlay: (video: VideoSummary) => void;
   onAddToQueue: (video: VideoSummary) => void;
 };
-
-/** A shelf shows two rows; "See all" opens the rest. */
-const SHELF_PREVIEW = 8;
 
 export default function ExploreCategories({ onPlay, onAddToQueue }: ExploreCategoriesProps) {
   const [searchParams] = useSearchParams();
@@ -58,7 +55,7 @@ export default function ExploreCategories({ onPlay, onAddToQueue }: ExploreCateg
                 {getString('explore_overline')}
               </p>
               <h1 className="mt-1 text-3xl font-bold tracking-tight text-chrome-neutral-100">
-                {page?.title || getString('explore_title')}
+                {page?.title || activeLabel || getString('explore_title')}
               </h1>
               <p className="mt-1 text-sm text-chrome-neutral-400">
                 {getString('explore_subtitle', currentRegionLabel)}
@@ -143,19 +140,14 @@ export default function ExploreCategories({ onPlay, onAddToQueue }: ExploreCateg
         ) : (
           <div className="flex flex-col gap-10 pb-12">
             {shelves.map((shelf, index) => (
-              <section key={`${shelf.title}-${index}`} className="flex flex-col">
-                <div className="mb-3 flex items-center justify-between px-1">
-                  <h2 dir="auto" className="text-xl font-bold tracking-tight text-chrome-neutral-100">{shelf.title}</h2>
-                  {shelf.more && (
-                    <ShelfActionButton label={getString('explore_see_all')} onClick={() => explore.openSeeAll(shelf)} />
-                  )}
-                </div>
-                <VideoGrid
-                  videos={shelves.length === 1 ? shelf.videos : shelf.videos.slice(0, SHELF_PREVIEW)}
-                  onPlay={onPlay}
-                  onAddToQueue={onAddToQueue}
-                />
-              </section>
+              <ExploreShelfSection
+                key={`${shelf.title}-${index}`}
+                shelf={shelf}
+                whole={shelves.length === 1}
+                onSeeAll={explore.openSeeAll}
+                onPlay={onPlay}
+                onAddToQueue={onAddToQueue}
+              />
             ))}
           </div>
         )}

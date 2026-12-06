@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::models::channel::PlaylistSummary;
 use crate::models::video::VideoSummary;
 
 /// A page to browse: a destination, one of its tabs, or a shelf's full grid.
@@ -10,12 +11,14 @@ pub struct ExploreTarget {
     pub params: Option<String>,
 }
 
-/// A titled row of videos, and the grid "See all" opens.
+/// A titled row of videos, or of playlists and mixes, and the grid "See all" opens.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExploreShelf {
     pub title: String,
     pub videos: Vec<VideoSummary>,
+    #[serde(default)]
+    pub playlists: Vec<PlaylistSummary>,
     pub more: Option<ExploreTarget>,
 }
 

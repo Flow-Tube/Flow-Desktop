@@ -103,6 +103,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_speed_values", summary: "settings_speed_values_desc" },
     { title: "settings_long_press_speed", summary: "settings_long_press_speed_desc" },
     { title: "settings_speed_slider", summary: "settings_speed_slider_desc" },
+    { title: "settings_speed_quick_action", summary: "settings_speed_quick_action_desc" },
     { title: "settings_seek_interval", summary: "settings_seek_interval_desc" },
     { title: "settings_double_click_seek", summary: "settings_double_click_seek_desc" },
     { title: "settings_player_wheel", summary: "settings_player_wheel_desc" },

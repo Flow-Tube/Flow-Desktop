@@ -168,6 +168,12 @@ impl YoutubeService {
             .await
     }
 
+    /// The country the site places this connection in, from the visitor identity it minted.
+    pub async fn detect_content_country(&self) -> Option<String> {
+        let visitor = self.extractor.fetch_visitor_data().await?;
+        crate::api::innertube::core::locale::country_from_visitor_data(&visitor)
+    }
+
     pub async fn get_explore_destination(
         &self,
         destination: &str,

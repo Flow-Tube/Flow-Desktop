@@ -1,8 +1,12 @@
-export type OnboardingStep = "interests" | "channels" | "artists" | "alerts" | "import" | "ready";
+export type OnboardingStep = "language" | "interests" | "channels" | "artists" | "alerts" | "import" | "ready";
 
-/** The setup steps in order. A new profile that copied subscriptions has nothing to import. */
-export function onboardingSteps(hasSubscriptions: boolean): OnboardingStep[] {
+/**
+ * The setup steps in order. Language and region are the same for every profile, so only Default's
+ * setup asks; a new profile that copied subscriptions has nothing to import.
+ */
+export function onboardingSteps(hasSubscriptions: boolean, isDefaultProfile: boolean): OnboardingStep[] {
   return [
+    ...(isDefaultProfile ? (["language"] as const) : []),
     "interests",
     "channels",
     "artists",

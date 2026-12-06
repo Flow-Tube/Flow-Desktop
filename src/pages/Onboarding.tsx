@@ -7,10 +7,12 @@ import { ArtistsStep } from "../components/onboarding/ArtistsStep";
 import InterestsStep from "../components/onboarding/InterestsStep";
 import ChannelsStep from "../components/onboarding/ChannelsStep";
 import ImportStep from "../components/onboarding/ImportStep";
+import { LanguageStep } from "../components/onboarding/LanguageStep";
 import { ReadyStep } from "../components/onboarding/ReadyStep";
 import { onboardingProgress, onboardingSteps } from "../lib/onboardingSteps";
 import { getString } from "../lib/i18n/index";
 import { profileDisplayName } from "../lib/profiles/display";
+import { activeProfile } from "../lib/storage/profileStorage";
 import { useProfilesStore } from "../store/useProfilesStore";
 import { useSubscriptionStore } from "../store/useSubscriptionStore";
 
@@ -18,7 +20,9 @@ export const Onboarding: React.FC = () => {
   const navigate = useNavigate();
   const [currentStep, setCurrentStep] = useState(0);
   // Fixed at the start: subscribing during setup must not take the Import step away.
-  const [steps] = useState(() => onboardingSteps(useSubscriptionStore.getState().subscriptions.length > 0));
+  const [steps] = useState(() =>
+    onboardingSteps(useSubscriptionStore.getState().subscriptions.length > 0, activeProfile().isDefault),
+  );
   const step = steps[currentStep] ?? "interests";
   const lastStep = steps.length - 1;
   const importIndex = steps.indexOf("import");
@@ -103,6 +107,8 @@ export const Onboarding: React.FC = () => {
       {/* Scrollable Content Area */}
       <div className="flex-1 overflow-y-auto w-full pt-32 pb-16">
         <div className="max-w-5xl mx-auto px-8 lg:px-12 w-full">
+
+          {step === "language" && <LanguageStep />}
 
           {step === "interests" && (
             <InterestsStep

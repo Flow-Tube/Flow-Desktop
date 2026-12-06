@@ -895,6 +895,20 @@ pub async fn get_live_chat(
         .map_err(ErrorResponse::from)
 }
 
+/// The country the site places this connection in, which onboarding preselects as the content
+/// country; `None` when the visitor identity names none.
+#[tauri::command]
+pub async fn detect_content_country(
+    youtube_service: State<'_, YoutubeService>,
+) -> Result<Option<String>, ErrorResponse> {
+    let country = youtube_service.detect_content_country().await;
+    tracing::info!(
+        country = country.as_deref().unwrap_or("none"),
+        "content country detected"
+    );
+    Ok(country)
+}
+
 /// One of Explore's destinations (`live`, `gaming`, `music`, `news`, `sports`,
 /// `learning`, `fashion`) in `region`.
 #[tauri::command]

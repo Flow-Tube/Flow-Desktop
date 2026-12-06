@@ -440,7 +440,7 @@ pub fn run() {
     builder
         .plugin(profiles::webview_plugin(
             &active_profile,
-            pending_reset.as_ref().map(|pending| pending.token.as_str()),
+            pending_reset.as_ref(),
         ))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
@@ -545,8 +545,11 @@ pub fn run() {
             // Each profile has its own YouTube visitor identity; a new one is fetched on first open.
             let profile_root = active_profile.root(&app_data_dir);
             std::fs::create_dir_all(&profile_root)?;
-            if pending_reset.is_some() {
+            if let Some(pending) = &pending_reset {
                 profiles::reset::forget_visitor_identity(&profile_root);
+                if pending.scope == profiles::reset::ResetScope::App {
+                    profiles::reset::forget_app_folders(&app_data_dir);
+                }
             }
             extractor.keep_identity_in(profile_root.join("visitor_identity.json"));
             let youtube_service = YoutubeService::new(extractor.clone());
@@ -570,12 +573,21 @@ pub fn run() {
             .map_err(|error| Box::new(std::io::Error::new(std::io::ErrorKind::Other, error)))?;
 
             // Before anything reads the profile: the brains below load from these rows.
-            let reset_outcome = pending_reset.as_ref().map(|_| {
-                let wiped = tauri::async_runtime::block_on(profiles::reset::wipe(&pool));
+            let reset_outcome = pending_reset.as_ref().map(|pending| {
+                let wiped = tauri::async_runtime::block_on(async {
+                    if pending.delete_downloads {
+                        profiles::reset::remove_downloaded_files(&pool).await?;
+                    }
+                    profiles::reset::wipe(&pool, pending.scope, pending.delete_downloads).await
+                });
                 profiles::reset::finish(&app_data_dir);
                 match wiped {
                     Ok(()) => {
-                        tracing::info!(profile = %active_profile.id, "profile reset");
+                        tracing::info!(
+                            profile = %active_profile.id,
+                            scope = pending.scope.as_str(),
+                            "profile reset"
+                        );
                         "done"
                     }
                     Err(error) => {

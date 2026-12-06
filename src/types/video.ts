@@ -705,6 +705,8 @@ export interface ExploreTarget {
 export interface ExploreShelf {
   title: string;
   videos: VideoSummary[];
+  /** Playlist and mix cards, on shelves that hold them instead of videos. */
+  playlists?: PlaylistSummary[];
   /** The grid "See all" opens. */
   more?: ExploreTarget | null;
 }

@@ -38,6 +38,7 @@ import { proxiedImage } from "../../lib/imageProxy";
 import { useImageProxyStore } from "../../store/useImageProxyStore";
 import { AutoplaySwitch } from "./AutoplaySwitch";
 import { PlayerSettingsMenu, qualityLabel, type SettingsPane } from "./PlayerSettingsMenu";
+import { SpeedQuickAction } from "./SpeedQuickAction";
 import { PlayOnButton } from "../playon/PlayOnButton";
 import { PLAYER_MENU_OWNER_ATTR } from "../../lib/playerMenuDismiss";
 import { SponsorBlockSubmitDialog } from "./SponsorBlockSubmitDialog";
@@ -266,6 +267,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   const showTheater = usePlayerButton("theater");
   const showFullscreen = usePlayerButton("fullscreen");
   const frameStepEnabled = useAppSettingsStore((s) => s.values[SETTINGS.FRAME_STEP_BUTTONS_ENABLED] === "true");
+  const speedQuickActionEnabled = useAppSettingsStore((s) => s.values[SETTINGS.SPEED_QUICK_ACTION_ENABLED] === "true");
   const idleStripEnabled = useAppSettingsStore((s) => s.values[SETTINGS.IDLE_PROGRESS_STRIP_ENABLED] !== "false");
   const shade = controlsShadeClasses(controlsShade(useAppSettingsStore((s) => s.values[SETTINGS.PLAYER_CONTROLS_SHADE])));
   // Everything but the seek bar fades with the controls; the bar slides into the bottom strip instead.
@@ -970,6 +972,23 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
                 </button>
               )}
               {showAutoplay && <AutoplaySwitch />}
+              {speedQuickActionEnabled && (
+                <SpeedQuickAction
+                  playbackRate={playbackRate}
+                  speedOptions={speedOptions}
+                  menuOpen={settingsOpen && settingsPane === "speed"}
+                  onSelectPlaybackRate={selectPlaybackRate}
+                  onToggleSpeedMenu={() => {
+                    if (settingsOpen && settingsPane === "speed") {
+                      setSettingsOpen(false);
+                      setSettingsPane("root");
+                    } else {
+                      setSettingsOpen(true);
+                      setSettingsPane("speed");
+                    }
+                  }}
+                />
+              )}
               {showQuality && (
               <button
                 type="button"

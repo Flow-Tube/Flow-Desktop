@@ -51,6 +51,7 @@ export function PlayerTab() {
   const [customPresets, setCustomPresets] = usePreference(SETTINGS.CUSTOM_SPEED_PRESETS, '');
   const [longPressSpeed, setLongPressSpeed] = usePreference(SETTINGS.LONG_PRESS_PLAYBACK_SPEED, '2.0');
   const [speedSlider, setSpeedSlider] = useBoolPref(SETTINGS.SPEED_SLIDER_ENABLED, false);
+  const [speedQuickAction, setSpeedQuickAction] = useBoolPref(SETTINGS.SPEED_QUICK_ACTION_ENABLED, false);
 
   const [doubleTapSeek, setDoubleTapSeek] = useNumberPref(SETTINGS.DOUBLE_TAP_SEEK_SECONDS, 10);
   const [doubleClickSeek, setDoubleClickSeek] = useBoolPref(SETTINGS.DOUBLE_CLICK_SEEK_ENABLED, true);
@@ -156,6 +157,9 @@ export function PlayerTab() {
         </SettingItem>
         <SettingItem title={getString('settings_speed_slider')} description={getString('settings_speed_slider_desc')}>
           <ToggleSwitch checked={speedSlider} onChange={setSpeedSlider} />
+        </SettingItem>
+        <SettingItem title={getString('settings_speed_quick_action')} description={getString('settings_speed_quick_action_desc')}>
+          <ToggleSwitch checked={speedQuickAction} onChange={setSpeedQuickAction} />
         </SettingItem>
       </SettingsGroup>
 

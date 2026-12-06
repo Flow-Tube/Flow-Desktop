@@ -90,6 +90,18 @@ describe("player bar buttons", () => {
     expect(hasButton(getString("watch_comments"))).toBe(false);
   });
 
+  it("hides speed quick action by default and shows it when enabled", () => {
+    render();
+    expect(hasButton(getString("player_menu_speed"))).toBe(false);
+    act(() => {
+      useAppSettingsStore.setState((s) => ({
+        values: { ...s.values, [SETTINGS.SPEED_QUICK_ACTION_ENABLED]: "true" },
+      }));
+    });
+    render();
+    expect(hasButton(getString("player_menu_speed"))).toBe(true);
+  });
+
   it("always keeps Settings", () => {
     act(() => PLAYER_BUTTON_ROWS.forEach((row) => setButton(row.id, false)));
     render();

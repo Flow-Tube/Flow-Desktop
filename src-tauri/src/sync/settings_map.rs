@@ -108,6 +108,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "custom_speed_presets",
     "long_press_playback_speed",
     "speed_slider_enabled",
+    "speed_quick_action_enabled",
     "double_tap_seek_seconds",
     "double_click_seek_enabled",
     "player_wheel_action",

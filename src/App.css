@@ -260,15 +260,53 @@
   }
 }
 
-/* Scrollbars stay hidden everywhere; wheel, trackpad, keys and touch still scroll. */
-* {
-  scrollbar-width: none;
-}
-
+/* Scrollbars are hidden unless Settings > Appearance > Show scrollbars is on; wheel, trackpad,
+   keys and touch still scroll. WebView2, WKWebView and WebKitGTK all draw the bar from these
+   ::-webkit-scrollbar rules, which only change its width. scrollbar-width is never set: WebKit
+   then picks its native bar for some scrollers, depending on whether they were built before or
+   after the switch was read, so the bar would change from one reload to the next. */
 ::-webkit-scrollbar {
-  display: none;
   width: 0;
   height: 0;
+  background: transparent;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-track-piece,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+}
+
+/* Shown: vertical bars only, in the theme's colours. Shelves, tab rows and menus keep their
+   arrows and wheel instead. */
+:root[data-scrollbars="shown"] ::-webkit-scrollbar {
+  width: 6px;
+}
+
+:root[data-scrollbars="shown"] ::-webkit-scrollbar-thumb {
+  min-height: 40px;
+  border-radius: 9999px;
+  background-color: color-mix(in srgb, var(--color-on-surface) 28%, transparent);
+}
+
+:root[data-scrollbars="shown"] ::-webkit-scrollbar-thumb:hover,
+:root[data-scrollbars="shown"] ::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--color-on-surface) 48%, transparent);
+}
+
+:root[data-scrollbars="shown"] .hide-scrollbar::-webkit-scrollbar,
+:root[data-scrollbars="shown"] .select-scrollbar-hidden::-webkit-scrollbar {
+  width: 0;
+}
+
+/* Keeps the page's width whether or not it scrolls, so a grid near one screen tall cannot keep
+   gaining and losing a column as the bar comes and goes. */
+:root[data-scrollbars="shown"] #flow-page-pane {
+  scrollbar-gutter: stable;
 }
 
 .active-nav-item {

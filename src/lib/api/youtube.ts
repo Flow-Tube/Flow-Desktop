@@ -512,6 +512,12 @@ export async function warmSearchSuggestions(): Promise<void> {
   await invokeBackend<void>("warm_search_suggestions");
 }
 
+/** The country YouTube places this connection in, or null when it names none. */
+export async function detectContentCountry(): Promise<string | null> {
+  if (!(await isTauriEnv())) return null;
+  return invokeBackend<string | null>("detect_content_country");
+}
+
 export async function getSearchSuggestions(query: string, region?: string | null): Promise<SearchSuggestion[]> {
   if (!(await isTauriEnv())) {
     console.warn("Tauri not detected. Returning mock suggestions.");

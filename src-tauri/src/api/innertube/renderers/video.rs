@@ -1,6 +1,6 @@
 //! The classic video renderers as one video card: `videoRenderer` (search,
 //! channel tabs), `gridVideoRenderer`, `compactVideoRenderer` (older related
-//! lists) and `playlistVideoRenderer`.
+//! lists), `playlistVideoRenderer` and `videoCardRenderer` (Gaming's rows).
 
 use serde_json::Value;
 
@@ -14,13 +14,19 @@ use crate::api::innertube::json::thumbnail::{
 };
 use crate::models::video::VideoSummary;
 
-const RENDERERS: [&str; 4] = [
+const RENDERERS: [&str; 5] = [
     "videoRenderer",
     "gridVideoRenderer",
     "compactVideoRenderer",
     "playlistVideoRenderer",
+    "videoCardRenderer",
 ];
-const BYLINES: [&str; 3] = ["ownerText", "longBylineText", "shortBylineText"];
+const BYLINES: [&str; 4] = [
+    "ownerText",
+    "longBylineText",
+    "shortBylineText",
+    "bylineText",
+];
 
 /// The video renderer `item` holds, looking inside a `richItemRenderer`.
 #[must_use]
@@ -133,13 +139,22 @@ pub fn is_live(video: &Value) -> bool {
             })
 }
 
-/// A playlist row's view count and publish date, which it writes as the runs of
-/// one `videoInfo` line ("1.2M views", " • ", "3 years ago").
+/// The view count and publish date of a renderer that writes them as one line:
+/// a playlist row's `videoInfo` runs ("1.2M views", " • ", "3 years ago"), or a
+/// video card's `metadataText` ("89M views · 1 month ago").
 fn video_info(video: &Value) -> (Option<String>, Option<String>) {
     let mut views = None;
     let mut published = None;
-    let runs = video["videoInfo"]["runs"].as_array().into_iter().flatten();
-    for text in runs.filter_map(|run| run["text"].as_str()).map(str::trim) {
+    let runs = video["videoInfo"]["runs"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|run| run["text"].as_str());
+    let card = video["metadataText"]["simpleText"]
+        .as_str()
+        .into_iter()
+        .flat_map(|line| line.split(['·', '•']));
+    for text in runs.chain(card).map(str::trim) {
         if published.is_none() && relative_age(text).is_some() {
             published = Some(text.to_string());
         } else if views.is_none() && parse_count(text).is_some() {
@@ -231,6 +246,25 @@ mod tests {
     use super::*;
     use crate::api::innertube::renderers::collaborators::tests::dialog;
     use serde_json::json;
+
+    #[test]
+    fn a_gaming_video_card_reads_its_byline_views_and_age() {
+        let card = json!({ "videoCardRenderer": {
+            "videoId": "gta00000001",
+            "title": { "runs": [{ "text": "Launch Trailer" }] },
+            "bylineText": { "runs": [{ "text": "Rockstar Games", "navigationEndpoint": {
+                "browseEndpoint": { "browseId": "UCrockstar" } } }] },
+            "lengthText": { "simpleText": "1:31" },
+            "metadataText": { "simpleText": "89M views \u{b7} 1 month ago" }
+        } });
+        let video = video_from_item(&card).unwrap();
+        assert_eq!(video.id, "gta00000001");
+        assert_eq!(video.channel_name, "Rockstar Games");
+        assert_eq!(video.channel_id.as_deref(), Some("UCrockstar"));
+        assert_eq!(video.duration_seconds, Some(91));
+        assert_eq!(video.view_count_text.as_deref(), Some("89M views"));
+        assert_eq!(video.published_text.as_deref(), Some("1 month ago"));
+    }
 
     fn search_video() -> Value {
         json!({ "videoRenderer": {

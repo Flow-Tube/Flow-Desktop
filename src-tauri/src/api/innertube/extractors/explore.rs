@@ -10,25 +10,27 @@ use serde_json::{Value, json};
 
 use crate::api::innertube::InnertubeClient;
 use crate::api::innertube::core::clients;
+use crate::api::innertube::core::utils::short_video_summary_from_item;
 use crate::api::innertube::json::continuation::{continuation_item_lists, last_continuation_token};
 use crate::api::innertube::json::text::text_of;
+use crate::api::innertube::json::thumbnail::{largest_url, normalize_youtube_image_url};
 use crate::api::innertube::renderers::lockup::{lockup_item, related_to_video};
 use crate::api::innertube::renderers::video::video_from_item;
 use crate::errors::{AppError, AppResult};
 use crate::models::channel::PlaylistSummary;
-use crate::models::explore::{ExploreGrid, ExplorePage, ExploreShelf, ExploreTab, ExploreTarget};
+use crate::models::explore::{
+    ExploreGame, ExploreGrid, ExplorePage, ExploreShelf, ExploreTab, ExploreTarget,
+};
 use crate::models::music::YTItem;
 use crate::models::video::VideoSummary;
 
 const TRENDING_PLAYLIST_PREFIX: &str = "OLAK5uy_";
 
-/// A destination's browse id, and the params of the one page that is not
-/// reachable from a response: Gaming lands on a game carousel, so its Trending
-/// tab is asked for directly.
+/// A destination's browse id, and its params when it has any.
 fn destination(id: &str) -> Option<(&'static str, Option<&'static str>)> {
     Some(match id {
         "live" => ("UC4R8DWoMoI7CAwX8_LjQHig", None),
-        "gaming" => ("UCOpNcN46UbXVtpKMrmU4Abg", Some("Egh0cmVuZGluZw%3D%3D")),
+        "gaming" => ("UCOpNcN46UbXVtpKMrmU4Abg", None),
         "music" => ("UC-9-kyTW8ZkZNDHQJ6FgpwQ", None),
         "news" => ("FEnews_destination", None),
         "sports" => ("UCEgdi0XIXXZ-qJOFPf4JSKw", None),
@@ -122,7 +124,61 @@ fn shelf_of(shelf: &Value) -> Option<ExploreShelf> {
         title: text_of(&shelf["title"]).unwrap_or_default(),
         videos,
         playlists,
+        shorts: Vec::new(),
+        games: Vec::new(),
         more: target_of(&shelf["endpoint"]),
+    })
+}
+
+fn game_of(card: &Value) -> Option<ExploreGame> {
+    let game = &card["gameCardRenderer"]["game"]["gameDetailsRenderer"];
+    Some(ExploreGame {
+        title: text_of(&game["title"])?,
+        box_art_url: largest_url(&game["boxArt"]["thumbnails"])
+            .map(|url| normalize_youtube_image_url(&url)),
+        channel_id: game["endpoint"]["browseEndpoint"]["browseId"]
+            .as_str()?
+            .to_string(),
+    })
+}
+
+/// A row of Gaming's landing page: video cards or game cards under a header,
+/// which links a video row to its full tab ("Trending videos").
+fn card_list_of(list: &Value) -> Option<ExploreShelf> {
+    let cards = list["cards"].as_array()?;
+    let videos: Vec<VideoSummary> = cards.iter().filter_map(video_of).collect();
+    let games: Vec<ExploreGame> = cards.iter().filter_map(game_of).collect();
+    if videos.is_empty() && games.is_empty() {
+        return None;
+    }
+    let header = &list["header"]["richListHeaderRenderer"];
+    // A games row links to a page of games, which "See all" has no grid for.
+    let more = (!videos.is_empty())
+        .then(|| target_of(&header["endpoint"]))
+        .flatten();
+    Some(ExploreShelf {
+        title: text_of(&header["title"]).unwrap_or_default(),
+        videos,
+        playlists: Vec::new(),
+        shorts: Vec::new(),
+        games,
+        more,
+    })
+}
+
+fn reel_shelf_of(shelf: &Value) -> Option<ExploreShelf> {
+    let shorts: Vec<_> = shelf["items"]
+        .as_array()?
+        .iter()
+        .filter_map(short_video_summary_from_item)
+        .collect();
+    (!shorts.is_empty()).then(|| ExploreShelf {
+        title: text_of(&shelf["title"]).unwrap_or_default(),
+        videos: Vec::new(),
+        playlists: Vec::new(),
+        shorts,
+        games: Vec::new(),
+        more: None,
     })
 }
 
@@ -139,6 +195,10 @@ fn collect_shelves(
             .or_else(|| item.get("shelfRenderer"))
         {
             shelves.extend(shelf_of(shelf));
+        } else if let Some(list) = item.get("horizontalCardListRenderer") {
+            shelves.extend(card_list_of(list));
+        } else if let Some(reels) = item.get("reelShelfRenderer") {
+            shelves.extend(reel_shelf_of(reels));
         } else if let Some(video) = video_of(item) {
             loose.push(video);
         }
@@ -167,6 +227,8 @@ pub fn parse_explore_page(page: &Value) -> ExplorePage {
                 title: title.clone().unwrap_or_default(),
                 videos: loose,
                 playlists: Vec::new(),
+                shorts: Vec::new(),
+                games: Vec::new(),
                 more: None,
             },
         );
@@ -356,6 +418,8 @@ impl InnertubeClient {
                 title: chart.title.clone(),
                 videos,
                 playlists: Vec::new(),
+                shorts: Vec::new(),
+                games: Vec::new(),
                 more: None,
             }],
         })
@@ -462,6 +526,75 @@ mod tests {
         assert!(parsed.shelves[2].playlists.is_empty());
     }
 
+    #[test]
+    fn gaming_reads_its_card_rows_shorts_and_games() {
+        let page = json!({ "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
+            { "tabRenderer": { "selected": true, "content": { "sectionListRenderer": { "contents": [
+                { "itemSectionRenderer": { "contents": [
+                    { "carouselItemRenderer": { "carouselItems": [] } },
+                    { "horizontalCardListRenderer": {
+                        "header": { "richListHeaderRenderer": {
+                            "title": { "runs": [{ "text": "Trending videos" }] },
+                            "endpoint": { "browseEndpoint": {
+                                "browseId": "UCOpNcN46UbXVtpKMrmU4Abg", "params": "TRENDING" } }
+                        } },
+                        "cards": [{ "videoCardRenderer": {
+                            "videoId": "hhhhhhhhhhh", "title": { "runs": [{ "text": "H" }] } } }]
+                    } },
+                    { "reelShelfRenderer": {
+                        "title": { "runs": [{ "text": "Featured Shorts" }] },
+                        "items": [{ "shortsLockupViewModel": {
+                            "entityId": "shorts-shelf-item-iiiiiiiiiii",
+                            "onTap": { "innertubeCommand": { "reelWatchEndpoint": { "videoId": "iiiiiiiiiii" } } },
+                            "overlayMetadata": { "primaryText": { "content": "I" } }
+                        } }]
+                    } },
+                    { "horizontalCardListRenderer": {
+                        "header": { "richListHeaderRenderer": {
+                            "title": { "runs": [{ "text": "Top live games" }] },
+                            "endpoint": { "browseEndpoint": {
+                                "browseId": "UCOpNcN46UbXVtpKMrmU4Abg", "params": "GAMES" } }
+                        } },
+                        "cards": [{ "gameCardRenderer": { "game": { "gameDetailsRenderer": {
+                            "title": { "simpleText": "A game" },
+                            "boxArt": { "thumbnails": [{ "url": "//yt3.googleusercontent.com/box" }] },
+                            "endpoint": { "browseEndpoint": { "browseId": "UCgame" } }
+                        } } } }]
+                    } }
+                ] } }
+            ] } } } }
+        ] } } });
+        let parsed = parse_explore_page(&page);
+        let titles: Vec<&str> = parsed
+            .shelves
+            .iter()
+            .map(|shelf| shelf.title.as_str())
+            .collect();
+        assert_eq!(
+            titles,
+            ["Trending videos", "Featured Shorts", "Top live games"]
+        );
+        let trending = &parsed.shelves[0];
+        assert_eq!(trending.videos[0].id, "hhhhhhhhhhh");
+        assert_eq!(
+            trending
+                .more
+                .as_ref()
+                .and_then(|more| more.params.as_deref()),
+            Some("TRENDING")
+        );
+        assert_eq!(parsed.shelves[1].shorts[0].id, "iiiiiiiiiii");
+        let games = &parsed.shelves[2];
+        assert_eq!(games.games[0].channel_id, "UCgame");
+        assert!(
+            games.games[0]
+                .box_art_url
+                .as_deref()
+                .is_some_and(|url| url.starts_with("https://yt3."))
+        );
+        assert!(games.more.is_none());
+    }
+
     fn page_with(title: &str) -> ExplorePage {
         ExplorePage {
             title: None,
@@ -470,6 +603,8 @@ mod tests {
                 title: title.to_string(),
                 videos: Vec::new(),
                 playlists: Vec::new(),
+                shorts: Vec::new(),
+                games: Vec::new(),
                 more: None,
             }],
         }

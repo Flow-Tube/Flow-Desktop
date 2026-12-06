@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BackendApiError } from "./api/errors";
-import { exploreErrorKey, shelvesWithShorts } from "./useExplore";
+import { exploreErrorKey, seeAllPlaylistId, shelvesWithShorts } from "./useExplore";
 import type { ExploreShelf } from "../types/video";
 
 describe("exploreErrorKey", () => {
@@ -19,5 +19,19 @@ describe("shelvesWithShorts", () => {
     const shelves = [shelf("Mixed", [video("a", true), video("b", false)]), shelf("Reels", [video("c", true)])];
     expect(shelvesWithShorts(shelves, false)).toEqual([shelf("Mixed", [video("b", false)])]);
     expect(shelvesWithShorts(shelves, true)).toBe(shelves);
+  });
+
+  it("keeps a shelf of playlists, which has no videos", () => {
+    const mixes: ExploreShelf = { title: "Mixes", videos: [], playlists: [{ type: "playlist", id: "RDCLAK5uy_a", title: "A" }] };
+    expect(shelvesWithShorts([mixes], false)).toEqual([mixes]);
+  });
+});
+
+describe("seeAllPlaylistId", () => {
+  it("opens a playlist target as that playlist and leaves a grid target alone", () => {
+    const shelf = (browseId: string): ExploreShelf => ({ title: "", videos: [], more: { browseId, params: null } });
+    expect(seeAllPlaylistId(shelf("VLOLAK5uy_new"))).toBe("OLAK5uy_new");
+    expect(seeAllPlaylistId(shelf("UC4R8DWoMoI7CAwX8_LjQHig"))).toBeNull();
+    expect(seeAllPlaylistId({ title: "", videos: [] })).toBeNull();
   });
 });

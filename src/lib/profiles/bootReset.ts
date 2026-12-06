@@ -1,4 +1,4 @@
-import { activeProfile, clearActiveProfileKeys, profileStorage } from "../storage/profileStorage";
+import { activeProfile, clearActiveProfileKeys, clearAllKeys, profileStorage } from "../storage/profileStorage";
 
 // Imported first in main.tsx and importing nothing that reads storage, so it runs before any
 // store or module loads a value the reset is meant to remove.
@@ -10,9 +10,10 @@ const RESET_DONE_KEY = "flow_reset_done";
  * first one clears and records it and the rest leave the storage alone.
  */
 export function clearResetProfileStorage(): boolean {
-  const token = activeProfile().resetToken;
+  const { resetToken: token, resetScope } = activeProfile();
   if (!token || profileStorage.getItem(RESET_DONE_KEY, "device") === token) return false;
-  clearActiveProfileKeys();
+  if (resetScope === "app") clearAllKeys();
+  else clearActiveProfileKeys();
   profileStorage.setItem(RESET_DONE_KEY, token, "device");
   return true;
 }

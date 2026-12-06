@@ -31,6 +31,17 @@ describe("clearResetProfileStorage", () => {
     expect(localStorage.getItem("p:gaming:flow_search_history")).toBe("gaming");
   });
 
+  it("clears every key after an app reset, then records the reset", () => {
+    window.__FLOW_PROFILE__ = { id: "default", isDefault: true, resetToken: "t1", resetScope: "app" };
+    expect(clearResetProfileStorage()).toBe(true);
+    expect(localStorage.getItem("flow_search_history")).toBeNull();
+    expect(localStorage.getItem("flow_app_language")).toBeNull();
+    expect(localStorage.getItem("video_decode_failures")).toBeNull();
+    expect(localStorage.getItem("p:study:flow_search_history")).toBeNull();
+    expect(localStorage.getItem("flow_reset_done")).toBe("t1");
+    expect(clearResetProfileStorage()).toBe(false);
+  });
+
   it("clears only its own prefix for another profile", () => {
     window.__FLOW_PROFILE__ = { id: "study", isDefault: false, resetToken: "t1" };
     clearResetProfileStorage();

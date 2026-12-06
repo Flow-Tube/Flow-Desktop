@@ -31,6 +31,9 @@ SEARCH
 - Searching in Settings also finds the options on the Extensions page (#825).
 - Search, channels, Explore, Home and the music pages load again by themselves when the connection comes back. The music pages say when you are offline, rate limited or stopped by a bot check.
 
+EXPLORE
+- Music shows the shelves YouTube shows for your country, with its mixes and playlists, below the Trending 20 chart (#885). A shelf whose See all is a playlist opens that playlist.
+
 SUBSCRIPTIONS AND CHANNELS
 - Pin channels to the top from Subscriptions > Manage, the side rail or the Subscribed menu. Pins sync with Flow for Android.
 - Manage adds Your order, where you drag channels into place, and Most watched. The side rail follows the sort you pick.

@@ -24,6 +24,7 @@ export function ConfirmHost() {
           cancelLabel={getString("cancel")}
           destructive={pending.destructive}
           sideAction={pending.sideAction}
+          option={pending.option}
           onConfirm={() => answer(true)}
           onCancel={() => answer(false)}
         />

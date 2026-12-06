@@ -27,6 +27,8 @@ interface ActiveProfileInfo {
   isDefault: boolean;
   /** Set on the first start after this profile was reset. */
   resetToken?: string;
+  /** "app" when the reset covered the whole install, with only Default left. */
+  resetScope?: "profile" | "app";
 }
 
 interface ScopedStorage {
@@ -114,6 +116,11 @@ export function clearActiveProfileKeys(): void {
   for (const key of profileStorage.keys()) {
     if (!device.has(key)) window.localStorage.removeItem(key);
   }
+}
+
+/** Drops every key, device keys included: an app reset leaves nobody to keep them for. */
+export function clearAllKeys(): void {
+  window.localStorage.clear();
 }
 
 // Session storage dies with the process, so a profile switch (a restart) clears it anyway.

@@ -329,8 +329,29 @@ export function useTouchPlayerGestures(options: Options) {
       return plan ? startPlayerSheet({ frame, ...plan, commit: commitSheet }) : null;
     };
 
+    /**
+     * Forgets every finger and whatever they were doing. The table is only emptied by a finger's "up" or
+     * "cancel", and the system can take a touch away without sending either (an edge swipe it claims, the app
+     * leaving the foreground mid-touch). A finger left behind makes every later tap look like the second
+     * finger of a pinch, which swallows it, and nothing ever removes it.
+     */
+    const forgetStaleTouches = () => {
+      sheet?.abort();
+      sheet = null;
+      dropPrefetch();
+      endLevel();
+      latest.current.onScrub(null);
+      pointers.clear();
+      mode = "idle";
+      swallowClick = false;
+      lastPreview = null;
+    };
+
     const onDown = (event: PointerEvent) => {
       if (event.pointerType !== "touch") return;
+      // A primary pointer is the first finger of a new touch: no other finger can still be down, so anything
+      // still in the table is left over.
+      if (event.isPrimary && pointers.size > 0) forgetStaleTouches();
       if (pointers.size === 0) {
         mode = "idle";
         swallowClick = false;
@@ -507,6 +528,17 @@ export function useTouchPlayerGestures(options: Options) {
     layer.addEventListener("pointermove", onMove);
     layer.addEventListener("pointerup", onUp);
     layer.addEventListener("pointercancel", onCancel);
+    const onLostCapture = (event: PointerEvent) => {
+      if (pointers.has(event.pointerId)) onCancel(event);
+    };
+    layer.addEventListener("lostpointercapture", onLostCapture);
+    // Fingers do not survive the app being hidden or losing focus.
+    const onAppHidden = () => {
+      if (document.visibilityState === "hidden") forgetStaleTouches();
+    };
+    document.addEventListener("visibilitychange", onAppHidden);
+    window.addEventListener("blur", forgetStaleTouches);
+    window.addEventListener("pagehide", forgetStaleTouches);
     layer.addEventListener("click", onClickCapture, true);
     layer.addEventListener("dblclick", onClickCapture, true);
 
@@ -515,6 +547,10 @@ export function useTouchPlayerGestures(options: Options) {
       layer.removeEventListener("pointermove", onMove);
       layer.removeEventListener("pointerup", onUp);
       layer.removeEventListener("pointercancel", onCancel);
+      layer.removeEventListener("lostpointercapture", onLostCapture);
+      document.removeEventListener("visibilitychange", onAppHidden);
+      window.removeEventListener("blur", forgetStaleTouches);
+      window.removeEventListener("pagehide", forgetStaleTouches);
       layer.removeEventListener("click", onClickCapture, true);
       layer.removeEventListener("dblclick", onClickCapture, true);
       layer.style.touchAction = "";

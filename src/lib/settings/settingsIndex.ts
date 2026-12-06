@@ -75,6 +75,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_highlight_new", summary: "settings_highlight_new_desc" },
     { title: "settings_highlight_new_days" },
     { title: "settings_expressive_sliders", summary: "settings_expressive_sliders_desc" },
+    { title: "settings_show_scrollbars", summary: "settings_show_scrollbars_desc", keywords: ["scroll bar", "scroll position"] },
     { title: "settings_app_icon", keywords: ["logo", "dock", "taskbar", "launcher", "nightly"] },
     { title: "settings_graphics_compat", summary: "settings_graphics_compat_desc" },
     { title: "settings_page_painting", summary: "settings_page_painting_desc", keywords: ["black", "thumbnails", "flicker", "nvidia", "cpu"] },

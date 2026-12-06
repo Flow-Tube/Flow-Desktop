@@ -118,6 +118,49 @@
   --color-surface-container-highest: var(--color-surface-row-control-hover);
 }
 
+/*
+  A studio's or network's TMDB logo, drawn for light backgrounds and often dark on transparent,
+  recoloured to one ink that reads on the page: white on the dark variants, black on light.
+*/
+@utility logo-ink {
+  filter: brightness(0) invert(1);
+  :root[data-theme-variant="light"] & {
+    filter: brightness(0);
+  }
+}
+
+/*
+  The watch page's width outside theater mode (#783): as wide as the window allows while the
+  16:9 player and the row under it still fit the window's height, and never narrower than 1800 px.
+  Bars are the title bar and the 3.5rem top bar; 9.5rem is the page's padding and the title row;
+  400px + 4.5rem is the related column, the gap and the side padding.
+*/
+@utility max-w-watch {
+  max-width: max(1800px, calc((100vh - var(--app-titlebar-height, 0px) - 3.5rem - 9.5rem) * 16 / 9 + 400px + 4.5rem));
+}
+
+/*
+  The watch page's side column, sticky beside the player: the page pane's height (the window less
+  the title bar and the 3.5rem top bar) less the page's 1.5rem top padding and the pane's end
+  padding (`pb-app-chrome`). With tabs it is exactly this tall, so a page that fits never scrolls (#867).
+*/
+@utility h-watch-side {
+  height: calc(100vh - var(--app-titlebar-height, 0px) - 6.5rem - var(--app-bottom-inset, 0px));
+}
+
+@utility max-h-watch-side {
+  max-height: calc(100vh - var(--app-titlebar-height, 0px) - 6.5rem - var(--app-bottom-inset, 0px));
+}
+
+/*
+  The end of a scrolling area clears the bars docked at the bottom of the window (#794). Scroll
+  padding keeps a row focused by keyboard clear of them as well. See src/lib/bottomChrome.ts.
+*/
+@utility pb-app-chrome {
+  padding-bottom: calc(var(--app-bottom-inset, 0px) + 1.5rem);
+  scroll-padding-bottom: calc(var(--app-bottom-inset, 0px) + 1.5rem);
+}
+
 @layer base {
   :root {
     --color-secondary-val: #606060;
@@ -257,63 +300,629 @@
   animation: pane-fade-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* The recap story: a page slides in the way it was stepped, then its parts rise in turn. */
-@keyframes story-page-next {
+/*
+  The recap story's two faces, Latin only (assets/fonts/OFL.txt): a condensed face for figures and
+  headlines, a mono face for labels. Other scripts fall through to the app's own fonts.
+*/
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./assets/fonts/barlow-condensed-latin-600-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./assets/fonts/barlow-condensed-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/instrument-serif-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/instrument-serif-latin-400-italic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("./assets/fonts/jetbrains-mono-latin-500-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --story-font-figure: "Barlow Condensed", "Inter", system-ui, -apple-system, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+  /* The cinema's voice: titles of movies and shows in the Movies & TV story. */
+  --story-font-serif: "Instrument Serif", Georgia, "Times New Roman", "Noto Serif", serif;
+  --story-font-label: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Noto Sans Arabic", "Noto Naskh Arabic", monospace;
+}
+
+/*
+  The recap story's stage (components/recap/story/stages). It is dark in every theme, as the player
+  is; each page's colours come from its artwork through storyTint.ts. Loops pause with the story and
+  stand still on Linux, where WebKitGTK repaints a moving layer this size on the CPU.
+*/
+:root {
+  --story-base: #0b0b0e;
+  --story-raised-base: #1b1a1f;
+  --story-ink: #f4efe8;
+  --story-tone-blue: #beddff;
+  --story-tone-teal: #8bf5e4;
+  --story-tone-amber: #ffd443;
+  --story-tone-purple: #fcccff;
+  --story-tone-green: #9bf897;
+  --story-tone-orange: #ffbc5d;
+  --story-tone-pink: #ffb2e6;
+  --story-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme-variant="amoled"] {
+  --story-base: #000000;
+  --story-raised-base: #141414;
+}
+
+.story-root {
+  color: var(--story-ink);
+  color-scheme: dark;
+  background-color: var(--story-base);
+}
+
+/*
+  Inside the story the theme's text, accent and raised surface take the stage's colours. Set one
+  level below the page's tint, which may itself start from the theme's accent.
+*/
+.story-theme {
+  --color-primary: var(--story-accent);
+  --color-on-primary: var(--story-ground);
+  --color-surface-container-high: var(--story-raised);
+  --color-on-surface: var(--story-ink);
+  --color-on-surface-variant: color-mix(in srgb, var(--story-ink) 66%, transparent);
+  --color-outline-variant: color-mix(in srgb, var(--story-ink) 22%, transparent);
+  --color-surface-container-highest: color-mix(in srgb, var(--story-ink) 10%, var(--story-raised));
+  --color-chrome-zinc-100: var(--story-ink);
+  --color-chrome-zinc-800: var(--story-raised);
+  --color-chrome-neutral-200: var(--story-ink);
+}
+
+.story-stage,
+.story-stage > * {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.story-stage {
+  overflow: hidden;
+  background-color: var(--story-ground);
+}
+
+.story-stage-broadcast {
+  background-color: color-mix(in srgb, var(--story-seed) 7%, var(--story-base));
+}
+
+.story-stage-audio {
+  background-color: color-mix(in srgb, var(--story-seed) 9%, var(--story-base));
+}
+
+.story-grain {
+  background-image: url("./assets/story-grain.png");
+  background-size: 128px;
+  opacity: 0.05;
+}
+
+/* Recap: today's tinted ground, lit from the top. */
+.story-wash {
+  background: radial-gradient(75% 60% at 50% -5%, color-mix(in srgb, var(--story-seed) 34%, transparent), transparent 72%);
+}
+
+/* Broadcast: a monitor's grid, its corner marks and a slow pass of the page's colour. */
+.story-grid {
+  background-image:
+    linear-gradient(color-mix(in srgb, var(--story-ink) 5.5%, transparent) 1px, transparent 1px),
+    linear-gradient(90deg, color-mix(in srgb, var(--story-ink) 5.5%, transparent) 1px, transparent 1px);
+  background-size: 80px 80px;
+  background-position: -1px -1px;
+}
+
+.story-stage > .story-sweep {
+  inset-block: -20%;
+  inset-inline: auto;
+  left: -45vw;
+  width: 44vw;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--story-seed) 24%, transparent), transparent);
+  transform: skewX(-12deg);
+  animation: story-sweep 10s var(--story-ease) infinite;
+}
+
+@keyframes story-sweep {
   from {
-    opacity: 0;
-    transform: translateX(48px);
+    transform: translateX(0) skewX(-12deg);
+  }
+  to {
+    transform: translateX(200vw) skewX(-12deg);
   }
 }
 
-@keyframes story-page-prev {
+.story-monitor > i {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  border: 0 solid color-mix(in srgb, var(--story-ink) 38%, transparent);
+}
+
+.story-monitor > i:nth-child(1) { top: 7.5rem; inset-inline-start: 4rem; border-top-width: 1.5px; border-inline-start-width: 1.5px; }
+.story-monitor > i:nth-child(2) { top: 7.5rem; inset-inline-end: 4rem; border-top-width: 1.5px; border-inline-end-width: 1.5px; }
+.story-monitor > i:nth-child(3) { bottom: 3rem; inset-inline-start: 4rem; border-bottom-width: 1.5px; border-inline-start-width: 1.5px; }
+.story-monitor > i:nth-child(4) { bottom: 3rem; inset-inline-end: 4rem; border-bottom-width: 1.5px; border-inline-end-width: 1.5px; }
+
+/* Audio: a spotlight from the cover's colour over thin lines that breathe. */
+.story-spot {
+  background:
+    radial-gradient(48% 82% at 24% -6%, color-mix(in srgb, var(--story-seed) 52%, transparent), transparent 72%),
+    radial-gradient(40% 50% at 90% 100%, color-mix(in srgb, var(--story-seed) 22%, transparent), transparent 70%);
+}
+
+.story-stage > .story-waves {
+  inset-block: auto 9vh;
+  height: 30vh;
+  width: 100%;
+}
+
+.story-waves path {
+  fill: none;
+  stroke: var(--story-accent);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: story-breathe 7s ease-in-out infinite alternate;
+}
+
+.story-waves path:nth-child(1) { stroke-opacity: 0.2; }
+.story-waves path:nth-child(2) { stroke-opacity: 0.14; animation-delay: -1.5s; }
+.story-waves path:nth-child(3) { stroke-opacity: 0.1; animation-delay: -3s; }
+.story-waves path:nth-child(4) { stroke-opacity: 0.08; animation-delay: -4.5s; }
+
+@keyframes story-breathe {
   from {
-    opacity: 0;
-    transform: translateX(-48px);
+    transform: scaleY(0.55);
+  }
+  to {
+    transform: scaleY(1.1);
   }
 }
 
-@keyframes story-rise {
-  from {
-    opacity: 0;
-    transform: translateY(14px) scale(0.97);
+/* Cinema: the scene's artwork as soft light, a slow streak of projector light and letterbox bars. */
+.story-stage > .story-backdrop {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.5;
+}
+
+.story-vignette {
+  background: radial-gradient(120% 90% at 50% 40%, transparent 30%, color-mix(in srgb, var(--story-base) 80%, transparent) 100%);
+}
+
+.story-stage > .story-streak {
+  inset: -20% auto -20% -40%;
+  width: 34%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--story-ink) 7%, transparent), transparent);
+  transform: translateX(0) rotate(14deg);
+  animation: story-streak 14s linear infinite;
+}
+
+@keyframes story-streak {
+  to {
+    transform: translateX(520%) rotate(14deg);
   }
 }
 
-@keyframes story-dial {
-  from {
-    opacity: 0;
-    transform: rotate(-24deg) scale(0.86);
+.story-letterbox > i {
+  position: absolute;
+  inset-inline: 0;
+  height: 4.5vh;
+  background-color: var(--story-base);
+}
+
+.story-letterbox > i:first-child {
+  top: 0;
+}
+
+.story-letterbox > i:last-child {
+  bottom: 0;
+}
+
+/* The opening scene's filmstrip: frames between sprocket holes, running slowly along the bottom. */
+.story-stage > .story-filmstrip {
+  top: auto;
+  bottom: 4.5vh;
+  height: 12vh;
+  overflow: hidden;
+  padding-block: 1.3vh;
+  background-color: color-mix(in srgb, var(--story-base) 82%, transparent);
+  opacity: 0.55;
+  -webkit-mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent);
+}
+
+.story-filmstrip::before,
+.story-filmstrip::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  height: 0.7vh;
+  background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--story-ink) 30%, transparent) 0 1.2vh, transparent 1.2vh 2.4vh);
+}
+
+.story-filmstrip::before {
+  top: 0.45vh;
+}
+
+.story-filmstrip::after {
+  bottom: 0.45vh;
+}
+
+.story-filmstrip-run {
+  display: flex;
+  width: max-content;
+  height: 100%;
+  gap: 1.2vh;
+  animation: story-filmstrip 60s linear infinite;
+}
+
+@keyframes story-filmstrip {
+  to {
+    transform: translateX(-50%);
   }
 }
 
-.story-page-next {
-  animation: story-page-next 320ms var(--motion-ease) both;
+/* Anime: slanted panels cut from the ground, halftone corners, and cut corners on its cards. */
+.story-panel {
+  background-color: color-mix(in srgb, var(--story-seed) 16%, var(--story-base));
 }
 
-.story-page-prev {
-  animation: story-page-prev 320ms var(--motion-ease) both;
+.story-panel-start {
+  clip-path: polygon(0 0, 58% 0, 44% 100%, 0 100%);
 }
 
-.story-stagger > * {
-  animation: story-rise 420ms var(--motion-ease) both;
+.story-panel-end {
+  background-color: color-mix(in srgb, var(--story-seed) 30%, var(--story-base));
+  clip-path: polygon(61% 0, 100% 0, 100% 100%, 47% 100%);
 }
 
-.story-stagger > :nth-child(2) { animation-delay: 60ms; }
-.story-stagger > :nth-child(3) { animation-delay: 120ms; }
-.story-stagger > :nth-child(4) { animation-delay: 180ms; }
-.story-stagger > :nth-child(5) { animation-delay: 240ms; }
-.story-stagger > :nth-child(n + 6) { animation-delay: 300ms; }
+[dir="rtl"] .story-panel-start {
+  clip-path: polygon(42% 0, 100% 0, 100% 100%, 56% 100%);
+}
 
-.story-dial {
-  animation: story-dial 520ms var(--motion-ease) both;
-  animation-delay: 120ms;
+[dir="rtl"] .story-panel-end {
+  clip-path: polygon(0 0, 39% 0, 53% 100%, 0 100%);
+}
+
+.story-halftone {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--story-ink) 22%, transparent) 28%, transparent 31%);
+  background-size: 12px 12px;
+}
+
+.story-halftone-start {
+  -webkit-mask-image: radial-gradient(60% 70% at 0 0, black, transparent);
+  mask-image: radial-gradient(60% 70% at 0 0, black, transparent);
+}
+
+.story-halftone-end {
+  -webkit-mask-image: radial-gradient(55% 65% at 100% 100%, black, transparent);
+  mask-image: radial-gradient(55% 65% at 100% 100%, black, transparent);
+}
+
+[dir="rtl"] .story-halftone-start {
+  -webkit-mask-image: radial-gradient(60% 70% at 100% 0, black, transparent);
+  mask-image: radial-gradient(60% 70% at 100% 0, black, transparent);
+}
+
+[dir="rtl"] .story-halftone-end {
+  -webkit-mask-image: radial-gradient(55% 65% at 0 100%, black, transparent);
+  mask-image: radial-gradient(55% 65% at 0 100%, black, transparent);
+}
+
+.story-cut {
+  clip-path: polygon(0 0, calc(100% - 1.75rem) 0, 100% 1.75rem, 100% 100%, 1.75rem 100%, 0 calc(100% - 1.75rem));
+}
+
+/* Names of movies and shows on the cinema's scenes. */
+.story-serif {
+  font-family: var(--story-font-serif);
+  font-style: italic;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.story-root[data-paused] .story-loop,
+.story-root[data-paused] .story-loop path {
+  animation-play-state: paused;
+}
+
+:root[data-light-effects] .story-loop,
+:root[data-light-effects] .story-loop path {
+  animation: none;
+}
+
+:root[data-light-effects] .story-stage > .story-sweep {
+  transform: translateX(80vw) skewX(-12deg);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .story-page-next,
-  .story-page-prev,
-  .story-stagger > *,
-  .story-dial {
+  .story-loop,
+  .story-loop path {
+    animation: none;
+  }
+
+  .story-stage > .story-sweep {
+    transform: translateX(80vw) skewX(-12deg);
+  }
+}
+
+/* The story frame's registration marks, one in each corner of the window. */
+.story-marks > i {
+  position: absolute;
+  z-index: 20;
+  width: 18px;
+  height: 18px;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.story-marks > i::before,
+.story-marks > i::after {
+  content: "";
+  position: absolute;
+  background-color: var(--story-ink);
+}
+
+.story-marks > i::before { inset-inline-start: 8.5px; top: 0; width: 1px; height: 18px; }
+.story-marks > i::after { top: 8.5px; inset-inline-start: 0; width: 18px; height: 1px; }
+.story-marks > i:nth-child(1) { top: 20px; inset-inline-start: 20px; }
+.story-marks > i:nth-child(2) { top: 20px; inset-inline-end: 20px; }
+.story-marks > i:nth-child(3) { bottom: 20px; inset-inline-start: 20px; }
+.story-marks > i:nth-child(4) { bottom: 20px; inset-inline-end: 20px; }
+
+/*
+  The gate between story pages (story/StoryGate.tsx): it shuts fast, the page swaps behind it, and it
+  opens on the next. With reduced motion there is no gate and the next page fades in.
+*/
+.story-gate {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.story-gate > i {
+  position: absolute;
+  inset-inline: 0;
+  height: 50.5%;
+  background-color: var(--story-base);
+  transform: scaleY(0);
+  transition: transform 160ms cubic-bezier(0.7, 0, 0.84, 0);
+}
+
+.story-gate > i:first-child {
+  top: 0;
+  transform-origin: top;
+}
+
+.story-gate > i:last-child {
+  bottom: 0;
+  transform-origin: bottom;
+}
+
+.story-gate[data-phase="closing"] > i {
+  transform: scaleY(1);
+}
+
+.story-gate[data-phase="opening"] > i {
+  transition-duration: 320ms;
+  transition-timing-function: var(--story-ease);
+}
+
+@keyframes story-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The story's clock dial: each hour's spoke draws out from the centre, clockwise from midnight. */
+.story-spoke {
+  stroke-dasharray: 1 3;
+  animation: story-spoke 700ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+@keyframes story-spoke {
+  from {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+}
+
+/*
+  A page's parts (story/StoryType.tsx). Each enters once on one curve and the page is whole by about
+  1.5 s, then holds: words rise out of a mask, rules draw from the start side, bars grow from their base.
+  --story-delay sets each part's turn.
+*/
+.story-reveal {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.story-reveal > * {
+  display: block;
+  animation: story-up 950ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+@keyframes story-up {
+  from {
+    transform: translateY(112%);
+  }
+}
+
+.story-rule {
+  display: block;
+  height: 1px;
+  background-color: color-mix(in srgb, var(--story-ink) 22%, transparent);
+}
+
+.story-draw {
+  transform-origin: left center;
+  animation: story-draw 900ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+:root[dir="rtl"] .story-draw {
+  transform-origin: right center;
+}
+
+@keyframes story-draw {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.story-grow {
+  transform-origin: bottom;
+  animation: story-grow 900ms var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+@keyframes story-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.story-label {
+  font-family: var(--story-font-label);
+  font-size: clamp(0.6875rem, 1.6vmin, 0.8125rem);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+/* Arabic letters join, so they take no tracking, and the mono face has none of them. */
+:root[dir="rtl"] .story-label {
+  font-family: inherit;
+  letter-spacing: 0;
+}
+
+.story-figure,
+.story-headline {
+  font-family: var(--story-font-figure);
+  font-weight: 700;
+  line-height: 0.95;
+  font-variant-numeric: tabular-nums;
+}
+
+.story-headline {
+  text-transform: uppercase;
+  line-height: 0.98;
+}
+
+/* Rolling digits (story/RollingNumber.tsx): each digit's column slides to its value. */
+.story-digit {
+  display: inline-block;
+  height: 1em;
+  overflow: hidden;
+  line-height: 1;
+}
+
+.story-digit-column {
+  display: block;
+  transform: translateY(var(--story-to));
+  animation: story-roll 1.25s var(--story-ease) var(--story-delay, 0ms) both;
+}
+
+.story-digit-column > span {
+  display: block;
+  height: 1em;
+}
+
+@keyframes story-roll {
+  from {
+    transform: translateY(0);
+  }
+}
+
+/* The top artist's sleeve: the record slides out of it once the page is in. */
+.story-disc {
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle, var(--story-accent) 0 15%, var(--story-base) 15.5% 17%, transparent 17.5%),
+    repeating-radial-gradient(circle, #121214 0 2px, #1e1c1d 2px 4px);
+  transform: translateX(44%);
+  animation: story-disc 1.4s var(--story-ease) 450ms both;
+}
+
+:root[dir="rtl"] .story-disc {
+  transform: translateX(-44%);
+}
+
+@keyframes story-disc {
+  from {
+    transform: translateX(0);
+  }
+}
+
+.story-size-hero { font-size: clamp(4rem, 19vmin, 10.5rem); }
+.story-size-xl { font-size: clamp(2.75rem, 12.5vmin, 7rem); }
+.story-size-l { font-size: clamp(2rem, 7.5vmin, 4.25rem); }
+.story-size-m { font-size: clamp(1.5rem, 4.5vmin, 2.5rem); }
+
+@media (prefers-reduced-motion: reduce) {
+  .story-gate {
+    display: none;
+  }
+
+  .story-turn {
+    animation: story-fade 160ms ease-out both;
+  }
+
+  .story-spoke,
+  .story-reveal > *,
+  .story-draw,
+  .story-grow,
+  .story-disc,
+  .story-digit-column {
     animation: none;
   }
 }
@@ -530,6 +1139,73 @@
     --motion-layout: 0ms;
     --motion-panel: 0ms;
   }
+}
+
+/*
+  Swipe navigation's edge badge (components/gestures/SwipeEdgeBadge.tsx). The swipe writes
+  --swipe-x, --swipe-opacity and --swipe-ring every frame and follows the fingers
+  with no transition; only the ready state and the two endings animate.
+*/
+.swipe-edge {
+  position: fixed;
+  z-index: 90;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.swipe-edge[hidden] {
+  display: none;
+}
+
+.swipe-edge-badge {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  margin-top: -20px;
+  opacity: var(--swipe-opacity, 0);
+  transform: translateX(var(--swipe-x, 0px));
+}
+
+.swipe-edge[data-side="right"] .swipe-edge-badge {
+  left: auto;
+  right: 14px;
+}
+
+.swipe-edge-ring {
+  stroke-dasharray: var(--swipe-ring, 0) 100;
+}
+
+.swipe-edge-fill {
+  transform: scale(0);
+  transition: transform 200ms var(--motion-ease);
+}
+
+.swipe-edge-icon {
+  color: var(--color-chrome-neutral-100);
+  transition: color 150ms ease-out;
+}
+
+.swipe-edge[data-side="left"] .swipe-edge-icon-right,
+.swipe-edge[data-side="right"] .swipe-edge-icon-left {
+  display: none;
+}
+
+.swipe-edge[data-ready="true"] .swipe-edge-fill {
+  transform: scale(1);
+}
+
+.swipe-edge[data-ready="true"] .swipe-edge-icon {
+  color: var(--color-on-primary);
+}
+
+.swipe-edge[data-end] .swipe-edge-badge {
+  transition:
+    opacity 220ms var(--motion-ease),
+    transform 220ms var(--motion-ease);
+}
+
+.swipe-edge[data-end="commit"] .swipe-edge-badge {
+  transition-duration: 160ms;
 }
 
 /* Menus grow from the corner nearest the button that opened them; the menu sets that origin. */
@@ -994,8 +1670,12 @@
 /*
   A Short fills its slide's height, but its 9:16 width must still fit beside the
   two side columns and an open side panel, or a tall narrow window clips it.
-  `--short-sides` is both 260/280px columns plus the row's gaps and padding. The
-  floor keeps the video usable on a small window; the side panel narrows instead.
+  `--short-sides` is both 260/280px columns plus the row's gaps and padding. With
+  a panel open, ShortPlayer sets both variables from `shortStageLayout`, which
+  narrows the panel and the columns first. The floor keeps the video usable on a
+  small window. The video box gets its width from the same height: WebKit left an
+  `aspect-ratio` box inside this shrink-to-fit frame at a stale wider size, which
+  showed as a black strip beside the video.
 */
 .short-stage {
   container-type: size;
@@ -1009,11 +1689,16 @@
 }
 
 .short-frame {
-  height: clamp(
-    min(100%, 360px),
+  --short-frame-h: clamp(
+    min(100cqh, 360px),
     calc((100cqw - var(--short-sides) - var(--short-panel, 0px)) * 16 / 9),
-    100%
+    100cqh
   );
+  height: var(--short-frame-h);
+}
+
+.short-video {
+  width: calc(var(--short-frame-h) * 9 / 16);
 }
 
 /*
@@ -1132,4 +1817,87 @@
 /* Letters the custom font lacks come from the system font. */
 :root[data-app-font="custom"] body {
   font-family: "FlowCustomFont", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+}
+
+/*
+  Movies & TV shelves: an offscreen shelf is skipped for layout and paint, and one not yet
+  scrolled near holds its place with a block the height of a row of posters (2:3 poster, two
+  title lines and the year), so mounting it later doesn't move what is on screen.
+*/
+/*
+ * content-visibility clips painting to the box, so the shelf reaches 20px past the page column on
+ * each side: room for the scroller's bleed, the cards' hover colour and the arrows.
+ */
+.title-shelf {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 22rem;
+  margin-inline: -1.25rem;
+  padding-inline: 1.25rem;
+}
+
+.title-shelf-placeholder {
+  height: calc(140px * 1.5 + 4.25rem);
+}
+
+@media (min-width: 640px) {
+  .title-shelf-placeholder {
+    height: calc(160px * 1.5 + 4.25rem);
+  }
+}
+
+/*
+ * The Movies & TV hero: the artwork fades into the page at its foot and top, over the legibility
+ * scrim on the copy's side (black, as over any artwork), so the hero has no edge of its own. The
+ * page fade is listed first so it paints above the scrim. Both are Design.md §1.1 exceptions.
+ */
+.title-hero-scrim {
+  background-image:
+    linear-gradient(to top, var(--color-background) 0%, color-mix(in srgb, var(--color-background) 82%, transparent) 12%, color-mix(in srgb, var(--color-background) 35%, transparent) 26%, transparent 40%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--color-background) 70%, transparent) 0%, transparent 14%),
+    linear-gradient(to right, color-mix(in srgb, var(--color-chrome-black) 85%, transparent) 0%, color-mix(in srgb, var(--color-chrome-black) 50%, transparent) 38%, transparent 68%);
+}
+[dir="rtl"] .title-hero-scrim {
+  background-image:
+    linear-gradient(to top, var(--color-background) 0%, color-mix(in srgb, var(--color-background) 82%, transparent) 12%, color-mix(in srgb, var(--color-background) 35%, transparent) 26%, transparent 40%),
+    linear-gradient(to bottom, color-mix(in srgb, var(--color-background) 70%, transparent) 0%, transparent 14%),
+    linear-gradient(to left, color-mix(in srgb, var(--color-chrome-black) 85%, transparent) 0%, color-mix(in srgb, var(--color-chrome-black) 50%, transparent) 38%, transparent 68%);
+}
+
+/*
+ * The heroes' rounded corner beside the rail is painted over them, not clipped. WebKit clips the
+ * picture and the scrim above it each on its own, so along a clipped curve the undimmed picture
+ * shows through as a bright line. One shape in the page colour, drawn last, has a single soft edge.
+ */
+.title-hero-corner {
+  isolation: isolate;
+}
+.title-hero-corner::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline-start: 0;
+  z-index: 1;
+  width: 1.5rem;
+  height: 1.5rem;
+  pointer-events: none;
+  background: radial-gradient(circle at 100% 100%, transparent calc(1.5rem - 1px), var(--color-background) 1.5rem);
+}
+[dir="rtl"] .title-hero-corner::after {
+  background: radial-gradient(circle at 0 100%, transparent calc(1.5rem - 1px), var(--color-background) 1.5rem);
+}
+
+/* The current slide's segment fills while it shows; the animation's end moves to the next slide. */
+@keyframes title-hero-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.title-hero-progress {
+  transform-origin: left center;
+  animation: title-hero-progress var(--title-hero-ms, 8000ms) linear forwards;
+}
+[dir="rtl"] .title-hero-progress {
+  transform-origin: right center;
+}
+.title-hero-progress[data-paused="true"] {
+  animation-play-state: paused;
 }

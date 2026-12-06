@@ -12,6 +12,7 @@ import { bugReportUrl } from "../lib/crashReport";
 import { getGraphicsReport } from "../lib/graphicsReport";
 import { useUiStore } from "../store/useUiStore";
 import { CrashReportSection } from "../components/diagnostics/CrashReportSection";
+import { TitleSearchesSection } from "../components/diagnostics/TitleSearchesSection";
 
 export const Diagnostics: React.FC = () => {
   const showToast = useUiStore((state) => state.showToast);
@@ -103,7 +104,7 @@ export const Diagnostics: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto px-8 py-6 space-y-6 pb-20 bg-[var(--color-background)]">
+    <div className="flex-1 overflow-y-auto px-8 py-6 space-y-6 bg-[var(--color-background)]">
       <div className="border-b border-outline-soft pb-4">
         <div className="flex items-center gap-3">
           <div>
@@ -147,6 +148,8 @@ export const Diagnostics: React.FC = () => {
       </div>
 
       <CrashReportSection />
+
+      <TitleSearchesSection />
 
       <div className="max-w-2xl space-y-3 rounded-2xl surface-panel p-5">
         <h3 className="text-xs font-semibold uppercase tracking-widest text-chrome-neutral-500">

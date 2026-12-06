@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { downloadedMusicCollectionPath } from "../lib/musicRoutes";
-import { Download as DownloadIcon, Loader2, ListChecks, Search, Trash2 } from "lucide-react";
+import { Download as DownloadIcon, FolderSearch, Loader2, ListChecks, Search, Trash2 } from "lucide-react";
 
 import type { VideoSummary } from "../types/video";
 import type { SongItem } from "../types/music";
@@ -42,8 +42,12 @@ import { VideoCard } from "../components/video/VideoCard";
 import { DownloadCollectionCard } from "../components/downloads/DownloadCollectionCard";
 import { MusicItemCard } from "../components/music/MusicItemCard";
 import { useGridStyle } from "../lib/useGridColumns";
+import { useTitlesEnabled } from "../lib/titles/useTitlesEnabled";
+import { useTitleDownloadsStore } from "../store/useTitleDownloadsStore";
+import { TitleDownloadsSections, useSavedTitleGroups } from "../components/titles/downloads/TitleDownloadsSections";
+import { useTitleDownloadActions } from "../lib/titles/useTitleDownloadState";
 
-type DownloadsFilter = "all" | "videos" | "music" | "playlists" | "albums";
+type DownloadsFilter = "all" | "videos" | "music" | "titles" | "playlists" | "albums";
 
 interface DownloadsProps {
   onPlay: (video: VideoSummary) => void;
@@ -110,11 +114,32 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [chosenFilter, setFilter] = useState<DownloadsFilter>("all");
+  const [params] = useSearchParams();
+  const locationKey = useLocation().key;
+  const focusTitle = params.get("title");
+  const linkedTitles = params.get("filter") === "titles";
   const musicEnabled = useMusicEnabled();
-  const filter: DownloadsFilter = !musicEnabled && (chosenFilter === "music" || chosenFilter === "albums") ? "all" : chosenFilter;
+  const titlesEnabled = useTitlesEnabled();
+  const filter: DownloadsFilter =
+    (!musicEnabled && (chosenFilter === "music" || chosenFilter === "albums")) || (!titlesEnabled && chosenFilter === "titles") ? "all" : chosenFilter;
+  const savedTitles = useTitleDownloadsStore((state) => state.saved);
+  // The dock links here at a movie or show; the key makes a second click on the same link scroll again.
+  useEffect(() => {
+    if (linkedTitles) setFilter("titles");
+  }, [linkedTitles, locationKey]);
+  useEffect(() => {
+    if (!focusTitle) return;
+    const frame = requestAnimationFrame(() =>
+      document.querySelector(`[data-title-download="${CSS.escape(focusTitle)}"]`)?.scrollIntoView({ block: "start" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [focusTitle, locationKey, savedTitles]);
+  const removeTitles = useTitleDownloadsStore((state) => state.remove);
+  const titleActions = useTitleDownloadActions();
   const [sort, setSort] = useState<DownloadSort>(loadDownloadSort);
   const [selecting, setSelecting] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedTitles, setSelectedTitles] = useState<Set<string>>(new Set());
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   const filters = useMemo(
@@ -122,10 +147,11 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
       { key: "all" as const, label: getString("history_filter_all") },
       { key: "videos" as const, label: getString("history_filter_videos") },
       ...(musicEnabled ? [{ key: "music" as const, label: getString("history_filter_music") }] : []),
+      ...(titlesEnabled ? [{ key: "titles" as const, label: getString("downloads_filter_titles") }] : []),
       { key: "playlists" as const, label: getString("downloads_filter_playlists") },
       ...(musicEnabled ? [{ key: "albums" as const, label: getString("downloads_filter_albums") }] : []),
     ],
-    [musicEnabled],
+    [musicEnabled, titlesEnabled],
   );
   const activeLabel = filters.find((entry) => entry.key === filter)?.label ?? filters[0]?.label ?? "";
 
@@ -222,8 +248,13 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
   const showMusic = musicEnabled && (filter === "all" || filter === "music") && musicEntries.length > 0;
   const showPlaylists = (filter === "all" || filter === "playlists") && playlistEntries.length > 0;
   const showAlbums = musicEnabled && (filter === "all" || filter === "albums") && albumEntries.length > 0;
-  const isEmpty = standaloneRecordCount === 0 && collectionRecords.length === 0;
+  const titleGroups = useSavedTitleGroups(query);
+  const titleResults = titlesEnabled ? titleGroups.movies.length + titleGroups.shows.length : 0;
+  const showTitles = (filter === "all" || filter === "titles") && titleResults > 0;
+  const titleCount = titlesEnabled ? savedTitles.length : 0;
+  const isEmpty = standaloneRecordCount === 0 && collectionRecords.length === 0 && titleCount === 0;
   const hasResults =
+    titleResults > 0 ||
     videoEntries.length > 0 ||
     (musicEnabled && musicEntries.length > 0) ||
     playlistEntries.length > 0 ||
@@ -238,15 +269,29 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
     });
   };
 
+  const toggleTitles = (mediaIds: string[]) => {
+    setSelectedTitles((current) => {
+      const next = new Set(current);
+      for (const id of mediaIds) {
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
+  };
+
   const stopSelecting = () => {
     setSelecting(false);
     setSelectedIds(new Set());
+    setSelectedTitles(new Set());
   };
 
+  const selectedCount = selectedIds.size + selectedTitles.size;
+
   const deleteSelected = () => {
-    const ids = Array.from(selectedIds);
-    if (ids.length === 0) return;
-    removeWithUndo(ids);
+    if (selectedCount === 0) return;
+    if (selectedIds.size > 0) removeWithUndo(Array.from(selectedIds));
+    if (selectedTitles.size > 0) titleActions.remove(Array.from(selectedTitles));
     stopSelecting();
   };
 
@@ -255,13 +300,14 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
     if (collectionRecords.length > 0) {
       await removeCollections(collectionRecords.map((record) => record.id));
     }
+    if (titleCount > 0) await removeTitles(savedTitles.map((title) => title.mediaId)).catch(() => undefined);
     setShowClearConfirm(false);
     stopSelecting();
   };
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto w-full pb-20">
+      <div className="mx-auto w-full">
         <header className="flex flex-col gap-5 border-b border-outline-soft pb-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
             <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100 lg:text-4xl">
@@ -285,10 +331,10 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
                   type="button"
                   variant="destructive"
                   onClick={deleteSelected}
-                  disabled={selectedIds.size === 0}
+                  disabled={selectedCount === 0}
                 >
                   <Trash2 size={16} />
-                  {getString("downloads_delete_selected", selectedIds.size)}
+                  {getString("downloads_delete_selected", selectedCount)}
                 </Button>
                 <Button type="button" variant="ghost" onClick={stopSelecting}>
                   {getString("downloads_cancel_selection")}
@@ -296,11 +342,22 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
               </div>
             ) : (
               <div className="flex shrink-0 gap-2">
+                {!isEmpty ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={loading || recovery.running !== null}
+                    onClick={() => void recovery.findEarlier()}
+                  >
+                    {recovery.running !== null ? <Loader2 size={16} className="animate-spin" /> : <FolderSearch size={16} />}
+                    {getString(recovery.running !== null ? "downloads_find_earlier_running" : "downloads_find_earlier")}
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
                   variant="secondary"
                   onClick={() => setSelecting(true)}
-                  disabled={loading || standaloneRecordCount === 0}
+                  disabled={loading || standaloneRecordCount + titleCount === 0}
                 >
                   <ListChecks size={16} />
                   {getString("downloads_select")}
@@ -420,6 +477,14 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
                   ))}
                 </div>
               </section>
+            ) : null}
+
+            {showTitles ? (
+              <TitleDownloadsSections
+                movies={titleGroups.movies}
+                shows={titleGroups.shows}
+                selection={selecting ? { selected: selectedTitles, toggle: toggleTitles } : null}
+              />
             ) : null}
 
             {showPlaylists ? (

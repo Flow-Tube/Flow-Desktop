@@ -16,6 +16,7 @@ use super::DownloadControl;
 use super::progress::{DownloadStatus, ProgressEmitter};
 use super::source::{Role, SourceSlot};
 use crate::api::innertube::download::DownloadContainer;
+use crate::streaming::range::parse_content_range;
 
 const MIN_PARALLEL_FILE_BYTES: u64 = 4 * 1024 * 1024;
 const COPY_BUFFER_BYTES: usize = 256 * 1024;
@@ -396,17 +397,6 @@ async fn download_range_resumable(
     }
 }
 
-pub fn parse_content_range(value: &str) -> Option<(u64, u64, Option<u64>)> {
-    let value = value.strip_prefix("bytes ")?;
-    let (range, total) = value.split_once('/')?;
-    let (start, end) = range.split_once('-')?;
-    Some((
-        start.parse().ok()?,
-        end.parse().ok()?,
-        (total != "*").then(|| total.parse().ok()).flatten(),
-    ))
-}
-
 /// Returns once the job may move bytes: not cancelled, not paused, and holding one
 /// of the shared download slots. A paused job gives its slot back so the next
 /// download can start. Several workers of one job wait here at once; only the one
@@ -566,18 +556,8 @@ fn hex_preview(bytes: &[u8], limit: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{has_container_signature, parse_content_range};
+    use super::has_container_signature;
     use crate::api::innertube::download::DownloadContainer;
-
-    #[test]
-    fn parses_and_validates_http_content_ranges() {
-        assert_eq!(
-            parse_content_range("bytes 1048576-2097151/8388608"),
-            Some((1_048_576, 2_097_151, Some(8_388_608)))
-        );
-        assert_eq!(parse_content_range("bytes 0-99/*"), Some((0, 99, None)));
-        assert_eq!(parse_content_range("garbage"), None);
-    }
 
     #[test]
     fn recognizes_track_container_signatures() {

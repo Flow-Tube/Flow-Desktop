@@ -8,6 +8,17 @@ default-run = "flow"
 license = "GPL-3.0-only"
 repository = "https://github.com/Flow-Tube/Flow-Desktop"
 
+[features]
+default = ["media-ext"]
+media-ext = ["dep:rquickjs", "dep:scraper", "dep:url", "dep:regex", "dep:aes", "dep:cbc", "dep:ctr", "dep:ecb", "dep:p256", "dep:salsa20", "dep:poly1305"]
+# The `flow-ext` developer CLI (run and test extensions on the real host). Never bundled.
+flow-ext-cli = ["media-ext"]
+
+[[bin]]
+name = "flow-ext"
+path = "src/bin/flow-ext.rs"
+required-features = ["flow-ext-cli"]
+
 [lib]
 name = "flow_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
@@ -104,7 +115,7 @@ flate2 = "1"
 zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 local-ip-address = "0.6"
 # FLOW-SYNC/2 LAN groups find each other over mDNS (`_flow._tcp`).
-mdns-sd = "0.21.6"
+mdns-sd = "0.22.0"
 # FLOW-SYNC/2 WebDAV stores: reading PROPFIND answers.
 quick-xml = "0.42"
 # Reading the segment index of fragmented MP4 audio, to serve it as HLS.
@@ -112,6 +123,20 @@ mp4-atom = { version = "0.17", default-features = false }
 deunicode = "1.6.2"
 trash = "5"
 encoding_rs = "0.8"
+
+# Movies & TV extension host (src/media_ext). Extensions are JS run on embedded QuickJS without
+# the std/os modules; parsing, decoding and crypto are Rust host calls.
+rquickjs = { version = "0.15", optional = true }
+scraper = { version = "0.29", default-features = false, features = ["deterministic"], optional = true }
+url = { version = "2", optional = true }
+regex = { version = "1", optional = true }
+aes = { version = "0.9", optional = true }
+cbc = { version = "0.2", features = ["alloc"], optional = true }
+ctr = { version = "0.10", optional = true }
+ecb = { version = "0.2", features = ["alloc"], optional = true }
+p256 = { version = "0.14", default-features = false, features = ["ecdsa", "arithmetic"], optional = true }
+salsa20 = { version = "0.11", optional = true }
+poly1305 = { version = "0.9", optional = true }
 
 # Native Windows toast notifications: build the toast XML directly so we can attach
 # the app logo + a video thumbnail (hero image) and register a proper AppUserModelID,
@@ -126,12 +151,17 @@ windows = { version = "0.62", features = [
   "Win32_UI_Shell_Common",
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_Storage_EnhancedStorage",
+  "Win32_Storage_FileSystem",
   "Win32_Media_Audio",
   "Win32_Media_Audio_Endpoints",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",
   "Win32_System_Diagnostics_ToolHelp",
+  # The portable build's folder lock and startup message (portable.rs).
+  "Win32_Security",
+  "Win32_System_Threading",
+  "Win32_UI_WindowsAndMessaging",
 ] }
 windows-core = "0.62"
 windows-native-keyring-store = "1"
@@ -142,6 +172,8 @@ windows-native-keyring-store = "1"
 # The version wry uses, for WebKit preferences wry does not expose (src/macos_window.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
+# The handler block for the trackpad phase monitor (macos_trackpad.rs).
+block2 = "0.6"
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
 # statfs, to tell a read-only app location (a disk image, a translocated copy) from Applications.
 libc = "0.2"
@@ -158,6 +190,9 @@ zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] 
 # tauri-plugin-deep-link 2.6.2 builds `ini::ParseOption` with only the fields rust-ini 0.21.1
 # has, so 0.21.3 breaks its Linux build. Drop this pin once deep-link ships a fix.
 [target.'cfg(target_os = "linux")'.dependencies]
+# Secrets in a Flatpak: the Secret portal's key unlocks a keyring file in the sandbox (security/portal_store.rs).
+# 0.6 keeps zbus at 5, the version the rest of the tree uses.
+oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_crypto"] }
 rust-ini = "=0.21.3"
 # The version wry uses, for the web-process-terminated signal (src/web_process.rs).
 webkit2gtk = { version = "=2.0.2", features = ["v2_20"] }
@@ -182,6 +217,8 @@ codegen-units = 16
 
 
 [dev-dependencies]
+# The portal store's file keyring, tested on every platform.
+oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_crypto"] }
 tokio = { version = "1", features = ["test-util"] }
 wiremock = "0.6"
 # In-process WebDAV server for the FLOW-SYNC/2 WebDAV store tests.

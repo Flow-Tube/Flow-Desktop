@@ -81,8 +81,9 @@ pub async fn local(app: &AppHandle) -> Result<Local> {
         name: ledger::device_name(&pool).await?,
         platform: std::env::consts::OS.to_owned(),
     };
+    let linked = load_group(&pool).await?.is_some();
     Ok(Local {
-        device: DEVICE_KEYS.get().await?,
+        device: DEVICE_KEYS.get(linked).await?,
         data: app.state::<SqlitePool>().inner().clone(),
         running_profile,
         default_profile,
@@ -210,6 +211,8 @@ pub struct LinkedStatus {
     /// Why the keychain hasn't given this device's keys, if it hasn't: a read waits for access,
     /// or it was locked, missing or failed.
     pub keychain: Option<KeychainProblem>,
+    /// Whether the keys go through the Secret portal, in a Flatpak, so the advice can say so.
+    pub keychain_sandboxed: bool,
     pub recovery_saved: bool,
     /// Words the end of a restore had to make, to show once.
     pub replaced_words: Option<String>,
@@ -289,6 +292,7 @@ pub async fn status(app: &AppHandle) -> Result<LinkedStatus> {
         login_due: login_due(&pool).await?,
         login_waiting: login_waiting(&pool).await?,
         keychain: DEVICE_KEYS.problem(),
+        keychain_sandboxed: crate::security::keychain::sandboxed(),
         // Only a device that created or restored the group was shown words to confirm.
         recovery_saved: saved.as_deref() != Some("0"),
         replaced_words: take_replaced_words(),

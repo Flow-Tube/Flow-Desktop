@@ -162,6 +162,62 @@ describe("VideoCard title", () => {
     expect(getOriginalTitle).not.toHaveBeenCalled();
   });
 
+  it("shows DeArrow's thumbnail, and YouTube's own when it fails to load", async () => {
+    const id = freshId();
+    const dearrow = `https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=${id}&time=42`;
+    getDeArrowOverride.mockResolvedValue({ title: null, thumbnailUrl: dearrow, hasThumbnailEntry: true, randomTime: null, videoDuration: null });
+    render(id);
+    await flush();
+    await comesNearScreen();
+
+    const thumbnail = () => host.querySelector<HTMLImageElement>(".aspect-video img")!;
+    expect(thumbnail().getAttribute("src")).toBe(dearrow);
+    act(() => { thumbnail().dispatchEvent(new Event("error")); });
+    expect(thumbnail().getAttribute("src")).toMatch(new RegExp(`i\\.ytimg\\.com/vi_webp/${id}/(mq2|hq2|sd2|maxres2)\\.webp`));
+  });
+
+  it("places DeArrow's frame by the card's length, with YouTube's frame standing in when it fails", async () => {
+    const id = freshId();
+    getDeArrowOverride.mockResolvedValue({ title: null, thumbnailUrl: null, hasThumbnailEntry: false, randomTime: 0.5, videoDuration: null });
+    act(() =>
+      root.render(
+        createElement(MemoryRouter, null,
+          createElement(VideoCard, {
+            video: { id, title: LISTED, channelName: "RTVE", durationSeconds: 300 } as VideoSummary,
+            onPlay: vi.fn(),
+          })),
+      ),
+    );
+    await flush();
+    await comesNearScreen();
+
+    const thumbnail = () => host.querySelector<HTMLImageElement>(".aspect-video img")!;
+    expect(thumbnail().getAttribute("src")).toBe(`https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=${id}&time=150`);
+    act(() => { thumbnail().dispatchEvent(new Event("error")); });
+    expect(thumbnail().getAttribute("src")).toMatch(/\/(mq2|hq2|sd2|maxres2)\.webp$/);
+  });
+
+  it("with thumbnails only, waits for DeArrow and then shows a frame, never the uploader's thumbnail", async () => {
+    useAppSettingsStore.setState({
+      values: { ...useAppSettingsStore.getState().values, [SETTINGS.DEARROW_THUMBNAILS_ONLY]: "true", [SETTINGS.DEARROW_RANDOM_FRAME]: "false" },
+    });
+    try {
+      const id = freshId();
+      getDeArrowOverride.mockResolvedValue({ title: null, thumbnailUrl: null, hasThumbnailEntry: false, randomTime: null, videoDuration: null });
+      render(id);
+      await flush();
+      expect(host.querySelector(".aspect-video img")).toBeNull();
+
+      await comesNearScreen();
+      const src = host.querySelector<HTMLImageElement>(".aspect-video img")!.getAttribute("src");
+      expect(src).toMatch(new RegExp(`/${id}/(mq2|hq2|sd2|maxres2)\\.webp$`));
+    } finally {
+      useAppSettingsStore.setState({
+        values: { ...useAppSettingsStore.getState().values, [SETTINGS.DEARROW_THUMBNAILS_ONLY]: "false", [SETTINGS.DEARROW_RANDOM_FRAME]: "true" },
+      });
+    }
+  });
+
   it("still shows the original when DeArrow can't be reached", async () => {
     getDeArrowOverride.mockRejectedValue(new Error("offline"));
     render(freshId());

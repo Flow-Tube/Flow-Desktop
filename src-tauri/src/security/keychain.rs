@@ -1,6 +1,7 @@
 //! The OS keychain behind a small trait, so features keep secrets out of the settings table and
 //! tests can use memory instead.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use keyring_core::{CredentialStore as PlatformStore, Error as KeyringError};
@@ -18,6 +19,9 @@ pub enum KeychainProblem {
     Unavailable,
     /// Anything else, a damaged item included.
     Failed,
+    /// This device is in a group, but its keys are gone from the keychain. New keys would quietly
+    /// take it out of the group, so it has to be forgotten here and linked again.
+    KeysMissing,
 }
 
 /// Why the keychain could not be used. Carries no secret material.
@@ -59,22 +63,55 @@ pub async fn off_thread<T: Send + 'static>(
         .unwrap_or(Err(CredentialError::failed("The keychain call failed")))
 }
 
-/// The platform store, opened on first use. A store that failed to open is not kept, so the next
-/// call tries again: on Linux the Secret Service can start after Flow does.
-static STORE: Mutex<Option<Arc<PlatformStore>>> = Mutex::new(None);
+/// Where this run keeps secrets: the platform's keychain, or in a Flatpak the Secret portal's
+/// keyring file.
+#[derive(Clone)]
+enum Backend {
+    Platform(Arc<PlatformStore>),
+    #[cfg(target_os = "linux")]
+    Portal(Arc<super::portal_store::PortalStore>),
+}
 
-fn platform_store() -> Result<Arc<PlatformStore>, CredentialError> {
+/// The store, opened on first use. A store that failed to open is not kept, so the next call
+/// tries again: on Linux the Secret Service can start after Flow does.
+static STORE: Mutex<Option<Backend>> = Mutex::new(None);
+
+fn backend() -> Result<Backend, CredentialError> {
     let mut slot = STORE.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(store) = slot.as_ref() {
-        return Ok(Arc::clone(store));
+    if let Some(backend) = slot.as_ref() {
+        return Ok(backend.clone());
+    }
+    let backend = open_backend()?;
+    *slot = Some(backend.clone());
+    Ok(backend)
+}
+
+fn open_backend() -> Result<Backend, CredentialError> {
+    #[cfg(target_os = "linux")]
+    if sandboxed() {
+        if let Some(store) = super::portal_store::PortalStore::open()? {
+            return Ok(Backend::Portal(Arc::new(store)));
+        }
+        tracing::info!(target: "flow::keychain", "no Secret portal, trying the Secret Service");
     }
     let store = open_platform_store().map_err(|error| {
         // Opening reads no item, so the error has no secret in it.
         tracing::warn!(target: "flow::keychain", %error, "system keychain could not be opened");
         UNAVAILABLE
     })?;
-    *slot = Some(Arc::clone(&store));
-    Ok(store)
+    Ok(Backend::Platform(store))
+}
+
+/// Whether Flow runs in a Flatpak, where secrets go through the Secret portal.
+pub fn sandboxed() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        crate::linux_system::in_flatpak()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -100,7 +137,8 @@ fn open_platform_store() -> keyring_core::Result<Arc<PlatformStore>> {
     Err(KeyringError::NoDefaultStore)
 }
 
-/// The platform keychain: Keychain Services, the Windows Credential Manager or the Secret Service.
+/// The system keychain: Keychain Services, the Windows Credential Manager, the Secret Service, or
+/// in a Flatpak the Secret portal.
 pub struct Keychain {
     service: &'static str,
 }
@@ -110,34 +148,90 @@ impl Keychain {
         Self { service }
     }
 
-    fn entry(&self, name: &str) -> Result<keyring_core::Entry, CredentialError> {
-        platform_store()?
-            .build(self.service, name, None)
+    fn entry(
+        &self,
+        store: &PlatformStore,
+        name: &str,
+    ) -> Result<keyring_core::Entry, CredentialError> {
+        store
+            .build(&self.platform_service(), name, None)
             .map_err(|error| describe(&error))
+    }
+
+    /// The service name in the platform store. A portable copy adds its own id, so it never
+    /// shares keys with the installed app or another copy.
+    fn platform_service(&self) -> Cow<'static, str> {
+        match crate::portable::keychain_suffix() {
+            Some(suffix) => Cow::Owned(format!("{}{suffix}", self.service)),
+            None => Cow::Borrowed(self.service),
+        }
     }
 }
 
 impl CredentialStore for Keychain {
     fn read(&self, name: &str) -> Result<Option<String>, CredentialError> {
-        match self.entry(name)?.get_password() {
-            Ok(value) => Ok(Some(value)),
-            Err(KeyringError::NoEntry) => Ok(None),
-            Err(error) => Err(describe(&error)),
+        match backend()? {
+            Backend::Platform(store) => match self.entry(store.as_ref(), name)?.get_password() {
+                Ok(value) => Ok(Some(value)),
+                Err(KeyringError::NoEntry) => Ok(None),
+                Err(error) => Err(describe(&error)),
+            },
+            #[cfg(target_os = "linux")]
+            Backend::Portal(store) => store.read(self.service, name),
         }
     }
 
     fn write(&self, name: &str, value: &str) -> Result<(), CredentialError> {
-        self.entry(name)?
-            .set_password(value)
-            .map_err(|error| describe(&error))
+        match backend()? {
+            Backend::Platform(store) => self
+                .entry(store.as_ref(), name)?
+                .set_password(value)
+                .map_err(|error| describe(&error)),
+            #[cfg(target_os = "linux")]
+            Backend::Portal(store) => store.write(self.service, name, value),
+        }
     }
 
     fn remove(&self, name: &str) -> Result<(), CredentialError> {
-        match self.entry(name)?.delete_credential() {
-            Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
-            Err(error) => Err(describe(&error)),
+        match backend()? {
+            Backend::Platform(store) => match self.entry(store.as_ref(), name)?.delete_credential()
+            {
+                Ok(()) | Err(KeyringError::NoEntry) => Ok(()),
+                Err(error) => Err(describe(&error)),
+            },
+            #[cfg(target_os = "linux")]
+            Backend::Portal(store) => store.remove(self.service, name),
         }
     }
+}
+
+/// Removes every item a portable copy made, whichever feature made it: the Credential Manager
+/// finds them by the copy's suffix. Returns how many went.
+#[cfg(windows)]
+pub fn remove_portable_items(suffix: &str) -> Result<usize, CredentialError> {
+    let Backend::Platform(store) = backend()?;
+    let pattern = format!("{}$", regex_escape(suffix));
+    let entries = store
+        .search(&std::collections::HashMap::from([(
+            "pattern",
+            pattern.as_str(),
+        )]))
+        .map_err(|error| describe(&error))?;
+    let mut removed = 0;
+    for entry in entries {
+        match entry.delete_credential() {
+            Ok(()) => removed += 1,
+            Err(KeyringError::NoEntry) => {}
+            Err(error) => return Err(describe(&error)),
+        }
+    }
+    Ok(removed)
+}
+
+/// The suffix is letters, digits, dots and a dash; only the dots mean something in a pattern.
+#[cfg(windows)]
+fn regex_escape(text: &str) -> String {
+    text.replace('.', r"\.")
 }
 
 /// A fixed description per failure: the keyring errors can carry the stored bytes.
@@ -212,7 +306,7 @@ mod tests {
     #[test]
     fn a_failed_connection_is_opened_again_on_the_next_call() {
         let mock: Arc<PlatformStore> = keyring_core::mock::Store::new().unwrap();
-        *STORE.lock().unwrap() = Some(mock);
+        *STORE.lock().unwrap() = Some(Backend::Platform(mock));
         describe(&KeyringError::NoStorageAccess("locked".into()));
         assert!(STORE.lock().unwrap().is_some());
         describe(&KeyringError::PlatformFailure("gone".into()));

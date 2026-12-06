@@ -5,6 +5,7 @@ import { ChevronLeft, Play, RefreshCw, Shuffle } from "lucide-react";
 import { LocalContinueShelf } from "../components/localMedia/LocalContinueShelf";
 import { LocalFileList } from "../components/localMedia/LocalFileList";
 import { LocalFolderList } from "../components/localMedia/LocalFolderList";
+import { LocalMatchReview } from "../components/localMedia/LocalMatchReview";
 import { LocalMediaFilterBar } from "../components/localMedia/LocalMediaFilterBar";
 import {
   LocalEmpty,
@@ -20,7 +21,10 @@ import { SegmentedControl } from "../components/ui/SegmentedControl";
 import { getPlural, getString } from "../lib/i18n/index";
 import { isFiltering } from "../lib/localMedia/filters";
 import { playLocalFiles } from "../lib/localMedia/playback";
+import { SETTINGS } from "../lib/settings/schema";
+import { useBoolPref } from "../lib/usePreference";
 import { useLocalMediaView } from "../lib/localMedia/useLocalMediaView";
+import { useLocalMatchesStore } from "../store/useLocalMatchesStore";
 import { useLocalMediaStore } from "../store/useLocalMediaStore";
 import type { LocalMediaKind } from "../lib/api/localMedia";
 
@@ -41,10 +45,17 @@ export default function LocalMedia() {
   const updateFilters = useLocalMediaStore((s) => s.updateFilters);
   const resetFilters = useLocalMediaStore((s) => s.resetFilters);
   const view = useLocalMediaView();
+  const runMatching = useLocalMatchesStore((s) => s.run);
+  const [titlesOn] = useBoolPref(SETTINGS.TITLES_ENABLED, false);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Only new and changed videos are looked up, so opening the page again costs nothing.
+  useEffect(() => {
+    if (titlesOn) void runMatching();
+  }, [titlesOn, runMatching]);
 
   const isVideos = kind === "video";
   const hasFolders = folders.some((folder) => folder.role === "include");
@@ -68,7 +79,7 @@ export default function LocalMedia() {
 
   return (
     <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mx-auto flex w-full flex-col gap-5 pb-20">
+      <div className="mx-auto flex w-full flex-col gap-5">
         <header className="flex flex-col gap-4 border-b border-outline-soft pb-5 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
             <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100 lg:text-4xl">
@@ -126,6 +137,8 @@ export default function LocalMedia() {
             )}
           </>
         )}
+
+        {isVideos && titlesOn && hasFolders && <LocalMatchReview />}
 
         {view.openFolder && (
           <div className="flex items-center gap-2">

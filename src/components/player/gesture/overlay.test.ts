@@ -452,4 +452,42 @@ describe("PlayerGestureOverlay double-click vs single-click", () => {
       expect(onWheelVolume).not.toHaveBeenCalled();
     });
   });
+
+  describe("another player", () => {
+    it("shows its own right-click menu instead of the YouTube one", () => {
+      const action = vi.fn();
+      const { overlay } = renderOverlay({ menuGroups: () => [[{ label: "Switch source", icon: null, action }]] });
+      act(() => {
+        overlay.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 }));
+      });
+      const labels = Array.from(host.querySelectorAll("button")).map((button) => button.textContent);
+      expect(labels).toEqual(["Switch source"]);
+    });
+
+    it("says when its right-click menu opens", () => {
+      const onContextMenuChange = vi.fn();
+      const { overlay } = renderOverlay({ menuGroups: () => [], onContextMenuChange });
+      act(() => {
+        overlay.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+      });
+      expect(onContextMenuChange).toHaveBeenLastCalledWith(true);
+    });
+
+    it("moves through the video by its own length", () => {
+      const seekBy = vi.fn();
+      renderOverlay({ seekBy, swipeToScrub: true, clock: () => ({ currentTime: 0, duration: 6000 }) });
+      const layer = host.querySelector("[class*='z-[15]']")!;
+      Object.defineProperty(layer, "clientWidth", { value: 1000 });
+      for (let step = 0; step < 5; step += 1) {
+        act(() => {
+          layer.dispatchEvent(new WheelEvent("wheel", { deltaX: -20, bubbles: true, cancelable: true }));
+        });
+      }
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      // 6000 s over a 1000 px swipe is 2 s a pixel, ten times the YouTube store's 600 s.
+      expect(seekBy.mock.calls[0]![0]).toBeLessThan(-100);
+    });
+  });
 });

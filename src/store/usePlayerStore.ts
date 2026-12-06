@@ -11,6 +11,9 @@ import { profileStorage } from "../lib/storage/profileStorage";
 import type { SponsorBlockSegment, DeArrowOverride, RydData } from "../lib/api/foss";
 
 export type PlaybackRate = number;
+
+const clampPlaybackRate = (rate: number): PlaybackRate => Math.min(4, Math.max(0.25, rate));
+
 export type RepeatMode = "none" | "one" | "all";
 export type QueueAddResult = "added" | "duplicate";
 export type PlayMode = "video" | "music";
@@ -120,6 +123,8 @@ export interface PlayerState {
   queueAdvanceVideoId: string | null;
   /** Videos added with Add to queue during a playlist: they play next and are never saved to it. */
   manualQueueIds: Set<string>;
+  /** The playing video, taken out of its playlist: it leaves the queue once playback moves on. */
+  leavingQueueId: string | null;
   playMode: PlayMode;
   currentTime: number;
   duration: number;
@@ -131,6 +136,9 @@ export interface PlayerState {
    * Kept in memory rather than written to the saved-progress store, which Deep
    * Flow disables. */
   pipHandoff: { videoId: string; positionSeconds: number; playing: boolean } | null;
+  /** The speed a handoff from another window was playing at, kept apart from `pipHandoff`
+   *  because the player reads it when its source starts, after the stream has taken the rest. */
+  carriedPlaybackRate: { videoId: string; rate: PlaybackRate } | null;
   /** True while this window is decoding a video the *other* window is still
    * playing out loud — the pop-out warming up behind a handoff. It silences the
    * media element without touching the user's mute or volume. */
@@ -178,6 +186,8 @@ export interface PlayerState {
   /** Puts the video right after the current one, moving it there if it is already queued. */
   playVideoNext: (video: VideoSummary) => QueueAddResult;
   removeFromQueue: (index: number) => void;
+  /** Follows a video out of the playlist the queue plays: the playing one stays until playback moves on. */
+  detachFromPlaylist: (videoId: string) => void;
   /** Puts a removed video back at its old place, for Undo. */
   restoreQueueItem: (video: VideoSummary, index: number) => void;
   moveQueueItem: (fromIndex: number, toIndex: number) => void;
@@ -198,9 +208,11 @@ export interface PlayerState {
   /** Playback moved to the pop-out OS window; this window stops rendering it. */
   enterVideoWindowPip: () => void;
   expandVideoPlayer: () => void;
-  setPipHandoff: (videoId: string, positionSeconds: number, playing: boolean) => void;
+  setPipHandoff: (videoId: string, positionSeconds: number, playing: boolean, playbackRate?: number | null) => void;
   setHandoffSilent: (isHandoffSilent: boolean) => void;
   consumePipHandoff: (videoId: string) => { positionSeconds: number; playing: boolean } | null;
+  /** The carried speed for the current video, once. */
+  consumeCarriedPlaybackRate: () => PlaybackRate | null;
   /** Mirrors playback owned by the other window without taking it over. */
   applyPipRemoteState: (patch: {
     video?: VideoSummary;
@@ -257,6 +269,26 @@ export type VideoFit = "fit" | "fill" | "zoom";
 
 export type FullscreenPanel = "chapters" | "queue" | "chat" | "comments";
 
+/**
+ * The queue and index for moving to `index`: a video taken out of its playlist while it played
+ * leaves the queue now, unless it is the one being played again.
+ */
+function leaveFor(
+  state: Pick<PlayerState, "queue" | "leavingQueueId" | "unshuffledQueue">,
+  index: number,
+): Pick<PlayerState, "currentIndex" | "leavingQueueId"> & Partial<Pick<PlayerState, "queue" | "unshuffledQueue">> {
+  const { queue, leavingQueueId, unshuffledQueue } = state;
+  const at = leavingQueueId ? queue.findIndex((item) => item.id === leavingQueueId) : -1;
+  if (at < 0) return { currentIndex: index, leavingQueueId: null };
+  if (at === index) return { currentIndex: index, leavingQueueId };
+  return {
+    queue: queue.filter((_, i) => i !== at),
+    unshuffledQueue: unshuffledQueue?.filter((item) => item.id !== leavingQueueId) ?? null,
+    currentIndex: at < index ? index - 1 : index,
+    leavingQueueId: null,
+  };
+}
+
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentVideo: null,
   isPlaying: false,
@@ -272,6 +304,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   unshuffledQueue: null,
   queueAdvanceVideoId: null,
   manualQueueIds: new Set<string>(),
+  leavingQueueId: null,
   playMode: "video",
   currentTime: 0,
   duration: 0,
@@ -279,6 +312,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   videoPipIntent: null,
   isVideoFullscreen: false,
   pipHandoff: null,
+  carriedPlaybackRate: null,
   isHandoffSilent: false,
   watchPageCache: null,
   autoplayCandidates: [],
@@ -355,7 +389,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   setIsVideoFullscreenTransitioning: (isVideoFullscreenTransitioning) =>
     set({ isVideoFullscreenTransitioning }),
 
-  setPlaybackRate: (playbackRate) => set({ playbackRate: Math.min(4, Math.max(0.25, playbackRate)) }),
+  setPlaybackRate: (playbackRate) => set({ playbackRate: clampPlaybackRate(playbackRate) }),
 
   replaceQueue: (videos) => {
     const { currentVideo, isShuffle } = get();
@@ -368,6 +402,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       currentIndex: Math.max(0, at),
       playlistContext: null,
       manualQueueIds: new Set<string>(),
+      leavingQueueId: null,
       unshuffledQueue: isShuffle ? queue : null,
     });
   },
@@ -393,6 +428,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       isShuffle: unshuffledQueue !== null,
       unshuffledQueue: unshuffledQueue && appendUniqueVideos([], unshuffledQueue),
       manualQueueIds: new Set<string>(),
+      leavingQueueId: null,
       currentVideo: nextVideo,
       isPlaying: queue.length > 0,
       videoPlayerMode: "watch",
@@ -510,9 +546,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     });
   },
 
-  restoreQueueItem: (video, index) => {
+  detachFromPlaylist: (videoId) => {
     const { queue, currentIndex } = get();
-    if (queue.some((item) => item.id === video.id)) return;
+    const index = queue.findIndex((item) => item.id === videoId);
+    if (index < 0) return;
+    if (index === currentIndex) set({ leavingQueueId: videoId });
+    else get().removeFromQueue(index);
+  },
+
+  restoreQueueItem: (video, index) => {
+    const { queue, currentIndex, leavingQueueId } = get();
+    if (queue.some((item) => item.id === video.id)) {
+      if (leavingQueueId === video.id) set({ leavingQueueId: null });
+      return;
+    }
     const at = Math.max(0, Math.min(index, queue.length));
     set({
       queue: [...queue.slice(0, at), video, ...queue.slice(at)],
@@ -550,7 +597,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const item = get().queue[index];
     if (!item) return;
     set({
-      currentIndex: index,
+      ...leaveFor(get(), index),
       currentVideo: item,
       queueAdvanceVideoId: null,
       isPlaying: true,
@@ -626,7 +673,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const prevItem = queue[prevIndex];
       if (prevItem) {
         set({
-          currentIndex: prevIndex,
+          ...leaveFor(get(), prevIndex),
           currentVideo: prevItem,
           queueAdvanceVideoId: prevItem.id,
           isPlaying: true,
@@ -641,7 +688,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const lastItem = queue[lastIndex];
       if (lastItem) {
         set({
-          currentIndex: lastIndex,
+          ...leaveFor(get(), lastIndex),
           currentVideo: lastItem,
           queueAdvanceVideoId: lastItem.id,
           isPlaying: true,
@@ -727,6 +774,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     isShuffle: false,
     unshuffledQueue: null,
     manualQueueIds: new Set<string>(),
+    leavingQueueId: null,
     currentVideo: null,
     isPlaying: false,
     currentTime: 0,
@@ -735,6 +783,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     videoPipIntent: null,
     isVideoFullscreen: false,
     pipHandoff: null,
+  carriedPlaybackRate: null,
     isHandoffSilent: false,
     watchPageCache: null,
     autoplayCandidates: [],
@@ -766,12 +815,22 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     if (!get().currentVideo) return;
     set({ videoPlayerMode: "watch", videoPipIntent: null });
   },
-  setPipHandoff: (videoId, positionSeconds, playing) => {
+  setPipHandoff: (videoId, positionSeconds, playing, playbackRate) => {
     const safePosition =
       Number.isFinite(positionSeconds) && positionSeconds > 0 ? positionSeconds : 0;
-    set({ pipHandoff: { videoId, positionSeconds: safePosition, playing } });
+    const carriedPlaybackRate =
+      typeof playbackRate === "number" && Number.isFinite(playbackRate) && playbackRate > 0
+        ? { videoId, rate: clampPlaybackRate(playbackRate) }
+        : null;
+    set({ pipHandoff: { videoId, positionSeconds: safePosition, playing }, carriedPlaybackRate });
   },
   setHandoffSilent: (isHandoffSilent) => set({ isHandoffSilent }),
+  consumeCarriedPlaybackRate: () => {
+    const carried = get().carriedPlaybackRate;
+    if (!carried) return null;
+    set({ carriedPlaybackRate: null });
+    return carried.videoId === get().currentVideo?.id ? carried.rate : null;
+  },
   consumePipHandoff: (videoId) => {
     const handoff = get().pipHandoff;
     if (!handoff || handoff.videoId !== videoId) return null;

@@ -30,8 +30,8 @@ describe("profileStorage", () => {
 
   it("shares device keys between profiles", () => {
     window.__FLOW_PROFILE__ = { id: "study", isDefault: false };
-    profileStorage.setItem("flow_boot_theme", "dark", "device");
-    expect(localStorage.getItem("flow_boot_theme")).toBe("dark");
+    profileStorage.setItem("flow_app_language", "de", "device");
+    expect(localStorage.getItem("flow_app_language")).toBe("de");
   });
 
   it("lists only the active profile's keys", () => {

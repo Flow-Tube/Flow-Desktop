@@ -16,6 +16,7 @@ describe("proxiedImage", () => {
       "https://yt3.ggpht.com/abc=s88",
       "https://lh3.googleusercontent.com/abc=w544",
       "https://dearrow-thumb.ajay.app/api/v1/getThumbnail?videoID=dQw4w9WgXcQ&time=12",
+      "https://image.tmdb.org/t/p/w342/poster.jpg",
     ]) {
       expect(proxiedImage(url, BASE)).toBe(`${BASE}?u=${encodeURIComponent(url)}`);
     }

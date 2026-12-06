@@ -20,10 +20,13 @@ export function routeForVideo(video: Pick<VideoSummary, "id" | "isShort">): stri
   return video.isShort && !shortsPlayerDisabledNow() ? `/shorts/${video.id}` : `/watch/${video.id}`;
 }
 
-/** Opens `route` in a background tab; false, and nothing opened, while tabs are off. */
-export function openInNewTab(route: string): boolean {
+/**
+ * Opens `route` in a background tab; false, and nothing opened, while tabs are off.
+ * `title` names the tab until its page is first shown and names itself.
+ */
+export function openInNewTab(route: string, title?: string): boolean {
   if (!tabsEnabled()) return false;
-  useTabsStore.getState().openTab(route);
+  useTabsStore.getState().openTab(route, { title });
   return true;
 }
 
@@ -38,7 +41,7 @@ export async function openInNewWindow(route: string, handoff: WindowVideoHandoff
   }
 }
 
-function handoffFor(video: ParkedVideo, playing: boolean): WindowVideoHandoff {
+function handoffFor(video: ParkedVideo, playing: boolean, playbackRate: number | null): WindowVideoHandoff {
   const stream = readStreamInfoEntry(video.videoId);
   return {
     queue: video.queue,
@@ -46,6 +49,7 @@ function handoffFor(video: ParkedVideo, playing: boolean): WindowVideoHandoff {
     playlistContext: video.playlistContext,
     positionSeconds: video.positionSeconds,
     playing,
+    playbackRate,
     stream: stream ? { info: stream.info, resolvedAt: stream.resolvedAt } : null,
   };
 }
@@ -58,7 +62,7 @@ export async function moveVideoToNewWindow(): Promise<void> {
   const player = usePlayerStore.getState();
   const video = playerSnapshot(player);
   if (!video) return;
-  if (!(await openInNewWindow(`/watch/${video.videoId}`, handoffFor(video, player.isPlaying)))) return;
+  if (!(await openInNewWindow(`/watch/${video.videoId}`, handoffFor(video, player.isPlaying, player.playbackRate)))) return;
 
   usePlayerStore.getState().dismissVideoPlayer();
   const tabs = useTabsStore.getState();
@@ -76,7 +80,7 @@ export async function moveTabToNewWindow(tabId: string): Promise<void> {
   const player = usePlayerStore.getState();
   const owned = tabs.playerTabId === tabId ? playerSnapshot(player) : null;
   const video = owned ?? tabs.parked[tabId] ?? null;
-  const handoff = video && route.startsWith(`/watch/${video.videoId}`) ? handoffFor(video, owned ? player.isPlaying : false) : null;
+  const handoff = video && route.startsWith(`/watch/${video.videoId}`) ? handoffFor(video, owned ? player.isPlaying : false, owned ? player.playbackRate : null) : null;
   if (!(await openInNewWindow(route, handoff))) return;
 
   if (useTabsStore.getState().tabs.length > 1) {
@@ -93,13 +97,13 @@ export async function moveTabToNewWindow(tabId: string): Promise<void> {
  * Middle-click on a card opens its page in a background tab. Pressing the
  * middle button would otherwise start the webview's autoscroll.
  */
-export function backgroundTabClickProps(route: string) {
+export function backgroundTabClickProps(route: string, title?: string) {
   return {
     onMouseDown: (event: ReactMouseEvent) => {
       if (event.button === 1 && tabsEnabled()) event.preventDefault();
     },
     onAuxClick: (event: ReactMouseEvent) => {
-      if (event.button !== 1 || !openInNewTab(route)) return;
+      if (event.button !== 1 || !openInNewTab(route, title)) return;
       event.preventDefault();
       event.stopPropagation();
     },
@@ -107,8 +111,8 @@ export function backgroundTabClickProps(route: string) {
 }
 
 /** For a card's click handler: true when the click asked for a background tab and got one. */
-export function openedInBackgroundTab(event: ReactMouseEvent | undefined, route: string): boolean {
-  if (!event || !wantsBackgroundTab(event) || !openInNewTab(route)) return false;
+export function openedInBackgroundTab(event: ReactMouseEvent | undefined, route: string, title?: string): boolean {
+  if (!event || !wantsBackgroundTab(event) || !openInNewTab(route, title)) return false;
   event.preventDefault();
   event.stopPropagation();
   return true;
@@ -118,7 +122,7 @@ export function openedInBackgroundTab(event: ReactMouseEvent | undefined, route:
  * Makes a card's main element reachable with Tab and the arrow keys: Enter opens it, and
  * Cmd+Enter (Ctrl+Enter elsewhere) opens it in a background tab, as Cmd-click does.
  */
-export function cardKeyboardProps(open: () => void, route: string | null) {
+export function cardKeyboardProps(open: () => void, route: string | null, title?: string) {
   return {
     tabIndex: 0,
     role: "link" as const,
@@ -127,7 +131,7 @@ export function cardKeyboardProps(open: () => void, route: string | null) {
       if (event.key !== "Enter" || event.altKey || event.shiftKey) return;
       event.preventDefault();
       const wantsTab = IS_MACOS_RUNTIME ? event.metaKey : event.ctrlKey;
-      if (wantsTab && route && openInNewTab(route)) return;
+      if (wantsTab && route && openInNewTab(route, title)) return;
       open();
     },
   };

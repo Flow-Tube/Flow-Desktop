@@ -40,7 +40,7 @@ fn has_subtitle_extension(path: &Path) -> bool {
         })
 }
 
-async fn read_subtitle_file_inner(path: &Path) -> crate::errors::AppResult<String> {
+pub(crate) async fn read_subtitle_file_inner(path: &Path) -> crate::errors::AppResult<String> {
     if !has_subtitle_extension(path) {
         return Err(AppError::Validation("Not a subtitle file".to_string()));
     }

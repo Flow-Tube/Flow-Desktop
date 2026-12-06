@@ -5,6 +5,7 @@ import { getString } from "../../lib/i18n/index";
 import { sortableRowStyle } from "../../lib/sortableList";
 import type { SubscribedChannel } from "../../store/useSubscriptionStore";
 import type { ChannelDetails } from "../../types/video";
+import { AvatarMusicBadge } from "../ui/AvatarMusicBadge";
 import { Button } from "../ui/Button";
 import { ChannelAvatarImage, getAvatarUrl } from "./ChannelAvatarImage";
 
@@ -17,7 +18,7 @@ export interface SubscriptionManageRowProps {
   notificationsOn: boolean;
   onTogglePin: (channelId: string) => void;
   onSetNotification: (channelId: string, enabled: boolean) => void;
-  onOpenChannel: (channelId: string) => void;
+  onOpenChannel: (channel: SubscribedChannel) => void;
   onUnsubscribe: (channelId: string) => void;
 }
 
@@ -38,15 +39,18 @@ function RowBody({
   return (
     <>
       {handle}
-      <button
-        type="button"
-        onClick={() => onOpenChannel(channel.id)}
-        className={`flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-container-high text-sm font-semibold text-chrome-neutral-400 ${FOCUS}`}
-      >
-        {avatarUrl ? <ChannelAvatarImage src={avatarUrl} name={channel.name} /> : channel.name.charAt(0).toUpperCase()}
-      </button>
+      <span className="relative shrink-0">
+        <button
+          type="button"
+          onClick={() => onOpenChannel(channel)}
+          className={`flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-surface-container-high text-sm font-semibold text-chrome-neutral-400 ${FOCUS}`}
+        >
+          {avatarUrl ? <ChannelAvatarImage src={avatarUrl} name={channel.name} /> : channel.name.charAt(0).toUpperCase()}
+        </button>
+        {channel.isMusic && <AvatarMusicBadge size="md" />}
+      </span>
 
-      <button type="button" onClick={() => onOpenChannel(channel.id)} className={`min-w-0 flex-1 text-start ${FOCUS}`}>
+      <button type="button" onClick={() => onOpenChannel(channel)} className={`min-w-0 flex-1 text-start ${FOCUS}`}>
         <div dir="auto" className="line-clamp-1 text-sm font-medium text-chrome-neutral-100">{channel.name}</div>
         <div className="line-clamp-1 text-xs text-chrome-neutral-400">
           {channel.subscriberCountText || details?.subscriberCountText || getString("subscriptions_subscribers_unavailable")}

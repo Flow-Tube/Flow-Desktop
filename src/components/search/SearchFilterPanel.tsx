@@ -17,14 +17,16 @@ interface SearchFilterPanelProps {
   onClose: () => void;
 }
 
-const optionClass = (selected: boolean) =>
+/** A row in a filter column; shared with the Movies & TV filter panel. */
+export const optionClass = (selected: boolean) =>
   `flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-start text-sm transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
     selected
       ? 'bg-surface-container-high font-semibold text-chrome-neutral-100'
       : 'text-chrome-neutral-300 hover:bg-surface-container hover:text-chrome-neutral-100'
   }`;
 
-function Column({ title, children, wide = false }: { title: string; children: ReactNode; wide?: boolean }) {
+/** A titled column of filter rows; shared with the Movies & TV filter panel. */
+export function Column({ title, children, wide = false }: { title: string; children: ReactNode; wide?: boolean }) {
   return (
     <div role="group" aria-label={title} className={`min-w-0 ${wide ? 'sm:col-span-2' : ''}`}>
       <h3 className="mb-2 border-b border-outline-soft pb-1.5 text-xs font-semibold text-chrome-neutral-400">{title}</h3>

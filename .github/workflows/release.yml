@@ -210,6 +210,8 @@ jobs:
           # Read at compile time; without them Last.fm sign-in stays off in the build.
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+          # Read at compile time; without it Movies & TV asks for a TMDB key in Settings.
+          TMDB_READ_TOKEN: ${{ secrets.TMDB_READ_TOKEN }}
           PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
         shell: bash
         run: |
@@ -290,8 +292,13 @@ jobs:
           }
 
           case "$TARGET" in
-            x86_64-pc-windows-msvc) stage "${prefix}_windows_x64-setup.exe" "$BUNDLE"/nsis/*-setup.exe ;;
-            aarch64-pc-windows-msvc) stage "${prefix}_windows_arm64-setup.exe" "$BUNDLE"/nsis/*-setup.exe ;;
+            x86_64-pc-windows-msvc | aarch64-pc-windows-msvc)
+              arch=x64
+              [[ "$TARGET" == aarch64-* ]] && arch=arm64
+              stage "${prefix}_windows_${arch}-setup.exe" "$BUNDLE"/nsis/*-setup.exe
+              pwsh -NoProfile -File scripts/package-portable.ps1 \
+                -Binary "$BUNDLE/../flow.exe" -Destination "${prefix}_windows_${arch}-portable.zip"
+              ;;
             *-apple-darwin)
               arch="${TARGET%%-*}"
               [[ "$arch" == "x86_64" ]] && arch=x64

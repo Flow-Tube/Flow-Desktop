@@ -1,18 +1,22 @@
 import { confirmAction } from "./dialogs";
 import { getString } from "./i18n/index";
-import { useSearchHistoryStore } from "../store/useSearchHistoryStore";
+import { useSearchHistoryStore, useTitleSearchHistoryStore } from "../store/useSearchHistoryStore";
 
 /**
- * Clears every saved search once the user says yes. The same question wherever Clear sits,
+ * Clears saved searches once the user says yes: one list beside its recent searches, or both from
+ * Settings. The same question wherever Clear sits,
  * since a misclick beside the recent searches would otherwise lose them all with their filters.
  */
-export async function clearSearchHistoryAfterAsking(): Promise<boolean> {
+export async function clearSearchHistoryAfterAsking(which: "youtube" | "titles" | "all" = "all"): Promise<boolean> {
   const confirmed = await confirmAction({
     title: getString("settings_clear_search_history"),
     message: getString("settings_clear_search_history_confirm"),
     confirmLabel: getString("clear"),
     destructive: true,
   });
-  if (confirmed) useSearchHistoryStore.getState().clear();
+  if (confirmed) {
+    if (which !== "youtube") useTitleSearchHistoryStore.getState().clear();
+    if (which !== "titles") useSearchHistoryStore.getState().clear();
+  }
   return confirmed;
 }

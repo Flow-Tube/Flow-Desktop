@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { X } from "lucide-react";
 
+import { useReserveBottomSpace } from "../../lib/bottomChrome";
 import { getString } from "../../lib/i18n/index";
 import { usePlayingElsewhere } from "../../lib/live/usePlayingElsewhere";
 import { youtubeThumbnailUrl } from "../../lib/thumbnails";
@@ -26,6 +27,8 @@ export function PlayingElsewhereBar() {
   const movingTo = usePlayOnStore((state) => state.movingTo);
   const [pulling, setPulling] = useState(false);
   const art = useProxiedImageUrl(device ? youtubeThumbnailUrl(device.now.video) : null);
+  const barRef = useRef<HTMLDivElement>(null);
+  useReserveBottomSpace(barRef, !!device);
   if (!device) return null;
   const name = device.name || getString("play_on_another_device");
 
@@ -42,7 +45,7 @@ export function PlayingElsewhereBar() {
   };
 
   return (
-    <div className="fixed bottom-6 left-1/2 z-50 h-[72px] w-[90%] max-w-5xl -translate-x-1/2">
+    <div ref={barRef} className="fixed bottom-6 left-1/2 z-50 h-[72px] w-[90%] max-w-5xl -translate-x-1/2">
       <div className="relative flex h-full items-center gap-3 overflow-hidden rounded-2xl border border-outline-soft bg-surface-container-high ps-3 pe-4">
         <button
           type="button"

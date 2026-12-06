@@ -6,7 +6,6 @@ import { AnchoredPortalMenu, type MenuAnchor } from "./AnchoredPortalMenu";
 import { useSubscriptionStore } from "../../store/useSubscriptionStore";
 import { useNotificationStore } from "../../store/useNotificationStore";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
-import { useUiStore } from "../../store/useUiStore";
 import { useChannelShortsStore } from "../../store/useChannelShortsStore";
 import { useShortsEnabled } from "../../lib/useShortsContent";
 import { AddToGroupDialog } from "../subscriptions/AddToGroupDialog";
@@ -15,6 +14,7 @@ import { MOTION_EASE, motionMs } from "../../lib/motion";
 import { getString } from "../../lib/i18n/index";
 import { alignToEnd } from "../../lib/direction";
 import { useSubscriptionOrder } from "../../lib/useSubscriptionOrder";
+import { unsubscribeWithUndo } from "../../lib/subscriptionActions";
 
 export interface SubscribeButtonProps {
   channelId: string;
@@ -100,23 +100,12 @@ export function SubscribeButton({
 
   const unsubscribe = async () => {
     morphNextRef.current = true;
-    const removed = await useSubscriptionStore.getState().unsubscribe(channelId, { learn: true });
-    if (!removed) return;
-    useUiStore.getState().showToast({
-      variant: "info",
-      message: getString("subscription_unsubscribed_from", channelName),
-      image: avatarUrl,
-      imageShape: "square",
-      actions: [
-        {
-          label: getString("undo"),
-          onSelect: () => {
-            morphNextRef.current = true;
-            void useSubscriptionStore.getState().restoreSubscription(removed, { learn: true });
-            if (notificationsOn) ring();
-          },
-        },
-      ],
+    await unsubscribeWithUndo(channelId, {
+      learn: true,
+      onUndo: () => {
+        morphNextRef.current = true;
+        if (notificationsOn) ring();
+      },
     });
   };
 

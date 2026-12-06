@@ -13,6 +13,8 @@ export interface TabHistory {
   id: string;
   entries: TabEntry[];
   index: number;
+  /** The stack the tab belongs to, if any. */
+  stackId?: string;
 }
 
 /** Long sessions would otherwise grow every tab's list (and its saved copy) without bound. */

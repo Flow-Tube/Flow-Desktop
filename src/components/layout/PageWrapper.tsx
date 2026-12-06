@@ -4,11 +4,13 @@ import { Topbar } from './Topbar';
 import { Sidebar } from './Sidebar';
 import { NavigationType, Outlet, useLocation, useNavigationType } from 'react-router-dom';
 import { useUiStore } from '../../store/useUiStore';
+import { useTabsStore } from '../../store/useTabsStore';
 import { ScrollContainerContext } from '../../lib/useScrollContainer';
 import { usePageEnterMotion } from '../../lib/usePageEnterMotion';
 import { SIDEBAR_MENU_BUTTON_ID } from './Topbar';
 import { recalledScroll, rememberScroll, restoreScroll } from '../../lib/tabs/scrollMemory';
 import { useSidebarDrawer } from '../../lib/useSidebarDrawer';
+import { PAGE_PANE_ID } from '../../lib/gestures/swipeBadge';
 
 export function PageWrapper() {
   const location = useLocation();
@@ -27,10 +29,14 @@ export function PageWrapper() {
     location.pathname.startsWith('/music/album/') ||
     location.pathname.startsWith('/music/playlist/');
   const isHistoryPage = location.pathname === '/history';
+  const isSettingsPage = location.pathname === '/settings';
 
   const mainRef = useRef<HTMLElement>(null);
+  const historyStep = useTabsStore((state) =>
+    state.action === NavigationType.Pop && state.cause === 'history' ? state.lastStep : 0,
+  );
   // The watch page only fades: its player is a separate frame that follows the page's slot.
-  usePageEnterMotion(mainRef, location.pathname, !isWatchPage);
+  usePageEnterMotion(mainRef, location.pathname, !isWatchPage, historyStep);
 
   /*
     Set before paint: removing the outgoing page clamps the scroll and fires a
@@ -91,12 +97,14 @@ export function PageWrapper() {
         <Sidebar />
         <main
           ref={mainRef}
+          id={PAGE_PANE_ID}
           className={
             isPlaylistDetailsPage
               || isMusicCollectionPage
               || isHistoryPage
+              || isSettingsPage
               ? "flex min-h-0 flex-1 flex-col overflow-hidden"
-              : "flex-1 overflow-y-auto"
+              : "flex-1 overflow-y-auto pb-app-chrome"
           }
         >
           {/*

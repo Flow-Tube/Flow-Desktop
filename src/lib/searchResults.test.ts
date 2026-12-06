@@ -90,6 +90,8 @@ describe('music results', () => {
     expect(isCategoryOffered('playlists', ['featured_playlists'])).toBe(true);
     expect(isCategoryOffered('videos', ['songs'])).toBe(true);
     expect(isCategoryOffered('episodes', null)).toBe(true);
+    expect(isCategoryOffered('artists', ['songs'])).toBe(false);
+    expect(isCategoryOffered('channels', ['songs'])).toBe(true);
   });
 });
 

@@ -71,8 +71,11 @@ pub fn artwork_cache_dirs(identifier: &str, product: &str) -> Vec<PathBuf> {
             dirs.push(cache.join(identifier).join("WebKit").join("NetworkCache"));
         }
     } else if cfg!(target_os = "windows") {
-        if let Some(local) = dirs::data_local_dir() {
-            let profile = local.join(identifier).join("EBWebView").join("Default");
+        // The web view lives in the app's local data folder, which a portable copy moves.
+        let local = crate::portable::data_dir()
+            .or_else(|| dirs::data_local_dir().map(|dir| dir.join(identifier)));
+        if let Some(local) = local {
+            let profile = local.join("EBWebView").join("Default");
             dirs.push(profile.join("Cache"));
             dirs.push(profile.join("Code Cache"));
         }
@@ -174,7 +177,7 @@ pub fn trim_oldest_files(dir: &Path, limit: u64) {
 
 /// The response caches: every one of these is fetched again when it is next needed. Learned state,
 /// history and the subscription feed's stored uploads are not caches and stay out of this.
-const NETWORK_CACHE_TABLES: [(&str, &str); 6] = [
+const NETWORK_CACHE_TABLES: [(&str, &str); 7] = [
     ("music_home_typed_cache", "page_json"),
     ("music_home_sections", "tracks_json"),
     ("music_content_cache", "payload_json"),
@@ -187,6 +190,7 @@ const NETWORK_CACHE_TABLES: [(&str, &str); 6] = [
         "dearrow_cache",
         "COALESCE(title, '') || COALESCE(thumbnail_url, '')",
     ),
+    ("titles_cache", "body"),
 ];
 
 /// Bytes of the stored responses, as the text they hold.

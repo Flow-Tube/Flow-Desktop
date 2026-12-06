@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { LayoutGrid, List, Music2, SlidersHorizontal, X } from 'lucide-react';
 import { Chip } from '../ui/Chip';
 import { FilterSelect } from '../ui/FilterSelect';
@@ -25,11 +25,13 @@ interface SearchControlBarProps {
   offeredMusicFilters: string[] | null;
   layout: SearchLayout;
   onLayoutChange: (layout: SearchLayout) => void;
+  /** At the end of the tabs row, such as the Movies & TV switch. */
+  tabsEnd?: ReactNode;
 }
 
 // Shorts second, as YouTube has it, so the tab people reach for most is never far.
-const YOUTUBE_TABS: SearchCategory[] = ['all', 'shorts', 'videos', 'live', 'movies', 'playlists', 'artists'];
-const MUSIC_TABS: SearchCategory[] = ['songs', 'albums', 'podcasts', 'episodes'];
+const YOUTUBE_TABS: SearchCategory[] = ['all', 'shorts', 'videos', 'live', 'movies', 'playlists', 'channels'];
+const MUSIC_TABS: SearchCategory[] = ['songs', 'albums', 'artists', 'podcasts', 'episodes'];
 
 /** The result tabs, and under the video tabs the filters, sort and layout. */
 export function SearchControlBar({
@@ -42,6 +44,7 @@ export function SearchControlBar({
   offeredMusicFilters,
   layout,
   onLayoutChange,
+  tabsEnd,
 }: SearchControlBarProps) {
   const shortsEnabled = useShortsEnabled();
   const musicEnabled = useMusicEnabled();
@@ -76,9 +79,18 @@ export function SearchControlBar({
 
   return (
     <div className="sticky top-0 z-20 -mx-8 mb-6 flex flex-col bg-background px-8">
-      <div className="-mx-8 border-b border-outline-soft px-8">
-        <UnderlineTabs label={getString('search_tabs_label')} groups={groups} active={filterType} onChange={onFilterChange} />
-      </div>
+      {tabsEnd ? (
+        <div className="-mx-8 flex items-center gap-3 border-b border-outline-soft px-8">
+          <div className="min-w-0 flex-1">
+            <UnderlineTabs label={getString('search_tabs_label')} groups={groups} active={filterType} onChange={onFilterChange} />
+          </div>
+          {tabsEnd}
+        </div>
+      ) : (
+        <div className="-mx-8 border-b border-outline-soft px-8">
+          <UnderlineTabs label={getString('search_tabs_label')} groups={groups} active={filterType} onChange={onFilterChange} />
+        </div>
+      )}
 
       {filtered && (
         <div className="flex flex-col gap-3 py-3">

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ComponentType } from "react";
 import { motion, type Transition } from "framer-motion";
-import type { ConfirmItem } from "../../store/useConfirmStore";
+import type { ConfirmItem, ConfirmSideAction } from "../../store/useConfirmStore";
 import { Button } from "./Button";
 
 const SURFACE_SPRING: Transition = { type: "spring", stiffness: 420, damping: 38, mass: 0.8 };
@@ -15,6 +15,7 @@ export interface ConfirmDialogProps {
   confirmLabel: string;
   cancelLabel: string;
   destructive?: boolean;
+  sideAction?: ConfirmSideAction;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -28,6 +29,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   destructive = false,
+  sideAction,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -104,7 +106,12 @@ export function ConfirmDialog({
             )}
           </div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-outline-soft bg-surface-container-low px-6 py-3">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-outline-soft bg-surface-container-low px-6 py-3">
+          {sideAction && (
+            <Button variant="tonal" className={`me-auto ${FOCUS_RING}`} onClick={sideAction.onSelect}>
+              {sideAction.label}
+            </Button>
+          )}
           {/* Enter on a destructive question lands on Cancel, so a stray key press can't delete anything. */}
           <Button variant="ghost" className={FOCUS_RING} onClick={onCancel} autoFocus={destructive}>
             {cancelLabel}

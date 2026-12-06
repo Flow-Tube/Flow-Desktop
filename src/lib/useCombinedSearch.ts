@@ -35,7 +35,8 @@ export type SearchCategory =
   | 'songs'
   | 'albums'
   | 'playlists'
-  | 'artists' // "Artists / Channels"
+  | 'channels'
+  | 'artists'
   | 'live'
   | 'movies'
   | 'podcasts'
@@ -62,6 +63,8 @@ export interface UseCombinedSearchOptions {
   query: string;
   initialFilter?: SearchCategory;
   debounceMs?: number;
+  /** Off for words carried over from a Movies & TV search: FlowNeuro doesn't learn them. */
+  learn?: boolean;
 }
 
 export interface UseCombinedSearchReturn {
@@ -146,7 +149,7 @@ const FILTER_SETTLE_MS = 400;
 export function useCombinedSearch(
   options: UseCombinedSearchOptions,
 ): UseCombinedSearchReturn {
-  const { query, initialFilter = 'all', debounceMs = 350 } = options;
+  const { query, initialFilter = 'all', debounceMs = 350, learn = true } = options;
 
   const [filterType, setFilterType] = useState<SearchCategory>(initialFilter);
   const [sortBy, setSortBy] = useState<SearchSortBy>('relevance');
@@ -176,6 +179,8 @@ export function useCombinedSearch(
   const exactRef = useRef(exact);
   const hasNextRef = useRef(false);
   const learnedQueryRef = useRef<string | null>(null);
+  const learnRef = useRef(learn);
+  learnRef.current = learn;
   const fetchingRef = useRef(false);
   const musicEnabled = useMusicEnabled();
   const musicRef = useRef(musicEnabled);
@@ -208,7 +213,7 @@ export function useCombinedSearch(
       const seq = ++seqRef.current;
       const alive = () => seq === seqRef.current;
 
-      if (mode === 'reset' && q !== learnedQueryRef.current && (category === 'all' || category === 'videos' || category === 'live')) {
+      if (mode === 'reset' && learnRef.current && q !== learnedQueryRef.current && (category === 'all' || category === 'videos' || category === 'live')) {
         learnedQueryRef.current = q;
         void learnFromSearch(q).catch((err) => console.warn('Failed to learn from a search', err));
       }
@@ -333,6 +338,23 @@ export function useCombinedSearch(
           return;
         }
 
+        if (category === 'channels') {
+          const res = await searchVideos({
+            query: q,
+            pageToken: mode === 'next' ? ytTokenRef.current : null,
+            contentType: 'channel',
+          });
+          if (!alive()) return;
+          const page = videoSections(res);
+          ytTokenRef.current = res.nextPageToken ?? null;
+          setNext(Boolean(res.nextPageToken));
+          setResults((prev) => ({
+            ...(mode === 'next' ? prev : emptyResults()),
+            channels: dedupe([...(mode === 'next' ? prev.channels : []), ...page.channels], (c) => c.channelId),
+          }));
+          return;
+        }
+
         // --- Music-backed categories (songs / albums / playlists / artists).
         if (mode === 'next') {
           const cont = musicContRef.current;
@@ -349,11 +371,11 @@ export function useCombinedSearch(
           return;
         }
 
-        if (category === 'artists' || category === 'playlists') {
-          // Federated: YouTube Music's artists or playlists, and YouTube's channels or playlists.
+        if (category === 'playlists') {
+          // Federated: YouTube Music's playlists and YouTube's.
           const [musicR, ytR] = await Promise.allSettled([
             music ? searchMusicTyped(q, categoryToMusicFilter(category)) : Promise.reject(new Error('Show Music is off')),
-            searchVideos({ query: q, contentType: category === 'artists' ? 'channel' : 'playlist' }),
+            searchVideos({ query: q, contentType: 'playlist' }),
           ]);
           if (!alive()) return;
 
@@ -367,7 +389,7 @@ export function useCombinedSearch(
           setNext(Boolean(musicContRef.current));
           setResults(
             mergeMusicBucket(
-              { ...emptyResults(), channels: yt?.channels ?? [], videoPlaylists: yt?.videoPlaylists ?? [] },
+              { ...emptyResults(), videoPlaylists: yt?.videoPlaylists ?? [] },
               category,
               b,
             ),

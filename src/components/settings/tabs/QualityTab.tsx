@@ -11,6 +11,7 @@ import { audioLanguageOptions } from '../../../lib/audioLanguages';
 import { deviceSupportsCodec, isCodecFailingOnDevice, type VideoCodecFamily } from '../../../lib/codecHealth';
 import { useCodecHealthStore } from '../../../store/useCodecHealthStore';
 import { Button } from '../../ui/Button';
+import { TitlesPlaybackSettingsGroup } from '../TitlesPlaybackSettingsGroup';
 
 const QUALITY_OPTIONS = [
   { value: 'Auto', label: getString('quality_auto') }, { value: '4320p', label: '4320p (8K)' }, { value: '2160p', label: '2160p (4K)' },
@@ -95,6 +96,8 @@ export function QualityTab() {
           <Select value={audioLang} onChange={setAudioLang} options={languageOptions} disabled={isSettingDisabledUntilWired(SETTINGS.PREFERRED_AUDIO_LANGUAGE)} />
         </SettingItem>
       </SettingsGroup>
+
+      <TitlesPlaybackSettingsGroup />
     </div>
   );
 }

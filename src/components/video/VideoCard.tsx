@@ -10,6 +10,7 @@ import { Button } from '../ui/Button';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useImageFallback } from '../../lib/useImageFallback';
 import { deArrowThumbnail } from '../../lib/api/foss';
+import { cardThumbnail } from './cardThumbnail';
 import { dontRecommendLabel } from '../../lib/dontRecommendLabel';
 import { useDeArrowOverrideState } from '../../lib/useDeArrowOverride';
 import { useOriginalTitle } from '../../lib/useOriginalTitle';
@@ -51,7 +52,7 @@ import { CardByline, CardPills, ChannelLabel, CollabAvatars, UpcomingBadge } fro
 import { collaboratorsByline } from "../../lib/collaborators";
 import { backgroundTabClickProps, cardKeyboardProps, openedInBackgroundTab, routeForVideo } from '../../lib/openTarget';
 import { openActions } from '../common/openActions';
-import { isLocalMediaId } from '../../lib/localMediaId';
+import { isNonYoutubeId } from '../../lib/titleId';
 import { alignToEnd, growFromPoint } from "../../lib/direction";
 import { VideoHoverPreview } from './VideoHoverPreview';
 import { continueFromPreview } from '../../lib/inlinePreviewHandoff';
@@ -189,8 +190,9 @@ function VideoCardComponent({
   const thumbnailRef = useRef<HTMLImageElement>(null);
 
   const isChannel = video.id.startsWith("channel:");
-  // A file on this computer has no channel, and nothing on YouTube to look up its title by.
-  const isLocalFile = isLocalMediaId(video.id);
+  // A file on this computer or a Movies & TV title has no channel, and nothing on YouTube to look
+  // up its title or a preview by.
+  const isLocalFile = isNonYoutubeId(video.id);
   const cleanId = isChannel ? video.id.replace("channel:", "") : video.id;
   const channelId = video.channelId || "";
 
@@ -200,16 +202,6 @@ function VideoCardComponent({
   const publishedText = formatPublishedText(video);
   // A Short known from its card opens in the Shorts player, whatever the list.
   const route = routeForVideo(video);
-  const play = useCallback((event?: React.MouseEvent) => {
-    if (openedInBackgroundTab(event, route)) return;
-    if (route.startsWith("/shorts/")) navigate(route);
-    else {
-      onPlay(video);
-      continueFromPreview(video.id);
-    }
-  }, [video, navigate, onPlay, route]);
-  const tabClickProps = useMemo(() => backgroundTabClickProps(route), [route]);
-  const cardKeys = useMemo(() => cardKeyboardProps(() => play(), route), [play, route]);
 
   useEffect(() => {
     if (video.isLive) markLive(video.id);
@@ -252,7 +244,18 @@ function VideoCardComponent({
   );
   const overriddenTitle = dearrowOverride?.title || null;
   const dearrowRandomFrame = useAppSettingsStore((state) => state.values[SETTINGS.DEARROW_RANDOM_FRAME] !== "false");
-  const overriddenThumbnail = deArrowThumbnail(dearrowOverride, dearrowRandomFrame) || null;
+  const dearrowThumbnailsOnly = useAppSettingsStore((state) => state.values[SETTINGS.DEARROW_THUMBNAILS_ONLY] === "true");
+  const thumbnailsOnly = dearrowEnabled && dearrowThumbnailsOnly;
+  const dearrowThumbnail = cardThumbnail(
+    { isShort: video.isShort, isLive: isLiveVideo, isUpcoming: video.isUpcoming, isLocalFile, isChannel },
+    deArrowThumbnail(video.id, dearrowOverride, {
+      randomFrame: dearrowRandomFrame || thumbnailsOnly,
+      cardDurationSeconds: video.durationSeconds,
+      liveOrUpcoming: isLiveVideo || !!video.isUpcoming,
+    }),
+    dearrowSettled,
+    thumbnailsOnly,
+  );
 
   // Asked only once DeArrow has none to give: its title would replace this one.
   const originalTitle = useOriginalTitle(
@@ -260,10 +263,23 @@ function VideoCardComponent({
     cardRef,
   );
   const displayTitle = overriddenTitle || originalTitle || video.title;
+  const play = useCallback((event?: React.MouseEvent) => {
+    if (openedInBackgroundTab(event, route, displayTitle)) return;
+    if (route.startsWith("/shorts/")) navigate(route);
+    else {
+      onPlay(video);
+      continueFromPreview(video.id);
+    }
+  }, [video, navigate, onPlay, route, displayTitle]);
+  const tabClickProps = useMemo(() => backgroundTabClickProps(route, displayTitle), [route, displayTitle]);
+  const cardKeys = useMemo(() => cardKeyboardProps(() => play(), route, displayTitle), [play, route, displayTitle]);
   const drawnThumbnailWidth = thumbnailWidth ?? ROW_THUMBNAIL_WIDTHS[variant];
   const thumbnailCandidates = useMemo(
-    () => resolveYoutubeThumbnailCandidates(video.id, overriddenThumbnail || video.thumbnailUrl, drawnThumbnailWidth),
-    [drawnThumbnailWidth, overriddenThumbnail, video.id, video.thumbnailUrl],
+    () => dearrowThumbnail.hold ? [] : resolveYoutubeThumbnailCandidates(video.id, video.thumbnailUrl, drawnThumbnailWidth, {
+      url: dearrowThumbnail.url,
+      youTubeFrames: dearrowThumbnail.youTubeFrames,
+    }),
+    [drawnThumbnailWidth, dearrowThumbnail.hold, dearrowThumbnail.url, dearrowThumbnail.youTubeFrames, video.id, video.thumbnailUrl],
   );
   const {
     src: displayThumbnail,
@@ -274,7 +290,7 @@ function VideoCardComponent({
   const thumbnailWashSample = isYoutubeVideoId(video.id) ? thumbnailColorSample(video.id) : displayThumbnail;
 
   // Channels, live streams, premieres and local files have no storyboard to preview.
-  const hoverPreview = isHovered && !isChannel && !isLiveVideo && !video.isUpcoming && !isLocalMediaId(video.id) ? (
+  const hoverPreview = isHovered && !isChannel && !isLiveVideo && !video.isUpcoming && !isLocalFile ? (
     <VideoHoverPreview
       videoId={video.id}
       durationSeconds={video.durationSeconds}
@@ -563,7 +579,7 @@ function VideoCardComponent({
         onSelect: () => onRemoveFromLikes(video.id),
       }]
       : []),
-    ...openActions(route),
+    ...openActions(route, displayTitle),
     {
       id: "channel",
       label: getString("video_view_channel"),

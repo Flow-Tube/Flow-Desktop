@@ -13,6 +13,9 @@ use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 
 pub const PREFER_IPV4_SETTING: &str = "network_prefer_ipv4";
 
+/// "Encrypted DNS for media sources", read by `media_ext::dns` (Movies & TV traffic only).
+pub const ENCRYPTED_DNS_SETTING: &str = "media_ext_encrypted_dns";
+
 static PREFER_IPV4: AtomicBool = AtomicBool::new(false);
 
 /// Whether `key` is the Prefer IPv4 setting; if so, the new value is in force.
@@ -41,6 +44,11 @@ impl Resolve for FamilyResolver {
             Ok(Box::new(addrs.into_iter()) as Addrs)
         })
     }
+}
+
+/// `addrs` narrowed by the Prefer IPv4 setting, for resolvers of other clients.
+pub fn narrow(addrs: Vec<SocketAddr>) -> Vec<SocketAddr> {
+    filter_family(addrs, PREFER_IPV4.load(Ordering::Relaxed))
 }
 
 fn filter_family(addrs: Vec<SocketAddr>, prefer_ipv4: bool) -> Vec<SocketAddr> {

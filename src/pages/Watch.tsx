@@ -30,6 +30,7 @@ import { WatchSidePanels } from "../components/watch/WatchSidePanels";
 import type { RelatedContentItem, VideoSummary } from "../types/video";
 import { configuredProxyUrl } from "../lib/settings/appProxy";
 import { SETTINGS } from "../lib/settings/schema";
+import { isTitleTrailer } from "../lib/titles/trailerOrigin";
 
 const CommentsSection = lazy(() => import("../components/watch/CommentsSection"));
 
@@ -54,6 +55,7 @@ export function Watch() {
   const commentsEnabled = useAppSettingsStore((state) => state.values[SETTINGS.COMMENTS_ENABLED] !== "false");
   const relatedVideosEnabled = useAppSettingsStore((state) => state.values[SETTINGS.SHOW_RELATED_VIDEOS] !== "false");
   const liveChatEnabled = useAppSettingsStore((state) => state.values[SETTINGS.LIVE_CHAT_ENABLED] !== "false");
+  const tabsLayout = useAppSettingsStore((state) => state.values[SETTINGS.WATCH_LAYOUT] === "tabs");
   const hideSeenVideos = useAppSettingsStore((state) => state.values[SETTINGS.HIDE_SEEN_VIDEOS] === "true");
 
   const [pageError, setPageError] = useState<string | null>(null);
@@ -177,9 +179,11 @@ export function Watch() {
     [relatedLane.items, isHidden, unseen],
   );
   const autoplayVideoId = offlineRecord ? null : videoDetails?.autoplayVideoId;
+  // A trailer from Movies & TV ends there rather than running on into YouTube's suggestions.
+  const trailer = isTitleTrailer(currentVideo);
   useEffect(() => {
-    setAutoplayCandidates(autoplayCandidates(visibleRelated, autoplayVideoId));
-  }, [visibleRelated, autoplayVideoId, setAutoplayCandidates]);
+    setAutoplayCandidates(trailer ? [] : autoplayCandidates(visibleRelated, autoplayVideoId));
+  }, [visibleRelated, autoplayVideoId, setAutoplayCandidates, trailer]);
 
   const handleRelatedClick = useCallback(
     async (item: RelatedContentItem) => {
@@ -248,8 +252,57 @@ export function Watch() {
 
   if (!videoId) return null;
 
+  const description = isLocalFile ? null : (
+    <>
+      <WatchNote video={currentVideo} videoData={videoDetails} />
+      <DescriptionCard currentVideo={currentVideo} videoData={videoDetails} />
+    </>
+  );
+  const commentsShown = commentsEnabled && !offlineRecord && !isLocalFile;
+  const comments = commentsShown && playbackSettled ? (
+    <Suspense fallback={<div className="h-32" />}>
+      <CommentsSection videoId={videoId} />
+    </Suspense>
+  ) : null;
+  const related = relatedVideosEnabled && !isLocalFile ? (
+    <RelatedVideos
+      items={visibleRelated}
+      loading={relatedLane.loading || unseen.waiting}
+      hasMore={relatedLane.hasMore}
+      loadingMore={relatedLane.loadingMore}
+      onLoadMore={relatedLane.loadMore}
+      onSelect={handleRelatedClick}
+      onAddToQueue={addToQueue}
+      countSeen={!trailer}
+    />
+  ) : null;
+  const sidePanels = (
+    <WatchSidePanels
+      videoId={videoId}
+      chat={
+        (videoDetails?.isLive || videoDetails?.hasChatReplay) && liveChatEnabled
+          ? { isReplay: !videoDetails.isLive }
+          : null
+      }
+      chapters={videoDetails?.chapters || []}
+      autoChapters={videoDetails?.autoChapters ?? false}
+      commentsAvailable={commentsEnabled && !offlineRecord}
+      videoThumbnail={dearrowData?.thumbnailUrl || currentVideo?.thumbnailUrl || videoDetails?.thumbnailUrl || undefined}
+      tabs={
+        tabsLayout
+          ? {
+              info: description ?? undefined,
+              comments: commentsShown ? comments : undefined,
+              related: related ?? undefined,
+            }
+          : undefined
+      }
+    />
+  );
+
   return (
     <WatchLayout
+      tabs={tabsLayout}
       player={<WatchPlayerSlot />}
       metadata={
         isLocalFile ? (
@@ -263,46 +316,15 @@ export function Watch() {
           />
         )
       }
-      description={
-        isLocalFile ? null : (
+      description={tabsLayout ? null : description}
+      comments={tabsLayout ? null : comments}
+      sidebar={
+        tabsLayout ? sidePanels : (
           <>
-            <WatchNote video={currentVideo} videoData={videoDetails} />
-            <DescriptionCard currentVideo={currentVideo} videoData={videoDetails} />
+            {sidePanels}
+            {related}
           </>
         )
-      }
-      comments={commentsEnabled && !offlineRecord && !isLocalFile && playbackSettled ? (
-        <Suspense fallback={<div className="h-32" />}>
-          <CommentsSection videoId={videoId} />
-        </Suspense>
-      ) : null}
-      sidebar={
-        <>
-          <WatchSidePanels
-            videoId={videoId}
-            chat={
-              (videoDetails?.isLive || videoDetails?.hasChatReplay) && liveChatEnabled
-                ? { isReplay: !videoDetails.isLive }
-                : null
-            }
-            chapters={videoDetails?.chapters || []}
-            autoChapters={videoDetails?.autoChapters ?? false}
-            commentsAvailable={commentsEnabled && !offlineRecord}
-            videoThumbnail={dearrowData?.thumbnailUrl || currentVideo?.thumbnailUrl || videoDetails?.thumbnailUrl || undefined}
-          />
-
-          {relatedVideosEnabled && !isLocalFile && (
-            <RelatedVideos
-              items={visibleRelated}
-              loading={relatedLane.loading || unseen.waiting}
-              hasMore={relatedLane.hasMore}
-              loadingMore={relatedLane.loadingMore}
-              onLoadMore={relatedLane.loadMore}
-              onSelect={handleRelatedClick}
-              onAddToQueue={addToQueue}
-            />
-          )}
-        </>
       }
     />
   );

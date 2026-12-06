@@ -10,7 +10,13 @@ const MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 const OWN_PACKAGES = new Set(["flow", "flow-desktop"]);
 
 // Code carried in this repository rather than pulled in through a package manager.
-const VENDORED = [["ChangeVolumeMixerForWebView (Drapondur)", "", "MIT"]];
+const VENDORED = [
+  ["ChangeVolumeMixerForWebView (Drapondur)", "", "MIT"],
+  ["Anime-IDs (Kometa-Team), bundled anime episode map", "", "MIT"],
+  ["Barlow Condensed font", "", "OFL-1.1"],
+  ["JetBrains Mono font", "", "OFL-1.1"],
+  ["Instrument Serif font", "", "OFL-1.1"],
+];
 
 function run(command, args) {
   return execFileSync(command, args, { encoding: "utf8", maxBuffer: MAX_OUTPUT_BYTES });

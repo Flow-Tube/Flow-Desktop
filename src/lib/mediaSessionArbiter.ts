@@ -5,6 +5,8 @@
  * Now Playing card, and starting one pauses the other.
  */
 
+import { recordPlayerEvent } from "./playerDiagnostics";
+
 export type MediaSessionOwner = "music" | "video";
 
 export interface MediaPosition {
@@ -62,12 +64,29 @@ function writePosition(session: MediaSession, client: MediaSessionClient | null)
   }
 }
 
+/** Notes in the diagnostics log what started or stopped a player, since a system Play looks like a click (#890). */
+function logged(name: MediaSessionOwner, source: string, action: MediaSessionAction): void {
+  if (action === "play" || action === "pause" || action === "stop") {
+    recordPlayerEvent(`${name} ${action} from ${source} (window ${document.visibilityState})`);
+  }
+}
+
 function apply(client: MediaSessionClient | null): void {
   const session = mediaSession();
   if (!session) return;
+  const name = owner;
   for (const action of ACTIONS) {
+    const handler = client?.actions[action];
     try {
-      session.setActionHandler(action, client?.actions[action] ?? null);
+      session.setActionHandler(
+        action,
+        handler && name
+          ? (details) => {
+              logged(name, "the system media controls", action);
+              handler(details);
+            }
+          : null,
+      );
     } catch {
       // Some WebViews expose Media Session but not every action.
     }
@@ -133,10 +152,12 @@ export type MediaCommand = "toggle" | "next" | "previous";
  * False when nothing here is loaded.
  */
 export function runMediaCommand(command: MediaCommand): boolean {
-  const client = owner ? clients.get(owner) : undefined;
-  if (!client) return false;
+  const name = owner;
+  const client = name ? clients.get(name) : undefined;
+  if (!name || !client) return false;
   const action: MediaSessionAction =
     command === "next" ? "nexttrack" : command === "previous" ? "previoustrack" : client.isPlaying() ? "pause" : "play";
+  logged(name, "a media key or the tray", action);
   client.actions[action]?.({ action });
   return true;
 }

@@ -50,6 +50,8 @@ export interface RouteChangePlayerInput {
   autoPipEnabled: boolean;
   /** Switching tabs leaves the video running in the mini player, whatever the setting says. */
   tabSwitch: boolean;
+  /** The video has played to its end, so a mini player would hold nothing left to watch. */
+  ended: boolean;
 }
 
 /** What the player does when the route moves, from the store as it is now. */
@@ -60,5 +62,14 @@ export function decideRouteChangePlayerAction(input: RouteChangePlayerInput): Ro
   if (nextWatchId !== null || input.previousWatchId !== currentVideoId || input.videoPlayerMode !== "watch") {
     return "none";
   }
-  return input.autoPipEnabled || input.tabSwitch ? "enter-pip" : "dismiss";
+  if (input.tabSwitch) return "enter-pip";
+  return input.autoPipEnabled && !input.ended ? "enter-pip" : "dismiss";
+}
+
+/** Within this of the end and stopped counts as finished: the last progress tick lands just short of it. */
+const ENDED_TOLERANCE_SECONDS = 1;
+
+/** Whether the player is stopped at the end of a video. A live stream has no duration and never is. */
+export function isStoppedAtEnd({ isPlaying, currentTime, duration }: { isPlaying: boolean; currentTime: number; duration: number }): boolean {
+  return !isPlaying && duration > 0 && duration - currentTime < ENDED_TOLERANCE_SECONDS;
 }

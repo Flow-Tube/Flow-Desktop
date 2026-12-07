@@ -145,4 +145,40 @@ describe("media session arbiter", () => {
     expect(messages).toContain("music play from the system media controls (window visible)");
     expect(messages).toContain("music play from a media key or the tray (window visible)");
   });
+
+  describe("sleep and wake (#890)", () => {
+    const system = (action: MediaSessionAction) => handlers.get(action)?.({ action });
+
+    it("keeps a paused player paused through the system's pause and play", () => {
+      const music = client("Song");
+      register("music", music.c);
+      system("pause");
+      system("play");
+      expect(music.pause).not.toHaveBeenCalled();
+      expect(music.play).not.toHaveBeenCalled();
+      expect(getDiagnosticEvents().map((event) => event.message)).toContain(
+        "music stays paused: the system's Play ended its own pause (window visible)",
+      );
+      system("play");
+      expect(music.play).toHaveBeenCalledTimes(1);
+    });
+
+    it("still pauses and resumes a player that was playing", () => {
+      const music = client("Song", true);
+      register("music", music.c);
+      system("pause");
+      system("play");
+      expect(music.pause).toHaveBeenCalledTimes(1);
+      expect(music.play).toHaveBeenCalledTimes(1);
+    });
+
+    it("plays when something else came between the pause and the play", () => {
+      const music = client("Song");
+      register("music", music.c);
+      system("pause");
+      runMediaCommand("next");
+      system("play");
+      expect(music.play).toHaveBeenCalledTimes(1);
+    });
+  });
 });

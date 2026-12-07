@@ -78,9 +78,12 @@ describe("player bar buttons", () => {
     expect(hasButton(getString(titleKey))).toBe(false);
   });
 
-  it("previews what Next opens", () => {
+  it("previews what Next opens once Next is reached", () => {
     usePlayerStore.setState({ queue: [video, { ...video, id: "second", title: "Second" }], currentIndex: 0 });
     render();
+    expect(host.textContent).not.toContain("Second");
+    const next = host.querySelector<HTMLButtonElement>(`button[aria-label="${getString("next")}"]`)!;
+    act(() => next.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
     expect(host.textContent).toContain("Second");
   });
 

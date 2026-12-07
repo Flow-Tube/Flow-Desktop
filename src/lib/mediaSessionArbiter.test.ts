@@ -6,9 +6,11 @@ import {
   refreshMediaSession,
   registerMediaSessionClient,
   reportMediaPosition,
+  runMediaCommand,
   setMediaSessionClaimListener,
   type MediaSessionClient,
 } from "./mediaSessionArbiter";
+import { getDiagnosticEvents } from "./diagnostics";
 
 // jsdom has no Media Session, so a stand-in records what the arbiter publishes.
 const handlers = new Map<string, MediaSessionActionHandler | null>();
@@ -131,5 +133,16 @@ describe("media session arbiter", () => {
     expect(session.metadata).toBeNull();
     expect(session.playbackState).toBe("none");
     expect(handlers.get("play")).toBeNull();
+  });
+
+  it("logs whether a play came from the system controls or a media key", () => {
+    const music = client("Song");
+    register("music", music.c);
+    handlers.get("play")?.({ action: "play" });
+    runMediaCommand("toggle");
+    expect(music.play).toHaveBeenCalledTimes(2);
+    const messages = getDiagnosticEvents().map((event) => event.message);
+    expect(messages).toContain("music play from the system media controls (window visible)");
+    expect(messages).toContain("music play from a media key or the tray (window visible)");
   });
 });

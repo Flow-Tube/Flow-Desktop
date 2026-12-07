@@ -61,6 +61,7 @@ import { useSeekFeedback } from "../../lib/useSeekFeedback";
 import type { SponsorBlockSegment } from "../../lib/api/foss";
 import { recapSponsorSkip } from "../../lib/recap/recapQueue";
 import { longPressRate } from "../../lib/pointerGesture";
+import { useHoldToSpeed } from "../../lib/useHoldToSpeed";
 import { isPopOutWindow } from "../../lib/api/pip";
 import { PlayerGestureOverlay } from "./gesture/overlay";
 import { PlayerSubtitles } from "./PlayerSubtitles";
@@ -1446,6 +1447,8 @@ export const Player: React.FC<PlayerProps> = ({
     setPlaybackDesired(video ? video.paused : !isPlaying);
     revealControls();
   }, [isPlaying, revealControls, setPlaybackDesired]);
+
+  const holdToSpeed = useHoldToSpeed(longPressPlaybackRate, setPlaybackRate);
 
   const toggleCaptions = useCallback(() => {
     setSelectedCaptionId((current) =>
@@ -2929,6 +2932,7 @@ export const Player: React.FC<PlayerProps> = ({
         seekIntervalSeconds={seekIntervalSeconds}
         doubleClickSeek={doubleClickSeek}
         longPressPlaybackRate={longPressPlaybackRate}
+        boost={holdToSpeed}
         loopEnabled={loopEnabled}
         setPlaybackRate={setPlaybackRate}
         onToggleLoop={toggleLoop}

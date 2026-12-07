@@ -1,7 +1,8 @@
-import { useEffect, useRef, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import { motion, type Transition } from "framer-motion";
-import type { ConfirmItem } from "../../store/useConfirmStore";
+import type { ConfirmItem, ConfirmOption, ConfirmSideAction } from "../../store/useConfirmStore";
 import { Button } from "./Button";
+import { Checkbox } from "./Checkbox";
 
 const SURFACE_SPRING: Transition = { type: "spring", stiffness: 420, damping: 38, mass: 0.8 };
 const FOCUS_RING = "focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]";
@@ -15,6 +16,8 @@ export interface ConfirmDialogProps {
   confirmLabel: string;
   cancelLabel: string;
   destructive?: boolean;
+  sideAction?: ConfirmSideAction;
+  option?: ConfirmOption;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -28,10 +31,13 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel,
   destructive = false,
+  sideAction,
+  option,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
   const cardRef = useRef<HTMLDivElement>(null);
+  const [optionChecked, setOptionChecked] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -43,8 +49,8 @@ export function ConfirmDialog({
         onCancel();
       } else if (event.key === "Tab") {
         event.preventDefault();
-        const buttons = [...(cardRef.current?.querySelectorAll("button") ?? [])];
-        const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+        const buttons = [...(cardRef.current?.querySelectorAll<HTMLElement>("button, input") ?? [])];
+        const current = buttons.indexOf(document.activeElement as HTMLElement);
         const step = event.shiftKey ? buttons.length - 1 : 1;
         buttons[(current + step) % buttons.length]?.focus();
       }
@@ -102,9 +108,26 @@ export function ConfirmDialog({
                 </div>
               </div>
             )}
+            {option && (
+              <Checkbox
+                checked={optionChecked}
+                onChange={(checked) => {
+                  setOptionChecked(checked);
+                  option.onChange(checked);
+                }}
+                className="mt-4 text-sm text-chrome-neutral-200"
+              >
+                {option.label}
+              </Checkbox>
+            )}
           </div>
         </div>
-        <div className="flex justify-end gap-2 border-t border-outline-soft bg-surface-container-low px-6 py-3">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-outline-soft bg-surface-container-low px-6 py-3">
+          {sideAction && (
+            <Button variant="tonal" className={`me-auto ${FOCUS_RING}`} onClick={sideAction.onSelect}>
+              {sideAction.label}
+            </Button>
+          )}
           {/* Enter on a destructive question lands on Cancel, so a stray key press can't delete anything. */}
           <Button variant="ghost" className={FOCUS_RING} onClick={onCancel} autoFocus={destructive}>
             {cancelLabel}

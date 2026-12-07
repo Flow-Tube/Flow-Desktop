@@ -19,6 +19,7 @@ import {
 import { normalizeBackendError } from "../lib/api/errors";
 import { DEFAULT_LOCAL_FILTERS, type LocalFilters } from "../lib/localMedia/filters";
 import { useUiStore } from "./useUiStore";
+import { useLocalMatchesStore } from "./useLocalMatchesStore";
 
 export type LocalView = "all" | "folders";
 
@@ -72,6 +73,8 @@ export const useLocalMediaStore = create<LocalMediaState>((set, get) => {
         lastRefreshAt = now;
         void get().load();
       }
+      // New and changed videos are matched to movies and episodes once a scan is done.
+      if (finished) void useLocalMatchesStore.getState().run();
     }).catch(() => {
       listening = false;
     });

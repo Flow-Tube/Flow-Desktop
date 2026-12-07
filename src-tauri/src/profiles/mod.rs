@@ -6,6 +6,7 @@ pub mod device_keys;
 pub mod local_state;
 pub mod photos;
 pub mod registry;
+pub mod reset;
 
 use std::path::{Path, PathBuf};
 
@@ -62,21 +63,30 @@ pub async fn open_database(
 }
 
 /// Tells every webview which profile is active before any page script runs, so web storage
-/// can be scoped per profile (`src/lib/storage/profileStorage.ts`).
-pub fn webview_plugin<R: tauri::Runtime>(active: &ActiveProfile) -> tauri::plugin::TauriPlugin<R> {
+/// can be scoped per profile (`src/lib/storage/profileStorage.ts`). On the first start after a
+/// reset it also carries the reset's token and scope, so the page clears its web storage once.
+pub fn webview_plugin<R: tauri::Runtime>(
+    active: &ActiveProfile,
+    reset: Option<&reset::PendingReset>,
+) -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::new("flow-profile")
-        .js_init_script(webview_script(active))
+        .js_init_script(webview_script(active, reset))
         .build()
 }
 
-fn webview_script(active: &ActiveProfile) -> String {
-    let info = serde_json::json!({ "id": active.id, "isDefault": active.is_default });
+fn webview_script(active: &ActiveProfile, reset: Option<&reset::PendingReset>) -> String {
+    let mut info = serde_json::json!({ "id": active.id, "isDefault": active.is_default });
+    if let Some(reset) = reset {
+        info["resetToken"] = reset.token.as_str().into();
+        info["resetScope"] = reset.scope.as_str().into();
+    }
     format!("window.__FLOW_PROFILE__ = Object.freeze({info});")
 }
 
-/// Tauri's `app_data_dir()` rule, available before the app is built.
+/// Tauri's `app_data_dir()` rule, available before the app is built. A portable copy keeps it
+/// next to Flow.exe.
 pub fn app_data_dir(identifier: &str) -> Option<PathBuf> {
-    dirs::data_dir().map(|dir| dir.join(identifier))
+    crate::portable::data_dir().or_else(|| dirs::data_dir().map(|dir| dir.join(identifier)))
 }
 
 /// Reads the registry, completing and repairing it, and clears `postSwitch`. Runs before
@@ -136,8 +146,18 @@ mod tests {
             default_name: String::new(),
         };
         assert_eq!(
-            webview_script(&study),
+            webview_script(&study, None),
             r#"window.__FLOW_PROFILE__ = Object.freeze({"id":"study","isDefault":false});"#
+        );
+        let reset = reset::PendingReset {
+            profile: "study".into(),
+            token: "t1".into(),
+            scope: reset::ResetScope::Profile,
+            delete_downloads: false,
+        };
+        assert_eq!(
+            webview_script(&study, Some(&reset)),
+            r#"window.__FLOW_PROFILE__ = Object.freeze({"id":"study","isDefault":false,"resetScope":"profile","resetToken":"t1"});"#
         );
     }
 

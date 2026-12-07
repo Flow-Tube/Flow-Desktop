@@ -2,9 +2,9 @@
 
 pkgname=flow-desktop-bin
 _pkgname=flow-desktop
-pkgver=0.1.0beta3
+pkgver=0.1.0beta4
 pkgrel=1
-# Release tags are v0.1.0-beta3 or v0.1.0; pkgver can't hold a "-".
+# Release tags are v0.1.0-beta4 or v0.1.0; pkgver can't hold a "-".
 _tag=${pkgver/beta/-beta}
 _tag=${_tag/rc/-rc}
 pkgdesc='Privacy-first YouTube and YouTube Music client, the desktop companion to Flow for Android (binary release)'
@@ -35,8 +35,8 @@ conflicts=("$_pkgname")
 options=('!strip' '!debug')
 source_x86_64=("$pkgname-$pkgver-x86_64.deb::$url/releases/download/v$_tag/Flow_${_tag}_linux_amd64.deb")
 source_aarch64=("$pkgname-$pkgver-aarch64.deb::$url/releases/download/v$_tag/Flow_${_tag}_linux_arm64.deb")
-sha256sums_x86_64=('9590693b8c4862a0e55ec2d71a56b3685b8b27fc2cafcbd2cee7b2c64660dfcc')
-sha256sums_aarch64=('8b50812b8b5102aefe0670cb0731dc4695e2823e92528cb36778e89caa059568')
+sha256sums_x86_64=('8e939c2c247f48b24b94df106cafc8f0cdb91cd78bfa53636fbafcb0bb46f261')
+sha256sums_aarch64=('3763eb4b599a2a4bd25a69d1873c90ce6901cfdf5150d0aca60f64a5476afc7f')
 
 # --- Shared flow-desktop install steps: keep identical in every PKGBUILD. ---
 

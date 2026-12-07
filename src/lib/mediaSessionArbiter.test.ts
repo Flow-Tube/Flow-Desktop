@@ -6,9 +6,11 @@ import {
   refreshMediaSession,
   registerMediaSessionClient,
   reportMediaPosition,
+  runMediaCommand,
   setMediaSessionClaimListener,
   type MediaSessionClient,
 } from "./mediaSessionArbiter";
+import { getDiagnosticEvents } from "./diagnostics";
 
 // jsdom has no Media Session, so a stand-in records what the arbiter publishes.
 const handlers = new Map<string, MediaSessionActionHandler | null>();
@@ -131,5 +133,52 @@ describe("media session arbiter", () => {
     expect(session.metadata).toBeNull();
     expect(session.playbackState).toBe("none");
     expect(handlers.get("play")).toBeNull();
+  });
+
+  it("logs whether a play came from the system controls or a media key", () => {
+    const music = client("Song");
+    register("music", music.c);
+    handlers.get("play")?.({ action: "play" });
+    runMediaCommand("toggle");
+    expect(music.play).toHaveBeenCalledTimes(2);
+    const messages = getDiagnosticEvents().map((event) => event.message);
+    expect(messages).toContain("music play from the system media controls (window visible)");
+    expect(messages).toContain("music play from a media key or the tray (window visible)");
+  });
+
+  describe("sleep and wake (#890)", () => {
+    const system = (action: MediaSessionAction) => handlers.get(action)?.({ action });
+
+    it("keeps a paused player paused through the system's pause and play", () => {
+      const music = client("Song");
+      register("music", music.c);
+      system("pause");
+      system("play");
+      expect(music.pause).not.toHaveBeenCalled();
+      expect(music.play).not.toHaveBeenCalled();
+      expect(getDiagnosticEvents().map((event) => event.message)).toContain(
+        "music stays paused: the system's Play ended its own pause (window visible)",
+      );
+      system("play");
+      expect(music.play).toHaveBeenCalledTimes(1);
+    });
+
+    it("still pauses and resumes a player that was playing", () => {
+      const music = client("Song", true);
+      register("music", music.c);
+      system("pause");
+      system("play");
+      expect(music.pause).toHaveBeenCalledTimes(1);
+      expect(music.play).toHaveBeenCalledTimes(1);
+    });
+
+    it("plays when something else came between the pause and the play", () => {
+      const music = client("Song");
+      register("music", music.c);
+      system("pause");
+      runMediaCommand("next");
+      system("play");
+      expect(music.play).toHaveBeenCalledTimes(1);
+    });
   });
 });

@@ -240,12 +240,16 @@ fn device_tables_go_through_the_device_pool() {
         "src/db/download_collections.rs",
         "src/db/download_jobs.rs",
         "src/sync/ledger.rs",
+        "src/db/media_ext.rs",
     ];
     let tables = [
         "downloads",
         "download_collections",
         "download_jobs",
         "sync_identity",
+        "ext_repo",
+        "ext_installed",
+        "ext_stats",
     ];
     let mut problems = Vec::new();
     for (path, source) in rust_sources() {

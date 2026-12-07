@@ -8,8 +8,10 @@ use std::sync::OnceLock;
 
 use mp4_atom::{Decode, FourCC, Header, Sidx};
 
-/// Set to `false` to serve AAC as a plain file again, should `WebAudio` not hear it as HLS.
-pub const SERVE_AAC_AS_HLS: bool = true;
+/// Only macOS's `WebKit` needs it. `WebKitGTK` refuses the playlist (`audio/x-mpegurl` is not
+/// supported, #806) and starts the plain file in about a second from the proxy's fill, and
+/// Chromium reads a fragmented file as it arrives.
+pub const SERVE_AAC_AS_HLS: bool = cfg!(target_os = "macos");
 
 /// Enough of the file to hold `ftyp`, `moov` and `sidx`, which come first.
 const HEAD_BYTES: usize = 32 * 1024;

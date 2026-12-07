@@ -11,7 +11,8 @@ use flow_desktop_lib::backup::archive::{Archive, write_archive};
 use flow_desktop_lib::backup::build::build_slice;
 use flow_desktop_lib::backup::reader::{BackupFile, read_backup_file};
 use flow_desktop_lib::commands::backup::{
-    RECAP_STATS_ENTRY, SUBSCRIPTION_CHANNELS_KEY, export_backup, import_backup,
+    RECAP_STATS_ENTRY, SUBSCRIPTION_CHANNELS_KEY, TITLES_TRACKER_ENTRY, export_backup,
+    import_backup,
 };
 use flow_desktop_lib::sync::canonical::Collection;
 
@@ -442,4 +443,61 @@ async fn a_ledger_that_never_started_is_no_entry_and_leaves_the_target_alone() {
         .await
         .unwrap();
     assert!(record.contains("\"views\":99"));
+}
+
+#[tokio::test]
+async fn the_titles_tracker_survives_a_zip_round_trip_and_never_syncs() {
+    let source = memory_pool().await;
+    sqlx::query(
+        "INSERT INTO title_library (id, kind, tmdb_id, title, year, added_at, updated_at, status, rating, notes)
+         VALUES ('title:m603', 'movie', 603, 'The Matrix', 1999, 1, 5, 'completed', 9, 'The lobby')",
+    )
+    .execute(&source)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO title_progress (media_id, kind, tmdb_id, position_ms, duration_ms, watched, updated_at)
+         VALUES ('title:m603', 'movie', 603, 7500000, 8000000, 1, 5)",
+    )
+    .execute(&source)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO title_diary (media_id, title_id, title, watched_at, rewatch, source, created_at)
+         VALUES ('title:m603', 'title:m603', 'The Matrix', 5, 0, 'play', 5)",
+    )
+    .execute(&source)
+    .await
+    .unwrap();
+    for scope in ["APP_DATA", "BRAIN"] {
+        let export = export_backup(&source, scope).await.unwrap();
+        assert!(!export.collections.contains_key(TITLES_TRACKER_ENTRY));
+    }
+    assert!(
+        Collection::ALL
+            .iter()
+            .all(|c| c.key() != TITLES_TRACKER_ENTRY)
+    );
+
+    let target = memory_pool().await;
+    let names = restore_through_a_zip(&source, &target).await;
+    assert!(names.iter().any(|name| name == "titles_tracker.json"));
+    let title: (String, i64, String) =
+        sqlx::query_as("SELECT status, rating, notes FROM title_library WHERE id = 'title:m603'")
+            .fetch_one(&target)
+            .await
+            .unwrap();
+    assert_eq!(title, ("completed".into(), 9, "The lobby".into()));
+    let lines: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM title_diary")
+        .fetch_one(&target)
+        .await
+        .unwrap();
+    assert_eq!(lines, 1);
+    // Restoring the same file again adds no second line.
+    restore_through_a_zip(&source, &target).await;
+    let lines: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM title_diary")
+        .fetch_one(&target)
+        .await
+        .unwrap();
+    assert_eq!(lines, 1);
 }

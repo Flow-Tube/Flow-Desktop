@@ -21,6 +21,7 @@ import { BarSwipeReveal } from "./BarSwipeReveal";
 import { FullLayer } from "./FullLayer";
 import { MiniBar, MiniChrome, useMiniPlayer } from "./MiniLayer";
 import { useMusicDockKeyboard } from "../../../lib/useMusicDockKeyboard";
+import { useReserveBottomSpace } from "../../../lib/bottomChrome";
 
 const ENTER = { type: "spring", stiffness: 420, damping: 38, mass: 0.9 } as const;
 const REST_SHADOW = "0 8px 24px rgb(0 0 0 / 0.35)";
@@ -61,6 +62,7 @@ export function MusicPlayerSheet() {
   const visible = mini.visible || full.shown;
   useMusicDockKeyboard(mini.visible && !full.open);
   const anchorRef = useRef<HTMLDivElement | null>(null);
+  useReserveBottomSpace(anchorRef, mini.visible);
   const restRadius = mini.visible ? mini.restRadius : 0;
 
   // The card's box each frame, from the resting box measured at the start of a move.

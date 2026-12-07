@@ -4,9 +4,41 @@
 
 export type StorageScope = "profile" | "device";
 
+/**
+ * Every key kept for the whole install rather than for one profile. Device keys are bare in
+ * every profile, so a reset of Default can only tell them from its own keys by this list; the
+ * "device" scope takes no other key.
+ */
+export const DEVICE_STORAGE_KEYS = [
+  "dash_measured_speed_kbps",
+  "video_decode_failures",
+  "flow_graphics_notice_seen",
+  "flow_animated_artwork_v2",
+  "flow_animated_artwork",
+  "flow.titles.bandwidthBps",
+  "flow_switching_to",
+  "flow_app_language",
+  "flow_reset_done",
+] as const;
+export type DeviceStorageKey = (typeof DEVICE_STORAGE_KEYS)[number];
+
 interface ActiveProfileInfo {
   id: string;
   isDefault: boolean;
+  /** Set on the first start after this profile was reset. */
+  resetToken?: string;
+  /** "app" when the reset covered the whole install, with only Default left. */
+  resetScope?: "profile" | "app";
+}
+
+interface ScopedStorage {
+  getItem(key: string, scope?: "profile"): string | null;
+  getItem(key: DeviceStorageKey, scope: "device"): string | null;
+  setItem(key: string, value: string, scope?: "profile"): void;
+  setItem(key: DeviceStorageKey, value: string, scope: "device"): void;
+  removeItem(key: string, scope?: "profile"): void;
+  removeItem(key: DeviceStorageKey, scope: "device"): void;
+  keys(): string[];
 }
 
 declare global {
@@ -30,7 +62,7 @@ export function storageKey(key: string, scope: StorageScope = "profile"): string
 }
 
 // Same throwing behaviour as localStorage, so callers keep their own error handling.
-export const profileStorage = {
+export const profileStorage: ScopedStorage = {
   getItem(key: string, scope?: StorageScope): string | null {
     return window.localStorage.getItem(storageKey(key, scope));
   },
@@ -71,6 +103,24 @@ export function removeProfileKeys(profileId: string): void {
   for (const key of Object.keys(window.localStorage)) {
     if (key.startsWith(prefix)) window.localStorage.removeItem(key);
   }
+}
+
+/** Drops every key of the active profile, keeping the device keys and the other profiles'. */
+export function clearActiveProfileKeys(): void {
+  const profile = activeProfile();
+  if (!profile.isDefault) {
+    removeProfileKeys(profile.id);
+    return;
+  }
+  const device = new Set<string>(DEVICE_STORAGE_KEYS);
+  for (const key of profileStorage.keys()) {
+    if (!device.has(key)) window.localStorage.removeItem(key);
+  }
+}
+
+/** Drops every key, device keys included: an app reset leaves nobody to keep them for. */
+export function clearAllKeys(): void {
+  window.localStorage.clear();
 }
 
 // Session storage dies with the process, so a profile switch (a restart) clears it anyway.

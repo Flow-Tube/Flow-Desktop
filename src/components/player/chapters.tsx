@@ -213,29 +213,29 @@ export const Chapters: React.FC<ChaptersProps> = ({
   };
 
   return (
-    <div className="flex h-full w-full flex-col bg-surface border border-chrome-white/15 rounded-xl text-chrome-white shadow-2xl relative overflow-hidden">
+    <div className="flex h-full w-full flex-col bg-surface border border-outline-soft rounded-xl text-chrome-neutral-100 shadow-2xl relative overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-chrome-white/5 px-4 py-3.5 shrink-0">
+      <div className="flex items-center justify-between border-b border-outline-soft px-4 py-3.5 shrink-0">
         <h2 className="text-base font-bold tracking-tight text-chrome-zinc-100 flex items-center gap-2">
           In this video
         </h2>
         <button
           type="button"
           onClick={onClose}
-          className="grid h-8 w-8 place-items-center rounded-full text-chrome-zinc-400 hover:bg-chrome-white/10 hover:text-chrome-white transition-colors cursor-pointer"
+          className="grid h-8 w-8 place-items-center rounded-full text-chrome-zinc-400 hover:bg-surface-container-high hover:text-chrome-neutral-100 transition-colors cursor-pointer"
         >
           <X size={18} />
         </button>
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-chrome-white/5 px-4 gap-4 shrink-0 bg-background/20">
+      <div className="flex border-b border-outline-soft px-4 gap-4 shrink-0 bg-background/20">
         <button
           type="button"
           onClick={() => chapters.length > 0 && setActiveTab("chapters")}
           className={`py-2.5 px-1 border-b-2 text-sm font-bold transition-all cursor-pointer ${
             activeTab === "chapters"
-              ? "border-chrome-white text-chrome-white"
+              ? "border-primary text-chrome-neutral-100"
               : chapters.length > 0
               ? "border-transparent text-chrome-zinc-400 hover:text-chrome-zinc-200"
               : "border-transparent text-chrome-zinc-600 cursor-not-allowed"
@@ -248,7 +248,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
           onClick={() => captions && captions.length > 0 && setActiveTab("transcript")}
           className={`py-2.5 px-1 border-b-2 text-sm font-bold transition-all cursor-pointer ${
             activeTab === "transcript"
-              ? "border-chrome-white text-chrome-white"
+              ? "border-primary text-chrome-neutral-100"
               : captions && captions.length > 0
               ? "border-transparent text-chrome-zinc-400 hover:text-chrome-zinc-200"
               : "border-transparent text-chrome-zinc-600 cursor-not-allowed"
@@ -262,7 +262,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
       <div className="relative flex-1 min-h-0 flex flex-col">
         {/* Transcript Language Selector */}
         {activeTab === "transcript" && captions && captions.length > 1 && (
-          <div className="px-4 py-2 border-b border-chrome-white/5 bg-chrome-white/5 flex items-center justify-between shrink-0">
+          <div className="px-4 py-2 border-b border-outline-soft bg-surface-container-low flex items-center justify-between shrink-0">
             <span className="text-xs font-semibold text-chrome-zinc-400">{getString('player_language')}</span>
             <Select
               value={selectedCaptionId}
@@ -278,7 +278,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
         )}
 
         {activeTab === "transcript" && transcriptCues.length > 0 && (
-          <div className="relative border-b border-chrome-white/5 px-4 py-2 shrink-0">
+          <div className="relative border-b border-outline-soft px-4 py-2 shrink-0">
             <Search size={14} className="pointer-events-none absolute start-6 top-1/2 -translate-y-1/2 text-chrome-zinc-500" />
             <TextInput
               value={transcriptQuery}
@@ -312,12 +312,12 @@ export const Chapters: React.FC<ChaptersProps> = ({
                     onClick={() => seekTo(chapter.startSeconds)}
                     className={`group flex items-center gap-3.5 p-2 rounded-lg cursor-pointer transition-all duration-200 ${
                       isActive
-                        ? "bg-chrome-white/10 border border-chrome-white/10 shadow-lg"
-                        : "hover:bg-chrome-white/5 border border-transparent"
+                        ? "bg-surface-container-high border border-transparent"
+                        : "hover:bg-surface-container border border-transparent"
                     }`}
                   >
                     {/* Thumbnail card */}
-                    <div className="relative w-28 aspect-video rounded-md overflow-hidden bg-chrome-zinc-900 border border-chrome-white/5 shadow shrink-0">
+                    <div className="relative w-28 aspect-video rounded-md overflow-hidden bg-chrome-zinc-900 border border-outline-soft shadow shrink-0">
                       {thumbnail ? (
                         <img
                           src={toSrc(thumbnail)}
@@ -361,7 +361,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
                         type="button"
                         title={getString('player_loop_chapter')}
                         onClick={(e) => handleLoop(e, chapter)}
-                        className="grid h-8 w-8 place-items-center rounded-full text-chrome-white/80 hover:bg-chrome-white/10 hover:text-chrome-white transition-colors cursor-pointer"
+                        className="grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 hover:bg-surface-container-highest hover:text-chrome-neutral-100 transition-colors cursor-pointer"
                       >
                         <Repeat size={20} />
                       </button>
@@ -369,7 +369,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
                         type="button"
                         title={getString('player_share_chapter_link')}
                         onClick={(e) => handleShare(e, chapter)}
-                        className="grid h-8 w-8 place-items-center rounded-full text-chrome-white/80 hover:bg-chrome-white/10 hover:text-chrome-white transition-colors cursor-pointer"
+                        className="grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 hover:bg-surface-container-highest hover:text-chrome-neutral-100 transition-colors cursor-pointer"
                       >
                         <Share2 size={20} />
                       </button>
@@ -409,8 +409,8 @@ export const Chapters: React.FC<ChaptersProps> = ({
                     onClick={() => seekTo(cue.start)}
                     className={`flex items-start gap-3.5 p-2 rounded-lg cursor-pointer transition-all duration-200 ${
                       isCueActive
-                        ? "bg-chrome-white/10 border border-chrome-white/10 shadow-lg"
-                        : "hover:bg-chrome-white/5 border border-transparent"
+                        ? "bg-surface-container-high border border-transparent"
+                        : "hover:bg-surface-container border border-transparent"
                     }`}
                   >
                     <span className="text-xs font-mono font-bold text-chrome-red-500 shrink-0 mt-0.5 min-w-[45px] hover:underline">
@@ -432,9 +432,9 @@ export const Chapters: React.FC<ChaptersProps> = ({
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 shadow-xl rounded-full overflow-hidden">
           <button
             onClick={() => scrollActiveIntoView("smooth")}
-            className="flex items-center gap-1.5 px-4 py-2 bg-chrome-white hover:bg-chrome-zinc-100 text-chrome-black font-bold text-xs rounded-full transition-all duration-150 cursor-pointer shadow-lg active:scale-95 whitespace-nowrap"
+            className="flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-primary/90 text-on-primary font-bold text-xs rounded-full transition-all duration-150 cursor-pointer shadow-lg active:scale-95 whitespace-nowrap"
           >
-            <Repeat size={12} className="rotate-180 text-chrome-black" />
+            <Repeat size={12} className="rotate-180" />
             <span>{getString('player_sync_to_video_time')}</span>
           </button>
         </div>

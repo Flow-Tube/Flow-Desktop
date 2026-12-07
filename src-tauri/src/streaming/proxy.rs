@@ -7,6 +7,7 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tracing::{debug, error, info, warn};
 
+use super::fill_ahead::{self, FillAhead};
 use super::sabr::{SabrError, SabrSessionManager, SabrTrack};
 use super::swap::{LinkResolver, RefusedStreamSwapper, StreamLink};
 use crate::api::innertube::core::clients;
@@ -56,6 +57,7 @@ pub struct StreamingManager {
     image_port: u16,
     sabr: SabrSessionManager,
     swapper: Arc<RefusedStreamSwapper>,
+    fill_ahead: Arc<FillAhead>,
 }
 
 const MAX_CACHED_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
@@ -70,13 +72,13 @@ const IMAGE_UPSTREAM_TIMEOUT: std::time::Duration = std::time::Duration::from_se
 // HLS playlist can legitimately take longer than this on a congested link, and
 // failing it stops the live stream.
 #[cfg(not(test))]
-const MEDIA_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+pub(super) const MEDIA_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
 #[cfg(test)]
-const MEDIA_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(200);
+pub(super) const MEDIA_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(200);
 
 static IMAGE_FETCH_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(6);
 
-const CORS_HEADERS: &str = "Access-Control-Allow-Origin: *\r\n\
+pub(crate) const CORS_HEADERS: &str = "Access-Control-Allow-Origin: *\r\n\
 Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n\
 Access-Control-Allow-Headers: Range, Content-Type, Origin, Accept\r\n\
 Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges\r\n";
@@ -162,6 +164,7 @@ impl StreamingManager {
             image_port: listeners.images.local_addr().unwrap().port(),
             sabr: SabrSessionManager::new(),
             swapper: Arc::new(RefusedStreamSwapper::default()),
+            fill_ahead: Arc::default(),
         };
 
         (manager, listeners)
@@ -190,6 +193,18 @@ impl StreamingManager {
         user_agent: String,
     ) {
         self.register_remote_session(token, remote_url, content_type, user_agent, None);
+    }
+
+    /// A song's audio, which the proxy fetches ahead of the player in bounded ranges.
+    pub fn register_music_stream(
+        &self,
+        token: String,
+        remote_url: String,
+        content_type: String,
+        user_agent: String,
+    ) {
+        self.fill_ahead.allow(token.clone());
+        self.register_session(token, remote_url, content_type, user_agent);
     }
 
     /// A media link of `video_id`, which the proxy swaps for the same file from another client
@@ -280,6 +295,7 @@ impl StreamingManager {
             .map_or(0, |elapsed| elapsed.as_secs());
         let mut sessions = self.sessions.lock().unwrap();
         sessions.retain(|_, session| session.expires_at > now);
+        self.fill_ahead.prune(|token| sessions.contains_key(token));
         sessions.len()
     }
 
@@ -440,6 +456,42 @@ async fn write_options(socket: &mut TcpStream) -> std::io::Result<()> {
 // nothing, which HTTP/1.1 reads as keep-alive — leaves the client holding a
 // connection that is already gone, and GStreamer's HTTP source (WebKitGTK's
 // media stack) reacts to that mid-stream by stalling rather than reconnecting.
+/// TMDB artwork for the Movies & TV pages, fetched whole with no headers of the app's own.
+async fn relay_title_image(
+    socket: &mut TcpStream,
+    url: &str,
+    head_only: bool,
+) -> std::io::Result<()> {
+    const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
+    let response = crate::api::http::shared_client()
+        .get(url)
+        .timeout(IMAGE_UPSTREAM_TIMEOUT)
+        .send()
+        .await;
+    let Ok(response) = response.and_then(reqwest::Response::error_for_status) else {
+        return write_status_only(socket, 502, "Bad Gateway", "Image unavailable").await;
+    };
+    let content_type = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .filter(|value| value.starts_with("image/"))
+        .map_or_else(|| super::images::image_content_type(url), str::to_string);
+    match response.bytes().await {
+        Ok(body) if body.len() <= MAX_IMAGE_BYTES => {
+            write_full_body(
+                socket,
+                &content_type,
+                "public, max-age=604800",
+                &body,
+                head_only,
+            )
+            .await
+        }
+        _ => write_status_only(socket, 502, "Bad Gateway", "Image unavailable").await,
+    }
+}
+
 async fn write_full_body(
     socket: &mut TcpStream,
     content_type: &str,
@@ -631,6 +683,9 @@ async fn handle_connection(
             .query_pairs()
             .find_map(|(key, value)| (key == "u").then(|| value.into_owned()))
             .unwrap_or_default();
+        if let Some(target_url) = super::images::title_image_target(token, &url) {
+            return relay_title_image(&mut socket, &target_url, head_only).await;
+        }
         let Some(target_url) = super::images::image_route_target(token, &url) else {
             write_status_only(&mut socket, 403, "Forbidden", "Image URL not allowed").await?;
             return Ok(());
@@ -653,6 +708,26 @@ async fn handle_connection(
             &target_url,
             head.range.as_deref(),
             &path,
+            head_only,
+        )
+        .await;
+    }
+
+    // Movies & TV streams: their own sessions and handler, never `relay_remote` (host-changes Y13).
+    #[cfg(feature = "media-ext")]
+    if let Some(token) = path.strip_prefix("/mext/") {
+        let query = |name: &str| {
+            request_url
+                .query_pairs()
+                .find_map(|(key, value)| (key == name).then(|| value.into_owned()))
+        };
+        let (target, part) = (query("url"), query("part"));
+        return crate::media_ext::playback::relay::serve(
+            &mut socket,
+            token,
+            target.as_deref(),
+            part.as_deref(),
+            head.range.as_deref(),
             head_only,
         )
         .await;
@@ -707,10 +782,33 @@ async fn handle_connection(
         .await;
     }
 
+    let fill_ahead =
+        target_url_override.is_none() && !head_only && manager.fill_ahead.allows(&token);
     let target_url = target_url_override.unwrap_or_else(|| match &session.kind {
         StreamSessionKind::Remote { remote_url } => remote_url.clone(),
         StreamSessionKind::Inline { .. } | StreamSessionKind::Local { .. } => String::new(),
     });
+
+    if fill_ahead {
+        let upstream = || fill_ahead::Upstream {
+            client: client.clone(),
+            url: target_url.clone(),
+            user_agent: user_agent_for_media_url(&target_url, &session.user_agent),
+        };
+        let range = head.range.as_deref();
+        if fill_ahead::serve(
+            &manager.fill_ahead,
+            &mut socket,
+            &token,
+            upstream,
+            range,
+            &session.content_type,
+        )
+        .await?
+        {
+            return Ok(());
+        }
+    }
 
     relay_remote(
         &mut socket,
@@ -753,7 +851,7 @@ fn valid_resume_range(
 }
 
 // Parse a `bytes=START-END` style range spec into (start, end_inclusive).
-fn parse_range_spec(range: Option<&str>) -> (u64, Option<u64>) {
+pub(super) fn parse_range_spec(range: Option<&str>) -> (u64, Option<u64>) {
     let Some(range) = range else {
         return (0, None);
     };

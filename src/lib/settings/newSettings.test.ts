@@ -24,4 +24,9 @@ describe("new settings", () => {
   it("forgets a setting that left the index", () => {
     expect(recordKnownSettings({ gone: 5, a: 0 }, ["a"], 100)).toEqual({ a: 0 });
   });
+
+  it("doesn't call the Extensions page's older rows new now that search finds them", () => {
+    const seen = recordKnownSettings({ a: 0 }, ["a", "extensions_de_arrow", "extensions_de_arrow_thumbnails_only"], 100);
+    expect(seen).toEqual({ a: 0, extensions_de_arrow: 0, extensions_de_arrow_thumbnails_only: 100 });
+  });
 });

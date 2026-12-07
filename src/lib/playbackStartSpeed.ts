@@ -40,7 +40,8 @@ export function startSpeedOverride(input: {
 
 /**
  * Sets the speed each new source starts at. The channel and category can arrive after playback has
- * started, so a later override still applies, unless the viewer has already picked a speed. The
+ * started, so a later override still applies, unless the viewer has already picked a speed or the
+ * video came from another window at its own speed. The
  * returned function records a speed picked on the player.
  */
 export function usePlaybackStartSpeed(
@@ -58,19 +59,18 @@ export function usePlaybackStartSpeed(
   const channelSpeed = perChannel && channelId ? parseChannelSpeeds(speedsRaw)[channelId] ?? null : null;
   const override = startSpeedOverride({ channelSpeed, isMusic, musicAtNormalSpeed });
 
-  const appliedRef = useRef<{ identity: string; defaultRate: PlaybackRate; hadOverride: boolean; picked: boolean } | null>(null);
+  const appliedRef = useRef<{ identity: string; hadOverride: boolean; picked: boolean } | null>(null);
   useEffect(() => {
     if (!mediaIdentity) return;
     const applied = appliedRef.current;
     if (applied?.identity !== mediaIdentity) {
-      appliedRef.current = { identity: mediaIdentity, defaultRate, hadOverride: override !== null, picked: false };
-      setPlaybackRate(override ?? defaultRate);
-    } else if (!applied.picked && !applied.hadOverride && override !== null) {
+      // A video handed over from another window keeps the speed it was playing at, like a pick.
+      const carried = usePlayerStore.getState().consumeCarriedPlaybackRate();
+      appliedRef.current = { identity: mediaIdentity, hadOverride: override !== null, picked: carried !== null };
+      setPlaybackRate(carried ?? override ?? defaultRate);
+    } else if (override !== null && !applied.hadOverride && !applied.picked) {
       applied.hadOverride = true;
       setPlaybackRate(override);
-    } else if (!applied.picked && !applied.hadOverride && applied.defaultRate !== defaultRate) {
-      applied.defaultRate = defaultRate;
-      setPlaybackRate(defaultRate);
     }
   }, [defaultRate, mediaIdentity, override, setPlaybackRate]);
 

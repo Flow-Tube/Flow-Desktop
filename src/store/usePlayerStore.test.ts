@@ -200,13 +200,38 @@ describe("pop-out mini player handoff", () => {
     expect(usePlayerStore.getState().isHandoffSilent).toBe(false);
   });
 
+  it("carries the speed once, and only for the video it came with", () => {
+    usePlayerStore.getState().setQueue([video("fast")], 0);
+    usePlayerStore.getState().setPipHandoff("fast", 30, true, 2);
+
+    expect(usePlayerStore.getState().consumeCarriedPlaybackRate()).toBe(2);
+    expect(usePlayerStore.getState().consumeCarriedPlaybackRate()).toBeNull();
+
+    usePlayerStore.getState().setPipHandoff("other", 30, true, 2);
+    expect(usePlayerStore.getState().consumeCarriedPlaybackRate()).toBeNull();
+  });
+
+  it("keeps a carried speed inside the player's range, and carries none without one", () => {
+    usePlayerStore.getState().setQueue([video("range")], 0);
+    usePlayerStore.getState().setPipHandoff("range", 0, true, 9);
+    expect(usePlayerStore.getState().consumeCarriedPlaybackRate()).toBe(4);
+
+    usePlayerStore.getState().setPipHandoff("range", 0, true, 2);
+    usePlayerStore.getState().setPipHandoff("range", 0, true);
+    expect(usePlayerStore.getState().consumeCarriedPlaybackRate()).toBeNull();
+
+    usePlayerStore.getState().setPipHandoff("range", 0, true, Number.NaN);
+    expect(usePlayerStore.getState().consumeCarriedPlaybackRate()).toBeNull();
+  });
+
   it("clears the pending handoff when playback is dismissed", () => {
     usePlayerStore.getState().setQueue([video("dismissed")], 0);
-    usePlayerStore.getState().setPipHandoff("dismissed", 90, true);
+    usePlayerStore.getState().setPipHandoff("dismissed", 90, true, 1.5);
 
     usePlayerStore.getState().dismissVideoPlayer();
 
     expect(usePlayerStore.getState().pipHandoff).toBeNull();
+    expect(usePlayerStore.getState().carriedPlaybackRate).toBeNull();
     expect(usePlayerStore.getState().videoPlayerMode).toBe("watch");
   });
 });
@@ -448,6 +473,70 @@ describe("restore queue item", () => {
 
     usePlayerStore.getState().restoreQueueItem(video("b"), 0);
     expect(ids()).toEqual(["a", "b"]);
+  });
+});
+
+describe("detach from playlist", () => {
+  const ids = () => usePlayerStore.getState().queue.map((item) => item.id);
+  const context = { id: "pl", title: "Mine", editable: true, reorderable: true };
+
+  it("keeps the playing video until playback moves on, then drops it", () => {
+    usePlayerStore.getState().setQueue([video("a"), video("b"), video("c")], 1, context);
+    usePlayerStore.getState().detachFromPlaylist("b");
+    expect(ids()).toEqual(["a", "b", "c"]);
+    expect(usePlayerStore.getState().currentVideo?.id).toBe("b");
+    expect(usePlayerStore.getState().leavingQueueId).toBe("b");
+
+    usePlayerStore.getState().playNext();
+    expect(ids()).toEqual(["a", "c"]);
+    expect(usePlayerStore.getState().currentIndex).toBe(1);
+    expect(usePlayerStore.getState().currentVideo?.id).toBe("c");
+    expect(usePlayerStore.getState().leavingQueueId).toBeNull();
+  });
+
+  it("lands on the right video when playback moves back past it", () => {
+    usePlayerStore.getState().setQueue([video("a"), video("b"), video("c")], 1, context);
+    usePlayerStore.getState().detachFromPlaylist("b");
+    usePlayerStore.getState().playPrevious();
+    expect(ids()).toEqual(["a", "c"]);
+    expect(usePlayerStore.getState().currentVideo?.id).toBe("a");
+    expect(usePlayerStore.getState().currentIndex).toBe(0);
+  });
+
+  it("drops it from the order shuffle restores, and wraps on repeat all", () => {
+    usePlayerStore.getState().setQueue([video("a"), video("b"), video("c")], 2, context);
+    usePlayerStore.getState().toggleShuffle();
+    usePlayerStore.getState().setRepeatMode("all");
+    const current = usePlayerStore.getState().currentVideo!.id;
+    usePlayerStore.getState().detachFromPlaylist(current);
+    usePlayerStore.getState().playQueueItem(0);
+    expect(ids()).not.toContain(current);
+    expect(usePlayerStore.getState().unshuffledQueue?.map((item) => item.id)).not.toContain(current);
+    expect(usePlayerStore.getState().currentVideo?.id).toBe(ids()[0]);
+  });
+
+  it("stays when the same video is played again, and Undo keeps it", () => {
+    usePlayerStore.getState().setQueue([video("a"), video("b")], 0, context);
+    usePlayerStore.getState().detachFromPlaylist("a");
+    usePlayerStore.getState().playQueueItem(0);
+    expect(usePlayerStore.getState().leavingQueueId).toBe("a");
+
+    usePlayerStore.getState().restoreQueueItem(video("a"), 0);
+    expect(usePlayerStore.getState().leavingQueueId).toBeNull();
+    usePlayerStore.getState().playNext();
+    expect(ids()).toEqual(["a", "b"]);
+  });
+
+  it("takes an upcoming video out of the queue at once, and a new queue forgets the leaving one", () => {
+    usePlayerStore.getState().setQueue([video("a"), video("b"), video("c")], 0, context);
+    usePlayerStore.getState().detachFromPlaylist("c");
+    expect(ids()).toEqual(["a", "b"]);
+
+    usePlayerStore.getState().detachFromPlaylist("a");
+    usePlayerStore.getState().setQueue([video("x"), video("a")], 0);
+    expect(usePlayerStore.getState().leavingQueueId).toBeNull();
+    usePlayerStore.getState().playNext();
+    expect(ids()).toEqual(["x", "a"]);
   });
 });
 

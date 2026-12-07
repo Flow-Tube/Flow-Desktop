@@ -141,7 +141,14 @@ let awaitingFirstPlay = false;
 let unplayableSkips = 0;
 
 // When the current load began, for the start-up timing in the diagnostics log.
-let loadStartedAt: { videoId: string; at: number; resolvedAt?: number; hidden: boolean } | null = null;
+let loadStartedAt: {
+  videoId: string;
+  at: number;
+  resolvedAt?: number;
+  hidden: boolean;
+  /** The stream picked, so a slow start can be told apart by format (AAC plays as HLS, #806). */
+  stream?: Pick<MusicStreamInfo, "itag" | "mimeType" | "usedClient">;
+} | null = null;
 
 // A stall with no bytes arriving for this long is treated as a dead connection
 // and recovered; a slow one that is still receiving is left to finish.
@@ -615,7 +622,10 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
       if (get().loadingStreamId !== videoId) return;
 
       set({ loudnessDb: info.loudnessDb, loadingStreamId: null });
-      if (loadStartedAt?.videoId === videoId) loadStartedAt.resolvedAt = performance.now();
+      if (loadStartedAt?.videoId === videoId) {
+        loadStartedAt.resolvedAt = performance.now();
+        loadStartedAt.stream = { itag: info.itag, mimeType: info.mimeType, usedClient: info.usedClient };
+      }
       musicAudioEngine.setLoudness(info.loudnessDb, get().normalizationEnabled);
       await musicAudioEngine.load(info.audioUrl, info.mimeType, listedSeconds(info, track));
       musicAudioEngine.seekWhenReady(resumeAt);
@@ -1010,7 +1020,15 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
     set({ progress: seconds, duration: nextDuration });
   },
 
-  _reflectPlaying: (isPlaying) => set({ isPlaying }),
+  _reflectPlaying: (isPlaying) => {
+    // WebKit can start an element the user paused on its own, such as when the system wakes (#890).
+    if (isPlaying && userPaused) {
+      recordPlayerEvent("music started by itself while paused, paused again");
+      musicAudioEngine.pause();
+      return;
+    }
+    set({ isPlaying });
+  },
 
   _setBuffering: (isBuffering) => {
     stopStallWatch();
@@ -1050,6 +1068,9 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
         bufferMs,
         hidden,
         audioContext,
+        itag: started.stream?.itag ?? null,
+        mimeType: started.stream?.mimeType ?? null,
+        client: started.stream?.usedClient ?? null,
       });
     }
     set({ isBuffering });

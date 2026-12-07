@@ -5,7 +5,11 @@ import { SearchSuggestionsPanel, suggestionOptionId } from '../search/SearchSugg
 import { resolveChannelId } from '../../lib/api/youtube';
 import { clearSearchHistoryAfterAsking } from '../../lib/clearSearchHistory';
 import { getString } from '../../lib/i18n/index';
-import { buildSuggestionColumns, isUnsupportedLink, type SuggestionRow } from '../../lib/searchSuggestions';
+import { buildSuggestionColumns, isUnsupportedLink, titleSideRows, type SuggestionRow } from '../../lib/searchSuggestions';
+import { personPath, titlePath } from '../../lib/titles/paths';
+import { isTitlesSearchPlace } from '../../lib/titles/searchScope';
+import { useTitleSuggestions } from '../../lib/titles/useTitleSearch';
+import { useTitlesEnabled } from '../../lib/titles/useTitlesEnabled';
 import { useAiListMatcher } from '../../lib/aiList/useAiList';
 import { withoutAiMusic } from '../../lib/aiList/music';
 import { SETTINGS } from '../../lib/settings/schema';
@@ -17,7 +21,7 @@ import { useAppSettingsStore } from '../../store/useAppSettingsStore';
 import { useMusicHiddenFilter } from '../../store/useMusicActionsStore';
 import { useMusicPlayerStore } from '../../store/useMusicPlayerStore';
 import { useMusicEnabled } from '../../lib/useMusicContent';
-import { useSearchHistoryStore, useVisibleSearchHistory } from '../../store/useSearchHistoryStore';
+import { useSearchHistoryStore, useTitleSearchHistoryStore, useVisibleSearchHistory } from '../../store/useSearchHistoryStore';
 import { useSearchShortcutCaption } from '../../lib/shortcuts/useSearchShortcutCaption';
 import { useSettingsSearchStore } from '../../store/useSettingsSearchStore';
 import type { SearchFilterState } from '../../lib/searchFilterState';
@@ -35,11 +39,18 @@ export function TopbarSearch() {
   const clearSettingsQuery = useSettingsSearchStore((s) => s.clearQuery);
 
   const region = useAppSettingsStore((s) => s.values[SETTINGS.TRENDING_REGION]);
-  const history = useVisibleSearchHistory();
+  const titlesScope = useTitlesEnabled() && !isSettingsPage && isTitlesSearchPlace(location.pathname, location.search);
+  // Each scope keeps and shows only its own searches.
+  const history = useVisibleSearchHistory(titlesScope);
+  const historyStore = titlesScope ? useTitleSearchHistoryStore : useSearchHistoryStore;
   const suggestionsEnabled = useAppSettingsStore((s) => s.values[SETTINGS.SEARCH_SUGGESTIONS_ENABLED] !== 'false');
-  const recordSearch = useSearchHistoryStore((s) => s.record);
+  const recordYoutubeSearch = useSearchHistoryStore((s) => s.record);
+  const recordTitleSearch = useTitleSearchHistoryStore((s) => s.record);
+  const recordSearch = titlesScope ? recordTitleSearch : recordYoutubeSearch;
   const runSearch = useRunSearch();
-  const removeSearch = useSearchHistoryStore((s) => s.remove);
+  const removeYoutubeSearch = useSearchHistoryStore((s) => s.remove);
+  const removeTitleSearch = useTitleSearchHistoryStore((s) => s.remove);
+  const removeSearch = titlesScope ? removeTitleSearch : removeYoutubeSearch;
   const playQueue = useMusicPlayerStore((s) => s.playQueue);
   const isHiddenSong = useMusicHiddenFilter();
   const ai = useAiListMatcher();
@@ -53,24 +64,26 @@ export function TopbarSearch() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const musicEnabled = useMusicEnabled();
+  // In the Movies & TV scope nothing typed goes to YouTube, and outside it nothing goes to TMDB.
   const { suggestions, musicItems } = useSearchSuggestions(
-    isSettingsPage ? '' : text,
+    isSettingsPage || titlesScope ? '' : text,
     region,
     suggestionsEnabled,
     musicEnabled,
   );
-  const columns = useMemo(
-    () =>
-      buildSuggestionColumns({
-        query: isSettingsPage ? '' : text,
-        history,
-        suggestions,
-        musicItems: withoutAiMusic(musicItems, ai),
-        isHiddenSong,
-        allHistory,
-      }),
-    [isSettingsPage, text, history, suggestions, musicItems, isHiddenSong, ai, allHistory],
-  );
+  const titleSuggestions = useTitleSuggestions(text, titlesScope);
+  const columns = useMemo(() => {
+    const built = buildSuggestionColumns({
+      query: isSettingsPage ? '' : text,
+      history,
+      suggestions,
+      musicItems: withoutAiMusic(musicItems, ai),
+      isHiddenSong,
+      allHistory,
+    });
+    if (!titlesScope || !text.trim()) return built;
+    return { main: built.main, side: titleSideRows(titleSuggestions.titles, titleSuggestions.people) };
+  }, [isSettingsPage, text, history, suggestions, musicItems, isHiddenSong, ai, allHistory, titlesScope, titleSuggestions]);
   const rows = useMemo(() => [...columns.main, ...columns.side], [columns]);
   const panelVisible = !isSettingsPage && open && (rows.length > 0 || isUnsupportedLink(text));
   const currentValue = isSettingsPage ? settingsQuery : text;
@@ -111,11 +124,11 @@ export function TopbarSearch() {
   const runTextSearch = (query: string, searchFilters?: SearchFilterState) => {
     setText(query);
     close();
-    runSearch(query, searchFilters);
+    runSearch(query, searchFilters, titlesScope ? 'titles' : undefined);
   };
 
   const pick = (row: SuggestionRow) => {
-    if (row.kind === 'history') return runTextSearch(row.query, useSearchHistoryStore.getState().filtersOf(row.query));
+    if (row.kind === 'history') return runTextSearch(row.query, titlesScope ? undefined : historyStore.getState().filtersOf(row.query));
     if (row.kind === 'query') return runTextSearch(row.text);
     if (row.kind === 'more') {
       setAllHistory(true);
@@ -124,6 +137,8 @@ export function TopbarSearch() {
     if (row.kind === 'link') return void openLink(row.parsed, text.trim());
     recordSearch(text);
     close();
+    if (row.kind === 'title') return navigate(titlePath(row.title.kind, row.title.tmdb));
+    if (row.kind === 'person') return navigate(personPath(row.person.id));
     const item = row.item;
     switch (item.type) {
       case 'song':
@@ -274,7 +289,7 @@ export function TopbarSearch() {
         <input
           ref={inputRef}
           type="text"
-          placeholder={getString(isSettingsPage ? 'settings_search_placeholder' : 'search_placeholder')}
+          placeholder={getString(isSettingsPage ? 'settings_search_placeholder' : titlesScope ? 'titles_search_placeholder' : 'search_placeholder')}
           value={currentValue}
           {...(isSettingsPage
             ? { 'aria-label': getString('settings_search_placeholder') }
@@ -296,6 +311,11 @@ export function TopbarSearch() {
           onChange={(event) => onInputChange(event.target.value)}
           className="h-10 min-w-0 flex-1 bg-transparent text-sm text-chrome-neutral-100 outline-none placeholder:text-chrome-neutral-500"
         />
+        {titlesScope ? (
+          <span className="hidden shrink-0 rounded-full bg-surface-container-highest px-2.5 py-0.5 text-[11px] font-medium text-chrome-neutral-300 sm:block">
+            {getString('titles_search_scope')}
+          </span>
+        ) : null}
         {currentValue ? (
           <button
             type="button"
@@ -323,7 +343,7 @@ export function TopbarSearch() {
           onPick={pick}
           onFill={fill}
           onRemoveHistory={removeSearch}
-          onClearHistory={() => void clearSearchHistoryAfterAsking()}
+          onClearHistory={() => void clearSearchHistoryAfterAsking(titlesScope ? 'titles' : 'youtube')}
           unsupportedLink={isUnsupportedLink(text)}
         />
       ) : null}

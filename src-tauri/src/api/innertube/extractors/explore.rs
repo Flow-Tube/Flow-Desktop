@@ -1,7 +1,8 @@
 //! Explore, rebuilt on the destinations that still answer anonymously (Flow for
 //! Android's `ExploreDestination`). `FEtrending` and `FEexplore` answer 400 on
 //! every client since 2026-09-18, and charts.youtube.com 429 since 2026-10-08,
-//! so there is no anonymous "Trending" or "Movies" left. Only the browse ids live
+//! so there is no anonymous "Trending" or "Movies" left. Music reads the music
+//! channel's page, which answers again, below the region's chart. Only the browse ids live
 //! here: every shelf and tab token is read back out of the page that carries it,
 //! so a token rotation cannot strand a destination.
 
@@ -9,24 +10,28 @@ use serde_json::{Value, json};
 
 use crate::api::innertube::InnertubeClient;
 use crate::api::innertube::core::clients;
+use crate::api::innertube::core::utils::short_video_summary_from_item;
 use crate::api::innertube::json::continuation::{continuation_item_lists, last_continuation_token};
 use crate::api::innertube::json::text::text_of;
+use crate::api::innertube::json::thumbnail::{largest_url, normalize_youtube_image_url};
 use crate::api::innertube::renderers::lockup::{lockup_item, related_to_video};
 use crate::api::innertube::renderers::video::video_from_item;
 use crate::errors::{AppError, AppResult};
-use crate::models::explore::{ExploreGrid, ExplorePage, ExploreShelf, ExploreTab, ExploreTarget};
+use crate::models::channel::PlaylistSummary;
+use crate::models::explore::{
+    ExploreGame, ExploreGrid, ExplorePage, ExploreShelf, ExploreTab, ExploreTarget,
+};
 use crate::models::music::YTItem;
 use crate::models::video::VideoSummary;
 
 const TRENDING_PLAYLIST_PREFIX: &str = "OLAK5uy_";
 
-/// A destination's browse id, and the params of the one page that is not
-/// reachable from a response: Gaming lands on a game carousel, so its Trending
-/// tab is asked for directly.
+/// A destination's browse id, and its params when it has any.
 fn destination(id: &str) -> Option<(&'static str, Option<&'static str>)> {
     Some(match id {
         "live" => ("UC4R8DWoMoI7CAwX8_LjQHig", None),
-        "gaming" => ("UCOpNcN46UbXVtpKMrmU4Abg", Some("Egh0cmVuZGluZw%3D%3D")),
+        "gaming" => ("UCOpNcN46UbXVtpKMrmU4Abg", None),
+        "music" => ("UC-9-kyTW8ZkZNDHQJ6FgpwQ", None),
         "news" => ("FEnews_destination", None),
         "sports" => ("UCEgdi0XIXXZ-qJOFPf4JSKw", None),
         "learning" => ("UCtFRv9O2AHqOZjjynzrv-xg", None),
@@ -73,15 +78,30 @@ fn selected_container(page: &Value) -> Option<&Value> {
         .or_else(|| content.get("sectionListRenderer"))
 }
 
+fn lockup_of(item: &Value) -> Option<crate::models::video::RelatedContentItem> {
+    lockup_item(
+        item.get("richItemRenderer")
+            .map_or(item, |rich| &rich["content"])
+            .get("lockupViewModel")?,
+    )
+}
+
 fn video_of(item: &Value) -> Option<VideoSummary> {
     video_from_item(item).or_else(|| {
-        let lockup = item
-            .get("richItemRenderer")
-            .map_or(item, |rich| &rich["content"])
-            .get("lockupViewModel")?;
-        lockup_item(lockup)
+        lockup_of(item)
             .filter(|lockup| lockup.item_type == "video")
             .map(related_to_video)
+    })
+}
+
+/// A playlist or mix card.
+fn playlist_of(item: &Value) -> Option<PlaylistSummary> {
+    let lockup = lockup_of(item).filter(|lockup| lockup.item_type != "video")?;
+    Some(PlaylistSummary {
+        id: lockup.playlist_id?,
+        title: lockup.title,
+        thumbnail_url: lockup.thumbnail_url,
+        video_count_text: lockup.view_count_text,
     })
 }
 
@@ -96,13 +116,69 @@ fn shelf_of(shelf: &Value) -> Option<ExploreShelf> {
         .or_else(|| content["verticalListRenderer"]["items"].as_array())
         .or_else(|| content["expandedShelfContentsRenderer"]["items"].as_array())?;
     let videos: Vec<VideoSummary> = items.iter().filter_map(video_of).collect();
-    if videos.is_empty() {
+    let playlists: Vec<PlaylistSummary> = items.iter().filter_map(playlist_of).collect();
+    if videos.is_empty() && playlists.is_empty() {
         return None;
     }
     Some(ExploreShelf {
         title: text_of(&shelf["title"]).unwrap_or_default(),
         videos,
+        playlists,
+        shorts: Vec::new(),
+        games: Vec::new(),
         more: target_of(&shelf["endpoint"]),
+    })
+}
+
+fn game_of(card: &Value) -> Option<ExploreGame> {
+    let game = &card["gameCardRenderer"]["game"]["gameDetailsRenderer"];
+    Some(ExploreGame {
+        title: text_of(&game["title"])?,
+        box_art_url: largest_url(&game["boxArt"]["thumbnails"])
+            .map(|url| normalize_youtube_image_url(&url)),
+        channel_id: game["endpoint"]["browseEndpoint"]["browseId"]
+            .as_str()?
+            .to_string(),
+    })
+}
+
+/// A row of Gaming's landing page: video cards or game cards under a header,
+/// which links a video row to its full tab ("Trending videos").
+fn card_list_of(list: &Value) -> Option<ExploreShelf> {
+    let cards = list["cards"].as_array()?;
+    let videos: Vec<VideoSummary> = cards.iter().filter_map(video_of).collect();
+    let games: Vec<ExploreGame> = cards.iter().filter_map(game_of).collect();
+    if videos.is_empty() && games.is_empty() {
+        return None;
+    }
+    let header = &list["header"]["richListHeaderRenderer"];
+    // A games row links to a page of games, which "See all" has no grid for.
+    let more = (!videos.is_empty())
+        .then(|| target_of(&header["endpoint"]))
+        .flatten();
+    Some(ExploreShelf {
+        title: text_of(&header["title"]).unwrap_or_default(),
+        videos,
+        playlists: Vec::new(),
+        shorts: Vec::new(),
+        games,
+        more,
+    })
+}
+
+fn reel_shelf_of(shelf: &Value) -> Option<ExploreShelf> {
+    let shorts: Vec<_> = shelf["items"]
+        .as_array()?
+        .iter()
+        .filter_map(short_video_summary_from_item)
+        .collect();
+    (!shorts.is_empty()).then(|| ExploreShelf {
+        title: text_of(&shelf["title"]).unwrap_or_default(),
+        videos: Vec::new(),
+        playlists: Vec::new(),
+        shorts,
+        games: Vec::new(),
+        more: None,
     })
 }
 
@@ -119,6 +195,10 @@ fn collect_shelves(
             .or_else(|| item.get("shelfRenderer"))
         {
             shelves.extend(shelf_of(shelf));
+        } else if let Some(list) = item.get("horizontalCardListRenderer") {
+            shelves.extend(card_list_of(list));
+        } else if let Some(reels) = item.get("reelShelfRenderer") {
+            shelves.extend(reel_shelf_of(reels));
         } else if let Some(video) = video_of(item) {
             loose.push(video);
         }
@@ -146,6 +226,9 @@ pub fn parse_explore_page(page: &Value) -> ExplorePage {
             ExploreShelf {
                 title: title.clone().unwrap_or_default(),
                 videos: loose,
+                playlists: Vec::new(),
+                shorts: Vec::new(),
+                games: Vec::new(),
                 more: None,
             },
         );
@@ -193,6 +276,30 @@ pub fn parse_explore_grid(page: &Value) -> ExploreGrid {
     }
 }
 
+/// The Music destination: the region's ranked chart, then the Music page's
+/// shelves. Either one is enough; when both fail the chart's error is the one
+/// shown, so being rate limited still reads as such.
+fn with_chart_first(
+    page: AppResult<ExplorePage>,
+    chart: AppResult<ExplorePage>,
+) -> AppResult<ExplorePage> {
+    match (page, chart) {
+        (Ok(mut page), Ok(chart)) => {
+            page.shelves.splice(0..0, chart.shelves);
+            Ok(page)
+        }
+        (Ok(page), Err(error)) => {
+            tracing::warn!(%error, "Explore music chart failed; showing the Music page alone");
+            Ok(page)
+        }
+        (Err(error), Ok(chart)) => {
+            tracing::warn!(%error, "Explore Music page failed; showing the chart alone");
+            Ok(chart)
+        }
+        (Err(_), Err(error)) => Err(error),
+    }
+}
+
 impl InnertubeClient {
     /// A browse request in `region`, under the visitor identity every other
     /// request carries: a see-all grid's continuation is refused without it.
@@ -203,18 +310,26 @@ impl InnertubeClient {
             .await
     }
 
-    /// One of Explore's destinations: `live`, `gaming`, `news`, `sports`,
-    /// `learning`, `fashion`, or `music` (the region's trending music video chart).
+    /// One of Explore's destinations: `live`, `gaming`, `music`, `news`,
+    /// `sports`, `learning` or `fashion`.
     pub async fn get_explore_destination(
         &self,
         id: &str,
         region: Option<&str>,
     ) -> AppResult<ExplorePage> {
-        if id == "music" {
-            return self.music_video_chart(region).await;
-        }
         let (browse_id, params) = destination(id)
             .ok_or_else(|| AppError::Validation(format!("Unknown Explore destination {id}")))?;
+        if id == "music" {
+            let (page, chart) = tokio::join!(
+                self.get_explore_page(browse_id, params, region),
+                self.music_video_chart(region)
+            );
+            // The Music channel's only other tab is its posts, which Explore does not show.
+            return with_chart_first(page, chart).map(|page| ExplorePage {
+                tabs: Vec::new(),
+                ..page
+            });
+        }
         self.get_explore_page(browse_id, params, region).await
     }
 
@@ -302,6 +417,9 @@ impl InnertubeClient {
             shelves: vec![ExploreShelf {
                 title: chart.title.clone(),
                 videos,
+                playlists: Vec::new(),
+                shorts: Vec::new(),
+                games: Vec::new(),
                 more: None,
             }],
         })
@@ -352,6 +470,173 @@ mod tests {
         assert_eq!(parsed.tabs.len(), 2);
         assert!(parsed.tabs[0].selected);
         assert_eq!(parsed.tabs[1].target.params.as_deref(), Some("SPORTS"));
+    }
+
+    fn lockup(kind: &str, id: &str, command: &Value) -> Value {
+        json!({ "richItemRenderer": { "content": { "lockupViewModel": {
+            "contentType": kind,
+            "contentId": id,
+            "rendererContext": { "commandContext": { "onTap": { "innertubeCommand": command } } },
+            "metadata": { "lockupMetadataViewModel": { "title": { "content": id } } }
+        } } } })
+    }
+
+    fn rich_shelf(title: &str, contents: &[Value]) -> Value {
+        json!({ "richSectionRenderer": { "content": { "richShelfRenderer": {
+            "title": { "runs": [{ "text": title }] },
+            "contents": contents
+        } } } })
+    }
+
+    #[test]
+    fn shelves_of_mixes_and_playlists_are_kept() {
+        let page = json!({ "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
+            { "tabRenderer": { "selected": true, "content": { "richGridRenderer": { "contents": [
+                rich_shelf("Today's Biggest Hits", &[lockup(
+                    "LOCKUP_CONTENT_TYPE_STATION",
+                    "RDCLAK5uy_hits",
+                    &json!({ "watchPlaylistEndpoint": { "playlistId": "RDCLAK5uy_hits" } }),
+                )]),
+                rich_shelf("Top Charts", &[lockup(
+                    "LOCKUP_CONTENT_TYPE_PLAYLIST",
+                    "PLcharts",
+                    &json!({ "watchEndpoint": { "videoId": "fffffffffff", "playlistId": "PLcharts" } }),
+                )]),
+                rich_shelf("New This Week", &[lockup(
+                    "LOCKUP_CONTENT_TYPE_VIDEO",
+                    "ggggggggggg",
+                    &json!({ "watchEndpoint": { "videoId": "ggggggggggg" } }),
+                )]),
+            ] } } } }
+        ] } } });
+        let parsed = parse_explore_page(&page);
+        let titles: Vec<&str> = parsed
+            .shelves
+            .iter()
+            .map(|shelf| shelf.title.as_str())
+            .collect();
+        assert_eq!(
+            titles,
+            ["Today's Biggest Hits", "Top Charts", "New This Week"]
+        );
+        assert_eq!(parsed.shelves[0].playlists[0].id, "RDCLAK5uy_hits");
+        assert!(parsed.shelves[0].videos.is_empty());
+        assert_eq!(parsed.shelves[1].playlists[0].id, "PLcharts");
+        assert_eq!(parsed.shelves[2].videos[0].id, "ggggggggggg");
+        assert!(parsed.shelves[2].playlists.is_empty());
+    }
+
+    #[test]
+    fn gaming_reads_its_card_rows_shorts_and_games() {
+        let page = json!({ "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
+            { "tabRenderer": { "selected": true, "content": { "sectionListRenderer": { "contents": [
+                { "itemSectionRenderer": { "contents": [
+                    { "carouselItemRenderer": { "carouselItems": [] } },
+                    { "horizontalCardListRenderer": {
+                        "header": { "richListHeaderRenderer": {
+                            "title": { "runs": [{ "text": "Trending videos" }] },
+                            "endpoint": { "browseEndpoint": {
+                                "browseId": "UCOpNcN46UbXVtpKMrmU4Abg", "params": "TRENDING" } }
+                        } },
+                        "cards": [{ "videoCardRenderer": {
+                            "videoId": "hhhhhhhhhhh", "title": { "runs": [{ "text": "H" }] } } }]
+                    } },
+                    { "reelShelfRenderer": {
+                        "title": { "runs": [{ "text": "Featured Shorts" }] },
+                        "items": [{ "shortsLockupViewModel": {
+                            "entityId": "shorts-shelf-item-iiiiiiiiiii",
+                            "onTap": { "innertubeCommand": { "reelWatchEndpoint": { "videoId": "iiiiiiiiiii" } } },
+                            "overlayMetadata": { "primaryText": { "content": "I" } }
+                        } }]
+                    } },
+                    { "horizontalCardListRenderer": {
+                        "header": { "richListHeaderRenderer": {
+                            "title": { "runs": [{ "text": "Top live games" }] },
+                            "endpoint": { "browseEndpoint": {
+                                "browseId": "UCOpNcN46UbXVtpKMrmU4Abg", "params": "GAMES" } }
+                        } },
+                        "cards": [{ "gameCardRenderer": { "game": { "gameDetailsRenderer": {
+                            "title": { "simpleText": "A game" },
+                            "boxArt": { "thumbnails": [{ "url": "//yt3.googleusercontent.com/box" }] },
+                            "endpoint": { "browseEndpoint": { "browseId": "UCgame" } }
+                        } } } }]
+                    } }
+                ] } }
+            ] } } } }
+        ] } } });
+        let parsed = parse_explore_page(&page);
+        let titles: Vec<&str> = parsed
+            .shelves
+            .iter()
+            .map(|shelf| shelf.title.as_str())
+            .collect();
+        assert_eq!(
+            titles,
+            ["Trending videos", "Featured Shorts", "Top live games"]
+        );
+        let trending = &parsed.shelves[0];
+        assert_eq!(trending.videos[0].id, "hhhhhhhhhhh");
+        assert_eq!(
+            trending
+                .more
+                .as_ref()
+                .and_then(|more| more.params.as_deref()),
+            Some("TRENDING")
+        );
+        assert_eq!(parsed.shelves[1].shorts[0].id, "iiiiiiiiiii");
+        let games = &parsed.shelves[2];
+        assert_eq!(games.games[0].channel_id, "UCgame");
+        assert!(
+            games.games[0]
+                .box_art_url
+                .as_deref()
+                .is_some_and(|url| url.starts_with("https://yt3."))
+        );
+        assert!(games.more.is_none());
+    }
+
+    fn page_with(title: &str) -> ExplorePage {
+        ExplorePage {
+            title: None,
+            tabs: Vec::new(),
+            shelves: vec![ExploreShelf {
+                title: title.to_string(),
+                videos: Vec::new(),
+                playlists: Vec::new(),
+                shorts: Vec::new(),
+                games: Vec::new(),
+                more: None,
+            }],
+        }
+    }
+
+    #[test]
+    fn the_music_chart_leads_and_either_source_is_enough() {
+        let both = with_chart_first(Ok(page_with("Hits")), Ok(page_with("Trending 20"))).unwrap();
+        let titles: Vec<&str> = both
+            .shelves
+            .iter()
+            .map(|shelf| shelf.title.as_str())
+            .collect();
+        assert_eq!(titles, ["Trending 20", "Hits"]);
+
+        let page_only = with_chart_first(
+            Ok(page_with("Hits")),
+            Err(AppError::RateLimited("429".into())),
+        );
+        assert_eq!(page_only.unwrap().shelves[0].title, "Hits");
+
+        let chart_only = with_chart_first(
+            Err(AppError::Internal("400".into())),
+            Ok(page_with("Trending 20")),
+        );
+        assert_eq!(chart_only.unwrap().shelves[0].title, "Trending 20");
+
+        let neither = with_chart_first(
+            Err(AppError::Internal("400".into())),
+            Err(AppError::RateLimited("429".into())),
+        );
+        assert!(matches!(neither, Err(AppError::RateLimited(_))));
     }
 
     #[test]

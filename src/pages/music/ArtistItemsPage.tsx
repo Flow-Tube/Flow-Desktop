@@ -93,7 +93,7 @@ export default function ArtistItemsPage() {
   const openPlaylist = (id: string) => navigate(`/music/playlist/${id}`);
 
   return (
-    <div className="px-6 py-6 pb-32 lg:px-8">
+    <div className="px-6 py-6 lg:px-8">
       <div className="mb-6 flex items-center gap-3">
 
         <h1 dir="auto" className="text-3xl font-bold tracking-tight text-chrome-neutral-100">{title}</h1>

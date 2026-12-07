@@ -8,7 +8,7 @@ import { recapSearch } from "../lib/recap/recapQueue";
 import { SETTINGS } from "../lib/settings/schema";
 import { DEFAULT_SEARCH_FILTER_STATE } from "../lib/searchFilterState";
 import { useAppSettingsStore } from "./useAppSettingsStore";
-import { SEARCH_HISTORY_DEFAULT_LIMIT as SEARCH_HISTORY_LIMIT, useSearchHistoryStore, visibleSearchEntries } from "./useSearchHistoryStore";
+import { SEARCH_HISTORY_DEFAULT_LIMIT as SEARCH_HISTORY_LIMIT, useSearchHistoryStore, useTitleSearchHistoryStore, visibleSearchEntries } from "./useSearchHistoryStore";
 
 const queries = () => useSearchHistoryStore.getState().entries.map((entry) => entry.query);
 
@@ -116,8 +116,8 @@ describe("visibleSearchEntries", () => {
     expect(shown({})).toEqual(["new", "old"]);
   });
 
-  it("shows nothing while saving is off", () => {
-    expect(shown({ [SETTINGS.SEARCH_HISTORY_ENABLED]: "false" })).toEqual([]);
+  it("keeps showing past searches while search history is paused", () => {
+    expect(shown({ [SETTINGS.SEARCH_HISTORY_ENABLED]: "false" })).toEqual(["new", "old"]);
   });
 
   it("hides what's past its age only with auto-delete on", () => {
@@ -127,5 +127,16 @@ describe("visibleSearchEntries", () => {
 
   it("caps at the size", () => {
     expect(shown({ [SETTINGS.SEARCH_HISTORY_MAX_SIZE]: "1" })).toEqual(["new"]);
+  });
+
+  it("keeps Movies & TV searches in their own list, out of Recap", () => {
+    vi.mocked(recapSearch).mockClear();
+    useSearchHistoryStore.setState({ entries: [] });
+    useTitleSearchHistoryStore.setState({ entries: [] });
+    useTitleSearchHistoryStore.getState().record("dune");
+    expect(useTitleSearchHistoryStore.getState().entries.map((e) => e.query)).toEqual(["dune"]);
+    expect(useSearchHistoryStore.getState().entries).toEqual([]);
+    expect(recapSearch).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem("flow_titles_search_history") ?? "[]")[0].query).toBe("dune");
   });
 });

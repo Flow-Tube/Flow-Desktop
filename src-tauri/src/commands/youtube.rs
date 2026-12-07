@@ -895,6 +895,20 @@ pub async fn get_live_chat(
         .map_err(ErrorResponse::from)
 }
 
+/// The country the site places this connection in, which onboarding preselects as the content
+/// country; `None` when the visitor identity names none.
+#[tauri::command]
+pub async fn detect_content_country(
+    youtube_service: State<'_, YoutubeService>,
+) -> Result<Option<String>, ErrorResponse> {
+    let country = youtube_service.detect_content_country().await;
+    tracing::info!(
+        country = country.as_deref().unwrap_or("none"),
+        "content country detected"
+    );
+    Ok(country)
+}
+
 /// One of Explore's destinations (`live`, `gaming`, `music`, `news`, `sports`,
 /// `learning`, `fashion`) in `region`.
 #[tauri::command]
@@ -1264,38 +1278,24 @@ async fn submit_sponsorblock_segment_inner(
     Err(crate::errors::AppError::Extractor(message))
 }
 
+/// `DeArrow`'s answer for a video, from the cache when it is fresh. A failed request is an error,
+/// so it isn't cached and the next card that shows the video asks again.
 #[tauri::command]
 pub async fn get_dearrow_override(
     video_id: String,
     pool: State<'_, sqlx::SqlitePool>,
-) -> Result<Option<crate::api::dearrow::DeArrowOverride>, ErrorResponse> {
+) -> Result<crate::api::dearrow::DeArrowOverride, ErrorResponse> {
     validate_video_id(&video_id).map_err(ErrorResponse::from)?;
 
-    // 1. Try to fetch from local dearrow_cache first.
     if let Ok(Some(cached)) = crate::db::cache::get_cached_dearrow(&pool, &video_id).await {
-        if cached.title.is_none() && cached.thumbnail_url.is_none() {
-            return Ok(None);
-        }
-        return Ok(Some(cached));
+        return Ok(cached);
     }
 
-    // 2. Fetch from SponsorBlock/DeArrow API
-    match crate::api::dearrow::fetch_dearrow_override_api(&video_id).await {
-        Ok(Some(override_data)) => {
-            let _ = crate::db::cache::cache_dearrow(&pool, &video_id, &override_data).await;
-            Ok(Some(override_data))
-        }
-        Ok(None) => {
-            let empty_override = crate::api::dearrow::DeArrowOverride {
-                random_frame_url: None,
-                title: None,
-                thumbnail_url: None,
-            };
-            let _ = crate::db::cache::cache_dearrow(&pool, &video_id, &empty_override).await;
-            Ok(None)
-        }
-        Err(e) => Err(ErrorResponse::from(e)),
-    }
+    let answer = crate::api::dearrow::fetch_dearrow_override_api(&video_id)
+        .await
+        .map_err(ErrorResponse::from)?;
+    let _ = crate::db::cache::cache_dearrow(&pool, &video_id, &answer).await;
+    Ok(answer)
 }
 
 /// The title a video was uploaded with, or `Ok(None)` to keep the one already shown. Only an invalid

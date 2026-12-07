@@ -23,6 +23,8 @@ export function ConfirmHost() {
           confirmLabel={pending.confirmLabel ?? getString("ok")}
           cancelLabel={getString("cancel")}
           destructive={pending.destructive}
+          sideAction={pending.sideAction}
+          option={pending.option}
           onConfirm={() => answer(true)}
           onCancel={() => answer(false)}
         />

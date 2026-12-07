@@ -1,37 +1,26 @@
 import { useMemo, type CSSProperties } from "react";
 
 import type { RecapSummary } from "../api/recap";
+import type { TitlesRecap } from "../api/titles";
 import { useChannelAvatar } from "../useChannelAvatar";
 import { useDominantColor, type Rgb } from "../useDominantColor";
 import { useProxiedImageUrl } from "../useProxiedImageUrl";
 import type { StoryPage } from "./storyPages";
+import type { TitlesScene } from "./titlesStoryPages";
 
-/** The theme's tones pages without artwork take in turn after the first; they suit light and dark alike. */
+/** The tones pages without artwork take in turn after the first (`--story-tone-*` in App.css). */
 const TONES = ["blue", "teal", "amber", "purple", "green", "orange", "pink"];
 
-const SHAPE = "color-mix(in srgb, var(--color-on-surface) 6%, transparent)";
-
 /**
- * A colour as a page's ground, raised surface and accent. Everything is mixed with the theme's own
- * surfaces, so text in the theme's colours stays readable over any artwork.
+ * A colour as a page's ground, raised surface and accent. The story is a dark stage in every theme,
+ * as the player is, so each is mixed into the stage's own dark base and light ink, never the theme's.
  */
 function seedTint(seed: string): CSSProperties {
   return {
-    "--story-ground": `color-mix(in srgb, ${seed} 26%, var(--color-background))`,
-    "--story-raised": `color-mix(in srgb, ${seed} 18%, var(--color-surface-container-high))`,
-    "--story-accent": `color-mix(in srgb, ${seed} 45%, var(--color-on-surface))`,
-    "--story-shape": SHAPE,
-  } as CSSProperties;
-}
-
-function toneTint(tone: string): CSSProperties {
-  const content = `var(--color-profile-${tone}-content)`;
-  const ground = `color-mix(in srgb, var(--color-profile-${tone}-container) 70%, var(--color-background))`;
-  return {
-    "--story-ground": ground,
-    "--story-raised": `color-mix(in srgb, ${content} 14%, ${ground})`,
-    "--story-accent": content,
-    "--story-shape": SHAPE,
+    "--story-seed": seed,
+    "--story-ground": `color-mix(in srgb, ${seed} 24%, var(--story-base))`,
+    "--story-raised": `color-mix(in srgb, ${seed} 24%, var(--story-raised-base))`,
+    "--story-accent": `color-mix(in srgb, ${seed} 45%, var(--story-ink))`,
   } as CSSProperties;
 }
 
@@ -41,7 +30,7 @@ function useArtworkSeed(url: string | undefined): string | null {
   return asSeed(useDominantColor(useProxiedImageUrl(url)));
 }
 
-/** Each page's colours: pages about a channel, video or artist take its colour, the rest the theme's. */
+/** Each page's colours: pages about a channel, video or artist take its colour, the rest a tone. */
 export function useStoryTints(pages: StoryPage[], summary: RecapSummary): CSSProperties[] {
   const channel = summary.video.topChannels[0];
   const lookedUp = useChannelAvatar(channel && !channel.imageUrl ? channel.id : null);
@@ -62,7 +51,28 @@ export function useStoryTints(pages: StoryPage[], summary: RecapSummary): CSSPro
               : page.kind === "summary"
                 ? (channelSeed ?? artistSeed)
                 : null;
-      return artwork ? seedTint(artwork) : toneTint(TONES[tones++ % TONES.length]!);
+      return seedTint(artwork ?? `var(--story-tone-${TONES[tones++ % TONES.length]!})`);
     });
   }, [pages, channelSeed, videoSeed, artistSeed]);
+}
+
+/** The Movies & TV story's colours: the most watched title's poster opens and closes it. */
+export function useTitlesStoryTints(scenes: TitlesScene[], recap: TitlesRecap): CSSProperties[] {
+  const featureSeed = useArtworkSeed(recap.feature?.title.image ?? undefined);
+  const bingeSeed = useArtworkSeed(recap.binge?.show.image ?? undefined);
+  const animeSeed = useArtworkSeed(recap.anime?.titles[0]?.title.image ?? undefined);
+  return useMemo(() => {
+    let tones = 0;
+    return scenes.map((scene) => {
+      const artwork =
+        scene === "opening" || scene === "feature" || scene === "wrap"
+          ? featureSeed
+          : scene === "binge"
+            ? bingeSeed
+            : scene === "anime" || scene === "animeTop"
+              ? animeSeed
+              : null;
+      return seedTint(artwork ?? `var(--story-tone-${TONES[tones++ % TONES.length]!})`);
+    });
+  }, [scenes, featureSeed, bingeSeed, animeSeed]);
 }

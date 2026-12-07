@@ -22,6 +22,9 @@ pub enum UpdateBlock {
     /// app opened straight from Downloads (App Translocation). The updater replaces the app where
     /// it runs, so it can't there; moved to Applications, the same app updates itself.
     ReadOnlyLocation,
+    /// The portable Windows zip: the updater only installs the setup program, which would land
+    /// in Program Files next to a folder the user keeps elsewhere.
+    Portable,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -38,7 +41,9 @@ impl UpdateSupport {
     /// with an absolute path that breaks when an upgrade renames the binary.
     pub fn registers_link_handler(self, bundle: Option<&BundleType>) -> bool {
         match self.reason {
-            Some(UpdateBlock::Flatpak | UpdateBlock::PackageManager) => false,
+            Some(UpdateBlock::Flatpak | UpdateBlock::PackageManager | UpdateBlock::Portable) => {
+                false
+            }
             Some(UpdateBlock::Unbundled) => true,
             Some(UpdateBlock::ReadOnlyLocation) | None => {
                 matches!(bundle, Some(BundleType::AppImage))
@@ -115,6 +120,12 @@ fn runs_from_read_only_location() -> bool {
 }
 
 pub fn detect(resource_dir: Option<&Path>) -> UpdateSupport {
+    if crate::portable::folder().is_some() {
+        return UpdateSupport {
+            supported: false,
+            reason: Some(UpdateBlock::Portable),
+        };
+    }
     let flatpak = std::env::var_os("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").exists();
     decide(
         flatpak,
@@ -183,6 +194,15 @@ mod tests {
         assert!(!decide(true, false, None, false).registers_link_handler(None));
         let appimage = Some(&BundleType::AppImage);
         assert!(!decide(false, true, appimage, false).registers_link_handler(appimage));
+        let portable = UpdateSupport {
+            supported: false,
+            reason: Some(UpdateBlock::Portable),
+        };
+        assert!(!portable.registers_link_handler(None));
+        assert_eq!(
+            serde_json::to_string(&UpdateBlock::Portable).unwrap(),
+            "\"portable\""
+        );
     }
 
     #[test]

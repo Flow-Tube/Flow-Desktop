@@ -93,6 +93,7 @@ export async function openPopoutPlayer(): Promise<boolean> {
       currentIndex,
       positionSeconds: store.currentTime,
       playing: store.isPlaying,
+      playbackRate: store.playbackRate,
       alwaysOnTop,
       settings: settingsValues as Record<string, string>,
       stream: cachedStream ? { info: cachedStream.info, resolvedAt: cachedStream.resolvedAt } : null,
@@ -128,6 +129,7 @@ export async function openPopoutPlayer(): Promise<boolean> {
     positionSeconds: current.currentTime,
     volume: current.volume,
     muted: current.muted,
+    playbackRate: current.playbackRate,
   } satisfies PipTakeoverPayload).catch(() => {});
 
   usePlayerStore.getState().enterVideoWindowPip();

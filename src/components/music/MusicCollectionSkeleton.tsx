@@ -1,6 +1,6 @@
 export function MusicCollectionSkeleton() {
   return (
-    <div className="animate-pulse pb-32">
+    <div className="animate-pulse">
       <div className="flex flex-col items-center gap-6 p-6 sm:flex-row sm:items-end lg:p-8">
         <div className="h-44 w-44 shrink-0 rounded-2xl bg-surface-container-low lg:h-52 lg:w-52" />
         <div className="flex w-full flex-col items-center gap-3 sm:items-start">

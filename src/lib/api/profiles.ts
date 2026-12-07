@@ -93,6 +93,21 @@ export function finishProfileSwitch(id: string): Promise<void> {
   return invokeBackend<void>("profiles_switch", { id });
 }
 
+/**
+ * Resets the running profile: the backend leaves a linked group, marks the reset and restarts
+ * Flow, which erases the profile's data before it loads. Refused while sync runs or during a
+ * switch.
+ */
+/** With only Default left the reset covers the whole install, downloads only when asked. */
+export function resetRunningProfile(deleteDownloads = false): Promise<void> {
+  return invokeBackend<void>("profiles_reset", { deleteDownloads });
+}
+
+/** "done" or "failed" once, on the first start after a reset. */
+export function takeProfileResetOutcome(): Promise<"done" | "failed" | null> {
+  return invokeBackend<"done" | "failed" | null>("profiles_take_reset_outcome");
+}
+
 /** Keeps a link for the next process while a switch is under way; false if none is. */
 export function holdLinkForNextProfile(url: string): Promise<boolean> {
   return invokeBackend<boolean>("profiles_hold_link", { url });

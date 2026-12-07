@@ -5,13 +5,14 @@ use crate::commands::linked::err as linked_err;
 use crate::db::settings;
 use crate::db::watch_history::{self, WatchHistoryRecord};
 use crate::errors::{AppError, ErrorResponse};
+use crate::services::app_icon;
 use crate::sync::error::SyncError;
 use crate::sync::local_edits;
 use crate::sync2::actions::{leave_if_linked, reset_local_data};
 use crate::sync2::profile_actions::{edits_sync, syncs_link};
 use crate::sync2::push::push_soon;
 use sqlx::SqlitePool;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 #[tauri::command]
 pub async fn get_watch_history(
@@ -35,14 +36,15 @@ pub async fn get_music_history(
         .map_err(ErrorResponse::from)
 }
 
-/// `watch_history` is a sync collection, and a file on this computer means nothing on a phone.
-fn refuse_local_files(records: &[WatchHistoryRecord]) -> Result<(), ErrorResponse> {
+/// `watch_history` is a sync collection and feeds the recommenders: a file on this computer or a
+/// movie means nothing to either.
+fn refuse_non_youtube(records: &[WatchHistoryRecord]) -> Result<(), ErrorResponse> {
     if records
         .iter()
-        .any(|record| crate::local_media::is_local_id(&record.video_id))
+        .any(|record| crate::titles::id::is_non_youtube_id(&record.video_id))
     {
         return Err(ErrorResponse::from(AppError::Validation(
-            "A local file can't enter watch history".into(),
+            "Only YouTube videos can enter watch history".into(),
         )));
     }
     Ok(())
@@ -57,7 +59,7 @@ pub async fn add_watch_record(
     progress: Option<bool>,
     pool: State<'_, SqlitePool>,
 ) -> Result<(), ErrorResponse> {
-    refuse_local_files(std::slice::from_ref(&record))?;
+    refuse_non_youtube(std::slice::from_ref(&record))?;
     watch_history::upsert_watch_record(&pool, &record)
         .await
         .map_err(ErrorResponse::from)?;
@@ -82,7 +84,7 @@ pub async fn restore_watch_record(
     record: WatchHistoryRecord,
     pool: State<'_, SqlitePool>,
 ) -> Result<(), ErrorResponse> {
-    refuse_local_files(std::slice::from_ref(&record))?;
+    refuse_non_youtube(std::slice::from_ref(&record))?;
     watch_history::upsert_watch_record(&pool, &record)
         .await
         .map_err(ErrorResponse::from)?;
@@ -99,7 +101,7 @@ pub async fn add_watch_records_bulk(
     records: Vec<WatchHistoryRecord>,
     pool: State<'_, SqlitePool>,
 ) -> Result<(), ErrorResponse> {
-    refuse_local_files(&records)?;
+    refuse_non_youtube(&records)?;
     watch_history::upsert_watch_records_bulk(&pool, &records)
         .await
         .map_err(ErrorResponse::from)?;
@@ -230,15 +232,35 @@ pub async fn set_setting(
             push_soon(&app);
         }
     }
+    let previous = settings::get_setting(&pool, &key).await.ok().flatten();
     settings::set_setting(&pool, &key, &value)
         .await
         .map_err(ErrorResponse::from)?;
     apply_backend_setting(&key, Some(&value));
+    if previous.as_deref() != Some(value.as_str()) {
+        after_backend_setting_changed(&app, &key, &value);
+    }
     Ok(())
 }
 
+/// What a changed setting leaves out of date. Home's searches and chips were asked for in the old
+/// country. A visitor identity carries the country of the network it was made on, so a new proxy
+/// route starts a new one.
+fn after_backend_setting_changed(app: &AppHandle, key: &str, value: &str) {
+    if key == app_icon::SETTING_KEY {
+        app_icon::apply(app, Some(value));
+    } else if key == locale::CONTENT_COUNTRY_SETTING {
+        app.state::<crate::services::home_feed::HomeFeedService>()
+            .forget_country_pages();
+    } else if app_proxy::changes_route(key) {
+        app.state::<std::sync::Arc<crate::api::innertube::InnertubeClient>>()
+            .reset_visitor_identity();
+        tracing::info!(key, "visitor identity reset after a proxy change");
+    }
+}
+
 /// Settings the backend acts on itself, applied at startup and whenever saved.
-pub(crate) const BACKEND_SETTINGS: [&str; 11] = [
+pub(crate) const BACKEND_SETTINGS: [&str; 15] = [
     remote_decoder::SETTING_KEY,
     audio_preference::STABLE_VOLUME_SETTING,
     locale::CONTENT_LANGUAGE_SETTING,
@@ -250,10 +272,22 @@ pub(crate) const BACKEND_SETTINGS: [&str; 11] = [
     app_proxy::USERNAME_SETTING,
     app_proxy::PASSWORD_SETTING,
     ip_family::PREFER_IPV4_SETTING,
+    ip_family::ENCRYPTED_DNS_SETTING,
+    crate::titles::tmdb::TOKEN_SETTING,
+    crate::titles::content_filter::SHOW_ADULT_SETTING,
+    crate::titles::content_filter::MAX_RATING_SETTING,
 ];
 
 pub(crate) fn apply_backend_setting(key: &str, value: Option<&str>) {
-    if app_proxy::apply_setting(key, value) || ip_family::apply_setting(key, value) {
+    if app_proxy::apply_setting(key, value)
+        || ip_family::apply_setting(key, value)
+        || crate::titles::tmdb::apply_setting(key, value)
+        || crate::titles::content_filter::apply_setting(key, value)
+    {
+        return;
+    }
+    #[cfg(feature = "media-ext")]
+    if crate::media_ext::dns::apply_setting(key, value) {
         return;
     }
     let enabled = value.is_some_and(|value| value.eq_ignore_ascii_case("true"));

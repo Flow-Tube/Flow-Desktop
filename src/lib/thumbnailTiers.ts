@@ -3,10 +3,10 @@
  * hqdefault and sddefault are 4:3 files with bars, which a cropped 16:9 card never shows.
  */
 export const THUMBNAIL_TIERS = [
-  { name: "mqdefault", width: 320 },
-  { name: "hqdefault", width: 480 },
-  { name: "sddefault", width: 640 },
-  { name: "hq720", width: 1280 },
+  { name: "mqdefault", frame: "mq2", width: 320 },
+  { name: "hqdefault", frame: "hq2", width: 480 },
+  { name: "sddefault", frame: "sd2", width: 640 },
+  { name: "hq720", frame: "maxres2", width: 1280 },
 ] as const;
 
 export type ThumbnailTier = (typeof THUMBNAIL_TIERS)[number];
@@ -15,9 +15,9 @@ const [MQ, HQ, , HQ720] = THUMBNAIL_TIERS;
 const MQ_HEIGHT = 180;
 
 // A tier slightly narrower than the card is upscaled by too little to see, and saves a whole step.
-const MIN_COVERAGE = 0.9;
+export const MIN_COVERAGE = 0.9;
 
-function screenPixelRatio(): number {
+export function screenPixelRatio(): number {
   return typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
 }
 
@@ -36,10 +36,24 @@ export function pickThumbnailTier(cssWidth: number | undefined, pixelRatio = scr
  * Each is asked for as WebP first, smaller for most videos, then as JPEG for uploads with no WebP copy.
  */
 export function thumbnailSources(videoId: string, tier: ThumbnailTier): string[] {
-  return [...new Set([tier.name, HQ.name])].flatMap((name) => [
+  return webpThenJpeg(videoId, [tier.name, HQ.name]);
+}
+
+function webpThenJpeg(videoId: string, names: readonly string[]): string[] {
+  return [...new Set(names)].flatMap((name) => [
     `https://i.ytimg.com/vi_webp/${videoId}/${name}.webp`,
     `https://i.ytimg.com/vi/${videoId}/${name}.jpg`,
   ]);
+}
+
+/**
+ * YouTube's automatic frame from the middle of the video, from `tier` down to hq2, for a card that
+ * wants a frame rather than the uploader's thumbnail. hqdefault comes last: live and upcoming
+ * videos have no frames yet.
+ */
+export function frameSources(videoId: string, tier: ThumbnailTier): string[] {
+  const down = THUMBNAIL_TIERS.filter((each) => each.width >= HQ.width && each.width <= tier.width).reverse();
+  return webpThenJpeg(videoId, [tier.frame, ...down.map((each) => each.frame), HQ.frame, HQ.name]);
 }
 
 /**

@@ -2,10 +2,10 @@ import { useMemo, useState, type ReactNode } from "react";
 import { User } from "lucide-react";
 import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { getString, type StringKey } from "../../lib/i18n/index";
+import { getString } from "../../lib/i18n/index";
 import { resolveDragMove, useListDragSensors } from "../../lib/sortableList";
 import { pinnedFirst } from "../../lib/subscriptionPins";
-import { channelsOfKind, type SubscriptionKind, type SubscriptionSortMode } from "../../lib/subscriptionSort";
+import { SUBSCRIPTION_SORT_OPTIONS, channelsOfKind, type SubscriptionKind, type SubscriptionSortMode } from "../../lib/subscriptionSort";
 import type { SubscribedChannel } from "../../store/useSubscriptionStore";
 import type { ChannelDetails } from "../../types/video";
 import { Chip } from "../ui/Chip";
@@ -26,17 +26,9 @@ interface SubscriptionsManageProps {
   onReorderManual: (shown: string[]) => void;
   channelNotifications: Record<string, boolean>;
   onSetNotification: (channelId: string, enabled: boolean) => void;
-  onOpenChannel: (channelId: string) => void;
+  onOpenChannel: (channel: SubscribedChannel) => void;
   onUnsubscribe: (channelId: string) => void;
 }
-
-const SORT_OPTIONS: Array<{ value: SubscriptionSortMode; label: StringKey }> = [
-  { value: "", label: "subscriptions_sort_default" },
-  { value: "name", label: "subscriptions_sort_name" },
-  { value: "recent", label: "subscriptions_sort_recent" },
-  { value: "watched", label: "subscriptions_sort_most_watched" },
-  { value: "manual", label: "subscriptions_sort_manual" },
-];
 
 /** A run of rows that drag into a new order. */
 function SortableRows({
@@ -122,7 +114,7 @@ export function SubscriptionsManage({
             label={getString("subscriptions_sort_label")}
             value={sortMode}
             onChange={onSortChange}
-            options={SORT_OPTIONS.map((option) => ({ value: option.value, label: getString(option.label) }))}
+            options={SUBSCRIPTION_SORT_OPTIONS.map((option) => ({ value: option.value, label: getString(option.label) }))}
           />
         </div>
       </div>

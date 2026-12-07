@@ -14,7 +14,10 @@ export interface WatchLayoutSlots {
   sidebar: ReactNode;
 }
 
-export type WatchLayoutProps = WatchLayoutSlots;
+export interface WatchLayoutProps extends WatchLayoutSlots {
+  /** "Tabs beside the player": the sidebar holds the tabs and only their content scrolls. */
+  tabs?: boolean;
+}
 
 export interface FlowPlayerCoreProps {
   videoId: string;
@@ -43,6 +46,8 @@ export interface RelatedVideosProps {
   onLoadMore: () => void;
   onSelect: (item: RelatedContentItem) => void;
   onAddToQueue?: (video: VideoSummary) => void;
+  /** Off under a trailer opened from Movies & TV, which counts nowhere on the YouTube side. */
+  countSeen?: boolean;
 }
 
 export interface CommentsSectionProps {

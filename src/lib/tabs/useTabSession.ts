@@ -33,6 +33,7 @@ function save(): void {
     parked: tabs.parked,
     titles,
     playing: tabs.playerTabId && video ? { tabId: tabs.playerTabId, video } : null,
+    stacks: tabs.stacks,
   });
   void setSetting(SETTINGS.TAB_SESSION, JSON.stringify(session)).catch((error) =>
     console.warn("Failed to save open tabs", error),
@@ -64,7 +65,7 @@ async function bootExtraWindow(): Promise<void> {
   const session = await takeAppWindowSession().catch(() => null);
   if (!session) return;
   const tab: TabHistory = { id: createTabId(), entries: [createEntry(session.route)], index: 0 };
-  useTabsStore.getState().restoreTabs({ tabs: [tab], activeId: tab.id, parked: {}, titles: {} });
+  useTabsStore.getState().restoreTabs({ tabs: [tab], activeId: tab.id, parked: {}, titles: {}, stacks: [] });
 
   const handoff = session.handoff;
   const video = handoff?.queue[handoff.currentIndex];
@@ -72,7 +73,7 @@ async function bootExtraWindow(): Promise<void> {
   if (handoff.stream) primeStreamInfo(video.id, handoff.stream.info, handoff.stream.resolvedAt);
   const player = usePlayerStore.getState();
   player.setQueue(handoff.queue, handoff.currentIndex, handoff.playlistContext);
-  player.setPipHandoff(video.id, handoff.positionSeconds, handoff.playing);
+  player.setPipHandoff(video.id, handoff.positionSeconds, handoff.playing, handoff.playbackRate);
   useTabsStore.getState().setPlayerTab(tab.id);
 }
 

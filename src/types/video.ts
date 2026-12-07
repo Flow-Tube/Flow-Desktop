@@ -34,6 +34,8 @@ export interface VideoSummary {
   snippet?: string | null;
   /** The channel's `/@handle` path when the card links to it, which the AI channel list matches. */
   channelHandle?: string | null;
+  /** Set when Movies & TV opened it: a trailer plays here but counts nowhere on the YouTube side. */
+  origin?: "titleTrailer";
 }
 
 /** One channel of a collaboration. */
@@ -138,6 +140,19 @@ export interface DescriptionExtras {
   channel?: { name: string; subtitle?: string | null; avatarUrl?: string | null; channelId?: string | null } | null;
   /** "How this was made": YouTube's note on altered or synthetic content. */
   disclosure?: { title?: string | null; header?: string | null; body?: RichText | null } | null;
+  /** YouTube's own AI summary of the video, which only some videos have. */
+  summary?: AiSummary | null;
+}
+
+/** The summary of a video YouTube writes with its AI, with the words it shows around it. */
+export interface AiSummary {
+  /** "Summary". */
+  label?: string | null;
+  /** "AI-generated video summary". */
+  title?: string | null;
+  /** "AI can make mistakes, so double-check it." */
+  disclaimer?: string | null;
+  paragraphs: string[];
 }
 
 /** One slice of the "most replayed" graph, with how often it is replayed from 0 to 1. */
@@ -690,8 +705,19 @@ export interface ExploreTarget {
 export interface ExploreShelf {
   title: string;
   videos: VideoSummary[];
+  /** Playlist and mix cards, on shelves that hold them instead of videos. */
+  playlists?: PlaylistSummary[];
+  shorts?: Omit<ShortVideoSummary, "type">[];
+  /** Gaming's "Top live games". */
+  games?: ExploreGame[];
   /** The grid "See all" opens. */
   more?: ExploreTarget | null;
+}
+
+export interface ExploreGame {
+  title: string;
+  boxArtUrl?: string | null;
+  channelId: string;
 }
 
 export interface ExploreTab {

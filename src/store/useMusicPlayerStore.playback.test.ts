@@ -405,3 +405,26 @@ describe("setVolume while muted", () => {
     expect(useMusicPlayerStore.getState().isMuted).toBe(true);
   });
 });
+
+describe("a song the user paused", () => {
+  it("pauses a song the user paused when it starts by itself", async () => {
+    await useMusicPlayerStore.getState().playTrack(song("woken"));
+    useMusicPlayerStore.getState().pause();
+    engine.pause.mockClear();
+    useMusicPlayerStore.getState()._reflectPlaying(true);
+
+    expect(engine.pause).toHaveBeenCalledTimes(1);
+    expect(useMusicPlayerStore.getState().isPlaying).toBe(false);
+  });
+
+  it("follows the element once the user presses play again", async () => {
+    await useMusicPlayerStore.getState().playTrack(song("resumed"));
+    useMusicPlayerStore.getState().pause();
+    useMusicPlayerStore.getState().play();
+    engine.pause.mockClear();
+    useMusicPlayerStore.getState()._reflectPlaying(true);
+
+    expect(engine.pause).not.toHaveBeenCalled();
+    expect(useMusicPlayerStore.getState().isPlaying).toBe(true);
+  });
+});

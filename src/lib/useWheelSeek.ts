@@ -9,6 +9,8 @@ interface UseWheelSeekOptions {
   step: number;
   duration: number;
   seekTo: (time: number) => void;
+  /** Another player's time; the YouTube player's comes from its store. */
+  currentTime?: () => number;
 }
 
 /**
@@ -23,13 +25,13 @@ export function useWheelSeek<T extends HTMLElement = HTMLDivElement>(options: Us
     if (!node) return;
     const gesture = newWheelGesture();
     const onWheel = (event: WheelEvent) => {
-      const { enabled, step, duration, seekTo } = latest.current;
+      const { enabled, step, duration, seekTo, currentTime } = latest.current;
       if (!enabled || !(duration > 0) || event.ctrlKey || event.metaKey) return;
       event.preventDefault();
       const delta = event.deltaY !== 0 ? event.deltaY : event.deltaX;
       const direction = wheelStep(gesture, delta, event.deltaMode, event.timeStamp);
       if (direction === 0) return;
-      const now = usePlayerStore.getState().currentTime;
+      const now = currentTime ? currentTime() : usePlayerStore.getState().currentTime;
       seekTo(Math.min(duration, Math.max(0, now - direction * step)));
     };
     node.addEventListener("wheel", onWheel, { passive: false });

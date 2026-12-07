@@ -24,6 +24,7 @@ describe("tab session", () => {
       parked: { c: parked("n", 30) },
       titles: { a: "Video P" },
       playing: { tabId: "a", video: parked("p", 12) },
+      stacks: [],
     });
     expect(session.active).toBe(1);
     expect(session.tabs[0]).toEqual({
@@ -34,10 +35,57 @@ describe("tab session", () => {
     });
     expect(session.tabs[1]?.entries[0]).toEqual({ pathname: "/search", search: "?q=lofi", hash: "" });
     expect(session.tabs[2]?.parked).toEqual(parked("n", 30));
+    expect(session.stacks).toBeUndefined();
+  });
+
+  it("round-trips stacks with their name, colour and fold", () => {
+    const stacked: TabHistory[] = [tabs[0]!, { ...tabs[1]!, stackId: "s" }, { ...tabs[2]!, stackId: "s" }];
+    const stack = { id: "s", name: "Music", color: "teal", collapsed: true };
+    const raw = JSON.stringify(serializeTabSession({ tabs: stacked, activeId: "a", parked: {}, titles: {}, playing: null, stacks: [stack] }));
+    expect(JSON.parse(raw).version).toBe(1);
+
+    const restored = restoreTabSession(parseTabSession(raw)!);
+    expect(restored.stacks).toHaveLength(1);
+    expect(restored.stacks[0]).toMatchObject({ name: "Music", color: "teal", collapsed: true });
+    const stackId = restored.stacks[0]!.id;
+    expect(stackId).not.toBe("s");
+    expect(restored.tabs.map((tab) => tab.stackId)).toEqual([undefined, stackId, stackId]);
+  });
+
+  it("restores a session saved before stacks as plain tabs", () => {
+    const raw = JSON.stringify({ version: 1, active: 0, tabs: [{ entries: [{ pathname: "/", search: "", hash: "" }], index: 0, title: null, parked: null }] });
+    const restored = restoreTabSession(parseTabSession(raw)!);
+    expect(restored.stacks).toEqual([]);
+    expect(restored.tabs[0]?.stackId).toBeUndefined();
+  });
+
+  it("drops stack indexes that point at nothing, and a stack left with one tab", () => {
+    const page = { entries: [{ pathname: "/", search: "", hash: "" }], index: 0, title: null, parked: null };
+    const raw = JSON.stringify({
+      version: 1,
+      active: 0,
+      tabs: [{ ...page, stack: 0 }, { ...page, stack: 7 }, { ...page, stack: 1 }, { ...page, stack: 1 }, { ...page, stack: 0.5 }],
+      stacks: [{ name: "Alone", color: null, collapsed: false }, { name: "Pair", color: "red", collapsed: false }],
+    });
+    const restored = restoreTabSession(parseTabSession(raw)!);
+    expect(restored.stacks.map((stack) => stack.name)).toEqual(["Pair"]);
+    expect(restored.tabs.filter((tab) => tab.stackId)).toHaveLength(2);
+  });
+
+  it("ignores a damaged stack list and keeps the tabs", () => {
+    const raw = JSON.stringify({
+      version: 1,
+      active: 0,
+      tabs: [{ entries: [{ pathname: "/", search: "", hash: "" }], index: 0, title: null, parked: null, stack: 0 }],
+      stacks: [null],
+    });
+    const session = parseTabSession(raw)!;
+    expect(session.stacks).toBeUndefined();
+    expect(session.tabs[0]?.stack).toBeUndefined();
   });
 
   it("round-trips through JSON into fresh tabs", () => {
-    const raw = JSON.stringify(serializeTabSession({ tabs, activeId: "c", parked: {}, titles: { b: "lofi" }, playing: null }));
+    const raw = JSON.stringify(serializeTabSession({ tabs, activeId: "c", parked: {}, titles: { b: "lofi" }, playing: null, stacks: [] }));
     const restored = restoreTabSession(parseTabSession(raw)!);
     expect(restored.tabs.map((tab) => tab.entries.map((entry) => entry.pathname + entry.search))).toEqual([
       ["/", "/watch/p"],

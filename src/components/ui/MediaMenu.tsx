@@ -16,8 +16,10 @@ export interface MediaMenuAction {
   group?: MediaMenuGroup;
   /** Removes or hides something. */
   danger?: boolean;
-  /** Already on, such as a video saved to Watch Later. */
+  /** Already on, such as a video saved to Watch Later; for a choice, the chosen one. */
   active?: boolean;
+  /** One of a set of choices in its group, such as a sort order. */
+  choice?: boolean;
 }
 
 export interface MediaMenuHeader {
@@ -42,11 +44,13 @@ type MediaMenuProps = {
   actions: MediaMenuAction[];
   header?: MediaMenuHeader;
   note?: { title: string; body: ReactNode } | null;
+  /** A small heading over a group, such as "Sort channels" over its choices. */
+  groupLabels?: Partial<Record<MediaMenuGroup, string>>;
   className?: string;
 };
 
 
-export function MediaMenu({ anchor, onClose, actions, header, note, className = "z-50" }: MediaMenuProps) {
+export function MediaMenu({ anchor, onClose, actions, header, note, groupLabels, className = "z-50" }: MediaMenuProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const tiles = actions.filter((action) => action.group === "quick").slice(0, MAX_TILES);
   const groups = GROUP_ORDER
@@ -118,11 +122,15 @@ export function MediaMenu({ anchor, onClose, actions, header, note, className = 
             {groupIndex > 0 || tiles.length > 0 || header ? (
               <div role="separator" className="mx-1.5 my-1.5 border-t border-outline-soft" />
             ) : null}
+            {group[0]?.group && groupLabels?.[group[0].group] ? (
+              <div className="px-2.5 pb-1 pt-0.5 text-xs font-medium text-chrome-neutral-500">{groupLabels[group[0].group]}</div>
+            ) : null}
             {group.map((action) => (
               <button
                 key={action.id}
                 type="button"
-                role="menuitem"
+                role={action.choice ? "menuitemradio" : "menuitem"}
+                aria-checked={action.choice ? Boolean(action.active) : undefined}
                 onClick={() => select(action)}
                 className={`flex h-9 w-full items-center gap-3 rounded-md px-2.5 text-start transition-colors duration-150 ease-out hover:bg-surface-container-highest focus-visible:bg-surface-container-highest focus-visible:outline-none ${
                   action.danger ? "text-chrome-red-400" : ""

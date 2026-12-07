@@ -93,6 +93,8 @@ setting	home_channel_memory_cleared_at	PROFILE	private	Home channel memory reset
 setting	home_max_video_age	PROFILE	settings	Home preference
 setting	hide_seen_videos	PROFILE	settings	Home preference
 setting	notifications_enabled	PROFILE	settings	New-upload alerts
+setting	titles_enabled	PROFILE	settings	Movies & TV on; the episode and release reminders run only while it is
+setting	titles_download_location	DEVICE	settings	Movies & TV download folder on this machine; the scan for files the list lost reads it
 setting	notif_check_interval_minutes	PROFILE	settings	Android twin subscription_check_interval_minutes is per profile
 setting	notif_shorts_enabled	PROFILE	settings	Alerts for new Shorts
 setting	shorts_content_enabled	PROFILE	settings	Master Show Shorts switch, read when alerting
@@ -128,10 +130,12 @@ setting	download_poster_sidecar	DEVICE	-	Downloads
 setting	download_lyrics_file	DEVICE	-	Downloads
 file	flow-desktop.sqlite	PROFILE	library	Default at the app data root, others under profiles/<id>/
 file	visitor_identity.json	PROFILE	identity	One YouTube visitor identity per profile
+file	media-ext	DEVICE	-	Verified extension scripts, named by their SHA-256
 file	logs	DEVICE	-	Diagnostics and logs are device-wide
 file	lyrics	CACHE	-	Shared content cache keyed by video id
 file	download_covers	DEVICE	-	Belongs to download rows
 file	download_subtitles	DEVICE	-	Belongs to download rows
+file	title_downloads	DEVICE	-	Artwork kept with Movies & TV download rows
 file	custom.css	DEVICE	-	Shared theme library; the chosen theme is per profile
 file	.window-state.json	DEVICE	-	Window size and position
 file	startup_state.json	DEVICE	-	Linux startup tiers, read before any profile is known
@@ -145,6 +149,7 @@ keychain	LASTFM_OWN_KEY	DEFAULT_ONLY	private	Legacy entry migrated into Default'
 dir_site	src/commands/diagnostics.rs	DEVICE	-	Logs folder
 dir_site	src/commands/downloads/sidecars.rs	DEVICE	-	download_covers
 dir_site	src/commands/downloads/subtitles.rs	DEVICE	-	download_subtitles
+dir_site	src/media_ext/download/manager.rs	DEVICE	-	title_downloads
 dir_site	src/commands/lyrics.rs	CACHE	-	lyrics cache
 dir_site	src/commands/theme.rs	DEVICE	-	custom.css
 dir_site	src/lib.rs	PROFILE	-	Logs, visitor identity and the database
@@ -164,3 +169,22 @@ dir_site	src/commands/cache.rs	CACHE	-	Reports and clears the disposable caches
 file	profiles_local.json	DEVICE	-	Desktop-only profile state: keychain deletes to retry
 file	profile_avatars	DEVICE	-	Profile photos, <id>.webp
 dir_site	src/commands/app_font.rs	DEVICE	-	fonts/custom.ttf or .otf, the custom app font, never backed up
+table	title_library	PROFILE	library	The profile's tracked Movies & TV titles: status, rating, notes; in master backups, never synced
+table	title_progress	PROFILE	library	Movies and episodes this profile watched, kept out of the shared watch history
+table	title_diary	PROFILE	library	The profile's dated Movies & TV diary; in master backups, never synced
+table	title_lists	PROFILE	library	The profile's own Movies & TV lists; in master backups, never synced
+table	title_list_items	PROFILE	library	The titles in each Movies & TV list, with a copy of their title and poster
+table	title_air_notified	PROFILE	-	New episode and release notifications already sent, so each goes out once; never synced
+table	title_local_matches	PROFILE	library	Which movie or episode each local video file is; in master backups, never synced
+table	title_poster_choice	PROFILE	-	Posters the viewer picked for movies and shows; on this computer only, never synced or backed up
+table	title_imports	PROFILE	-	Movies & TV imports from other apps, for Undo; never synced or backed up
+table	title_import_changes	PROFILE	-	What each Movies & TV import replaced, so Undo can put it back; never synced or backed up
+table	title_facts	CACHE	-	Runtime, genres and services of saved Movies & TV titles, for Pick for me and dynamic lists
+table	ext_repo	DEVICE	-	Movies & TV source lists and their pinned signing keys; one set per install
+table	ext_stats	DEVICE	-	How often each extension found something, for ranking sources
+table	ext_installed	DEVICE	-	Extensions installed from those lists, with their on/off state and order
+table	stremio_addon	DEVICE	-	Stremio add-ons added as Movies & TV sources; their links can hold the user's own keys
+table	title_downloads	DEVICE	-	Saved movies and episodes are files on this computer, shared by every profile
+table	title_download_jobs	DEVICE	-	Unfinished Movies & TV downloads and how far their files got
+table	titles_cache	CACHE	-	Public TMDB responses; kept in each profile's file
+dir_site	src/services/launcher_icon/mod.rs	DEVICE	-	app-icons, the picked app icon for the Start menu shortcuts and the app menu entry

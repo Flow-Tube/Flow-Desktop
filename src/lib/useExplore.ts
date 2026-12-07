@@ -35,8 +35,14 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
 export function shelvesWithShorts(shelves: ExploreShelf[], shortsEnabled: boolean): ExploreShelf[] {
   if (shortsEnabled) return shelves;
   return shelves
-    .map((shelf) => ({ ...shelf, videos: videosWithShorts(shelf.videos, false) }))
-    .filter((shelf) => shelf.videos.length > 0);
+    .map((shelf) => ({ ...shelf, videos: videosWithShorts(shelf.videos, false), shorts: [] }))
+    .filter((shelf) => shelf.videos.length > 0 || (shelf.playlists?.length ?? 0) > 0 || (shelf.games?.length ?? 0) > 0);
+}
+
+/** The playlist a shelf's "See all" names (`VL` + its id), which opens as a playlist, not a grid. */
+export function seeAllPlaylistId(shelf: ExploreShelf): string | null {
+  const browseId = shelf.more?.browseId;
+  return browseId?.startsWith('VL') ? browseId.slice(2) : null;
 }
 
 /** What a failed Explore load says: being limited is nothing a refresh can fix, so it reads apart. */
@@ -150,6 +156,17 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
     setSeeAll(null);
   }, []);
 
+  // A tab and a See all grid were read out of the old country's page, so a new country starts at
+  // the destination itself.
+  const selectRegion = useCallback(
+    (next: string) => {
+      setTab(null);
+      setSeeAll(null);
+      setRegion(next);
+    },
+    [setRegion],
+  );
+
   const refresh = useCallback(() => {
     pageCache.delete(key);
     setNonce((value) => value + 1);
@@ -161,7 +178,7 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
     activeTabTitle: tab?.title ?? page?.tabs.find((t) => t.selected)?.title ?? null,
     selectTab,
     region,
-    setRegion,
+    setRegion: selectRegion,
     showRegionPicker,
     page,
     loading,

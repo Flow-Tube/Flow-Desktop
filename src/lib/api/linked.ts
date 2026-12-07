@@ -15,8 +15,11 @@ export interface RecoveryNotice {
   atMs: number;
 }
 
-/** Why the keychain didn't answer: a read waits for access, it is locked, none is running, or it failed. */
-export type KeychainProblem = "waiting" | "locked" | "unavailable" | "failed";
+/**
+ * Why the keychain didn't answer: a read waits for access, it is locked, none is running, it failed,
+ * or it no longer holds the keys of a device that is in a group.
+ */
+export type KeychainProblem = "waiting" | "locked" | "unavailable" | "failed" | "keysMissing";
 
 export interface LinkedStatus {
   /** The group this device is in: on a Flow server, in a WebDAV folder, or on its devices on the network. */
@@ -33,6 +36,8 @@ export interface LinkedStatus {
   loginWaiting?: string[] | null;
   /** Why the keychain hasn't given this device's keys, if it hasn't. */
   keychain?: KeychainProblem | null;
+  /** Whether the keys go through the Secret portal, in a Flatpak. */
+  keychainSandboxed?: boolean;
   recoverySaved: boolean;
   /** Words the end of a restore had to make, to show once. */
   replacedWords?: string | null;
@@ -67,7 +72,7 @@ export interface Received {
 export type LinkPhase =
   | { phase: "idle" }
   | { phase: "asking" }
-  | { phase: "waiting"; code?: string | null }
+  | { phase: "waiting"; code?: string | null; port?: number | null }
   | { phase: "confirm"; sas: string }
   | { phase: "linking" }
   | { phase: "done" }

@@ -3,7 +3,7 @@ import { getString, type StringKey } from '../../lib/i18n/index';
 import { recapQueriesCleared } from '../../lib/recap/recapQueue';
 import { SETTINGS } from '../../lib/settings/schema';
 import { useBoolPref, useNumberPref } from '../../lib/usePreference';
-import { useSearchHistoryStore } from '../../store/useSearchHistoryStore';
+import { useSearchHistoryStore, useTitleSearchHistoryStore } from '../../store/useSearchHistoryStore';
 import { Button } from '../ui/Button';
 import { Select } from '../ui/Select';
 import { ToggleSwitch } from '../ui/ToggleSwitch';
@@ -28,15 +28,18 @@ export function SearchHistoryGroup() {
   const [autoDelete, setAutoDelete] = useBoolPref(SETTINGS.AUTO_DELETE_SEARCH_HISTORY, false);
   const [retention, setRetention] = useNumberPref(SETTINGS.SEARCH_HISTORY_RETENTION_DAYS, 90);
   const trimTo = useSearchHistoryStore((state) => state.trimTo);
+  const trimTitlesTo = useTitleSearchHistoryStore((state) => state.trimTo);
 
   const handleMaxSize = (value: string) => {
     setMaxSize(Number(value));
     trimTo(Number(value));
+    trimTitlesTo(Number(value));
   };
 
-  const handleSaveSearches = (next: boolean) => {
-    setSaveSearches(next);
-    if (!next) recapQueriesCleared();
+  // Both switches pause what the stored settings turn on, so the keys Flow for Android reads stay as they are.
+  const handlePauseSearches = (paused: boolean) => {
+    setSaveSearches(!paused);
+    if (paused) recapQueriesCleared();
   };
 
   return (
@@ -44,11 +47,11 @@ export function SearchHistoryGroup() {
       <SettingItem title={getString('settings_pause_watch_history')} description={getString('settings_pause_watch_history_desc')}>
         <ToggleSwitch checked={pausedHistory} onChange={setPausedHistory} />
       </SettingItem>
-      <SettingItem title={getString('settings_save_search_history')} description={getString('settings_save_search_history_desc')}>
-        <ToggleSwitch checked={saveSearches} onChange={handleSaveSearches} />
+      <SettingItem title={getString('settings_pause_search_history')} description={getString('settings_pause_search_history_desc')}>
+        <ToggleSwitch checked={!saveSearches} onChange={handlePauseSearches} />
       </SettingItem>
-      <SettingItem title={getString('settings_search_suggestions')} description={getString('settings_search_suggestions_desc')}>
-        <ToggleSwitch checked={suggestions} onChange={setSuggestions} />
+      <SettingItem title={getString('settings_pause_search_suggestions')} description={getString('settings_pause_search_suggestions_desc')}>
+        <ToggleSwitch checked={!suggestions} onChange={(paused) => setSuggestions(!paused)} />
       </SettingItem>
       <SettingItem title={getString('settings_search_history_size')} disabled={!saveSearches}>
         <Select

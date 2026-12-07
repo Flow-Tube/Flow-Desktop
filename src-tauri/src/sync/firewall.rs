@@ -25,6 +25,19 @@ pub fn installed_with(exists: impl Fn(&str) -> bool) -> Vec<&'static str> {
         .collect()
 }
 
+/// Whether Flow is sandboxed (Flatpak), so [`installed`] cannot see the host's firewall tools.
+#[must_use]
+pub fn hidden_from_sandbox() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        crate::linux_system::in_flatpak()
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        false
+    }
+}
+
 /// The firewalls installed on this computer; none off Linux, where Flow's text covers the OS's own.
 #[must_use]
 pub fn installed() -> Vec<&'static str> {

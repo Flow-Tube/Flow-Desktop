@@ -410,6 +410,8 @@ export const Player: React.FC<PlayerProps> = ({
   // External-audio clock bookkeeping (see AUDIO_DRIFT_TOLERANCE_SECONDS).
   const lastAudioResyncAtRef = useRef(0);
   const audioHoldRef = useRef(false);
+  // The separate audio waits out WebKitGTK's flush after a speed change, so it starts with the picture (#889).
+  const audioWaitsForRateRef = useRef(false);
   // A source swap stamps lastAudioResyncAtRef several times (seek, attach,
   // loadedmetadata hard-sync), which used to rate-limit away the one realign
   // that matters when the new source finally reaches canplay.
@@ -1446,7 +1448,7 @@ export const Player: React.FC<PlayerProps> = ({
         desiredPlayingRef.current = false;
         setIsPlaying(false);
       });
-      if (usesExternalAudio && audio) {
+      if (usesExternalAudio && audio && !audioWaitsForRateRef.current) {
         void audio.play().catch(() => {});
       }
     } else {
@@ -1622,7 +1624,7 @@ export const Player: React.FC<PlayerProps> = ({
   const syncExternalAudio = useCallback((hard = false) => {
     const video = videoRef.current;
     const audio = audioRef.current;
-    if (!video || !audio || !usesExternalAudio) return;
+    if (!video || !audio || !usesExternalAudio || audioWaitsForRateRef.current) return;
 
     // WebKitGTK flushes the GStreamer audio pipeline on every playbackRate
     // assignment, so each write is an audible glitch there. Never write a
@@ -2135,7 +2137,7 @@ export const Player: React.FC<PlayerProps> = ({
       waitingSinceRef.current = null;
       if (playbackStartAtRef.current === null) playbackStartAtRef.current = Date.now();
       const audio = audioRef.current;
-      if (!usesExternalAudio || !audio) {
+      if (!usesExternalAudio || !audio || audioWaitsForRateRef.current) {
         logPlayerEvent(eventName, {
           readyState: video.readyState,
           networkState: video.networkState,
@@ -2295,7 +2297,7 @@ export const Player: React.FC<PlayerProps> = ({
         desiredPlayingRef.current = false;
         setIsPlaying(false);
       });
-      if (usesExternalAudio && audio) {
+      if (usesExternalAudio && audio && !audioWaitsForRateRef.current) {
         void audio.play().catch(() => {});
       }
     } else {
@@ -2332,7 +2334,7 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
 
-    if (isPlaying && !error) {
+    if (isPlaying && !error && !audioWaitsForRateRef.current) {
       void audio.play().catch(() => {});
     }
   }, [
@@ -2369,9 +2371,29 @@ export const Player: React.FC<PlayerProps> = ({
         video.defaultPlaybackRate = playbackRate;
       }
       if (Math.abs(video.playbackRate - playbackRate) > 0.001) {
+        const from = video.playbackRate;
+        // Only the hold knows when the flush is over, so the audio waits only where there is one.
+        const audioWaits = frameHold.enabled && usesExternalAudio && !!audio && !audio.paused && !video.paused;
+        if (audioWaits) {
+          audioWaitsForRateRef.current = true;
+          audio.pause();
+        }
         frameHold.around({ kind: "rate" }, () => {
           video.playbackRate = playbackRate;
           video.preservesPitch = true;
+        }, (end, gapMs) => {
+          if (gapMs !== null) logPlayerEvent("rate-change-gap", { from, to: playbackRate, gapMs, end });
+          if (!audioWaits) return;
+          audioWaitsForRateRef.current = false;
+          // A new video sets its own audio up.
+          if (end === "released") return;
+          const liveVideo = videoRef.current;
+          const liveAudio = audioRef.current;
+          if (!liveVideo || !liveAudio) return;
+          videoProgressSampleRef.current = null;
+          audioHoldRef.current = false;
+          realignExternalAudioClock(liveAudio, liveVideo, true);
+          resumeExternalAudioPlayback(liveAudio, liveVideo);
         });
       }
     }
@@ -2384,7 +2406,14 @@ export const Player: React.FC<PlayerProps> = ({
         audio.preservesPitch = true;
       }
     }
-  }, [frameHold, playbackRate]);
+  }, [
+    frameHold,
+    logPlayerEvent,
+    playbackRate,
+    realignExternalAudioClock,
+    resumeExternalAudioPlayback,
+    usesExternalAudio,
+  ]);
 
   useEffect(() => () => {
     const controller = windowFullscreenControllerRef.current;

@@ -18,7 +18,12 @@ export type SettingsCategory =
   | "language"
   | "downloads"
   | "data"
-  | "about";
+  | "about"
+  /** The Extensions page, outside Settings: opening one of its rows goes there. */
+  | "extensions";
+
+/** The categories that are tabs of the Settings page. */
+export type SettingsTab = Exclude<SettingsCategory, "extensions">;
 
 export const SETTINGS_CATEGORY_LABELS: Record<SettingsCategory, StringKey> = {
   appearance: "settings_appearance",
@@ -38,6 +43,7 @@ export const SETTINGS_CATEGORY_LABELS: Record<SettingsCategory, StringKey> = {
   downloads: "settings_downloads",
   data: "settings_data_backup",
   about: "settings_about",
+  extensions: "extensions",
 };
 
 export interface SettingEntry {
@@ -52,7 +58,10 @@ export interface SettingEntry {
 const rows = (category: SettingsCategory, entries: Omit<SettingEntry, "category">[]): SettingEntry[] =>
   entries.map((entry) => ({ ...entry, category }));
 
-/** Every option in Settings, in the order the tabs show them. `settingsIndex.test.ts` checks it covers them all. */
+/**
+ * Every option in Settings, in the order the tabs show them, then the Extensions page's.
+ * `settingsIndex.test.ts` checks it covers them all.
+ */
 export const SETTINGS_INDEX: SettingEntry[] = [
   ...rows("appearance", [
     { title: "settings_theme_follow_system", summary: "settings_theme_follow_system_desc", keywords: ["dark", "light", "auto"] },
@@ -66,6 +75,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_highlight_new", summary: "settings_highlight_new_desc" },
     { title: "settings_highlight_new_days" },
     { title: "settings_expressive_sliders", summary: "settings_expressive_sliders_desc" },
+    { title: "settings_show_scrollbars", summary: "settings_show_scrollbars_desc", keywords: ["scroll bar", "scroll position"] },
+    { title: "settings_app_icon", keywords: ["logo", "dock", "taskbar", "launcher", "nightly"] },
     { title: "settings_graphics_compat", summary: "settings_graphics_compat_desc" },
     { title: "settings_page_painting", summary: "settings_page_painting_desc", keywords: ["black", "thumbnails", "flicker", "nvidia", "cpu"] },
     { title: "graphics_try_faster", summary: "settings_graphics_try_faster_desc", keywords: ["lag", "slow", "gpu", "performance"] },
@@ -116,6 +127,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_adaptive_player", summary: "settings_adaptive_player_desc" },
     { title: "settings_paid_promotion", summary: "settings_paid_promotion_desc" },
     { title: "settings_description_tint", summary: "settings_description_tint_desc", keywords: ["color", "colour", "thumbnail"] },
+    { title: "settings_ai_summaries", summary: "settings_ai_summaries_desc", keywords: ["ai", "gemini", "summary", "description"] },
     { title: "settings_idle_progress", summary: "settings_idle_progress_desc" },
     { title: "settings_frame_step", summary: "settings_frame_step_desc" },
     { title: "settings_button_next_previous", summary: "settings_button_next_previous_desc", keywords: ["player bar", "hide"] },
@@ -205,17 +217,30 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_hover_previews", summary: "settings_hover_previews_desc", keywords: ["hover", "preview", "thumbnail", "storyboard", "frames", "video", "inline", "autoplay"] },
     { title: "settings_home_feed", summary: "settings_home_feed_desc" },
     { title: "settings_app_logo", summary: "settings_app_logo_desc" },
+    { title: "settings_topbar_profile", summary: "settings_topbar_profile_desc", keywords: ["profile", "avatar", "account", "top bar", "header", "hide"] },
+    { title: "settings_topbar_deep_flow", summary: "settings_topbar_deep_flow_desc", keywords: ["deep flow", "incognito", "top bar", "header", "hide"] },
     { title: "settings_shorts_shelf", summary: "settings_shorts_shelf_desc" },
     { title: "settings_home_shorts_shelf", summary: "settings_home_shorts_shelf_desc" },
     { title: "settings_continue_watching", summary: "settings_continue_watching_desc" },
     { title: "settings_home_subscriptions", summary: "settings_home_subscriptions_desc" },
     { title: "settings_home_refresh_on_reselect", summary: "settings_home_refresh_on_reselect_desc" },
     { title: "settings_home_max_age", summary: "settings_home_max_age_desc" },
+    { title: "settings_watch_layout", summary: "settings_watch_layout_desc", keywords: ["tabs", "watch page", "sidebar", "columns"] },
     { title: "settings_comments", summary: "settings_comments_desc" },
     { title: "settings_comment_gifs", summary: "settings_comment_gifs_desc", keywords: ["gif", "animated", "image"] },
     { title: "settings_notes", summary: "settings_notes_desc" },
     { title: "settings_channel_notes", summary: "settings_channel_notes_desc" },
     { title: "settings_video_notes", summary: "settings_video_notes_desc" },
+    { title: "settings_titles_enabled", summary: "settings_titles_enabled_desc", keywords: ["movies", "tv", "shows", "series", "tmdb", "watchlist", "beta"] },
+    { title: "settings_titles_tmdb_token", summary: "settings_titles_tmdb_token_desc", keywords: ["tmdb", "api key", "token"] },
+    { title: "settings_titles_anilist", summary: "settings_titles_anilist_desc", keywords: ["anime", "anilist", "seasonal", "trending", "movies", "tv"] },
+    { title: "settings_titles_show_adult", summary: "settings_titles_show_adult_desc", keywords: ["adult", "18", "mature", "nsfw", "filter", "movies", "tv"] },
+    { title: "settings_titles_max_rating", summary: "settings_titles_max_rating_desc", keywords: ["age", "rating", "certification", "parental", "kids", "pg", "filter"] },
+    { title: "titles_services_title", summary: "titles_services_desc", keywords: ["streaming", "services", "netflix", "providers", "subscriptions", "movies", "tv"] },
+    { title: "settings_titles_spoiler_blur", summary: "settings_titles_spoiler_blur_desc", keywords: ["spoiler", "blur", "episodes", "movies", "tv"] },
+    { title: "settings_titles_hide_watched_rows", summary: "settings_titles_hide_watched_rows_desc", keywords: ["hide", "watched", "completed", "seen", "movies", "tv"] },
+    { title: "settings_titles_hide_watched_episodes", summary: "settings_titles_hide_watched_episodes_desc", keywords: ["hide", "watched", "episodes", "seen", "season"] },
+    { title: "titles_hide_filler", summary: "settings_titles_hide_filler_desc", keywords: ["filler", "anime", "recap", "episodes", "canon"] },
     { title: "settings_related_videos", summary: "settings_related_videos_desc" },
     { title: "settings_live_chat", summary: "settings_live_chat_desc" },
     { title: "settings_show_watch_progress", summary: "settings_show_watch_progress_desc", keywords: ["progress bar", "watched"] },
@@ -259,8 +284,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "deep_flow_expire_duration_title" },
     { title: "deep_flow_save_history_title", summary: "deep_flow_save_history_subtitle" },
     { title: "settings_pause_watch_history", summary: "settings_pause_watch_history_desc", keywords: ["privacy", "incognito"] },
-    { title: "settings_save_search_history", summary: "settings_save_search_history_desc", keywords: ["privacy"] },
-    { title: "settings_search_suggestions", summary: "settings_search_suggestions_desc" },
+    { title: "settings_pause_search_history", summary: "settings_pause_search_history_desc", keywords: ["privacy", "save"] },
+    { title: "settings_pause_search_suggestions", summary: "settings_pause_search_suggestions_desc", keywords: ["suggestions"] },
     { title: "settings_search_history_size" },
     { title: "settings_auto_delete_search_history", keywords: ["privacy", "retention"] },
     { title: "settings_search_history_retention" },
@@ -294,6 +319,11 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_fast_quality_switch", summary: "settings_fast_quality_switch_desc" },
     { title: "settings_shorts_resolution", summary: "settings_shorts_resolution_desc" },
     { title: "settings_audio_track_language", summary: "settings_audio_track_language_desc", keywords: ["dub", "dubbed", "language"] },
+    { title: "settings_titles_autoplay", summary: "settings_titles_autoplay_desc", keywords: ["movies", "tv", "source", "stream"] },
+    { title: "settings_titles_max_height", summary: "settings_titles_max_height_desc", keywords: ["movies", "tv", "quality", "resolution", "1080p", "4k"] },
+    { title: "settings_titles_max_size", summary: "settings_titles_max_size_desc", keywords: ["size", "gigabytes", "torrent", "file", "stremio"] },
+    { title: "settings_titles_my_languages", summary: "settings_titles_my_languages_desc", keywords: ["movies", "tv", "sources", "extensions", "language", "faster", "speed"] },
+    { title: "settings_titles_audio", summary: "settings_titles_audio_desc", keywords: ["movies", "tv", "dub", "dubbed", "original", "language", "audio", "subtitles"] },
   ]),
   ...rows("network", [
     { title: "settings_buffering_strategy", summary: "settings_buffering_strategy_desc" },
@@ -306,6 +336,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_cache_network", summary: "settings_cache_network_desc", keywords: ["storage", "clear", "responses"] },
     { title: "settings_remote_signature_fallback", summary: "settings_remote_signature_fallback_desc" },
     { title: "settings_prefer_ipv4", summary: "settings_prefer_ipv4_desc", keywords: ["ipv6", "bot", "sign in", "network"] },
+    { title: "settings_media_encrypted_dns", summary: "settings_media_encrypted_dns_desc", keywords: ["dns", "doh", "blocked", "movies", "sources", "network"] },
     { title: "settings_enable_proxy", summary: "settings_enable_proxy_desc", keywords: ["vpn", "socks", "network"] },
     { title: "settings_proxy_protocol" },
     { title: "settings_proxy_host" },
@@ -315,7 +346,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   ]),
   ...rows("language", [
     { title: "settings_region_picker", summary: "settings_region_picker_desc" },
-    { title: "settings_trending_region", summary: "settings_trending_region_desc", keywords: ["region", "location", "gl"] },
+    { title: "settings_trending_region", summary: "settings_content_country_desc", keywords: ["region", "location", "gl", "trending", "explore"] },
     { title: "settings_app_language", summary: "settings_app_language_desc", keywords: ["translation", "locale"] },
     { title: "settings_content_language", summary: "settings_content_language_desc" },
     { title: "settings_original_titles", summary: "settings_original_titles_desc" },
@@ -334,6 +365,10 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_auto_download_likes", summary: "settings_auto_download_likes_desc", keywords: ["automatic", "offline", "music"] },
     { title: "settings_video_download_folder", keywords: ["location", "path"] },
     { title: "settings_music_download_folder", keywords: ["location", "path"] },
+    { title: "settings_titles_download_folder", summary: "settings_titles_download_folder_desc", keywords: ["movies", "tv", "download", "offline", "folder", "location"] },
+    { title: "settings_titles_download_height", summary: "settings_titles_download_height_desc", keywords: ["movies", "tv", "download", "offline", "quality", "resolution"] },
+    { title: "settings_titles_download_subtitles", summary: "settings_titles_download_subtitles_desc", keywords: ["movies", "tv", "download", "offline", "subtitles", "srt"] },
+    { title: "settings_titles_download_delete_watched", summary: "settings_titles_download_delete_watched_desc", keywords: ["movies", "tv", "download", "offline", "delete", "watched", "space"] },
     { title: "settings_find_earlier_downloads", summary: "settings_find_earlier_downloads_desc", keywords: ["recover", "restore"] },
     { title: "settings_retag_downloads", summary: "settings_retag_downloads_desc", keywords: ["metadata"] },
     { title: "settings_download_subtitles", summary: "settings_download_subtitles_desc" },
@@ -356,6 +391,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_export_history", summary: "settings_export_history_desc", keywords: ["takeout", "libretube"] },
     { title: "settings_export_newpipe", summary: "settings_export_newpipe_desc", keywords: ["subscriptions"] },
     { title: "settings_clear_cache", summary: "settings_clear_cache_desc", keywords: ["reset", "delete"] },
+    { title: "settings_reset_profile", summary: "settings_reset_profile_desc", keywords: ["factory reset", "start over", "erase", "wipe"] },
   ]),
   ...rows("about", [
     { title: "settings_auto_update", summary: "settings_auto_update_desc" },
@@ -363,5 +399,27 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_version" },
     { title: "about_changelog", summary: "about_changelog_summary", keywords: ["release notes", "what's new"] },
     { title: "about_notices", summary: "about_notices_summary", keywords: ["licence", "license", "open source", "third party"] },
+    { title: "settings_portable_folder", keywords: ["portable", "usb", "folder"] },
+    { title: "settings_portable_remove", summary: "settings_portable_remove_desc", keywords: ["portable", "credential manager", "clean up", "uninstall"] },
+  ]),
+  ...rows("extensions", [
+    { title: "extensions_sponsor_block", summary: "extensions_sponsor_block_description", keywords: ["sponsor", "skip", "segments", "intro", "outro"] },
+    { title: "extensions_de_arrow", summary: "extensions_de_arrow_description", keywords: ["clickbait", "titles", "thumbnails"] },
+    { title: "extensions_de_arrow_random_frame", summary: "extensions_de_arrow_random_frame_description", keywords: ["dearrow", "thumbnail", "frame"] },
+    { title: "extensions_de_arrow_thumbnails_only", summary: "extensions_de_arrow_thumbnails_only_description", keywords: ["dearrow", "clickbait", "frame"] },
+    { title: "extensions_de_arrow_badge", summary: "extensions_de_arrow_badge_description", keywords: ["dearrow"] },
+    { title: "extensions_return_dislike", summary: "extensions_return_dislike_description", keywords: ["dislikes", "ryd", "thumbs down"] },
+    { title: "discord_title", summary: "discord_description", keywords: ["rich presence", "status", "activity"] },
+    { title: "extensions_submit_segments", summary: "extensions_submit_segments_description", keywords: ["sponsorblock", "submit", "segments"] },
+    { title: "ai_list_block_title", summary: "ai_list_block_summary", keywords: ["ai", "slop", "generated"] },
+    { title: "ai_list_warn_title", summary: "ai_list_warn_summary", keywords: ["ai", "slop", "generated"] },
+    { title: "ai_music_block_title", summary: "ai_music_block_summary", keywords: ["ai", "generated", "songs"] },
+    { title: "ai_list_status_title", keywords: ["ai", "aislist", "refresh"] },
+    { title: "ai_list_source_title", keywords: ["ai", "server", "aislist"] },
+    { title: "ai_list_attribution_title", keywords: ["ai", "aislist"] },
+    { title: "ai_music_attribution_soul_title", keywords: ["ai", "music"] },
+    { title: "ai_music_attribution_blocker_title", keywords: ["ai", "music", "spotify"] },
+    { title: "ai_report_enabled_title", summary: "ai_report_enabled_summary", keywords: ["ai", "report"] },
+    { title: "ai_report_name_title", keywords: ["ai", "report", "name"] },
   ]),
 ];

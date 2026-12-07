@@ -145,7 +145,7 @@ poly1305 = { version = "0.9", optional = true }
 tauri-winrt-notification = "0.8"
 windows-registry = "0.100"
 # Core Audio and the process snapshot name Flow's WebView2 audio in the volume mixer.
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_UI_Shell",
   "Win32_UI_Shell_Common",

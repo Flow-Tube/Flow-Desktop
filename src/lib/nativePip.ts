@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
 import { useUiStore } from "../store/useUiStore";
+import { usePlayerStore } from "../store/usePlayerStore";
 
 /**
  * iOS's own Picture in Picture, driven through WebKit's presentation modes. The system provides the
@@ -203,4 +204,126 @@ if (ON_IOS) {
       durationMs: 15000,
     });
   });
+}
+
+// ---- Picture in Picture on the swipe away -----------------------------------------------------------
+//
+// WebKit starts PiP only for a real touch, never for script the app runs by itself, which rules out starting
+// it from "the app is about to leave" (that signal comes from native code, and a moment too late). The one
+// touch the app still sees on the way out is the first bottom-edge swipe: while a video plays, the system is
+// asked to hold that swipe back (ios_chrome.rs, `set_pip_swipe_armed`), so it only shows the home indicator
+// and reaches the page as an ordinary touch, with the app still in front. When that swipe ends, the page
+// starts PiP, exactly as the PiP button does; the second swipe then goes home with the video floating.
+
+/** How close to the bottom of the screen a swipe has to start: the home indicator's zone, wider in fullscreen. */
+const SWIPE_EDGE_FULLSCREEN_PX = 44;
+const SWIPE_EDGE_INLINE_PX = 24;
+/** How far up it has to travel, and how long it may take. */
+const SWIPE_MIN_TRAVEL_PX = 40;
+const SWIPE_MAX_MS = 1500;
+
+/** The video, if it is playing and could go to the floating window. */
+function floatableVideo(): HTMLVideoElement | null {
+  const video = playerVideo();
+  if (!video || video.paused || video.ended || video.readyState < 2 || nativePipActive(video)) return null;
+  return video;
+}
+
+let swipeArmed = false;
+let armedPoll: number | undefined;
+
+/** Keeps the native side holding back the bottom-edge swipe exactly while there is a video to float. */
+function syncSwipeArmed() {
+  const wanted = document.visibilityState === "visible" && floatableVideo() !== null;
+  // While armed, look again now and then: a video can go away without any event reaching here.
+  if (wanted && armedPoll === undefined) armedPoll = window.setInterval(syncSwipeArmed, 3000);
+  if (!wanted && armedPoll !== undefined) {
+    window.clearInterval(armedPoll);
+    armedPoll = undefined;
+  }
+  if (wanted === swipeArmed) return;
+  swipeArmed = wanted;
+  invoke("set_pip_swipe_armed", { armed: wanted }).catch(() => {
+    // Only iOS builds carry this command.
+  });
+}
+
+function toastError(message: string) {
+  useUiStore.getState().showToast({ variant: "error", message, durationMs: 15000 });
+}
+
+if (ON_IOS) {
+  // Media events do not bubble, but a capturing listener on the document hears them from the player's video.
+  for (const type of ["play", "playing", "pause", "ended", "emptied", "loadeddata", "webkitpresentationmodechanged"]) {
+    document.addEventListener(type, syncSwipeArmed, true);
+  }
+  document.addEventListener("visibilitychange", syncSwipeArmed);
+
+  let swipe: { x: number; y: number; at: number; moved: boolean } | null = null;
+  window.addEventListener(
+    "touchstart",
+    (event) => {
+      swipe = null;
+      if (!swipeArmed || event.touches.length !== 1) return;
+      const touch = event.touches[0];
+      if (!touch) return;
+      const edge = usePlayerStore.getState().isVideoFullscreen ? SWIPE_EDGE_FULLSCREEN_PX : SWIPE_EDGE_INLINE_PX;
+      if (touch.clientY >= window.innerHeight - edge) {
+        swipe = { x: touch.clientX, y: touch.clientY, at: Date.now(), moved: false };
+      }
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener(
+    "touchmove",
+    (event) => {
+      const touch = event.touches[0];
+      if (swipe && touch && swipe.y - touch.clientY > 12) swipe.moved = true;
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener(
+    "touchend",
+    (event) => {
+      const start = swipe;
+      swipe = null;
+      const touch = event.changedTouches[0];
+      if (!start || !touch) return;
+      const up = start.y - touch.clientY;
+      const across = Math.abs(touch.clientX - start.x);
+      if (up < SWIPE_MIN_TRAVEL_PX || across > up || Date.now() - start.at > SWIPE_MAX_MS) return;
+      const video = floatableVideo();
+      if (!video) return;
+      // This runs inside the touch's own end event, which is what makes it a user gesture.
+      const result = enterNativePip(video);
+      if (!result.ok) {
+        toastError(`Picture in picture cannot start: ${result.reason}`);
+        return;
+      }
+      watchNativePipStart(video, (diagnosis) => toastError(`Picture in picture did not start: ${diagnosis}`));
+    },
+    { capture: true, passive: true },
+  );
+  // If the system takes the swipe instead of handing it over, the touch is cancelled and no PiP can follow.
+  window.addEventListener(
+    "touchcancel",
+    () => {
+      if (swipe?.moved) {
+        toastError("The bottom-edge swipe was taken by the system (touch cancelled), so Picture in picture could not start from it.");
+      }
+      swipe = null;
+    },
+    { capture: true, passive: true },
+  );
+
+  // Some WebKit versions can start PiP themselves when the app is left, by calling this action. Harmless where
+  // it is unknown: registering it throws there.
+  try {
+    navigator.mediaSession.setActionHandler("enterpictureinpicture" as unknown as MediaSessionAction, () => {
+      const video = floatableVideo();
+      if (video) enterNativePip(video);
+    });
+  } catch {
+    // Not a known media session action in this WebKit.
+  }
 }

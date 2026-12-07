@@ -726,7 +726,6 @@ function VideoCardComponent({
             onClick={play}
           {...tabClickProps}
             style={titleClampStyle?.WebkitLineClamp === 1 ? ONE_LINE_TITLE : titleClampStyle}
-            title={displayTitle}
             dir="auto"
             className="cursor-pointer pe-6 text-sm font-medium leading-snug text-chrome-neutral-100 transition-colors group-hover:text-primary"
           >
@@ -833,7 +832,6 @@ function VideoCardComponent({
               onClick={play}
               {...tabClickProps}
               dir="auto"
-              title={displayTitle}
               className="line-clamp-2 cursor-pointer text-base font-medium leading-snug text-chrome-neutral-100 transition-colors hover:text-[var(--color-primary)]"
             >
               {displayTitle}
@@ -870,7 +868,6 @@ function VideoCardComponent({
             {...tabClickProps}
               style={titleClampStyle}
               dir="auto"
-              title={displayTitle}
               className="cursor-pointer text-sm font-medium leading-snug text-chrome-neutral-100 transition-colors hover:text-[var(--color-primary)]"
             >
               {displayTitle}
@@ -1007,7 +1004,6 @@ function VideoCardComponent({
           {...tabClickProps}
             style={titleClampStyle}
             dir="auto"
-            title={displayTitle}
             className="text-chrome-zinc-100 text-sm font-medium leading-snug cursor-pointer hover:text-[var(--color-primary)] transition-colors"
           >
             {displayTitle}

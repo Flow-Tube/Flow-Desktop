@@ -94,9 +94,9 @@ export interface VideoCardProps {
 }
 
 
-// The widest each row layout draws its thumbnail: `w-40`, `sm:w-48` and `xl:w-[360px]`.
+// The widest each row layout draws its thumbnail: `w-48`, `sm:w-48` and `xl:w-[360px]`.
 const ROW_THUMBNAIL_WIDTHS: Partial<Record<NonNullable<VideoCardProps['variant']>, number>> = {
-  compact: 160,
+  compact: 192,
   list: 192,
   search: 360,
 };
@@ -134,6 +134,12 @@ function getTitleClampStyle(maxLines: string | undefined): React.CSSProperties |
     overflow: 'hidden',
   };
 }
+
+/**
+ * A one-line title cut at the character. `line-clamp` cuts after the last whole word, which leaves
+ * the end of a narrow row empty.
+ */
+const ONE_LINE_TITLE: React.CSSProperties = { overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' };
 
 function VideoCardComponent({
   video,
@@ -715,7 +721,7 @@ function VideoCardComponent({
       >
         <ColorWash active={isHovered} color={dominantColor} alpha={0.2} spread="row" />
         <div
-          className="relative aspect-video w-40 shrink-0 cursor-pointer overflow-hidden rounded-xl bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="relative aspect-video w-48 shrink-0 cursor-pointer overflow-hidden rounded-xl bg-surface-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           onClick={play}
           {...tabClickProps}
           {...cardKeys}
@@ -752,9 +758,9 @@ function VideoCardComponent({
           <h3
             onClick={play}
           {...tabClickProps}
-            style={titleClampStyle}
+            style={titleClampStyle?.WebkitLineClamp === 1 ? ONE_LINE_TITLE : titleClampStyle}
             dir="auto"
-            className="cursor-pointer text-sm font-medium leading-snug text-chrome-neutral-100 transition-colors group-hover:text-primary"
+            className="cursor-pointer pe-6 text-sm font-medium leading-snug text-chrome-neutral-100 transition-colors group-hover:text-primary"
           >
             {displayTitle}
           </h3>
@@ -769,7 +775,8 @@ function VideoCardComponent({
           <CardPills video={video} />
         </div>
 
-        <div className="relative shrink-0">
+        {/* Over the title's end rather than in a column of its own, so the lines below run to the edge. */}
+        <div className="absolute end-0 top-0.5">
           <button
             onClick={openMenuFromDots}
             className="rounded-full p-1 text-chrome-neutral-500 opacity-0 transition duration-150 ease-out hover:bg-chrome-neutral-800 hover:text-chrome-neutral-200 group-hover:opacity-100"

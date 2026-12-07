@@ -66,6 +66,7 @@ PLAYER
 - Space and Enter press a button you reached with Tab instead of pausing, and the buffering circle no longer flashes after a short refill.
 - Volume boost and the video equalizer no longer stay off for the whole session after one failed sound check. Settings > Player shows Volume boost off when it cannot work, with a Try again button (#866).
 - The player redraws far less while a video plays.
+- Related videos beside the player have larger thumbnails, and their titles and channel names use the whole row.
 
 COMMENTS
 - Replies show as threads, as on Flow for Android, with lines from each avatar.

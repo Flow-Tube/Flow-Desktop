@@ -62,6 +62,7 @@ import type { SponsorBlockSegment } from "../../lib/api/foss";
 import { recapSponsorSkip } from "../../lib/recap/recapQueue";
 import { longPressRate } from "../../lib/pointerGesture";
 import { useHoldToSpeed } from "../../lib/useHoldToSpeed";
+import { useKeyHoldSpeed } from "../../lib/useKeyHoldSpeed";
 import { isPopOutWindow } from "../../lib/api/pip";
 import { PlayerGestureOverlay } from "./gesture/overlay";
 import { PlayerSubtitles } from "./PlayerSubtitles";
@@ -1448,7 +1449,15 @@ export const Player: React.FC<PlayerProps> = ({
     revealControls();
   }, [isPlaying, revealControls, setPlaybackDesired]);
 
+  // A press on the video and the play/pause key share one hold, so neither strands the other's speed.
   const holdToSpeed = useHoldToSpeed(longPressPlaybackRate, setPlaybackRate);
+  const isPlayPauseKey = useCallback((event: KeyboardEvent) => videoPlayerKeyAction(event)?.kind === "toggle-play", []);
+  const playPauseKeyHold = useKeyHoldSpeed({
+    boost: holdToSpeed,
+    rate: playbackRate,
+    onTap: togglePlay,
+    isHoldKey: isPlayPauseKey,
+  });
 
   const toggleCaptions = useCallback(() => {
     setSelectedCaptionId((current) =>
@@ -2438,7 +2447,10 @@ export const Player: React.FC<PlayerProps> = ({
       if (action && action.kind !== "exit-fullscreen") event.preventDefault();
       switch (action?.kind) {
         case "toggle-play":
-          togglePlay();
+          // While a video plays, the key is held to speed up and a tap pauses on release.
+          if (playPauseKeyHold.isHolding()) break;
+          if (longPressPlaybackRate !== null && videoRef.current && !videoRef.current.paused) playPauseKeyHold.press();
+          else togglePlay();
           break;
         case "next":
           playNext(true);
@@ -2619,6 +2631,8 @@ export const Player: React.FC<PlayerProps> = ({
     title,
     toggleStats,
     setPlaybackRate,
+    longPressPlaybackRate,
+    playPauseKeyHold,
   ]);
 
   const handleLoadedMetadata = () => {

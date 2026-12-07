@@ -115,6 +115,13 @@ describe("WatchTabs", () => {
     expect(useAppSettingsStore.getState().values[SETTINGS.WATCH_TAB]).toBe("related");
   });
 
+  it("opens on the queue when a playlist started before the watch page opened", () => {
+    usePlayerStore.setState({ isQueuePanelOpen: true });
+    render("vid00000001", true, true);
+    expect(shown()).toEqual(["queue"]);
+    expect(useAppSettingsStore.getState().values[SETTINGS.WATCH_TAB]).toBe("related");
+  });
+
   it("goes back to the saved tab for a video outside a queue", () => {
     render("vid00000001", true, true);
     act(() => tab(getString("watch_comments")).click());

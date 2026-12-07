@@ -58,7 +58,10 @@ function syncFlags(active: WatchTabKey | null) {
 export function WatchTabs({ videoId, panels, chatIsReplay = false }: WatchTabsProps) {
   const remembered = useAppSettingsStore((state) => state.values[SETTINGS.WATCH_TAB]);
   const available = availableTabs(Object.fromEntries(WATCH_TABS.map((key) => [key, panels[key] !== undefined])));
-  const [wanted, setWanted] = useState<string | undefined>(remembered);
+  // A playlist started from another page opens the watch page with its queue already set (#884).
+  const [wanted, setWanted] = useState<string | undefined>(() =>
+    usePlayerStore.getState().isQueuePanelOpen ? "queue" : remembered,
+  );
   const active = shownTab(available, wanted);
   const fallback = shownTab(available.filter((key) => CONTENT_TABS.includes(key)), remembered);
 

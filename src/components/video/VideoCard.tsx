@@ -135,6 +135,12 @@ function getTitleClampStyle(maxLines: string | undefined): React.CSSProperties |
   };
 }
 
+/**
+ * A one-line title cut at the character. `line-clamp` cuts after the last whole word, which leaves
+ * the end of a narrow row empty.
+ */
+const ONE_LINE_TITLE: React.CSSProperties = { overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' };
+
 function VideoCardComponent({
   video,
   onPlay,
@@ -752,7 +758,7 @@ function VideoCardComponent({
           <h3
             onClick={play}
           {...tabClickProps}
-            style={titleClampStyle}
+            style={titleClampStyle?.WebkitLineClamp === 1 ? ONE_LINE_TITLE : titleClampStyle}
             dir="auto"
             className="cursor-pointer pe-6 text-sm font-medium leading-snug text-chrome-neutral-100 transition-colors group-hover:text-primary"
           >

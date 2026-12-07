@@ -15,7 +15,6 @@ import {
   ScrollText,
   Settings as SettingsIcon,
   SkipBack,
-  SkipForward,
   Shrink,
   Volume1,
   Volume2,
@@ -37,6 +36,7 @@ import { PREVIEW_WIDTH, paintStoryboardTile, pickStoryboardLevel, storyboardTile
 import { proxiedImage } from "../../lib/imageProxy";
 import { useImageProxyStore } from "../../store/useImageProxyStore";
 import { AutoplaySwitch } from "./AutoplaySwitch";
+import { NextButton } from "./NextButton";
 import { PlayerSettingsMenu, qualityLabel, type SettingsPane } from "./PlayerSettingsMenu";
 import { PlayOnButton } from "../playon/PlayOnButton";
 import { PLAYER_MENU_OWNER_ATTR } from "../../lib/playerMenuDismiss";
@@ -207,7 +207,6 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
     playbackRate,
     setPlaybackRate,
     duration,
-    playNext,
     playPrevious,
     isTheaterMode,
     setIsTheaterMode,
@@ -232,7 +231,6 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
       playbackRate: state.playbackRate,
       setPlaybackRate: state.setPlaybackRate,
       duration: state.duration,
-      playNext: state.playNext,
       playPrevious: state.playPrevious,
       isTheaterMode: state.isTheaterMode,
       setIsTheaterMode: state.setIsTheaterMode,
@@ -825,14 +823,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
                 </>
               )}
               {showNextPrevious && (
-                <button
-                  type="button"
-                  title={getString('next')}
-                  onClick={() => playNext()}
-                  className={cx("grid h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10", shade.bare)}
-                >
-                  <SkipForward size={19} fill="currentColor" />
-                </button>
+                <NextButton className={cx("grid h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10", shade.bare)} />
               )}
 
               {showVolume && (

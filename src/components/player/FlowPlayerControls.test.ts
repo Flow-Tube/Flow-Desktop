@@ -44,7 +44,8 @@ const controls = (fullscreen = false, extra: { title?: string; showFullscreenTit
         setIsScrubbing: () => {},
       });
 const render = (...args: Parameters<typeof controls>) => act(() => root.render(controls(...args)));
-const hasButton = (title: string) => !!host.querySelector(`button[title="${title}"]`);
+// Next trades its tooltip for a preview card when it has something to show, keeping its name in aria-label.
+const hasButton = (title: string) => !!host.querySelector(`button[title="${title}"], button[aria-label="${title}"]`);
 const setButton = (id: string, shown: boolean) => {
   const row = PLAYER_BUTTON_ROWS.find((candidate) => candidate.id === id)!;
   useAppSettingsStore.setState((s) => ({ values: { ...s.values, [row.setting]: String(shown) } }));
@@ -75,6 +76,12 @@ describe("player bar buttons", () => {
     act(() => setButton(id, false));
     render();
     expect(hasButton(getString(titleKey))).toBe(false);
+  });
+
+  it("previews what Next opens", () => {
+    usePlayerStore.setState({ queue: [video, { ...video, id: "second", title: "Second" }], currentIndex: 0 });
+    render();
+    expect(host.textContent).toContain("Second");
   });
 
   it("hides Play on and the fullscreen comments button", () => {

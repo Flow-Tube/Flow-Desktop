@@ -553,6 +553,8 @@ export const Player: React.FC<PlayerProps> = ({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [cursorHidden, setCursorHidden] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const anyMenuOpen = settingsOpen || quickMenuOpen;
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const ambient = useAmbientSettings();
   const { sponsorBlockEnabled, sponsorBlockActions, incrementStats, loadSettings } = useSettingsStore(
@@ -726,7 +728,7 @@ export const Player: React.FC<PlayerProps> = ({
     [isPipMode, showsSpherical, currentVideoId],
   );
   const isTheaterSurface = isTheaterMode && !isPipMode;
-  const shouldShowControls = controlsVisible || !isPlaying || settingsOpen || isScrubbing;
+  const shouldShowControls = controlsVisible || !isPlaying || anyMenuOpen || isScrubbing;
   const setIsPlayerChromeShown = usePlayerStore((state) => state.setIsPlayerChromeShown);
   useEffect(() => {
     setIsPlayerChromeShown(shouldShowControls);
@@ -1281,7 +1283,7 @@ export const Player: React.FC<PlayerProps> = ({
 
   const canAutoHideChrome = canAutoHidePlayerChrome({
     isPlaying,
-    settingsOpen,
+    settingsOpen: anyMenuOpen,
     isScrubbing,
     isLoading,
     hasError: Boolean(error || errorInfo),
@@ -3122,6 +3124,7 @@ export const Player: React.FC<PlayerProps> = ({
         loop={loopMenu}
         settingsOpen={settingsOpen}
         setSettingsOpen={setSettingsOpen}
+        onQuickMenuChange={setQuickMenuOpen}
         isScrubbing={isScrubbing}
         setIsScrubbing={setIsScrubbing}
         chapters={chapters}

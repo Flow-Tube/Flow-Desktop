@@ -148,6 +148,7 @@ FIXES
 - Extension settings such as Discord, SponsorBlock and DeArrow start with their saved values (#763).
 - Changing the content country builds Home again in the new country (#786), and Explore reloads with it. Changing the proxy starts a new visitor identity.
 - Reporting an AI channel works for one- and two-character handles.
+- The chapters and transcript panel is readable in light themes: the open tab, the loop and share buttons and the playing chapter no longer show in white.
 - Opening comments or the description on a Short keeps the video at full height instead of shrinking it to the bottom of the window (#856). The channel name and title line up with the avatar.
 
 UNDER THE HOOD

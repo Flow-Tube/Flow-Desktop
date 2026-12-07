@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../playon/PlayOnButton", () => ({ PlayOnButton: () => createElement("button", { title: "Play on" }) }));
-vi.mock("./PlayerSettingsMenu", () => ({ PlayerSettingsMenu: () => null, qualityLabel: () => "Auto" }));
+vi.mock("./PlayerSettingsMenu", () => ({ PlayerSettingsMenu: () => null, qualityLabel: () => "Auto", speedLabel: (speed: number) => `${speed}x` }));
 vi.mock("../../lib/useWheelVolume", () => ({ useWheelVolume: () => () => {} }));
 
 const { FlowPlayerControls, elapsedOrRemaining } = await import("./FlowPlayerControls");
@@ -66,6 +66,7 @@ describe("player bar buttons", () => {
     ["nextPrevious", "next"],
     ["queue", "queue_title"],
     ["quality", "player_menu_quality"],
+    ["speed", "player_menu_speed"],
     ["captions", "player_menu_captions"],
     ["theater", "player_theater_mode"],
     ["fullscreen", "player_fullscreen"],

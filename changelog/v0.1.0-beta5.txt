@@ -13,7 +13,7 @@ LINUX
 - Settings > About names the graphics path in use and why, and the GPUs Flow can draw with. Its Device rows can be copied.
 - NVIDIA: no more freezes and reloads with "Too many open files" on the 580 driver, and no more falling back to drawing without the GPU on WebKitGTK 2.52 and later (#660).
 - Fixed sound running ahead of the picture after the first pause (#660). It came from the equalizer and Volume boost, which on Linux now apply to music only.
-- Smoother on Linux: cards change at once under the pointer, pages switch without a fade, and seeking no longer stutters or turns the video black for a moment (#696).
+- Smoother on Linux: cards change at once under the pointer, pages switch without a fade, and seeking or changing speed no longer stutters or turns the video black for a moment (#696, #889).
 - Your own WebKitGTK renderer variables are now respected.
 - The AppImage registers itself for flow:// links again, so videos sent from the browser extension open in Flow (#770).
 

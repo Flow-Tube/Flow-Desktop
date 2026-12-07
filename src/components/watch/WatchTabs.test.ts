@@ -29,15 +29,18 @@ function Counted({ name }: { name: string }) {
   return createElement("div", { ref, "data-panel": name }, name);
 }
 
-const panels = (withChapters = true) => ({
+const panels = (withChapters = true, withQueue = false) => ({
   info: createElement(Panel, { name: "info" }),
   comments: createElement(Counted, { name: "comments" }),
   related: createElement(Panel, { name: "related" }),
   ...(withChapters ? { chapters: createElement(Panel, { name: "chapters" }) } : {}),
+  ...(withQueue ? { queue: createElement(Panel, { name: "queue" }) } : {}),
 });
 
-const render = (videoId = "vid00000001", withChapters = true) =>
-  act(() => root.render(createElement(WatchTabs, { videoId, panels: panels(withChapters) })));
+const render = (videoId = "vid00000001", withChapters = true, withQueue = false) =>
+  act(() => root.render(createElement(WatchTabs, { videoId, panels: panels(withChapters, withQueue) })));
+const labels = () => Array.from(host.querySelectorAll('[role="tab"]')).map((button) => button.textContent);
+const video = (id: string) => ({ id, title: id, channelName: "" });
 const tab = (label: string) =>
   Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((button) => button.textContent === label)!;
 const shown = () => Array.from(host.querySelectorAll<HTMLElement>('[role="tabpanel"]')).filter((panel) => !panel.hidden).map((panel) => panel.textContent);
@@ -90,6 +93,33 @@ describe("WatchTabs", () => {
     expect(usePlayerStore.getState().isLiveChatOpen).toBe(false);
     act(() => tab(getString("watch_tab_chapters")).click());
     expect(usePlayerStore.getState().isChaptersPanelOpen).toBe(true);
+  });
+
+  it("puts the queue and chapters before comments and related", () => {
+    render("vid00000001", true, true);
+    expect(labels()).toEqual([
+      getString("queue_title"),
+      getString("watch_tab_info"),
+      getString("watch_tab_chapters"),
+      getString("watch_comments"),
+      getString("watch_tab_related"),
+    ]);
+  });
+
+  it("opens the queue when a playlist starts and stays there for its next video, without saving it", () => {
+    render("vid00000001", true, true);
+    act(() => usePlayerStore.setState({ currentVideo: video("vid00000002"), queue: [video("vid00000002"), video("vid00000003")], isQueuePanelOpen: true }));
+    expect(shown()).toEqual(["queue"]);
+    act(() => usePlayerStore.setState({ currentVideo: video("vid00000003") }));
+    expect(shown()).toEqual(["queue"]);
+    expect(useAppSettingsStore.getState().values[SETTINGS.WATCH_TAB]).toBe("related");
+  });
+
+  it("goes back to the saved tab for a video outside a queue", () => {
+    render("vid00000001", true, true);
+    act(() => tab(getString("watch_comments")).click());
+    act(() => usePlayerStore.setState({ currentVideo: video("vid00000004"), isQueuePanelOpen: false }));
+    expect(shown()).toEqual(["comments"]);
   });
 
   it("remembers the tab picked for the next video", () => {

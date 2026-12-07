@@ -88,10 +88,11 @@ export function WatchTabs({ videoId, panels, chatIsReplay = false }: WatchTabsPr
       usePlayerStore.subscribe((state, previous) => {
         const next = panelFlags(state);
         const before = panelFlags(previous);
-        // A new video resets the panels its own way, such as opening the queue for a playlist; the tabs keep theirs.
+        // A new video goes back to the saved tab, except in a queue: starting a playlist or a mix opens
+        // the Queue (#884), and the next video in it stays there. The store's queue flag says both.
         if (state.currentVideo?.id !== previous.currentVideo?.id) {
-          setWanted(rememberedRef.current);
-          syncFlags(activeRef.current);
+          setWanted(state.isQueuePanelOpen ? "queue" : rememberedRef.current);
+          syncFlags(state.isQueuePanelOpen ? "queue" : activeRef.current);
           return;
         }
         if (sameFlags(before, next)) return;

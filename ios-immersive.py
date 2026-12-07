@@ -38,7 +38,8 @@ replace(
     "            ios_chrome::set_screen_brightness,\n"
     "            ios_chrome::set_system_volume,\n"
     "            ios_chrome::configure_audio_session,\n"
-    "            ios_chrome::register_auto_pip,\n",
+    "            ios_chrome::register_auto_pip,\n"
+    "            ios_chrome::set_pip_swipe_armed,\n",
 )
 replace(
     "src-tauri/Cargo.toml",

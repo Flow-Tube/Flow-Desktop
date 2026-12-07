@@ -1161,6 +1161,8 @@
   "settings_show_shorts_content_desc": "Ẩn Shorts ở mọi nơi. Shorts đã lưu và lịch sử vẫn được giữ.",
   "settings_speed_per_channel": "Ghi nhớ tốc độ theo từng kênh",
   "settings_speed_per_channel_desc": "Mỗi kênh bắt đầu ở tốc độ bạn chọn lần cuối",
+  "settings_start_paused": "Bắt đầu video ở trạng thái tạm dừng",
+  "settings_start_paused_desc": "Mở video mà không phát cho đến khi bạn nhấn phát",
   "settings_subs_checked_count": "Số video đã kiểm tra",
   "settings_subs_checked_count_desc": "Hiển thị số video đã kiểm tra bên cạnh thời gian làm mới",
   "settings_subs_collaborations": "Hợp tác",

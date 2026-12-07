@@ -1194,6 +1194,8 @@
   "settings_show_shorts_content_desc": "將 Shorts 隱藏喺所有地方。儲存咗嘅 Shorts 同埋記錄都會保留。",
   "settings_speed_per_channel": "記住每個頻道嘅速度",
   "settings_speed_per_channel_desc": "每個頻道都會以你上次揀嘅速度開始",
+  "settings_start_paused": "開始影片暫停",
+  "settings_start_paused_desc": "喺你撳播放之前，喺唔播放嘅情況下打開影片",
   "settings_subs_checked_count": "檢查咗影片數量",
   "settings_subs_checked_count_desc": "顯示重新整理嗰陣檢查咗幾多條影片",
   "settings_subs_collaborations": "協作",

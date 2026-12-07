@@ -1179,6 +1179,8 @@
   "settings_show_shorts_content_desc": "ເຊື່ອງ Shorts ຢູ່ທົ່ວທຸກແຫ່ງ. ບັນທຶກ Shorts ແລະປະຫວັດຈະຖືກເກັບຮັກສາໄວ້.",
   "settings_speed_per_channel": "ຈື່ຄວາມໄວຕໍ່ຊ່ອງ",
   "settings_speed_per_channel_desc": "ແຕ່ລະຊ່ອງເລີ່ມຕົ້ນດ້ວຍຄວາມໄວທີ່ທ່ານເລືອກຄັ້ງສຸດທ້າຍ",
+  "settings_start_paused": "ເລີ່ມວິດີໂອຢຸດຊົ່ວຄາວ",
+  "settings_start_paused_desc": "ເປີດວິດີໂອໂດຍບໍ່ມີການຫຼິ້ນມັນຈົນກ່ວາທ່ານກົດຫຼິ້ນ",
   "settings_subs_checked_count": "ກວດສອບການນັບວິດີໂອ",
   "settings_subs_checked_count_desc": "ສະແດງຈຳນວນວິດີໂອທີ່ຖືກກວດສອບເມື່ອໂຫຼດຂໍ້ມູນຄືນໃໝ່",
   "settings_subs_collaborations": "ການຮ່ວມມື",

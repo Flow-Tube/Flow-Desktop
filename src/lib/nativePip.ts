@@ -44,14 +44,14 @@ function dbg(line: string) {
   const now = new Date();
   const stamp = [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
   debugLines.push(`${stamp} ${line}`);
-  if (debugLines.length > 12) debugLines.shift();
+  if (debugLines.length > 28) debugLines.shift();
   if (!document.body) return;
   if (!debugBox) {
     debugBox = document.createElement("div");
     debugBox.style.cssText =
       "position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 30px);z-index:2147483647;" +
       "pointer-events:none;font:10px/1.35 ui-monospace,Menlo,monospace;color:#9f9;background:rgba(0,0,0,.72);" +
-      "padding:4px 6px;border-radius:6px;white-space:pre;max-width:78vw;overflow:hidden;";
+      "padding:4px 6px;border-radius:6px;white-space:pre;max-width:78vw;overflow:hidden;max-height:70vh;";
     document.body.appendChild(debugBox);
   }
   debugBox.textContent = debugLines.join("\n");
@@ -226,15 +226,20 @@ if (ON_IOS) {
     __flowAutoPipActive?: () => void;
   };
   hooks.__flowAutoPip = () => {
-    dbg("app: about to resign (native called in)");
+    dbg(`app: about to resign; last touch ${touchAgo()}`);
+    const before = playerVideo();
     autoPipOnLeave();
+    if (before) {
+      dbg(`  resign attempt: ${lastAutoPipAttempt ? "requested" : "none (nothing to float)"} -> mode=${modeOf(before)}`);
+    }
   };
   hooks.__flowAutoPipBackground = () => {
     dbg("app: entered background");
     leftForBackground = true;
   };
   hooks.__flowAutoPipActive = () => {
-    dbg("app: active again");
+    const video = playerVideo();
+    dbg(`app: active again; mode=${video ? modeOf(video) : "n/a"}`);
     autoPipOnActive();
   };
   invoke("register_auto_pip").catch(() => {
@@ -268,7 +273,7 @@ if (ON_IOS) {
 const SWIPE_EDGE_FULLSCREEN_PX = 44;
 const SWIPE_EDGE_INLINE_PX = 24;
 /** How far up it has to travel to be a swipe, and how long it may take. */
-const SWIPE_BEGUN_PX = 12;
+const SWIPE_BEGUN_PX = 6;
 const SWIPE_MIN_TRAVEL_PX = 40;
 const SWIPE_MAX_MS = 1500;
 
@@ -292,6 +297,12 @@ function floatableVideo(): HTMLVideoElement | null {
 
 let swipeArmed = false;
 let armedPoll: number | undefined;
+/** When the page last received any touch. A swipe the system takes over for itself never reaches the page. */
+let lastTouchAt = 0;
+
+function touchAgo(): string {
+  return lastTouchAt === 0 ? "never" : `${Date.now() - lastTouchAt}ms ago`;
+}
 
 /** Keeps the native side holding back the bottom-edge swipe exactly while there is a video to float. */
 function syncSwipeArmed() {
@@ -305,9 +316,7 @@ function syncSwipeArmed() {
   if (wanted === swipeArmed) return;
   swipeArmed = wanted;
   dbg(`swipe hold-back ${wanted ? "ON" : "off"}${wanted ? "" : ` (${whyNotFloatable()})`}`);
-  invoke("set_pip_swipe_armed", { armed: wanted })
-    .then(() => dbg(`  native hold-back set to ${wanted}: ok`))
-    .catch((error) => dbg(`  native hold-back FAILED: ${String(error)}`));
+  invoke("set_pip_swipe_armed", { armed: wanted }).catch((error) => dbg(`  native hold-back FAILED: ${String(error)}`));
 }
 
 function toastError(message: string) {
@@ -352,6 +361,7 @@ if (ON_IOS) {
     "touchstart",
     (event) => {
       swipe = null;
+      lastTouchAt = Date.now();
       const touch = event.touches[0];
       if (!touch || event.touches.length !== 1) return;
       const height = window.innerHeight;
@@ -380,6 +390,7 @@ if (ON_IOS) {
     (event) => {
       const start = swipe;
       swipe = null;
+      lastTouchAt = Date.now();
       const touch = event.changedTouches[0];
       if (!start || !touch) return;
       const up = start.y - touch.clientY;

@@ -1617,6 +1617,8 @@
   "settings_button_sponsorblock_desc": "Show the submit button when segment submission is on",
   "settings_button_quality": "Quality",
   "settings_button_quality_desc": "Show the quality button on the player",
+  "settings_button_speed": "Speed",
+  "settings_button_speed_desc": "Show the playback speed on the player, with a list of speeds when you point at it",
   "settings_button_captions": "Closed captions",
   "settings_button_captions_desc": "Show the CC button on the player",
   "settings_button_play_on": "Play on",

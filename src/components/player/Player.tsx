@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as dashjs from "dashjs";
 import Hls from "hls.js";
-import { Gauge, Loader2, RotateCcw } from "lucide-react";
-
+import { Loader2, RotateCcw } from "lucide-react";
 import { PlayerErrorState } from "../ui/PlayerErrorState";
 import { CurrentVideoReminderButton } from "../watch/UpcomingReminderButton";
 import type { PlayerErrorInfo } from "../../lib/playerError";
@@ -58,6 +57,7 @@ import { shouldPublishPlaybackTime } from "../../lib/playerProgress";
 import { SponsorBlockTracker } from "../../lib/sponsorBlockPolicy";
 import { useManualSponsorSegment } from "../../lib/useManualSponsorSegment";
 import { useVolumeFeedback } from "../../lib/useVolumeFeedback";
+import { useSpeedFeedback } from "../../lib/useSpeedFeedback";
 import { useSeekFeedback } from "../../lib/useSeekFeedback";
 import type { SponsorBlockSegment } from "../../lib/api/foss";
 import { recapSponsorSkip } from "../../lib/recap/recapQueue";
@@ -371,9 +371,6 @@ export const Player: React.FC<PlayerProps> = ({
   loudnessDb,
 }) => {
   const [activeQualityLabel, setActiveQualityLabel] = useState<string | null>(null);
-  const [speedFeedback, setSpeedFeedback] = useState<number | null>(null);
-  const speedFeedbackTimerRef = useRef<number | undefined>(undefined);
-
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -594,7 +591,17 @@ export const Player: React.FC<PlayerProps> = ({
   const [hasStartedPlayback, setHasStartedPlayback] = useState(false);
   const [isSourceSwitching, setIsSourceSwitching] = useState(false);
   const { feedback: seekFeedback, show: showSeekFeedback } = useSeekFeedback();
-  const { feedback: volumeFeedback, show: showVolumeFeedback } = useVolumeFeedback();
+  const { feedback: volumeFeedback, show: showVolumeReading, clear: clearVolumeFeedback } = useVolumeFeedback();
+  const { feedback: speedFeedback, show: showSpeedReading, clear: clearSpeedFeedback } = useSpeedFeedback();
+  // Both readings sit in one spot over the video, so the newest replaces the other.
+  const showVolumeFeedback = useCallback((level: number, isMuted: boolean) => {
+    clearSpeedFeedback();
+    showVolumeReading(level, isMuted);
+  }, [clearSpeedFeedback, showVolumeReading]);
+  const showSpeedFeedback = useCallback((rate: number) => {
+    clearVolumeFeedback();
+    showSpeedReading(rate);
+  }, [clearVolumeFeedback, showSpeedReading]);
   const [videoCodecUnsupported, setVideoCodecUnsupported] = useState(false);
   const [pendingQualitySwitch, setPendingQualitySwitch] = useState<PendingQualitySwitch | null>(null);
   const [dashRestartCount, setDashRestartCount] = useState(0);
@@ -1083,24 +1090,12 @@ export const Player: React.FC<PlayerProps> = ({
 
   const selectPlaybackRate = useCallback((nextRate: number) => {
     const normalizedRate = normalizePlaybackRate(nextRate);
-    if (normalizedRate !== usePlayerStore.getState().playbackRate) {
-      setSpeedFeedback(normalizedRate);
-      clearTimeout(speedFeedbackTimerRef.current);
-      speedFeedbackTimerRef.current = window.setTimeout(() => {
-        setSpeedFeedback(null);
-        speedFeedbackTimerRef.current = undefined;
-      }, 1400);
-    }
     setPlaybackRate(normalizedRate);
     notePickedSpeed(normalizedRate);
     if (rememberPlaybackSpeed) {
       void setSettingValue(SETTINGS.PLAYBACK_SPEED, formatPlaybackRate(normalizedRate));
     }
   }, [notePickedSpeed, rememberPlaybackSpeed, setPlaybackRate]);
-
-  useEffect(() => () => {
-    clearTimeout(speedFeedbackTimerRef.current);
-  }, []);
 
   const toggleLoop = useCallback(() => {
     const { repeatMode, setRepeatMode } = usePlayerStore.getState();
@@ -1491,8 +1486,10 @@ export const Player: React.FC<PlayerProps> = ({
     const nextRate = direction === 1
       ? configuredSpeedOptions.find((rate) => rate > playbackRate)
       : [...configuredSpeedOptions].reverse().find((rate) => rate < playbackRate);
-    if (nextRate !== undefined) selectPlaybackRate(nextRate);
-  }, [configuredSpeedOptions, playbackRate, selectPlaybackRate]);
+    if (nextRate === undefined) return;
+    selectPlaybackRate(nextRate);
+    showSpeedFeedback(normalizePlaybackRate(nextRate));
+  }, [configuredSpeedOptions, playbackRate, selectPlaybackRate, showSpeedFeedback]);
 
   const jumpChapter = useCallback((direction: 1 | -1) => {
     if (chapters.length === 0) return;
@@ -2568,6 +2565,7 @@ export const Player: React.FC<PlayerProps> = ({
           break;
         case "normal-speed":
           selectPlaybackRate(1);
+          showSpeedFeedback(1);
           break;
         case "toggle-chapters": {
           const { isChaptersPanelOpen, setIsChaptersPanelOpen } = usePlayerStore.getState();
@@ -2632,6 +2630,7 @@ export const Player: React.FC<PlayerProps> = ({
     title,
     toggleStats,
     selectPlaybackRate,
+    showSpeedFeedback,
   ]);
 
   const handleLoadedMetadata = () => {
@@ -2930,13 +2929,6 @@ export const Player: React.FC<PlayerProps> = ({
         />
       )}
 
-      {speedFeedback !== null && (
-        <div className="pointer-events-none absolute left-1/2 top-8 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-chrome-black/60 px-4 py-2 text-sm font-bold text-chrome-white animate-fade-in" role="status" aria-live="polite">
-          <Gauge size={18} aria-hidden="true" />
-          {speedFeedback}x
-        </div>
-      )}
-
       <PlayerGestureOverlay
         videoRef={videoRef}
         title={title}
@@ -2945,6 +2937,7 @@ export const Player: React.FC<PlayerProps> = ({
         playbackRate={playbackRate}
         seekFeedback={seekFeedback}
         volumeFeedback={volumeFeedback}
+        speedFeedback={speedFeedback}
         qualityLabel={selectedQualityId === "auto" ? activeQualityLabel : selectedQuality?.qualityLabel}
         mimeType={selectedQuality?.mimeType}
         bitrate={selectedQuality?.bitrate}

@@ -21,6 +21,8 @@ import { getString } from "../../../lib/i18n/index";
 import { isLocalMediaId } from "../../../lib/localMediaId";
 import type { VolumeFeedback } from "../../../lib/useVolumeFeedback";
 import { VolumeFeedbackPill } from "../../ui/VolumeFeedbackPill";
+import type { SpeedFeedback } from "../../../lib/useSpeedFeedback";
+import { SpeedFeedbackPill } from "../../ui/SpeedFeedbackPill";
 import { youtubeWatchUrl } from "../../../lib/youtubeUrl";
 import { LONG_PRESS_MS, shouldStartDrag } from "../../../lib/pointerGesture";
 import { startWindowDrag } from "../../../lib/api/pip";
@@ -64,6 +66,8 @@ type PlayerGestureOverlayProps = {
   playbackRate: PlaybackRate;
   seekFeedback: SeekFeedbackState | null;
   volumeFeedback: VolumeFeedback | null;
+  /** The speed a key just set; it takes the volume pill's place. */
+  speedFeedback?: SpeedFeedback | null;
   qualityLabel?: string | null;
   mimeType?: string | null;
   bitrate?: number | null;
@@ -149,6 +153,7 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
   playbackRate,
   seekFeedback,
   volumeFeedback,
+  speedFeedback,
   qualityLabel,
   mimeType,
   bitrate,
@@ -675,6 +680,8 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
       {volumeFeedback && (
         <VolumeFeedbackPill feedback={volumeFeedback} tone="video" className="absolute left-1/2 top-8 z-30 -translate-x-1/2" />
       )}
+
+      {speedFeedback && <SpeedFeedbackPill feedback={speedFeedback} className="absolute left-1/2 top-8 z-30 -translate-x-1/2" />}
 
       {seekFeedback && <SeekFeedback feedback={seekFeedback} compact={isCompact} />}
 

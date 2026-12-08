@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_ADVANCED_FILTERS,
   DEFAULT_SEARCH_FILTER_STATE,
   availableWith,
+  filtersInState,
   isDefaultFilterState,
   sanitizeFilterState,
+  withFilters,
+  type SearchFilterState,
 } from "./searchFilterState";
 
 describe("search filter state", () => {
@@ -50,5 +54,24 @@ describe("search filter state", () => {
     }
     const songs = { ...DEFAULT_SEARCH_FILTER_STATE, category: "songs" as const };
     expect(availableWith(songs, true, true)).toBe(songs);
+  });
+});
+
+describe("filtersInState and withFilters", () => {
+  const videosThisWeek: SearchFilterState = {
+    category: "videos",
+    sortBy: "views",
+    filters: { ...DEFAULT_ADVANCED_FILTERS, uploadDate: "week" },
+  };
+
+  it("keeps the filters with the entry's other state, so Back finds them", () => {
+    const state = withFilters({ from: "history" }, videosThisWeek);
+    expect(state).toEqual({ from: "history", searchFilters: videosThisWeek });
+    expect(filtersInState(state)).toEqual(videosThisWeek);
+  });
+
+  it("finds nothing in an entry without filters", () => {
+    expect(filtersInState(null)).toBeUndefined();
+    expect(filtersInState({ railReturn: true })).toBeUndefined();
   });
 });

@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import type { VideoSummary } from "../types/video";
 import { useCombinedSearch } from "../lib/useCombinedSearch";
-import { currentFilterState, useSearchFilterMemory } from "../lib/useSearchFilterMemory";
+import { currentFilterState, useInitialSearchFilters, useSearchFilterMemory } from "../lib/useSearchFilterMemory";
 import { SearchControlBar } from "../components/search/SearchControlBar";
 import { SearchResults } from "../components/search/SearchResults";
 import { SearchHome } from "../components/search/SearchHome";
@@ -42,7 +42,8 @@ export function Search(props: SearchProps) {
 function YoutubeSearch({ onPlay, onAddToQueue, query, tabsEnd }: SearchProps & { query: string; tabsEnd: ReactNode }) {
 
   const location = useLocation();
-  const search = useCombinedSearch({ query, learn: searchTeaches(location.search) });
+  const initialState = useInitialSearchFilters();
+  const search = useCombinedSearch({ query, initialState, learn: searchTeaches(location.search) });
   const changeFilters = useSearchFilterMemory(search, query);
   const state = currentFilterState(search);
   const [storedLayout, setLayout] = usePreference(SETTINGS.SEARCH_RESULTS_LAYOUT);

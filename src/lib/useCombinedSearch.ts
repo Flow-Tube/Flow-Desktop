@@ -18,7 +18,7 @@ import {
   type CombinedSearchResults,
   type MusicBucket,
 } from './searchResults';
-import { DEFAULT_ADVANCED_FILTERS, MUSIC_ONLY_CATEGORIES, type SearchFilterState } from './searchFilterState';
+import { DEFAULT_SEARCH_FILTER_STATE, MUSIC_ONLY_CATEGORIES, type SearchFilterState } from './searchFilterState';
 import { useMusicEnabled } from './useMusicContent';
 import type { PlaylistSummary, SearchFeature, ShortVideoSummary } from '../types/video';
 import { learnFromSearch } from './api/recommendation';
@@ -61,7 +61,8 @@ export interface AdvancedFilters {
 
 export interface UseCombinedSearchOptions {
   query: string;
-  initialFilter?: SearchCategory;
+  /** The tab and filters to start on, such as those kept with the page's history entry. */
+  initialState?: SearchFilterState;
   debounceMs?: number;
   /** Off for words carried over from a Movies & TV search: FlowNeuro doesn't learn them. */
   learn?: boolean;
@@ -149,11 +150,11 @@ const FILTER_SETTLE_MS = 400;
 export function useCombinedSearch(
   options: UseCombinedSearchOptions,
 ): UseCombinedSearchReturn {
-  const { query, initialFilter = 'all', debounceMs = 350, learn = true } = options;
+  const { query, initialState = DEFAULT_SEARCH_FILTER_STATE, debounceMs = 350, learn = true } = options;
 
-  const [filterType, setFilterType] = useState<SearchCategory>(initialFilter);
-  const [sortBy, setSortBy] = useState<SearchSortBy>('relevance');
-  const [filters, setFilters] = useState<AdvancedFilters>(DEFAULT_ADVANCED_FILTERS);
+  const [filterType, setFilterType] = useState<SearchCategory>(initialState.category);
+  const [sortBy, setSortBy] = useState<SearchSortBy>(initialState.sortBy);
+  const [filters, setFilters] = useState<AdvancedFilters>(initialState.filters);
 
   const [results, setResults] = useState<CombinedSearchResults>(emptyResults);
   const [isLoading, setIsLoading] = useState(false);

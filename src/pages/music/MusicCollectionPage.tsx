@@ -36,6 +36,7 @@ import { shuffled } from '../../lib/musicRecall';
 import { songToFileEntry } from '../../lib/playlistFile';
 import { savePlaylistFileWithToast } from '../../lib/playlistTransfer';
 import { showSaveFailedToast, showSaveToast } from '../../lib/saveToast';
+import { LIST_SCROLL_SCOPE, usePageScrollMemory } from '../../lib/tabs/usePageScrollMemory';
 
 const videoIdOf = (t: SongItem) => t.videoId ?? t.id;
 
@@ -130,6 +131,8 @@ export default function MusicCollectionPage({ kind }: { kind: CollectionKind }) 
     if (kind !== 'album' && expectedTrackCount > PLAYLIST_AUTO_LOAD_CEILING) return;
     void loadMore();
   }, [expectedTrackCount, hasMore, kind, loading, loadingMore, loadMore, songs.length]);
+
+  usePageScrollMemory(scrollRef, LIST_SCROLL_SCOPE, Boolean(meta) && !error);
 
   const handleScroll = () => {
     const nextVisible = (scrollRef.current?.scrollTop ?? 0) > 280;

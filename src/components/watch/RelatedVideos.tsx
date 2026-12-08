@@ -6,7 +6,11 @@ import { getString } from "../../lib/i18n/index";
 import { relatedItemToVideoSummary } from "../../lib/relatedLane";
 import { noteSeen } from "../../lib/feedImpressions";
 import { IMPRESSION_ATTRIBUTE, useFeedImpressions } from "../../lib/useFeedImpressions";
+import { useUpcomingAutoplay } from "../../lib/useUpcomingAutoplay";
 import type { RelatedVideosProps } from "./types";
+import type { RelatedContentItem } from "../../types/video";
+
+const isVideo = (item: RelatedContentItem) => !item.itemType || item.itemType === "video";
 
 export function RelatedVideos({
   items,
@@ -19,10 +23,14 @@ export function RelatedVideos({
   countSeen = true,
 }: RelatedVideosProps) {
   const listRef = useRef<HTMLDivElement>(null);
-  const entries = useMemo(
-    () => items.map((item) => ({ item, video: relatedItemToVideoSummary(item) })),
-    [items],
-  );
+  const upNextId = useUpcomingAutoplay()?.id ?? null;
+  // What autoplay will start leads the column, so the next video is never a guess.
+  const entries = useMemo(() => {
+    const all = items.map((item) => ({ item, video: relatedItemToVideoSummary(item) }));
+    const index = all.findIndex(({ item, video }) => isVideo(item) && video.id === upNextId);
+    const upNext = all[index];
+    return upNext ? [upNext, ...all.slice(0, index), ...all.slice(index + 1)] : all;
+  }, [items, upNextId]);
   const videos = useMemo(() => entries.map((entry) => entry.video), [entries]);
   // Cards seen here count for "Hide videos you've already seen", but teach the ranker nothing.
   useFeedImpressions(listRef, videos, !loading && countSeen, noteSeen);
@@ -37,11 +45,16 @@ export function RelatedVideos({
 
   return (
     <div ref={listRef} className="flex flex-col gap-3">
-      {entries.map(({ item, video }) => (
+      {entries.map(({ item, video }, index) => (
         <div
           key={`${item.itemType}-${item.id}`}
           {...(item.itemType === "video" ? { [IMPRESSION_ATTRIBUTE]: video.id } : {})}
         >
+          {index === 0 && isVideo(item) && video.id === upNextId && (
+            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-chrome-neutral-400">
+              {getString("player_up_next")}
+            </p>
+          )}
           <VideoCard
             video={video}
             variant="compact"

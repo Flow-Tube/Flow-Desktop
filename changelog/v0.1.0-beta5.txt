@@ -66,6 +66,7 @@ PLAYER
 - Start videos paused, in Settings > Player, opens a video you pick on its thumbnail with a Play button instead of playing it, as on Flow for Android. Playlists, Next and autoplay still play (#910).
 - A Speed button for the player bar, off by default in Settings > Player > Player buttons, shows the speed and lists every speed, your own included, when you point at it (#879).
 - A video that opens as Flow starts plays at your default speed instead of 1x, and changing the speed with the keyboard shows the new speed over the video.
+- Hover Next on the player bar to see what plays next, and Next plays a suggestion instead of pausing when the queue runs out. The related column starts with the video autoplay will play, and the autoplay countdown shows the same title and thumbnail as its card.
 - When Google blocks your network, a video says so and what to try instead of reporting a stream error (#770).
 - Space and Enter press a button you reached with Tab instead of pausing, and the buffering circle no longer flashes after a short refill.
 - Volume boost and the video equalizer no longer stay off for the whole session after one failed sound check. Settings > Player shows Volume boost off when it cannot work, with a Try again button (#866).

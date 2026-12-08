@@ -1,12 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { NavigationType, useLocation, useNavigationType } from "react-router-dom";
-import { readScroll, recalledScroll, rememberScroll, restoreScroll, AT_TOP } from "./scrollMemory";
+import { activeTab, useTabsStore } from "../../store/useTabsStore";
+import { isRailReturn, lastVisitKey } from "./railReturn";
+import { readScroll, recalledScroll, rememberScroll, restoreScroll, AT_TOP, type SavedScroll } from "./scrollMemory";
 
 const SETTLE_MS = 120;
 
 /**
  * Saves where `scrollerRef` was scrolled for each history entry, and brings it back on Back,
- * Forward and tab switches; anything new starts at the top. `scope` keeps two scrollers of the
+ * Forward and tab switches, and from a side rail link where the tab last showed that page;
+ * anything else new starts at the top. `scope` keeps two scrollers of the
  * same page, such as the page pane and a list with its own scroll, apart.
  */
 export function usePageScrollMemory(scrollerRef: RefObject<HTMLElement | null>, scope: string): void {
@@ -65,6 +68,13 @@ export function usePageScrollMemory(scrollerRef: RefObject<HTMLElement | null>, 
       rememberScroll(key, readScroll(scroller));
       return;
     }
-    return restoreScroll(scroller, navigationType === NavigationType.Pop ? recalledScroll(key) : AT_TOP);
-  }, [location.key, navigationType, pagePath, scrollerRef, scope]);
+    let saved: SavedScroll = AT_TOP;
+    if (navigationType === NavigationType.Pop) saved = recalledScroll(key);
+    else if (isRailReturn(location.state)) {
+      const tab = activeTab(useTabsStore.getState());
+      const lastKey = lastVisitKey(tab.entries, tab.index, pagePath);
+      if (lastKey) saved = recalledScroll(`${scope}:${lastKey}`);
+    }
+    return restoreScroll(scroller, saved);
+  }, [location.key, location.state, navigationType, pagePath, scrollerRef, scope]);
 }

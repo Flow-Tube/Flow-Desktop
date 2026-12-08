@@ -1,10 +1,22 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { NavigationType, useLocation, useNavigationType } from "react-router-dom";
+import { NavigationType, useLocation, useNavigationType, type Location } from "react-router-dom";
 import { activeTab, useTabsStore } from "../../store/useTabsStore";
 import { isRailReturn, lastVisitKey } from "./railReturn";
 import { readScroll, recalledScroll, rememberScroll, restoreScroll, AT_TOP, type SavedScroll } from "./scrollMemory";
 
 const SETTLE_MS = 120;
+
+/** The scope of the page pane that `PageWrapper` gives every routed page. */
+export const PAGE_SCROLL_SCOPE = "page";
+
+/** Where the page at `location` opens: its saved place on Back, Forward, a tab switch or a rail link, else the top. */
+export function savedPlace(scope: string, location: Location, navigationType: NavigationType): SavedScroll {
+  if (navigationType === NavigationType.Pop) return recalledScroll(`${scope}:${location.key}`);
+  if (!isRailReturn(location.state)) return AT_TOP;
+  const tab = activeTab(useTabsStore.getState());
+  const lastKey = lastVisitKey(tab.entries, tab.index, location.pathname + location.search);
+  return lastKey ? recalledScroll(`${scope}:${lastKey}`) : AT_TOP;
+}
 
 /**
  * Saves where `scrollerRef` was scrolled for each history entry, and brings it back on Back,
@@ -68,13 +80,6 @@ export function usePageScrollMemory(scrollerRef: RefObject<HTMLElement | null>, 
       rememberScroll(key, readScroll(scroller));
       return;
     }
-    let saved: SavedScroll = AT_TOP;
-    if (navigationType === NavigationType.Pop) saved = recalledScroll(key);
-    else if (isRailReturn(location.state)) {
-      const tab = activeTab(useTabsStore.getState());
-      const lastKey = lastVisitKey(tab.entries, tab.index, pagePath);
-      if (lastKey) saved = recalledScroll(`${scope}:${lastKey}`);
-    }
-    return restoreScroll(scroller, saved);
-  }, [location.key, location.state, navigationType, pagePath, scrollerRef, scope]);
+    return restoreScroll(scroller, savedPlace(scope, location, navigationType));
+  }, [location, navigationType, pagePath, scrollerRef, scope]);
 }

@@ -148,14 +148,22 @@ type AutoPipAttempt = { at: number; diagnosis: string; entered: boolean };
 let lastAutoPipAttempt: AutoPipAttempt | null = null;
 /** Whether the app really went to the background since the last attempt, not just paused for Control Center. */
 let leftForBackground = false;
+/**
+ * Set only by the resign attempt that is under way. Without it, an attempt left over from an earlier
+ * Control Center peek (lastAutoPipAttempt is only cleared when the page becomes visible again, which a peek
+ * never does) made the next "app is active" close a window that a swipe had started on purpose.
+ */
+let exitWhenActive = false;
 
 function autoPipOnLeave() {
+  exitWhenActive = false;
   const video = playerVideo();
   // Only for a video that is playing and showing, and not one that is already floating.
   if (!video || video.paused || video.ended || video.readyState < 2 || nativePipActive(video)) return;
   const attempt: AutoPipAttempt = { at: Date.now(), diagnosis: "", entered: false };
   lastAutoPipAttempt = attempt;
   leftForBackground = false;
+  exitWhenActive = true;
   video.addEventListener(
     "webkitpresentationmodechanged",
     () => {
@@ -174,7 +182,8 @@ function autoPipOnLeave() {
  */
 function autoPipOnActive() {
   const video = playerVideo();
-  if (lastAutoPipAttempt && video && !leftForBackground && nativePipActive(video)) exitNativePip(video);
+  if (exitWhenActive && video && !leftForBackground && nativePipActive(video)) exitNativePip(video);
+  exitWhenActive = false;
   leftForBackground = false;
 }
 
@@ -258,6 +267,7 @@ function toastError(message: string) {
 function trySwipePip() {
   const video = floatableVideo();
   if (!video) return;
+  exitWhenActive = false;
   const result = enterNativePip(video);
   if (!result.ok) toastError(`Picture in picture cannot start: ${result.reason}`);
 }

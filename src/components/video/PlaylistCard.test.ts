@@ -51,6 +51,10 @@ describe("PlaylistCard removing from the library", () => {
     });
   };
 
+  it("puts the full title in the hover tooltip", () => {
+    expect(host.querySelector("h3")?.getAttribute("title")).toBe("Road trip");
+  });
+
   it("deletes your own playlist after asking, with no Undo", async () => {
     vi.mocked(isOwnedPlaylist).mockResolvedValue(true);
     vi.mocked(confirmPlaylistRemoval).mockResolvedValue(true);

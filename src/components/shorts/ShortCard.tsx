@@ -214,6 +214,7 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
         </span>
 
         <span dir="auto"
+          title={title}
           className={[
             "line-clamp-2 font-semibold leading-tight text-chrome-neutral-100 transition-colors group-hover:text-primary",
             isShelf ? "text-xs" : "text-sm",

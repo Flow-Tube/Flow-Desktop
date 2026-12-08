@@ -22,6 +22,7 @@ import { DEFAULT_SEARCH_FILTER_STATE, MUSIC_ONLY_CATEGORIES, type SearchFilterSt
 import { useMusicEnabled } from './useMusicContent';
 import type { PlaylistSummary, SearchFeature, ShortVideoSummary } from '../types/video';
 import { learnFromSearch } from './api/recommendation';
+import { recallSearch, rememberSearch } from './searchResultsCache';
 
 export type { CombinedSearchResults, TopResult } from './searchResults';
 
@@ -157,6 +158,8 @@ export function useCombinedSearch(
   const [filters, setFilters] = useState<AdvancedFilters>(initialState.filters);
 
   const [results, setResults] = useState<CombinedSearchResults>(emptyResults);
+  // The request the results on screen answer, set in the same update, so they are cached together.
+  const [resultsKey, setResultsKey] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [isFetchingNextPage, setIsFetchingNextPage] = useState(false);
   const [hasNextPage, setHasNextPage] = useState(false);
@@ -171,6 +174,7 @@ export function useCombinedSearch(
   const exact = exactQuery !== null && exactQuery === debouncedQuery;
 
   const seqRef = useRef(0);
+  const lastRequestRef = useRef<string | null>(null);
   const ytTokenRef = useRef<string | null>(null);
   const musicContRef = useRef<string | null>(null);
   const queryRef = useRef(debouncedQuery);
@@ -198,8 +202,9 @@ export function useCombinedSearch(
   }, []);
 
   const execute = useCallback(
-    async (mode: FetchMode) => {
+    async (mode: FetchMode, fromCache = false) => {
       const q = queryRef.current;
+      const key = lastRequestRef.current;
       const music = musicRef.current;
       const category = !music && MUSIC_ONLY_CATEGORIES.has(filterRef.current) ? 'all' : filterRef.current;
 
@@ -214,6 +219,22 @@ export function useCombinedSearch(
       const seq = ++seqRef.current;
       const alive = () => seq === seqRef.current;
 
+      // Back to a search shows the pages it had loaded, without asking again (#912).
+      const cached = mode === 'reset' && fromCache && key ? recallSearch(key) : null;
+      if (cached) {
+        ytTokenRef.current = cached.ytToken;
+        musicContRef.current = cached.musicContinuation;
+        fetchingRef.current = false;
+        setResults(cached.results);
+        setResultsKey(key);
+        setNext(cached.hasNext);
+        if (cached.offeredFilters) setOffered({ query: q, filters: cached.offeredFilters });
+        setError(null);
+        setIsLoading(false);
+        setIsFetchingNextPage(false);
+        return;
+      }
+
       if (mode === 'reset' && learnRef.current && q !== learnedQueryRef.current && (category === 'all' || category === 'videos' || category === 'live')) {
         learnedQueryRef.current = q;
         void learnFromSearch(q).catch((err) => console.warn('Failed to learn from a search', err));
@@ -223,6 +244,7 @@ export function useCombinedSearch(
         setIsLoading(true);
         setError(null);
         setResults(emptyResults());
+        setResultsKey(null);
         ytTokenRef.current = null;
         musicContRef.current = null;
         fetchingRef.current = false;
@@ -232,6 +254,7 @@ export function useCombinedSearch(
         setIsFetchingNextPage(true);
       }
 
+      let failed = false;
       try {
         if (category === 'all') {
           const [ytRes, musicRes] = await Promise.allSettled([
@@ -410,9 +433,11 @@ export function useCombinedSearch(
         const b = bucketMusicSections(res.sections);
         setResults(mergeMusicBucket(emptyResults(), category, b));
       } catch (err) {
+        failed = true;
         if (alive()) setError(err);
       } finally {
         if (alive()) {
+          if (!failed) setResultsKey(key);
           setIsLoading(false);
           fetchingRef.current = false;
           setIsFetchingNextPage(false);
@@ -434,7 +459,6 @@ export function useCombinedSearch(
     exact,
     musicEnabled,
   ]);
-  const lastRequestRef = useRef<string | null>(null);
   const filtersKey = (f: AdvancedFilters) => JSON.stringify([f.uploadDate, f.duration, [...f.features].sort()]);
   const isSettling = query.trim() !== debouncedQuery || filtersKey(filters) !== filtersKey(settledFilters);
   useEffect(() => {
@@ -442,9 +466,21 @@ export function useCombinedSearch(
     // what already ran.
     if (requestKey === lastRequestRef.current) return;
     lastRequestRef.current = requestKey;
-    void execute('reset');
+    void execute('reset', true);
     // `requestKey` is read, not watched, so a filter change waits for `settledFilters`.
   }, [debouncedQuery, filterType, sortBy, settledFilters, exact, musicEnabled, execute]);
+
+  // Whatever has loaded, kept for Back. A failed load keeps what was cached before it.
+  useEffect(() => {
+    if (!resultsKey || isLoading || isFetchingNextPage || failure) return;
+    rememberSearch(resultsKey, {
+      results,
+      ytToken: ytTokenRef.current,
+      musicContinuation: musicContRef.current,
+      hasNext: hasNextPage,
+      offeredFilters: offered?.query === debouncedQuery ? offered.filters : null,
+    });
+  }, [resultsKey, results, isLoading, isFetchingNextPage, failure, hasNextPage, offered, debouncedQuery]);
 
   const fetchNextPage = useCallback(() => {
     void execute('next');

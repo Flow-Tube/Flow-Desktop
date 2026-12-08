@@ -50,6 +50,7 @@ CARDS
 - Post cards are the same size everywhere, and clicking one opens the post with its comments.
 - See all buttons are rounded, shelves no longer show how many items they hold, and Continue Watching has View all.
 - Dates and video counts on cards follow the app's language.
+- Hover a title on a video, Shorts, music or playlist card to read all of it when the card cuts it off (#901).
 
 PLAYER
 - The description is laid out like Flow for Android's, with tiles, link chips, Chapters and Transcript rows and an optional tint from the thumbnail. Show YouTube's AI summaries, off by default, adds YouTube's summary marked as AI-written (#779).

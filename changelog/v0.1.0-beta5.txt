@@ -29,6 +29,7 @@ SEARCH
 - Suggestions keep up with typing, follow your content language, and keep the rows you had when a request is slow or fails.
 - Pause watch history, Pause search history and Pause search suggestions in Settings > Search and history replace the old switches, and pausing keeps your past searches listed (#784). Clear all on recent searches asks first.
 - Searching in Settings also finds the options on the Extensions page (#825).
+- Going back to a search keeps its tab, filters and the results you had scrolled through (#912).
 - Search, channels, Explore, Home and the music pages load again by themselves when the connection comes back. The music pages say when you are offline, rate limited or stopped by a bot check.
 
 EXPLORE

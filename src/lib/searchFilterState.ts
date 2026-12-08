@@ -50,6 +50,18 @@ export function sanitizeFilterState(raw: unknown): SearchFilterState | undefined
   };
 }
 
+/** The filters kept in a search page's history entry: a past search run again, or ones picked there. */
+export function filtersInState(state: unknown): SearchFilterState | undefined {
+  if (typeof state !== "object" || state === null) return undefined;
+  return sanitizeFilterState((state as { searchFilters?: unknown }).searchFilters);
+}
+
+/** `state` with `filters` kept in it, so Back to the page brings them back (#912). */
+export function withFilters(state: unknown, filters: SearchFilterState): Record<string, unknown> {
+  const rest = typeof state === "object" && state !== null ? (state as Record<string, unknown>) : {};
+  return { ...rest, searchFilters: filters };
+}
+
 /** Categories only YouTube Music answers. Playlists also has YouTube's playlists. */
 export const MUSIC_ONLY_CATEGORIES: ReadonlySet<SearchCategory> = new Set(["songs", "albums", "artists", "podcasts", "episodes"]);
 

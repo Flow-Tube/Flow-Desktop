@@ -81,6 +81,9 @@ export const clearLocalWatchProgress = (videoId: string) => {
   }
 };
 
+/** Start videos paused armed this video when it was picked; playing it here would clear that. */
+const opensPaused = (videoId: string) => usePlayerStore.getState().startPausedVideoId === videoId;
+
 /**
  * Where playback should pick up, and whether it should be running when it does.
  * A handoff between the main window and the pop-out player wins over saved
@@ -98,7 +101,7 @@ const resolveHandoff = (video: VideoSummary, isLive: boolean) => {
   const reachedByQueue = queueAdvanceVideoId === video.id && playbackStartedVideoId !== video.id;
   return {
     resumeTime: isLive || reachedByQueue ? 0 : readSavedWatchProgress(video.id, video.durationSeconds ?? 0),
-    playing: true,
+    playing: !opensPaused(video.id),
   };
 };
 
@@ -304,7 +307,7 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
       setStreamUrl(local.url);
       setStreamVideoId(video.id);
       publishCaptions(local.captions);
-      setIsPlaying(handoff ? handoff.playing : true);
+      setIsPlaying(handoff ? handoff.playing : !opensPaused(video.id));
       if (!video.thumbnailUrl) {
         void getLocalCover(video.id).then((cover) => {
           if (cover) usePlayerStore.getState().enrichCurrentVideo(video.id, { thumbnailUrl: cover });

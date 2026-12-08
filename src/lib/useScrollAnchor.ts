@@ -14,10 +14,11 @@ export interface ScrollAnchor {
 }
 
 /**
- * The first marked element whose bottom is below `viewportTop`. Marked elements are in reading
- * order, so their bottoms only grow and a binary search needs a dozen reads, not one per card.
+ * Index of the first marked element whose bottom is below `viewportTop`, or -1. Marked elements
+ * are in reading order, so their bottoms only grow and a binary search needs a dozen reads, not
+ * one per card.
  */
-export function findScrollAnchor(elements: ArrayLike<Element>, viewportTop: number, scrollTop: number): ScrollAnchor | null {
+export function firstShowingIndex(elements: ArrayLike<Element>, viewportTop: number): number {
   let low = 0;
   let high = elements.length - 1;
   let found = -1;
@@ -30,6 +31,12 @@ export function findScrollAnchor(elements: ArrayLike<Element>, viewportTop: numb
       low = middle + 1;
     }
   }
+  return found;
+}
+
+/** The first marked element whose bottom is below `viewportTop`. */
+export function findScrollAnchor(elements: ArrayLike<Element>, viewportTop: number, scrollTop: number): ScrollAnchor | null {
+  const found = firstShowingIndex(elements, viewportTop);
   const element = found < 0 ? undefined : elements[found];
   if (!element) return null;
   const key = element.getAttribute(SCROLL_ANCHOR_ATTRIBUTE);

@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { NavigationType, useLocation, useNavigationType } from "react-router-dom";
-import { recalledScroll, rememberScroll, restoreScroll } from "./scrollMemory";
+import { readScroll, recalledScroll, rememberScroll, restoreScroll, AT_TOP } from "./scrollMemory";
+
+const SETTLE_MS = 120;
 
 /**
  * Saves where `scrollerRef` was scrolled for each history entry, and brings it back on Back,
@@ -23,9 +25,31 @@ export function usePageScrollMemory(scrollerRef: RefObject<HTMLElement | null>, 
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    const onScroll = () => rememberScroll(`${scope}:${entryKeyRef.current}`, scroller.scrollTop);
+    let pending: number | undefined;
+    const save = () => {
+      window.clearTimeout(pending);
+      pending = undefined;
+      rememberScroll(`${scope}:${entryKeyRef.current}`, readScroll(scroller));
+    };
+    // Reading the cards on screen takes layout reads, so it waits for the scroll to settle; a
+    // click or key that may open another page saves at once, before that page replaces this one.
+    const onScroll = () => {
+      window.clearTimeout(pending);
+      pending = window.setTimeout(save, SETTLE_MS);
+    };
+    const flush = () => {
+      if (pending !== undefined) save();
+    };
     scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => scroller.removeEventListener("scroll", onScroll);
+    window.addEventListener("pointerdown", flush, true);
+    window.addEventListener("keydown", flush, true);
+    return () => {
+      // No save here: on unmount the page is already gone and would read as the top.
+      window.clearTimeout(pending);
+      scroller.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pointerdown", flush, true);
+      window.removeEventListener("keydown", flush, true);
+    };
   }, [scrollerRef, scope]);
 
   const pagePath = location.pathname + location.search;
@@ -38,9 +62,9 @@ export function usePageScrollMemory(scrollerRef: RefObject<HTMLElement | null>, 
     const key = `${scope}:${location.key}`;
     // A replace that only swaps state (a filter, a resolved id) is still the same page.
     if (navigationType === NavigationType.Replace && samePage) {
-      rememberScroll(key, scroller.scrollTop);
+      rememberScroll(key, readScroll(scroller));
       return;
     }
-    return restoreScroll(scroller, navigationType === NavigationType.Pop ? recalledScroll(key) : 0);
+    return restoreScroll(scroller, navigationType === NavigationType.Pop ? recalledScroll(key) : AT_TOP);
   }, [location.key, navigationType, pagePath, scrollerRef, scope]);
 }

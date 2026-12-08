@@ -8,23 +8,35 @@ const SETTLE_MS = 120;
 
 /** The scope of the page pane that `PageWrapper` gives every routed page. */
 export const PAGE_SCROLL_SCOPE = "page";
+/** The scope of a page's own scrolling list, on pages whose pane doesn't scroll. */
+export const LIST_SCROLL_SCOPE = "list";
 
-/** Where the page at `location` opens: its saved place on Back, Forward, a tab switch or a rail link, else the top. */
-export function savedPlace(scope: string, location: Location, navigationType: NavigationType): SavedScroll {
-  if (navigationType === NavigationType.Pop) return recalledScroll(`${scope}:${location.key}`);
-  if (!isRailReturn(location.state)) return AT_TOP;
+/**
+ * The memory key of the place the page at `location` opens on: its own on Back, Forward and tab
+ * switches, the tab's last visit to the page for a rail link, and none for anything new.
+ */
+export function placeKey(scope: string, location: Location, navigationType: NavigationType): string | null {
+  if (navigationType === NavigationType.Pop) return `${scope}:${location.key}`;
+  if (!isRailReturn(location.state)) return null;
   const tab = activeTab(useTabsStore.getState());
   const lastKey = lastVisitKey(tab.entries, tab.index, location.pathname + location.search);
-  return lastKey ? recalledScroll(`${scope}:${lastKey}`) : AT_TOP;
+  return lastKey ? `${scope}:${lastKey}` : null;
+}
+
+/** Where the page at `location` opens: its saved place on a return, else the top. */
+export function savedPlace(scope: string, location: Location, navigationType: NavigationType): SavedScroll {
+  const key = placeKey(scope, location, navigationType);
+  return key ? recalledScroll(key) : AT_TOP;
 }
 
 /**
  * Saves where `scrollerRef` was scrolled for each history entry, and brings it back on Back,
  * Forward and tab switches, and from a side rail link where the tab last showed that page;
  * anything else new starts at the top. `scope` keeps two scrollers of the
- * same page, such as the page pane and a list with its own scroll, apart.
+ * same page, such as the page pane and a list with its own scroll, apart. `ready` is false while
+ * the scroller isn't rendered yet, as behind a page's loading skeleton.
  */
-export function usePageScrollMemory(scrollerRef: RefObject<HTMLElement | null>, scope: string): void {
+export function usePageScrollMemory(scrollerRef: RefObject<HTMLElement | null>, scope: string, ready = true): void {
   const location = useLocation();
   const navigationType = useNavigationType();
 
@@ -65,7 +77,7 @@ export function usePageScrollMemory(scrollerRef: RefObject<HTMLElement | null>, 
       window.removeEventListener("pointerdown", flush, true);
       window.removeEventListener("keydown", flush, true);
     };
-  }, [scrollerRef, scope]);
+  }, [scrollerRef, scope, ready]);
 
   const pagePath = location.pathname + location.search;
   const previousPagePathRef = useRef(pagePath);
@@ -81,5 +93,5 @@ export function usePageScrollMemory(scrollerRef: RefObject<HTMLElement | null>, 
       return;
     }
     return restoreScroll(scroller, savedPlace(scope, location, navigationType));
-  }, [location, navigationType, pagePath, scrollerRef, scope]);
+  }, [location, navigationType, pagePath, scrollerRef, scope, ready]);
 }

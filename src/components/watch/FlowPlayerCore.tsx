@@ -167,6 +167,8 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
 
       reportWatchTime(time, mediaDuration);
       reportRecapTime(time, mediaDuration);
+      // A video only looked at, such as one opened paused, isn't watched: nothing is saved until it plays.
+      if (usePlayerStore.getState().playbackStartedVideoId !== currentVideo.id) return;
       latestProgressRef.current = { videoId: currentVideo.id, time, duration: nextDuration };
       if (!shouldRecordWatchHistory() || stream.isLive) return;
 

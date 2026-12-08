@@ -63,6 +63,7 @@ import { recapSponsorSkip } from "../../lib/recap/recapQueue";
 import { longPressRate } from "../../lib/pointerGesture";
 import { isPopOutWindow } from "../../lib/api/pip";
 import { PlayerGestureOverlay } from "./gesture/overlay";
+import { StartPausedCover } from "./StartPausedCover";
 import { PlayerSubtitles } from "./PlayerSubtitles";
 import { webkitGtkBufferSettings } from "../../lib/dashSetup";
 import { dashErrorDetails } from "../../lib/dashErrorDetails";
@@ -747,6 +748,10 @@ export const Player: React.FC<PlayerProps> = ({
     setIsAmbientSpreadShown(ambientSpreadShown);
     return () => setIsAmbientSpreadShown(false);
   }, [ambientSpreadShown, setIsAmbientSpreadShown]);
+  // Opened with Start videos paused: the thumbnail and a Play button cover it until play is pressed.
+  const startsPaused = usePlayerStore(
+    (state) => state.startPausedVideoId !== null && state.startPausedVideoId === state.currentVideo?.id,
+  );
   const effectivePoster = hasStartedPlayback || resumeTime > 0 || isSourceSwitching ? undefined : poster || undefined;
   const logPlayerEvent = useCallback((event: string, payload: Record<string, unknown> = {}) => {
     const entry = formatPlayerLogPayload({
@@ -2915,6 +2920,8 @@ export const Player: React.FC<PlayerProps> = ({
           className="hidden"
         />
       )}
+
+      {startsPaused && <StartPausedCover poster={poster} compact={isPipMode} onPlay={togglePlay} />}
 
       <PlayerGestureOverlay
         videoRef={videoRef}

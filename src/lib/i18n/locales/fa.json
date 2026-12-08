@@ -1191,6 +1191,8 @@
   "settings_show_shorts_content_desc": "Shorts را در همه جا مخفی کنید. Shorts و تاریخچه ذخیره می شود.",
   "settings_speed_per_channel": "سرعت هر کانال را به خاطر بسپارید",
   "settings_speed_per_channel_desc": "هر کانال با سرعتی که آخرین بار انتخاب کردید شروع می شود",
+  "settings_start_paused": "شروع ویدیوهای متوقف شده",
+  "settings_start_paused_desc": "یک ویدیو را بدون پخش باز کنید تا زمانی که پخش را فشار دهید",
   "settings_subs_checked_count": "تعداد ویدیو بررسی شد",
   "settings_subs_checked_count_desc": "نمایش تعداد ویدیوهایی که در بازخوانی بررسی شدند",
   "settings_subs_collaborations": "همکاریها",

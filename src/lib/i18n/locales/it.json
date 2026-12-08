@@ -1161,6 +1161,8 @@
   "settings_show_shorts_content_desc": "Nascondi gli Shorts ovunque. Gli Shorts salvati e la cronologia di visualizzazione vengono conservati.",
   "settings_speed_per_channel": "Ricorda la velocità per canale",
   "settings_speed_per_channel_desc": "Ciascun canale inizia alla velocità scelta l'ultima volta",
+  "settings_start_paused": "Avvio i video in pausa",
+  "settings_start_paused_desc": "Apri un video senza riprodurlo finché non premi play",
   "settings_subs_checked_count": "Conteggio dei video verificati",
   "settings_subs_checked_count_desc": "Mostra il numero di video verificati all'aggiornamento",
   "settings_subs_collaborations": "Collaborazioni",

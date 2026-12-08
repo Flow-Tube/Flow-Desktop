@@ -14,11 +14,14 @@ import { acceptAppend, acceptSnapshot, acceptStatus } from "./homeFeedUpdates";
 /**
  * Home's feed as the backend builds it: opened on mount, kept current by its events, paged as the
  * last visible card nears the end. Snapshots of an older load never replace a newer one.
+ * `keepShown` opens the feed last shown even past half an hour, for a return down the page.
  */
-export function useHomeFeed(enabled: boolean) {
+export function useHomeFeed(enabled: boolean, keepShown: boolean) {
   const [snapshot, setSnapshot] = useState<HomeSnapshot>({ ...EMPTY_HOME_SNAPSHOT, loading: enabled });
   const [failed, setFailed] = useState(false);
   const lastViewportRef = useRef(-1);
+  // Read when the feed opens: how the page was reached, not something to follow later.
+  const keepShownRef = useRef(keepShown);
 
   // Each change is worked out against the snapshot as it stands now, not as it was last
   // rendered, and an unchanged snapshot is handed back as the same object.
@@ -65,7 +68,7 @@ export function useHomeFeed(enabled: boolean) {
           return;
         }
         unlisten = stop;
-        const opened = await openHomeFeed();
+        const opened = await openHomeFeed(keepShownRef.current);
         if (disposed) return;
         accept(opened);
         await setHomeFeedVisible(true);

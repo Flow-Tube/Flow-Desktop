@@ -22,6 +22,7 @@ HOME AND RECOMMENDATIONS
 - When Home can't load, it says why (a network block, a bot check or a rate limit) and what to try, and lists your downloads so there is still something to play (#770).
 - When the connection comes back, Home offers Refresh instead of swapping the cards while you read.
 - Home loads more videos and hides one without redrawing every card.
+- Coming back to Home after a long video keeps the feed you were scrolling through, for up to eight hours, instead of loading a new one (#912).
 
 SEARCH
 - Channels and Artists are separate tabs (#842).

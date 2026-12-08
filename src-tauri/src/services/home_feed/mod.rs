@@ -57,6 +57,13 @@ pub async fn remember_subscription_feed(
 
 /// A feed shown this recently comes back without a reload.
 const FRESH_FEED_MS: u64 = 30 * 60_000;
+
+/// Whether the feed in memory comes back as it is. A return to where the viewer was reading
+/// (Back, or Home in the side rail) keeps it for as long as a saved feed is painted at all, so the
+/// card they left is still there (#912); otherwise it is kept for half an hour.
+fn keeps_shown_feed(has_cards: bool, age_ms: u64, keep_shown: bool) -> bool {
+    has_cards && (age_ms < FRESH_FEED_MS || (keep_shown && age_ms < cache::LAST_FEED_TTL_MS))
+}
 /// The viewer's refreshes fetch new related lists at most this often, so clicking Refresh again
 /// and again cannot run into the site's rate limit; one in between reorders what is held.
 const DEEP_REFRESH_GAP_MS: u64 = 60_000;
@@ -311,13 +318,14 @@ impl HomeFeedService {
         })
     }
 
-    /// Home opened: a feed from the last half hour comes back as it was; otherwise the feed as last
-    /// shown (up to eight hours old) paints at once while a new one loads. Either leaves out what
+    /// Home opened: a feed from the last half hour comes back as it was, and so does one up to
+    /// eight hours old with `keep_shown`, a return to a place down the page. Otherwise the feed as
+    /// last shown (up to eight hours old) paints at once while a new one loads. Either leaves out what
     /// is known by now to be a Short or to never play. A changed video age limit drops what is now
     /// too old at once and builds the feed anew, and so does turning on "Hide videos you've already
     /// seen", which also never paints the last feed: it was all seen. Turning "Subscriptions on
     /// Home" off drops the followed channels' cards at once and builds anew too.
-    pub async fn open(&self, app: &AppHandle) -> HomeSnapshot {
+    pub async fn open(&self, app: &AppHandle, keep_shown: bool) -> HomeSnapshot {
         let now = now_ms();
         let pool = app.state::<sqlx::SqlitePool>();
         let max_video_age_ms = inputs::max_video_age_ms(&pool).await;
@@ -364,9 +372,12 @@ impl HomeFeedService {
                 }
                 feed.loaded_at = 0;
             }
-            let fresh = !feed.snapshot.cards.is_empty()
-                && now.saturating_sub(feed.loaded_at) < FRESH_FEED_MS;
-            if fresh || feed.snapshot.loading {
+            let kept = keeps_shown_feed(
+                !feed.snapshot.cards.is_empty(),
+                now.saturating_sub(feed.loaded_at),
+                keep_shown,
+            );
+            if kept || feed.snapshot.loading {
                 return feed.snapshot.clone();
             }
         }
@@ -573,6 +584,23 @@ mod tests {
             },
             published_at_ms: 0,
         }
+    }
+
+    #[test]
+    fn a_return_down_the_page_keeps_the_feed_past_half_an_hour() {
+        let hour = 3_600_000;
+        assert!(keeps_shown_feed(true, 10 * 60_000, false));
+        assert!(!keeps_shown_feed(true, hour, false));
+        assert!(keeps_shown_feed(true, hour, true));
+        assert!(!keeps_shown_feed(true, 9 * hour, true));
+        assert!(!keeps_shown_feed(false, 0, true));
+    }
+
+    /// A changed age limit, "Hide videos you've already seen" or "Subscriptions on Home" sets
+    /// `loaded_at` to 0, so the feed is built anew even on a return.
+    #[test]
+    fn a_changed_choice_builds_the_feed_anew_even_on_a_return() {
+        assert!(!keeps_shown_feed(true, now_ms(), true));
     }
 
     #[test]

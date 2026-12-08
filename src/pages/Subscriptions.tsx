@@ -4,6 +4,7 @@ import { ChevronDown, ChevronUp, ListChecks, Loader2, Pencil, Plus, RefreshCw, T
 import { parseSubscriptionExport } from "../lib/api/youtube";
 import { bootstrapFromSubscriptions } from "../lib/api/recommendation";
 import { SETTINGS } from "../lib/settings/schema";
+import { useRememberedState } from "../lib/useRememberedState";
 import { useSubscriptionStore } from "../store/useSubscriptionStore";
 import { useChannelShortsStore } from "../store/useChannelShortsStore";
 import { useNotificationStore } from "../store/useNotificationStore";
@@ -101,8 +102,14 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   const showCheckedCount = useAppSettingsStore((state) => state.values[SETTINGS.SUBS_SHOW_CHECKED_VIDEO_COUNT] !== "false");
   const hideUnplayable = useAppSettingsStore((state) => state.values[SETTINGS.HIDE_UNPLAYABLE_SUBSCRIPTIONS] === "true");
   const unplayableIds = useUnplayableVideoIds(hideUnplayable);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedChannelId, setSelectedChannelId] = useState<string | null>(null);
+  // The search, the picked channel and Posts stay as they were when the page comes back (#912).
+  const [searchQuery, setSearchQuery] = useRememberedState("subscriptions.search", "");
+  const [pickedChannelId, setSelectedChannelId] = useRememberedState<string | null>("subscriptions.channel", null);
+  // A channel unfollowed since it was picked would leave an empty feed.
+  const selectedChannelId =
+    pickedChannelId && (subscriptions.length === 0 || subscriptions.some((channel) => channel.id === pickedChannelId))
+      ? pickedChannelId
+      : null;
   const [savedGroupName, setSavedGroupName] = usePreference(SETTINGS.SUBS_SELECTED_GROUP);
   const selectedGroupName = savedGroupName || null;
   const setSelectedGroupName = useCallback((name: string | null) => setSavedGroupName(name ?? ""), [setSavedGroupName]);
@@ -233,7 +240,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   const { sortMode, setSortMode, pins, togglePin, reorderPins, manualOrder, reorderManual } = useSubscriptionOrder();
   // Posts is a view of its own beside the groups, which still pick whose posts show, as on Android.
   const [showPostsChip] = useBoolPref(SETTINGS.SUBS_POSTS_CHIP);
-  const [showPosts, setShowPosts] = useState(false);
+  const [showPosts, setShowPosts] = useRememberedState("subscriptions.posts", false);
   const postsShown = showPostsChip && showPosts;
   const newestFirst = useMemo(() => channelsByNewestUpload(videos), [videos]);
   const watchCounts = useChannelWatchCountsStore((state) => state.counts);

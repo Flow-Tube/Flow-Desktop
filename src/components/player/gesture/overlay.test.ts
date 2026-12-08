@@ -76,6 +76,11 @@ describe("PlayerGestureOverlay double-click vs single-click", () => {
     return { props, overlay };
   };
 
+  it("shows the speed a key set in the volume pill's place", () => {
+    renderOverlay({ speedFeedback: { id: 1, rate: 1.75 } });
+    expect(host.querySelector('[role="status"]')?.textContent).toBe("1.75x");
+  });
+
   it("triggers togglePlay on single click after delay", () => {
     const togglePlay = vi.fn();
     const { overlay } = renderOverlay({ togglePlay });

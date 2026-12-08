@@ -57,6 +57,7 @@ import { shouldPublishPlaybackTime } from "../../lib/playerProgress";
 import { SponsorBlockTracker } from "../../lib/sponsorBlockPolicy";
 import { useManualSponsorSegment } from "../../lib/useManualSponsorSegment";
 import { useVolumeFeedback } from "../../lib/useVolumeFeedback";
+import { useSpeedFeedback } from "../../lib/useSpeedFeedback";
 import { useSeekFeedback } from "../../lib/useSeekFeedback";
 import type { SponsorBlockSegment } from "../../lib/api/foss";
 import { recapSponsorSkip } from "../../lib/recap/recapQueue";
@@ -595,7 +596,17 @@ export const Player: React.FC<PlayerProps> = ({
   const [hasStartedPlayback, setHasStartedPlayback] = useState(false);
   const [isSourceSwitching, setIsSourceSwitching] = useState(false);
   const { feedback: seekFeedback, show: showSeekFeedback } = useSeekFeedback();
-  const { feedback: volumeFeedback, show: showVolumeFeedback } = useVolumeFeedback();
+  const { feedback: volumeFeedback, show: showVolumeReading, clear: clearVolumeFeedback } = useVolumeFeedback();
+  const { feedback: speedFeedback, show: showSpeedReading, clear: clearSpeedFeedback } = useSpeedFeedback();
+  // Both readings sit in one spot over the video, so the newest replaces the other.
+  const showVolumeFeedback = useCallback((level: number, isMuted: boolean) => {
+    clearSpeedFeedback();
+    showVolumeReading(level, isMuted);
+  }, [clearSpeedFeedback, showVolumeReading]);
+  const showSpeedFeedback = useCallback((rate: number) => {
+    clearVolumeFeedback();
+    showSpeedReading(rate);
+  }, [clearVolumeFeedback, showSpeedReading]);
   const [videoCodecUnsupported, setVideoCodecUnsupported] = useState(false);
   const [pendingQualitySwitch, setPendingQualitySwitch] = useState<PendingQualitySwitch | null>(null);
   const [dashRestartCount, setDashRestartCount] = useState(0);
@@ -1494,8 +1505,10 @@ export const Player: React.FC<PlayerProps> = ({
     const nextRate = direction === 1
       ? configuredSpeedOptions.find((rate) => rate > playbackRate)
       : [...configuredSpeedOptions].reverse().find((rate) => rate < playbackRate);
-    if (nextRate !== undefined) selectPlaybackRate(nextRate);
-  }, [configuredSpeedOptions, playbackRate, selectPlaybackRate]);
+    if (nextRate === undefined) return;
+    selectPlaybackRate(nextRate);
+    showSpeedFeedback(normalizePlaybackRate(nextRate));
+  }, [configuredSpeedOptions, playbackRate, selectPlaybackRate, showSpeedFeedback]);
 
   const jumpChapter = useCallback((direction: 1 | -1) => {
     if (chapters.length === 0) return;
@@ -2573,7 +2586,8 @@ export const Player: React.FC<PlayerProps> = ({
           toggleStats();
           break;
         case "normal-speed":
-          setPlaybackRate(1);
+          selectPlaybackRate(1);
+          showSpeedFeedback(1);
           break;
         case "toggle-chapters": {
           const { isChaptersPanelOpen, setIsChaptersPanelOpen } = usePlayerStore.getState();
@@ -2637,7 +2651,8 @@ export const Player: React.FC<PlayerProps> = ({
     toggleLoop,
     title,
     toggleStats,
-    setPlaybackRate,
+    selectPlaybackRate,
+    showSpeedFeedback,
     longPressPlaybackRate,
     playPauseKeyHold,
   ]);
@@ -2948,6 +2963,7 @@ export const Player: React.FC<PlayerProps> = ({
         playbackRate={playbackRate}
         seekFeedback={seekFeedback}
         volumeFeedback={volumeFeedback}
+        speedFeedback={speedFeedback}
         qualityLabel={selectedQualityId === "auto" ? activeQualityLabel : selectedQuality?.qualityLabel}
         mimeType={selectedQuality?.mimeType}
         bitrate={selectedQuality?.bitrate}

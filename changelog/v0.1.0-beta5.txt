@@ -39,7 +39,7 @@ SUBSCRIPTIONS AND CHANNELS
 - Manage adds Your order, where you drag channels into place, and Most watched. The side rail follows the sort you pick.
 - Right-click a channel in the side rail for Notifications, Unsubscribe with Undo, Sort channels and Pin to top (#795).
 - Artists you follow on YouTube Music open their artist page from the side rail and Manage, marked with a music note (#796).
-- Subscriptions opens on its first 120 videos and adds more as you scroll, and coming back returns to where you were.
+- Subscriptions opens on its first 120 videos and adds more as you scroll. Coming back returns to where you were, with the channel, search and Posts view you had picked (#912).
 - Posts that share a playlist show it as a card you can open.
 
 CARDS

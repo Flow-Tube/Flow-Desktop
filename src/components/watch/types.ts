@@ -35,6 +35,8 @@ export interface WatchMetadataProps {
 export interface DescriptionCardProps {
   currentVideo: VideoSummary;
   videoData: VideoDetails | null;
+  /** Off in the Info tab, which scrolls by itself, so the card is always open there (#919). */
+  collapsible?: boolean;
 }
 
 export interface RelatedVideosProps {

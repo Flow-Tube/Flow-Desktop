@@ -38,6 +38,7 @@ function PlayerButtonSwitch({ row }: { row: PlayerButtonRow }) {
 export function PlayerTab() {
   const [autoplay, setAutoplay] = useBoolPref(SETTINGS.AUTOPLAY_ENABLED, true);
   const [queueAutoplay, setQueueAutoplay] = useBoolPref(SETTINGS.QUEUE_AUTOPLAY_ENABLED, true);
+  const [startPaused, setStartPaused] = useBoolPref(SETTINGS.START_VIDEOS_PAUSED);
   const [autoplayDelay, setAutoplayDelay] = useNumberPref(SETTINGS.AUTOPLAY_COUNTDOWN_SECONDS, 0);
   const [loop, setLoop] = useBoolPref(SETTINGS.VIDEO_LOOP_ENABLED, false);
   const [stableVolume, setStableVolume] = useBoolPref(SETTINGS.STABLE_VOLUME_ENABLED, false);
@@ -107,6 +108,9 @@ export function PlayerTab() {
           <Select value={String(autoplayDelay)} onChange={(v) => setAutoplayDelay(Number(v))} options={AUTOPLAY_DELAY_OPTIONS.map((seconds) => (
             { value: String(seconds), label: seconds === 0 ? getString('settings_autoplay_delay_none') : getPlural('settings_autoplay_delay_seconds', seconds) }
           ))} />
+        </SettingItem>
+        <SettingItem title={getString('settings_start_paused')} description={getString('settings_start_paused_desc')}>
+          <ToggleSwitch checked={startPaused} onChange={setStartPaused} />
         </SettingItem>
         <SettingItem title={getString('settings_loop_every_video')} description={getString('settings_loop_every_video_desc')}>
           <ToggleSwitch checked={loop} onChange={setLoop} />

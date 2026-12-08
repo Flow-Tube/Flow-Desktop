@@ -100,6 +100,7 @@ const SHARED: &[Shared] = &[
 /// credentials, cache sizes, private ids and Deep Flow runtime state are deliberately absent.
 const DESKTOP_ONLY: &[&str] = &[
     "autoplay_countdown_seconds",
+    "start_videos_paused",
     "allow_volume_boost",
     "remember_playback_speed",
     "speed_per_channel",

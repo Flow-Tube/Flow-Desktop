@@ -1197,6 +1197,8 @@
   "settings_show_shorts_content_desc": "到处隐藏 Shorts。保存已保存的 Shorts 和历史记录。",
   "settings_speed_per_channel": "记住每个通道的速度",
   "settings_speed_per_channel_desc": "每个频道以您上次选择的速度启动",
+  "settings_start_paused": "打开视频时保持暂停",
+  "settings_start_paused_desc": "打开视频后先暂停，按下播放键才会播放",
   "settings_subs_checked_count": "检查视频数量",
   "settings_subs_checked_count_desc": "显示除上次刷新时间之外检查了多少个视频",
   "settings_subs_collaborations": "合作",

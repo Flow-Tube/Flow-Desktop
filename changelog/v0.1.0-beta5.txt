@@ -62,6 +62,7 @@ PLAYER
 - The gear menu shows a More button when it holds more than fits (#803).
 - Loop repeats only the video you are watching, instead of turning on Loop every video.
 - The pop-out and the full player keep your speed when a video moves between them (#807), and the pop-out's title and buttons stay readable over a bright video (#664).
+- Start videos paused, in Settings > Player, opens a video you pick on its thumbnail with a Play button instead of playing it, as on Flow for Android. Playlists, Next and autoplay still play (#910).
 - When Google blocks your network, a video says so and what to try instead of reporting a stream error (#770).
 - Space and Enter press a button you reached with Tab instead of pausing, and the buffering circle no longer flashes after a short refill.
 - Volume boost and the video equalizer no longer stay off for the whole session after one failed sound check. Settings > Player shows Volume boost off when it cannot work, with a Try again button (#866).

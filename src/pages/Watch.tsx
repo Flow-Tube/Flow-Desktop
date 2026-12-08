@@ -31,6 +31,7 @@ import type { RelatedContentItem, VideoSummary } from "../types/video";
 import { configuredProxyUrl } from "../lib/settings/appProxy";
 import { SETTINGS } from "../lib/settings/schema";
 import { isTitleTrailer } from "../lib/titles/trailerOrigin";
+import { armStartPausedFor } from "../lib/startPaused";
 
 const CommentsSection = lazy(() => import("../components/watch/CommentsSection"));
 
@@ -221,6 +222,7 @@ export function Watch() {
       }
 
       const targetVideoId = item.videoId || item.id;
+      armStartPausedFor(targetVideoId);
       setQueue([relatedItemToVideoSummary(item)], 0);
       navigate(`/watch/${targetVideoId}`);
     },

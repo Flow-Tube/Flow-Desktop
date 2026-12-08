@@ -56,6 +56,7 @@ export const SETTINGS = {
 
   AUTOPLAY_ENABLED: "autoplay_enabled",
   QUEUE_AUTOPLAY_ENABLED: "queue_autoplay_enabled",
+  START_VIDEOS_PAUSED: "start_videos_paused",
   AUTOPLAY_COUNTDOWN_SECONDS: "autoplay_countdown_seconds",
   VIDEO_LOOP_ENABLED: "video_loop_enabled",
   STABLE_VOLUME_ENABLED: "stable_volume_enabled",
@@ -382,6 +383,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.CUSTOM_THEMES]: "profile",
   [SETTINGS.AUTOPLAY_ENABLED]: "profile",
   [SETTINGS.QUEUE_AUTOPLAY_ENABLED]: "profile",
+  [SETTINGS.START_VIDEOS_PAUSED]: "profile",
   [SETTINGS.AUTOPLAY_COUNTDOWN_SECONDS]: "profile",
   [SETTINGS.VIDEO_LOOP_ENABLED]: "profile",
   [SETTINGS.STABLE_VOLUME_ENABLED]: "profile",
@@ -786,6 +788,7 @@ export const SETTING_DEFINITIONS = [
 
   bool(SETTINGS.AUTOPLAY_ENABLED, "player", true, "wired"),
   bool(SETTINGS.QUEUE_AUTOPLAY_ENABLED, "player", true, "wired"),
+  bool(SETTINGS.START_VIDEOS_PAUSED, "player", false, "wired"),
   num(SETTINGS.AUTOPLAY_COUNTDOWN_SECONDS, "player", 0, "wired", 0, 30),
   bool(SETTINGS.VIDEO_LOOP_ENABLED, "player", false, "wired"),
   bool(SETTINGS.STABLE_VOLUME_ENABLED, "player", false, "wired"),

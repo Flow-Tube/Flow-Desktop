@@ -1079,6 +1079,8 @@
   "settings_show_shorts_content_desc": "Verstecke Shorts überall. Gespeicherte Shorts und Verlauf bleiben erhalten.",
   "settings_speed_per_channel": "Merken Sie sich die Geschwindigkeit pro Kanal",
   "settings_speed_per_channel_desc": "Jeder Kanal startet mit der zuletzt gewählten Geschwindigkeit",
+  "settings_start_paused": "Starte Videos pausiert",
+  "settings_start_paused_desc": "Öffnen Sie ein Video, ohne es abzuspielen, bis Sie auf „Play“ klicken",
   "settings_subs_checked_count": "Anzahl der überprüften Videos",
   "settings_subs_checked_count_desc": "Zeige an, wie viele Videos seit der letzten Aktualisierung angesehen wurden",
   "settings_subs_collaborations": "Kollaborationen",

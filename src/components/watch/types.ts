@@ -35,7 +35,6 @@ export interface WatchMetadataProps {
 export interface DescriptionCardProps {
   currentVideo: VideoSummary;
   videoData: VideoDetails | null;
-  onSeek?: (seconds: number) => void;
 }
 
 export interface RelatedVideosProps {

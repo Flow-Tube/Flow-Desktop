@@ -21,47 +21,6 @@ const ON_IOS = (() => {
   }
 })();
 
-// ---- On-screen log -------------------------------------------------------------------------------
-//
-// Picture in Picture on a swipe depends on several steps going right in a row, and from outside there is no
-// telling which one did not. While this is being made to work, a small box in the top-left corner lists what
-// the app saw, newest last, and fades out after a while. Set localStorage "flowPipDebug" to "0" to switch it off.
-const DEBUG_PIP =
-  ON_IOS &&
-  (() => {
-    try {
-      return window.localStorage.getItem("flowPipDebug") !== "0";
-    } catch {
-      return true;
-    }
-  })();
-const debugLines: string[] = [];
-let debugBox: HTMLDivElement | null = null;
-let debugHideTimer: number | undefined;
-
-function dbg(line: string) {
-  if (!DEBUG_PIP) return;
-  const now = new Date();
-  const stamp = [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
-  debugLines.push(`${stamp} ${line}`);
-  if (debugLines.length > 28) debugLines.shift();
-  if (!document.body) return;
-  if (!debugBox) {
-    debugBox = document.createElement("div");
-    debugBox.style.cssText =
-      "position:fixed;left:6px;top:calc(env(safe-area-inset-top,0px) + 30px);z-index:2147483647;" +
-      "pointer-events:none;font:10px/1.35 ui-monospace,Menlo,monospace;color:#9f9;background:rgba(0,0,0,.72);" +
-      "padding:4px 6px;border-radius:6px;white-space:pre;max-width:78vw;overflow:hidden;max-height:70vh;";
-    document.body.appendChild(debugBox);
-  }
-  debugBox.textContent = debugLines.join("\n");
-  debugBox.style.display = "block";
-  window.clearTimeout(debugHideTimer);
-  debugHideTimer = window.setTimeout(() => {
-    if (debugBox) debugBox.style.display = "none";
-  }, 40000);
-}
-
 const PICTURE_IN_PICTURE = "picture-in-picture";
 /** WebKit starts the window asynchronously; if the mode has not changed by then, it refused. */
 const START_CONFIRM_MS = 1500;
@@ -225,23 +184,11 @@ if (ON_IOS) {
     __flowAutoPipBackground?: () => void;
     __flowAutoPipActive?: () => void;
   };
-  hooks.__flowAutoPip = () => {
-    dbg(`app: about to resign; last touch ${touchAgo()}`);
-    const before = playerVideo();
-    autoPipOnLeave();
-    if (before) {
-      dbg(`  resign attempt: ${lastAutoPipAttempt ? "requested" : "none (nothing to float)"} -> mode=${modeOf(before)}`);
-    }
-  };
+  hooks.__flowAutoPip = autoPipOnLeave;
   hooks.__flowAutoPipBackground = () => {
-    dbg("app: entered background");
     leftForBackground = true;
   };
-  hooks.__flowAutoPipActive = () => {
-    const video = playerVideo();
-    dbg(`app: active again; mode=${video ? modeOf(video) : "n/a"}`);
-    autoPipOnActive();
-  };
+  hooks.__flowAutoPipActive = autoPipOnActive;
   invoke("register_auto_pip").catch(() => {
     // Only iOS builds carry this command.
   });
@@ -277,17 +224,6 @@ const SWIPE_BEGUN_PX = 6;
 const SWIPE_MIN_TRAVEL_PX = 40;
 const SWIPE_MAX_MS = 1500;
 
-function modeOf(video: HTMLVideoElement): string {
-  return (video as unknown as { webkitPresentationMode?: string }).webkitPresentationMode ?? "n/a";
-}
-
-/** Why there is nothing to float, in a few words, for the log. */
-function whyNotFloatable(): string {
-  const video = playerVideo();
-  if (!video) return "no player video";
-  return `paused=${video.paused} ended=${video.ended} ready=${video.readyState} mode=${modeOf(video)}`;
-}
-
 /** The video, if it is playing and could go to the floating window. */
 function floatableVideo(): HTMLVideoElement | null {
   const video = playerVideo();
@@ -297,12 +233,6 @@ function floatableVideo(): HTMLVideoElement | null {
 
 let swipeArmed = false;
 let armedPoll: number | undefined;
-/** When the page last received any touch. A swipe the system takes over for itself never reaches the page. */
-let lastTouchAt = 0;
-
-function touchAgo(): string {
-  return lastTouchAt === 0 ? "never" : `${Date.now() - lastTouchAt}ms ago`;
-}
 
 /** Keeps the native side holding back the bottom-edge swipe exactly while there is a video to float. */
 function syncSwipeArmed() {
@@ -315,62 +245,45 @@ function syncSwipeArmed() {
   }
   if (wanted === swipeArmed) return;
   swipeArmed = wanted;
-  dbg(`swipe hold-back ${wanted ? "ON" : "off"}${wanted ? "" : ` (${whyNotFloatable()})`}`);
-  invoke("set_pip_swipe_armed", { armed: wanted }).catch((error) => dbg(`  native hold-back FAILED: ${String(error)}`));
+  invoke("set_pip_swipe_armed", { armed: wanted }).catch(() => {
+    // Only iOS builds carry this command.
+  });
 }
 
 function toastError(message: string) {
   useUiStore.getState().showToast({ variant: "error", message, durationMs: 15000 });
 }
 
-/** One try at starting PiP from a swipe; says in the log what it did. */
-function trySwipePip(phase: string) {
+/** One try at starting PiP from a swipe. */
+function trySwipePip() {
   const video = floatableVideo();
-  if (!video) {
-    dbg(`${phase}: nothing to float (${whyNotFloatable()})`);
-    return;
-  }
+  if (!video) return;
   const result = enterNativePip(video);
-  dbg(`${phase}: ${result.ok ? "requested" : `refused: ${result.reason}`} -> mode=${modeOf(video)}`);
-  if (result.ok) window.setTimeout(() => dbg(`  ${phase}: mode after 1.5s = ${modeOf(video)}`), 1500);
-  else toastError(`Picture in picture cannot start: ${result.reason}`);
+  if (!result.ok) toastError(`Picture in picture cannot start: ${result.reason}`);
 }
 
 if (ON_IOS) {
-  dbg("pip log on; play a video, then swipe up from the bottom edge");
   // Media events do not bubble, but a capturing listener on the document hears them from the player's video.
   for (const type of ["play", "playing", "pause", "ended", "emptied", "loadeddata"]) {
     document.addEventListener(type, syncSwipeArmed, true);
   }
   document.addEventListener(
     "webkitpresentationmodechanged",
-    (event) => {
-      const target = event.target;
-      if (target instanceof HTMLVideoElement) dbg(`video mode -> ${modeOf(target)}`);
-      syncSwipeArmed();
-    },
+    syncSwipeArmed,
     true,
   );
-  document.addEventListener("visibilitychange", () => {
-    dbg(`page ${document.visibilityState}`);
-    syncSwipeArmed();
-  });
+  document.addEventListener("visibilitychange", syncSwipeArmed);
 
   let swipe: { x: number; y: number; at: number; begun: boolean } | null = null;
   window.addEventListener(
     "touchstart",
     (event) => {
       swipe = null;
-      lastTouchAt = Date.now();
       const touch = event.touches[0];
       if (!touch || event.touches.length !== 1) return;
       const height = window.innerHeight;
       const edge = usePlayerStore.getState().isVideoFullscreen ? SWIPE_EDGE_FULLSCREEN_PX : SWIPE_EDGE_INLINE_PX;
       const inZone = touch.clientY >= height - edge;
-      // Only touches near the bottom are worth a line.
-      if (touch.clientY >= height - 140) {
-        dbg(`touch down y=${Math.round(touch.clientY)}/${height} ${inZone ? "IN" : "out of"} zone, hold-back ${swipeArmed ? "on" : "OFF"}`);
-      }
       if (swipeArmed && inZone) swipe = { x: touch.clientX, y: touch.clientY, at: Date.now(), begun: false };
     },
     { capture: true, passive: true },
@@ -381,7 +294,7 @@ if (ON_IOS) {
       const touch = event.touches[0];
       if (!swipe || !touch || swipe.begun || swipe.y - touch.clientY < SWIPE_BEGUN_PX) return;
       swipe.begun = true;
-      trySwipePip("swipe begun");
+      trySwipePip();
     },
     { capture: true, passive: true },
   );
@@ -390,16 +303,14 @@ if (ON_IOS) {
     (event) => {
       const start = swipe;
       swipe = null;
-      lastTouchAt = Date.now();
       const touch = event.changedTouches[0];
       if (!start || !touch) return;
       const up = start.y - touch.clientY;
       const across = Math.abs(touch.clientX - start.x);
       const ms = Date.now() - start.at;
-      dbg(`touch end up=${Math.round(up)} across=${Math.round(across)} ${ms}ms`);
       if (up < SWIPE_MIN_TRAVEL_PX || across > up || ms > SWIPE_MAX_MS) return;
       // This runs inside the touch's own end event, which is what makes it a user gesture.
-      trySwipePip("swipe end");
+      trySwipePip();
     },
     { capture: true, passive: true },
   );
@@ -407,7 +318,6 @@ if (ON_IOS) {
   window.addEventListener(
     "touchcancel",
     () => {
-      if (swipe) dbg(`touch CANCELLED by the system (begun=${swipe.begun})`);
       swipe = null;
     },
     { capture: true, passive: true },
@@ -417,11 +327,10 @@ if (ON_IOS) {
   // it is unknown: registering it throws there.
   try {
     navigator.mediaSession.setActionHandler("enterpictureinpicture" as unknown as MediaSessionAction, () => {
-      dbg("media session: enterpictureinpicture called by the system");
       const video = floatableVideo();
       if (video) enterNativePip(video);
     });
   } catch {
-    dbg("media session: enterpictureinpicture not supported here");
+    // Not supported on this WebKit.
   }
 }

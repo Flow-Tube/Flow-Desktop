@@ -55,13 +55,17 @@ export function usePlaybackStartSpeed(
   const perChannel = useAppSettingsStore((s) => s.values[SETTINGS.SPEED_PER_CHANNEL] === "true");
   const musicAtNormalSpeed = useAppSettingsStore((s) => s.values[SETTINGS.MUSIC_AT_NORMAL_SPEED] === "true");
   const speedsRaw = useAppSettingsStore((s) => s.values[SETTINGS.CHANNEL_PLAYBACK_SPEEDS]);
+  // A player that mounts on a cold start can render before the settings load, when the default
+  // still reads 1x. Deciding once they're in keeps a later change in Settings or from Sync from
+  // speeding up a video that's already playing.
+  const settingsLoaded = useAppSettingsStore((s) => s.loaded);
 
   const channelSpeed = perChannel && channelId ? parseChannelSpeeds(speedsRaw)[channelId] ?? null : null;
   const override = startSpeedOverride({ channelSpeed, isMusic, musicAtNormalSpeed });
 
   const appliedRef = useRef<{ identity: string; hadOverride: boolean; picked: boolean } | null>(null);
   useEffect(() => {
-    if (!mediaIdentity) return;
+    if (!mediaIdentity || !settingsLoaded) return;
     const applied = appliedRef.current;
     if (applied?.identity !== mediaIdentity) {
       // A video handed over from another window keeps the speed it was playing at, like a pick.
@@ -72,15 +76,20 @@ export function usePlaybackStartSpeed(
       applied.hadOverride = true;
       setPlaybackRate(override);
     }
-  }, [defaultRate, mediaIdentity, override, setPlaybackRate]);
+  }, [defaultRate, mediaIdentity, override, setPlaybackRate, settingsLoaded]);
 
   return useCallback(
     (rate: PlaybackRate) => {
-      if (appliedRef.current) appliedRef.current.picked = true;
+      if (appliedRef.current?.identity === mediaIdentity) appliedRef.current.picked = true;
+      else {
+        // Picked before the settings loaded: the start speed must not replace it once they do.
+        usePlayerStore.getState().consumeCarriedPlaybackRate();
+        appliedRef.current = { identity: mediaIdentity, hadOverride: false, picked: true };
+      }
       if (!perChannel || !channelId) return;
       const speeds = parseChannelSpeeds(useAppSettingsStore.getState().values[SETTINGS.CHANNEL_PLAYBACK_SPEEDS]);
       void setSettingValue(SETTINGS.CHANNEL_PLAYBACK_SPEEDS, JSON.stringify({ ...speeds, [channelId]: rate }));
     },
-    [channelId, perChannel],
+    [channelId, mediaIdentity, perChannel],
   );
 }

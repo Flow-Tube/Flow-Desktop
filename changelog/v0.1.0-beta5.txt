@@ -91,6 +91,7 @@ RECAP
 KEYBOARD AND GESTURES
 - Change any shortcut in Settings > Keyboard, and turn off single-key shortcuts. Your keys are kept in backups. The shortcuts list shows every key, with Mac symbols on macOS.
 - New keys: / or Ctrl+K to search, Ctrl+, for Settings, Ctrl+B for the side rail, G then a letter to go to a page, Ctrl+Shift+T to reopen a tab and Ctrl+Page Up or Page Down to switch tabs, plus more player, music and Shorts keys. Use Cmd instead of Ctrl on macOS.
+- Hold Space or K while a video plays to speed it up, like holding the video. A tap still pauses (#879).
 - Ctrl+R and F5 refresh the page you are on instead of reloading the app, so playback carries on.
 - Music keys work while only the music bar shows, and the wheel over the music progress bar seeks.
 - Cards can be reached with Tab and the arrow keys, and Ctrl+Enter opens one in a new tab.

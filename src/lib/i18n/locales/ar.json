@@ -1222,6 +1222,8 @@
   "settings_show_shorts_content_desc": "إخفاء Shorts في كل مكان. يتم الاحتفاظ بمقاطع Shorts المحفوظة وسجل المشاهدة.",
   "settings_speed_per_channel": "تذكر السرعة لكل قناة",
   "settings_speed_per_channel_desc": "تبدأ كل قناة بالسرعة التي اخترتها آخر مرة",
+  "settings_start_paused": "بدء تشغيل الفيديوهات المتوقفة مؤقتًا",
+  "settings_start_paused_desc": "فتح الفيديو بدون تشغيله حتى تضغط على تشغيل",
   "settings_subs_checked_count": "عدد الفيديوهات التي تم فحصها",
   "settings_subs_checked_count_desc": "‎إظهار عدد الفيديوهات التي تم التحقق منها عند التحديث",
   "settings_subs_collaborations": "التعاونات",

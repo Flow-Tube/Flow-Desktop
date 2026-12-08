@@ -25,6 +25,7 @@ const LEFT_TO_RIGHT_FILES: Record<string, string> = {
   "components/player/gesture/SeekFeedback.tsx": "double-tap sides are physical, as on Android",
   "components/player/SponsorBlockSkipButton.tsx": "inside the video frame",
   "components/player/UpNextCard.tsx": "inside the video frame",
+  "components/player/SpeedButton.tsx": "inside the video frame",
   "components/player/AutoplaySwitch.tsx": "inside the video frame",
   "components/watch/FlowPlayerCore.tsx": "its badge renders inside the video frame",
   "components/watch/GlobalVideoPlayer.tsx": "the floating video frame is dir=ltr",

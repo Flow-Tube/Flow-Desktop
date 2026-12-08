@@ -25,6 +25,7 @@ import type { SpeedFeedback } from "../../../lib/useSpeedFeedback";
 import { SpeedFeedbackPill } from "../../ui/SpeedFeedbackPill";
 import { youtubeWatchUrl } from "../../../lib/youtubeUrl";
 import { LONG_PRESS_MS, shouldStartDrag } from "../../../lib/pointerGesture";
+import { useHoldToSpeed, type HoldToSpeed } from "../../../lib/useHoldToSpeed";
 import { startWindowDrag } from "../../../lib/api/pip";
 import { StatsForNerds } from "../StatsForNerds";
 import type { LookAround } from "../SphericalView";
@@ -77,6 +78,8 @@ type PlayerGestureOverlayProps = {
   doubleClickSeek: boolean;
   /** Null when hold-to-speed-up is off. */
   longPressPlaybackRate: PlaybackRate | null;
+  /** The player's own hold-to-speed, shared with its keys; without one the overlay keeps its own. */
+  boost?: HoldToSpeed;
   loopEnabled: boolean;
   setPlaybackRate: (playbackRate: PlaybackRate) => void;
   onToggleLoop: () => void;
@@ -161,6 +164,7 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
   seekIntervalSeconds,
   doubleClickSeek,
   longPressPlaybackRate,
+  boost: sharedBoost,
   loopEnabled,
   setPlaybackRate,
   onToggleLoop,
@@ -188,11 +192,16 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
   const [centerFeedback, setCenterFeedback] = useState<CenterFeedback | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [copiedLabel, setCopiedLabel] = useState<string | null>(null);
-  const [isBoosting, setIsBoosting] = useState(false);
+  const ownBoost = useHoldToSpeed(longPressPlaybackRate, setPlaybackRate);
+  const boost = sharedBoost ?? ownBoost;
+  const boostRef = useRef(boost);
+  useEffect(() => {
+    boostRef.current = boost;
+  }, [boost]);
   const centerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const previousRateRef = useRef<PlaybackRate | null>(null);
+  // This press is the one holding the speed up, as opposed to a key.
   const longPressActiveRef = useRef(false);
   const suppressClickRef = useRef(false);
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -332,10 +341,10 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
     return () => {
       if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-      if (previousRateRef.current) setPlaybackRate(previousRateRef.current);
+      if (longPressActiveRef.current) boostRef.current.stop();
       clearClickTimer();
     };
-  }, [setPlaybackRate]);
+  }, []);
 
   const showCopied = (label: string) => {
     setCopiedLabel(label);
@@ -358,8 +367,8 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
       longPressTimerRef.current = null;
     }
 
-    if (longPressActiveRef.current && previousRateRef.current !== null) {
-      setPlaybackRate(previousRateRef.current);
+    if (longPressActiveRef.current) {
+      boost.stop();
       suppressClickRef.current = true;
       window.setTimeout(() => {
         suppressClickRef.current = false;
@@ -367,9 +376,7 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
     }
 
     longPressActiveRef.current = false;
-    previousRateRef.current = null;
     pressStartRef.current = null;
-    setIsBoosting(false);
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
@@ -389,10 +396,8 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
 
     if (longPressPlaybackRate === null) return;
     longPressTimerRef.current = setTimeout(() => {
-      previousRateRef.current = playbackRate;
+      if (!boost.start(playbackRate)) return;
       longPressActiveRef.current = true;
-      setIsBoosting(true);
-      setPlaybackRate(longPressPlaybackRate);
       onRevealControls();
     }, LONG_PRESS_MS);
   };
@@ -671,7 +676,7 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
         </div>
       )}
 
-      {isBoosting && (
+      {boost.boosting && (
         <div className="pointer-events-none absolute left-1/2 top-8 z-30 -translate-x-1/2 rounded-full bg-chrome-black/60 px-5 py-2 text-sm font-bold text-chrome-white animate-fade-in">
           {longPressPlaybackRate}x
         </div>

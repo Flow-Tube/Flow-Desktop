@@ -62,8 +62,11 @@ import { useSeekFeedback } from "../../lib/useSeekFeedback";
 import type { SponsorBlockSegment } from "../../lib/api/foss";
 import { recapSponsorSkip } from "../../lib/recap/recapQueue";
 import { longPressRate } from "../../lib/pointerGesture";
+import { useHoldToSpeed } from "../../lib/useHoldToSpeed";
+import { useKeyHoldSpeed } from "../../lib/useKeyHoldSpeed";
 import { isPopOutWindow } from "../../lib/api/pip";
 import { PlayerGestureOverlay } from "./gesture/overlay";
+import { StartPausedCover } from "./StartPausedCover";
 import { PlayerSubtitles } from "./PlayerSubtitles";
 import { webkitGtkBufferSettings } from "../../lib/dashSetup";
 import { dashErrorDetails } from "../../lib/dashErrorDetails";
@@ -554,6 +557,8 @@ export const Player: React.FC<PlayerProps> = ({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [cursorHidden, setCursorHidden] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const anyMenuOpen = settingsOpen || quickMenuOpen;
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const ambient = useAmbientSettings();
   const { sponsorBlockEnabled, sponsorBlockActions, incrementStats, loadSettings } = useSettingsStore(
@@ -737,7 +742,7 @@ export const Player: React.FC<PlayerProps> = ({
     [isPipMode, showsSpherical, currentVideoId],
   );
   const isTheaterSurface = isTheaterMode && !isPipMode;
-  const shouldShowControls = controlsVisible || !isPlaying || settingsOpen || isScrubbing;
+  const shouldShowControls = controlsVisible || !isPlaying || anyMenuOpen || isScrubbing;
   const setIsPlayerChromeShown = usePlayerStore((state) => state.setIsPlayerChromeShown);
   useEffect(() => {
     setIsPlayerChromeShown(shouldShowControls);
@@ -756,6 +761,10 @@ export const Player: React.FC<PlayerProps> = ({
     setIsAmbientSpreadShown(ambientSpreadShown);
     return () => setIsAmbientSpreadShown(false);
   }, [ambientSpreadShown, setIsAmbientSpreadShown]);
+  // Opened with Start videos paused: the thumbnail and a Play button cover it until play is pressed.
+  const startsPaused = usePlayerStore(
+    (state) => state.startPausedVideoId !== null && state.startPausedVideoId === state.currentVideo?.id,
+  );
   const effectivePoster = hasStartedPlayback || resumeTime > 0 || isSourceSwitching ? undefined : poster || undefined;
   const logPlayerEvent = useCallback((event: string, payload: Record<string, unknown> = {}) => {
     const entry = formatPlayerLogPayload({
@@ -1292,7 +1301,7 @@ export const Player: React.FC<PlayerProps> = ({
 
   const canAutoHideChrome = canAutoHidePlayerChrome({
     isPlaying,
-    settingsOpen,
+    settingsOpen: anyMenuOpen,
     isScrubbing,
     isLoading,
     hasError: Boolean(error || errorInfo),
@@ -1457,6 +1466,16 @@ export const Player: React.FC<PlayerProps> = ({
     setPlaybackDesired(video ? video.paused : !isPlaying);
     revealControls();
   }, [isPlaying, revealControls, setPlaybackDesired]);
+
+  // A press on the video and the play/pause key share one hold, so neither strands the other's speed.
+  const holdToSpeed = useHoldToSpeed(longPressPlaybackRate, setPlaybackRate);
+  const isPlayPauseKey = useCallback((event: KeyboardEvent) => videoPlayerKeyAction(event)?.kind === "toggle-play", []);
+  const playPauseKeyHold = useKeyHoldSpeed({
+    boost: holdToSpeed,
+    rate: playbackRate,
+    onTap: togglePlay,
+    isHoldKey: isPlayPauseKey,
+  });
 
   const toggleCaptions = useCallback(() => {
     setSelectedCaptionId((current) =>
@@ -2448,7 +2467,10 @@ export const Player: React.FC<PlayerProps> = ({
       if (action && action.kind !== "exit-fullscreen") event.preventDefault();
       switch (action?.kind) {
         case "toggle-play":
-          togglePlay();
+          // While a video plays, the key is held to speed up and a tap pauses on release.
+          if (playPauseKeyHold.isHolding()) break;
+          if (longPressPlaybackRate !== null && videoRef.current && !videoRef.current.paused) playPauseKeyHold.press();
+          else togglePlay();
           break;
         case "next":
           playNext(true);
@@ -2631,6 +2653,8 @@ export const Player: React.FC<PlayerProps> = ({
     toggleStats,
     selectPlaybackRate,
     showSpeedFeedback,
+    longPressPlaybackRate,
+    playPauseKeyHold,
   ]);
 
   const handleLoadedMetadata = () => {
@@ -2929,6 +2953,8 @@ export const Player: React.FC<PlayerProps> = ({
         />
       )}
 
+      {startsPaused && <StartPausedCover poster={poster} compact={isPipMode} onPlay={togglePlay} />}
+
       <PlayerGestureOverlay
         videoRef={videoRef}
         title={title}
@@ -2945,6 +2971,7 @@ export const Player: React.FC<PlayerProps> = ({
         seekIntervalSeconds={seekIntervalSeconds}
         doubleClickSeek={doubleClickSeek}
         longPressPlaybackRate={longPressPlaybackRate}
+        boost={holdToSpeed}
         loopEnabled={loopEnabled}
         setPlaybackRate={setPlaybackRate}
         onToggleLoop={toggleLoop}
@@ -3138,6 +3165,7 @@ export const Player: React.FC<PlayerProps> = ({
         loop={loopMenu}
         settingsOpen={settingsOpen}
         setSettingsOpen={setSettingsOpen}
+        onQuickMenuChange={setQuickMenuOpen}
         isScrubbing={isScrubbing}
         setIsScrubbing={setIsScrubbing}
         chapters={chapters}

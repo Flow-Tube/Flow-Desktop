@@ -48,9 +48,10 @@ export const EMPTY_HOME_SNAPSHOT: HomeSnapshot = {
   error: null,
 };
 
-export async function openHomeFeed(): Promise<HomeSnapshot> {
+/** `keepShown`: a return to a place down the page, which keeps the feed shown up to eight hours. */
+export async function openHomeFeed(keepShown = false): Promise<HomeSnapshot> {
   if (!(await isTauriEnv())) return EMPTY_HOME_SNAPSHOT;
-  return invokeBackend<HomeSnapshot>("home_feed_open");
+  return invokeBackend<HomeSnapshot>("home_feed_open", { keepShown });
 }
 
 export async function refreshHomeFeed(): Promise<HomeSnapshot> {

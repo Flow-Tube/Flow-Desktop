@@ -10,8 +10,9 @@ use crate::services::home_feed::{HomeFeedService, HomeSnapshot};
 pub async fn home_feed_open(
     app: AppHandle,
     home: State<'_, HomeFeedService>,
+    keep_shown: bool,
 ) -> Result<HomeSnapshot, ()> {
-    Ok(home.open(&app).await)
+    Ok(home.open(&app, keep_shown).await)
 }
 
 #[tauri::command]

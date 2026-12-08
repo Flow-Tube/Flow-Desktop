@@ -8,7 +8,7 @@ import { useTabsStore } from '../../store/useTabsStore';
 import { ScrollContainerContext } from '../../lib/useScrollContainer';
 import { usePageEnterMotion } from '../../lib/usePageEnterMotion';
 import { SIDEBAR_MENU_BUTTON_ID } from './Topbar';
-import { usePageScrollMemory } from '../../lib/tabs/usePageScrollMemory';
+import { PAGE_SCROLL_SCOPE, usePageScrollMemory } from '../../lib/tabs/usePageScrollMemory';
 import { useSidebarDrawer } from '../../lib/useSidebarDrawer';
 import { PAGE_PANE_ID } from '../../lib/gestures/swipeBadge';
 
@@ -37,7 +37,7 @@ export function PageWrapper() {
   // The watch page only fades: its player is a separate frame that follows the page's slot.
   usePageEnterMotion(mainRef, location.pathname, !isWatchPage, historyStep);
 
-  usePageScrollMemory(mainRef, 'page');
+  usePageScrollMemory(mainRef, PAGE_SCROLL_SCOPE);
 
   // Leaving by Back, search or the mini player must not leave the drawer open for the next visit,
   // nor widening the window past the point where the rail shows again.

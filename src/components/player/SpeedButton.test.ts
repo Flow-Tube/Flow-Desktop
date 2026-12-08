@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SpeedButton } from "./SpeedButton";
 import { SETTINGS } from "../../lib/settings/schema";
 import { getSettingDefinition } from "../../lib/settings/values";
+import { getString } from "../../lib/i18n/index";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,5 +66,20 @@ describe("SpeedButton", () => {
       document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     });
     expect(items()).toHaveLength(0);
+  });
+
+  it("steps one speed slower or faster, and stops at the ends", () => {
+    const step = (key: "keyboard_shortcut_slower" | "keyboard_shortcut_faster") =>
+      host.querySelector<HTMLButtonElement>(`button[aria-label="${getString(key)}"]`)!;
+    act(() => step("keyboard_shortcut_slower").click());
+    expect(onSelect).toHaveBeenLastCalledWith(1);
+    act(() => step("keyboard_shortcut_faster").click());
+    expect(onSelect).toHaveBeenLastCalledWith(2);
+
+    act(() =>
+      root.render(createElement(SpeedButton, { rate: 2, options: [0.5, 1, 1.5, 2], onSelect, onOpenChange })),
+    );
+    expect(step("keyboard_shortcut_faster").disabled).toBe(true);
+    expect(step("keyboard_shortcut_slower").disabled).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ import { useMusicEnabled } from "../lib/useMusicContent";
 import { useHistoryYears } from "../lib/useHistoryYears";
 import { useDebounce } from "../lib/useDebounce";
 import { useHistoryStore } from "../store/useHistoryStore";
+import { useVirtualListMemory } from "../lib/tabs/useVirtualListMemory";
 import { useUiStore } from "../store/useUiStore";
 
 interface HistoryProps {
@@ -61,6 +62,7 @@ export const History: React.FC<HistoryProps> = ({ onPlay }) => {
   }, []);
 
   const listRef = useRef<VListHandle>(null);
+  const listShape = JSON.stringify([filter, year, sort, debouncedQuery, [...expandedGroups].sort()]);
   const handleListScroll = useCallback(() => {
     const el = listRef.current;
     if (!el || !hasMore) return;
@@ -84,6 +86,8 @@ export const History: React.FC<HistoryProps> = ({ onPlay }) => {
     () => groupHistoryByDate(filterHistory(history, { filter, year, sort, query: debouncedQuery, shortsEnabled, musicEnabled })),
     [history, filter, year, sort, debouncedQuery, shortsEnabled, musicEnabled],
   );
+  // Back from a video, or History in the side rail, opens the list where it was left (#912).
+  const listMemory = useVirtualListMemory(listRef, listShape, !loading && visibleGroups.length > 0);
 
   // Anything but the plain newest-first list is only right over all of history. The offset moves
   // only when a page arrives, so a page that fails to load is not retried in a loop.
@@ -277,7 +281,9 @@ export const History: React.FC<HistoryProps> = ({ onPlay }) => {
       ) : (
         <VList
           ref={listRef}
+          cache={listMemory.cache}
           onScroll={handleListScroll}
+          onScrollEnd={listMemory.onScrollEnd}
           className="mt-8 w-full flex-1 min-h-0 px-4 sm:px-6 lg:px-8"
         >
           {groupItems}

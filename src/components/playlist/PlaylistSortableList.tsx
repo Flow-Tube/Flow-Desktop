@@ -1,5 +1,5 @@
 import { getString } from "../../lib/i18n/index";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ListChecks, Search, X } from "lucide-react";
 import {
   DndContext,
@@ -12,6 +12,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { resolveDragMove, sortableRowStyle, useListDragSensors } from "../../lib/sortableList";
+import { LIST_SCROLL_SCOPE, usePageScrollMemory } from "../../lib/tabs/usePageScrollMemory";
 import { SelectableRow } from "../common/SelectableRow";
 import { VideoCard } from "../video/VideoCard";
 import { IconButton } from "../ui/IconButton";
@@ -180,6 +181,8 @@ export function PlaylistSortableList({
   selectionBar,
 }: PlaylistSortableListProps) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  usePageScrollMemory(scrollRef, LIST_SCROLL_SCOPE);
   const sortEnabled = sortOrder === "manual" && !searchOpen && !selecting;
 
   const closeSearch = () => {
@@ -264,7 +267,7 @@ export function PlaylistSortableList({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto pt-4 pb-app-chrome">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pt-4 pb-app-chrome">
         {sortEnabled ? (
           <DndContext
             sensors={sensors}

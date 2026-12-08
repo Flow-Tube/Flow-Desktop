@@ -70,6 +70,29 @@ it("names the stream's video only once that video's source is set", async () => 
   } finally { await act(async () => root.unmount()); }
 });
 
+it("leaves a video opened with Start videos paused paused once its stream resolves", async () => {
+  vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
+  useDownloadsLibraryStore.setState({ loaded: true, records: [] });
+  useAppSettingsStore.setState({ values: {} });
+  vi.mocked(getStreamInfo).mockResolvedValue({
+    streamId: "s", localUrl: "video", expiresAt: "", captions: [], dashManifestUrl: "manifest",
+    variants: [{ id: "v", localUrl: "video", mimeType: 'video/mp4; codecs="avc1.4d401f"', qualityLabel: "720p", isPlayable: true, isDefault: true, hasAudio: true, isVideoOnly: false, deliveryMethod: "progressive" }],
+    audioTracks: [],
+  });
+  const picked = { id: "picked", title: "", channelName: "" };
+  usePlayerStore.setState({ currentVideo: { id: "playing", title: "", channelName: "" }, isPlaying: true });
+  usePlayerStore.getState().armStartPaused(picked.id);
+  usePlayerStore.getState().setQueue([picked], 0);
+  function Harness() { useVideoStream("picked"); return null; }
+  const root = createRoot(document.createElement("div"));
+  try {
+    await act(async () => root.render(createElement(Harness)));
+    expect(getStreamInfo).toHaveBeenCalled();
+    expect(usePlayerStore.getState().isPlaying).toBe(false);
+    expect(usePlayerStore.getState().startPausedVideoId).toBe("picked");
+  } finally { await act(async () => root.unmount()); }
+});
+
 describe("a trailer opened from Movies & TV", () => {
   const info = {
     streamId: "s", localUrl: "video", expiresAt: "", captions: [], dashManifestUrl: "manifest",

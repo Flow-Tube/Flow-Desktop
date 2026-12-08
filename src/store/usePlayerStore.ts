@@ -149,6 +149,8 @@ export interface PlayerState {
    * playback — related content, channel info, comments — waits on this so it
    * never competes with the first buffer. */
   playbackStartedVideoId: string | null;
+  /** A video opened with Start videos paused: it loads without playing until play is pressed. */
+  startPausedVideoId: string | null;
 
   isTheaterMode: boolean;
   /** How the picture fills the player, for this session as on Flow for Android. */
@@ -204,6 +206,8 @@ export interface PlayerState {
   setCurrentTime: (time: number) => void;
   setDuration: (duration: number) => void;
   markPlaybackStarted: (videoId: string) => void;
+  /** Opens the next load of `videoId` paused; null opens every video playing. */
+  armStartPaused: (videoId: string | null) => void;
   enterVideoPip: (intent: VideoPipIntent) => void;
   /** Playback moved to the pop-out OS window; this window stops rendering it. */
   enterVideoWindowPip: () => void;
@@ -269,6 +273,12 @@ export type VideoFit = "fit" | "fill" | "zoom";
 
 export type FullscreenPanel = "chapters" | "queue" | "chat" | "comments";
 
+/** Opening `videoId` plays it, unless Start videos paused armed it. An arm for another video lapses. */
+function openPlayingUnlessArmed(state: Pick<PlayerState, "startPausedVideoId">, videoId: string | null) {
+  const armed = videoId !== null && state.startPausedVideoId === videoId;
+  return { isPlaying: videoId !== null && !armed, startPausedVideoId: armed ? videoId : null };
+}
+
 /**
  * The queue and index for moving to `index`: a video taken out of its playlist while it played
  * leaves the queue now, unless it is the one being played again.
@@ -317,6 +327,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   watchPageCache: null,
   autoplayCandidates: [],
   playbackStartedVideoId: null,
+  startPausedVideoId: null,
 
   isTheaterMode: getSavedTheaterMode(),
   videoFit: "fit",
@@ -340,7 +351,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     const isNew = get().currentVideo?.id !== video?.id;
     set({
       currentVideo: video,
-      isPlaying: !!video,
+      ...openPlayingUnlessArmed(get(), video?.id ?? null),
       isChaptersPanelOpen: false,
       isQueuePanelOpen: false,
       fullscreenPanel: null,
@@ -373,7 +384,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     });
   },
 
-  setIsPlaying: (isPlaying) => set({ isPlaying }),
+  // Play pressed on a video opened paused: from here on it behaves like any other.
+  setIsPlaying: (isPlaying) => set(isPlaying ? { isPlaying, startPausedVideoId: null } : { isPlaying }),
 
   setVolume: (volume) => {
     const next = Math.min(1, Math.max(0, volume));
@@ -430,7 +442,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       manualQueueIds: new Set<string>(),
       leavingQueueId: null,
       currentVideo: nextVideo,
-      isPlaying: queue.length > 0,
+      ...openPlayingUnlessArmed(get(), nextVideo?.id ?? null),
       videoPlayerMode: "watch",
       videoPipIntent: null,
       isChaptersPanelOpen: false,
@@ -600,7 +612,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       ...leaveFor(get(), index),
       currentVideo: item,
       queueAdvanceVideoId: null,
-      isPlaying: true,
+      ...openPlayingUnlessArmed(get(), item.id),
       currentTime: 0,
       duration: item.durationSeconds ?? 0,
       watchPageCache: null,
@@ -677,6 +689,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
           currentVideo: prevItem,
           queueAdvanceVideoId: prevItem.id,
           isPlaying: true,
+          startPausedVideoId: null,
           currentTime: 0,
           duration: prevItem.durationSeconds ?? 0,
           playbackStartedVideoId: null,
@@ -692,6 +705,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
           currentVideo: lastItem,
           queueAdvanceVideoId: lastItem.id,
           isPlaying: true,
+          startPausedVideoId: null,
           currentTime: 0,
           duration: lastItem.durationSeconds ?? 0,
           playbackStartedVideoId: null,
@@ -788,6 +802,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     watchPageCache: null,
     autoplayCandidates: [],
     playbackStartedVideoId: null,
+    startPausedVideoId: null,
     isChaptersPanelOpen: false,
     isQueuePanelOpen: false,
     fullscreenPanel: null,
@@ -798,6 +813,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   // wake every subscriber of the store.
   setCurrentTime: (currentTime) => set((state) => (state.currentTime === currentTime ? state : { currentTime })),
   setDuration: (duration) => set((state) => (state.duration === duration ? state : { duration })),
+  armStartPaused: (videoId) => set({ startPausedVideoId: videoId }),
   markPlaybackStarted: (videoId) => {
     if (get().playbackStartedVideoId === videoId) return;
     if (get().currentVideo?.id !== videoId) return;
@@ -854,6 +870,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       }
       patch.currentVideo = video;
       patch.duration = video.durationSeconds ?? 0;
+      patch.startPausedVideoId = null;
       patch.watchPageCache = null;
       patch.autoplayCandidates = [];
       patch.playbackStartedVideoId = null;

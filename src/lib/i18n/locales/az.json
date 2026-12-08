@@ -1165,6 +1165,8 @@
   "settings_show_shorts_content_desc": "Shorts-i hər yerdə gizlədin. Saxlanmış Shorts və tarix saxlanılır.",
   "settings_speed_per_channel": "Kanal başına sürəti yadda saxla",
   "settings_speed_per_channel_desc": "Hər bir kanal son seçdiyiniz sürətlə başlayır",
+  "settings_start_paused": "Videolara fasilədə başla",
+  "settings_start_paused_desc": "Siz oynata basana qədər videonu oynatmadan aç",
   "settings_subs_checked_count": "Yoxlanmış video sayı",
   "settings_subs_checked_count_desc": "Son yenilənmə vaxtının yanında neçə videonun yoxlandığını göstərin",
   "settings_subs_collaborations": "Əməkdaşlıq",

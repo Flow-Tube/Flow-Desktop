@@ -1160,6 +1160,8 @@
   "settings_show_shorts_content_desc": "Masquer tous les « Shorts » dans l'application. Les « Shorts » enregistrés et l'historique de visionnage sont conservés et ne sont pas supprimés.",
   "settings_speed_per_channel": "N'oubliez pas la vitesse par canal",
   "settings_speed_per_channel_desc": "Chaque chaîne démarre à la vitesse que vous avez choisie en dernier",
+  "settings_start_paused": "Démarrer les vidéos en pause",
+  "settings_start_paused_desc": "Ouvrir une vidéo sans la lancer tant que vous n'appuyez pas sur Lecture",
   "settings_subs_checked_count": "Nombre de vidéos vérifiées",
   "settings_subs_checked_count_desc": "Indiquer le nombre de vidéos visionnées à côté de la date de la dernière mise à jour",
   "settings_subs_collaborations_desc": "Vidéos réalisées avec les chaînes que vous suivez",

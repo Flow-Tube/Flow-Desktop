@@ -50,6 +50,7 @@ CARDS
 - Post cards are the same size everywhere, and clicking one opens the post with its comments.
 - See all buttons are rounded, shelves no longer show how many items they hold, and Continue Watching has View all.
 - Dates and video counts on cards follow the app's language.
+- Hover a title on a video, Shorts, music or playlist card to read all of it when the card cuts it off (#901).
 
 PLAYER
 - The description is laid out like Flow for Android's, with tiles, link chips, Chapters and Transcript rows and an optional tint from the thumbnail. Show YouTube's AI summaries, off by default, adds YouTube's summary marked as AI-written (#779).
@@ -62,6 +63,8 @@ PLAYER
 - The gear menu shows a More button when it holds more than fits (#803).
 - Loop repeats only the video you are watching, instead of turning on Loop every video.
 - The pop-out and the full player keep your speed when a video moves between them (#807), and the pop-out's title and buttons stay readable over a bright video (#664).
+- Start videos paused, in Settings > Player, opens a video you pick on its thumbnail with a Play button instead of playing it, as on Flow for Android. Playlists, Next and autoplay still play (#910).
+- A Speed button for the player bar, off by default in Settings > Player > Player buttons, shows the speed and lists every speed, your own included, when you point at it (#879).
 - Hover Next on the player bar to see what plays next, and Next plays a suggestion instead of pausing when the queue runs out. The related column starts with the video autoplay will play, and the autoplay countdown shows the same title and thumbnail as its card.
 - When Google blocks your network, a video says so and what to try instead of reporting a stream error (#770).
 - Space and Enter press a button you reached with Tab instead of pausing, and the buffering circle no longer flashes after a short refill.
@@ -91,6 +94,7 @@ RECAP
 KEYBOARD AND GESTURES
 - Change any shortcut in Settings > Keyboard, and turn off single-key shortcuts. Your keys are kept in backups. The shortcuts list shows every key, with Mac symbols on macOS.
 - New keys: / or Ctrl+K to search, Ctrl+, for Settings, Ctrl+B for the side rail, G then a letter to go to a page, Ctrl+Shift+T to reopen a tab and Ctrl+Page Up or Page Down to switch tabs, plus more player, music and Shorts keys. Use Cmd instead of Ctrl on macOS.
+- Hold Space or K while a video plays to speed it up, like holding the video. A tap still pauses (#879).
 - Ctrl+R and F5 refresh the page you are on instead of reloading the app, so playback carries on.
 - Music keys work while only the music bar shows, and the wheel over the music progress bar seeks.
 - Cards can be reached with Tab and the arrow keys, and Ctrl+Enter opens one in a new tab.

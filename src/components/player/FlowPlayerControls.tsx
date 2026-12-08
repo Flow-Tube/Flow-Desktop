@@ -36,6 +36,7 @@ import { PREVIEW_WIDTH, paintStoryboardTile, pickStoryboardLevel, storyboardTile
 import { proxiedImage } from "../../lib/imageProxy";
 import { useImageProxyStore } from "../../store/useImageProxyStore";
 import { AutoplaySwitch } from "./AutoplaySwitch";
+import { SpeedButton } from "./SpeedButton";
 import { NextButton } from "./NextButton";
 import { PlayerSettingsMenu, qualityLabel, type SettingsPane } from "./PlayerSettingsMenu";
 import { PlayOnButton } from "../playon/PlayOnButton";
@@ -121,6 +122,8 @@ export interface FlowPlayerControlsProps {
 
   settingsOpen: boolean;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
+  /** Told when a quick list on the bar (the speeds) opens or closes, so the bar stays up meanwhile. */
+  onQuickMenuChange?: (open: boolean) => void;
   isScrubbing: boolean;
   setIsScrubbing: React.Dispatch<React.SetStateAction<boolean>>;
 
@@ -192,6 +195,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   loop = null,
   settingsOpen,
   setSettingsOpen,
+  onQuickMenuChange,
   isScrubbing,
   setIsScrubbing,
   chapters = [],
@@ -259,6 +263,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   const showComments = usePlayerButton("comments");
   const showSponsorBlock = usePlayerButton("sponsorBlock");
   const showQuality = usePlayerButton("quality");
+  const showSpeed = usePlayerButton("speed");
   const showCaptions = usePlayerButton("captions");
   const showPlayOn = usePlayerButton("playOn");
   const showTheater = usePlayerButton("theater");
@@ -329,6 +334,12 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   const [seekStep] = useNumberPref(SETTINGS.DOUBLE_TAP_SEEK_SECONDS, 10);
   const trackpadGestures = useTrackpadGesturesEnabled();
   const seekWheelRef = useWheelSeek({ enabled: trackpadGestures && !isLive, step: seekStep, duration, seekTo });
+  // One menu at a time: the speed list closes the settings menu as it opens.
+  const handleSpeedListChange = React.useCallback((open: boolean) => {
+    if (open) setSettingsOpen(false);
+    onQuickMenuChange?.(open);
+  }, [onQuickMenuChange, setSettingsOpen]);
+
   const setSeekTrack = React.useCallback(
     (node: HTMLDivElement | null) => {
       const stopWheel = seekWheelRef(node);
@@ -979,6 +990,14 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
               >
                 {qualityLabel(selectedQualityId || "auto", supportedQualities, activeQualityLabel)}
               </button>
+              )}
+              {showSpeed && (
+                <SpeedButton
+                  rate={playbackRate}
+                  options={speedOptions}
+                  onSelect={selectPlaybackRate}
+                  onOpenChange={handleSpeedListChange}
+                />
               )}
               {showCaptions && (
               <button

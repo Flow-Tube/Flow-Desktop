@@ -14,7 +14,7 @@ function Harness({ videoId }: { videoId: string }) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  usePlayerStore.setState({ playbackStartedVideoId: null });
+  usePlayerStore.setState({ playbackStartedVideoId: null, startPausedVideoId: null });
 });
 afterEach(() => vi.useRealTimers());
 
@@ -44,5 +44,13 @@ it("restarts the grace period for the next video", async () => {
   expect(ready).toBe(true);
   await act(async () => root.render(createElement(Harness, { videoId: "next" })));
   expect(ready).toBe(false);
+  await act(async () => root.unmount());
+});
+
+it("fills the page at once for a video opened paused", async () => {
+  usePlayerStore.setState({ startPausedVideoId: "video" });
+  const root = createRoot(document.createElement("div"));
+  await act(async () => root.render(createElement(Harness, { videoId: "video" })));
+  expect(ready).toBe(true);
   await act(async () => root.unmount());
 });

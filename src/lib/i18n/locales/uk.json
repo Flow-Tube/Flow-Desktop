@@ -1094,6 +1094,8 @@
   "settings_show_shorts_content_desc": "Приховати Shorts усюди. Збережені Shorts та історія залишаться.",
   "settings_speed_per_channel": "Пам’ятати про швидкість на канал",
   "settings_speed_per_channel_desc": "Кожен канал запускається на швидкості, яку ви вибрали востаннє",
+  "settings_start_paused": "Запускати відео на паузі",
+  "settings_start_paused_desc": "Відкрити відео, не відтворюючи його, доки не натиснете кнопку відтворення",
   "settings_subs_checked_count": "Перевірена кількість відео",
   "settings_subs_checked_count_desc": "Показувати, скільки відео було перевірено під час оновлення",
   "settings_subs_collaborations": "Колаборації",

@@ -16,6 +16,8 @@ const PLAYBACK_GRACE_MS = 2500;
  */
 export function usePlaybackSettled(videoId: string | undefined): boolean {
   const playbackStartedVideoId = usePlayerStore((s) => s.playbackStartedVideoId);
+  // Opened paused, nothing is waiting on the first buffer, so the page fills in at once.
+  const openedPaused = usePlayerStore((s) => !!videoId && s.startPausedVideoId === videoId);
   const [graceElapsed, setGraceElapsed] = useState(false);
 
   useEffect(() => {
@@ -26,5 +28,5 @@ export function usePlaybackSettled(videoId: string | undefined): boolean {
   }, [videoId]);
 
   if (!videoId) return false;
-  return playbackStartedVideoId === videoId || graceElapsed;
+  return playbackStartedVideoId === videoId || openedPaused || graceElapsed;
 }

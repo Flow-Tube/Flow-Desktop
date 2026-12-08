@@ -2972,6 +2972,8 @@
   "settings_stable_volume_desc": "Videoda mevcut olduğunda YouTube'un sabit ses özelliğini kullanarak bir video içindeki yüksek ve kısık sesli kısımları dengeler. Bundan sonra açacağın videolar için geçerlidir.",
   "settings_start_page": "Başlangıç sayfası",
   "settings_start_page_desc": "Flow'un açıldığı sayfa. Son oturumdan açık kalan sekmeler yine de önce geri yüklenir.",
+  "settings_start_paused": "Videoları duraklatılmış başlat",
+  "settings_start_paused_desc": "Oynat düğmesine basana kadar videoyu oynatmadan aç",
   "settings_startup_prebuffer": "Başlangıç Ön Arabelleği",
   "settings_startup_prebuffer_desc": "İlk oynatmadan önce gereken arabellek (ms)",
   "settings_subs_checked_count": "Video sayısı kontrol edildi",

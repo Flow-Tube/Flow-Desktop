@@ -1146,6 +1146,8 @@
   "settings_show_shorts_content_desc": "Oculta todos los Shorts. Los Shorts guardados y el historial se conservan.",
   "settings_speed_per_channel": "Recordar la velocidad por canal",
   "settings_speed_per_channel_desc": "Cada canal empieza a la velocidad que elegiste por última vez",
+  "settings_start_paused": "Iniciar los vídeos en pausa",
+  "settings_start_paused_desc": "Abrir un vídeo sin reproducirlo hasta que pulses reproducir",
   "settings_subs_checked_count": "Contador de vídeos visualizados",
   "settings_subs_checked_count_desc": "Mostrar cuántos vídeos se han comprobado al actualizar",
   "settings_subs_collaborations": "Colaboraciones",

@@ -1194,6 +1194,8 @@
   "settings_show_shorts_content_desc": "어디에서나 Shorts를 숨깁니다. 저장된 Shorts 및 기록이 유지됩니다.",
   "settings_speed_per_channel": "채널당 속도 기억하기",
   "settings_speed_per_channel_desc": "각 채널은 마지막으로 선택한 속도로 시작됩니다.",
+  "settings_start_paused": "일시중지된 동영상 시작",
+  "settings_start_paused_desc": "재생을 누를 때까지 재생하지 않고 비디오를 엽니다.",
   "settings_subs_checked_count": "확인한 동영상 수",
   "settings_subs_checked_count_desc": "마지막 새로고침 시간 옆에 확인한 동영상 수를 표시합니다",
   "settings_subs_collaborations": "협업",

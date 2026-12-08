@@ -132,6 +132,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "player_button_comments",
     "player_button_sponsorblock",
     "player_button_quality",
+    "player_button_speed",
     "player_button_captions",
     "player_button_play_on",
     "player_button_theater",

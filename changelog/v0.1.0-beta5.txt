@@ -54,7 +54,7 @@ CARDS
 
 PLAYER
 - The description is laid out like Flow for Android's, with tiles, link chips, Chapters and Transcript rows and an optional tint from the thumbnail. Show YouTube's AI summaries, off by default, adds YouTube's summary marked as AI-written (#779).
-- Tabs beside the player, a new watch page layout in Settings > Content & UI, puts the Queue, Info, Chapters, Live chat, Comments and Related in tabs next to the player, and opens the Queue when a playlist starts (#819, #884).
+- Tabs beside the player, a new watch page layout in Settings > Content & UI, puts the Queue, Info with the full description, Chapters, Live chat, Comments and Related in tabs next to the player, and opens the Queue when a playlist starts (#819, #884, #919).
 - Zoom into a video from 1x to 6x with a pinch, Ctrl or Cmd and the wheel, or Z and Shift+Z, and drag to move around it (#700). Wheel over the video can scroll the page, change the volume or zoom.
 - Swipe sideways with two fingers over a video to seek, and turn the wheel over the seek bar to move by the seek step.
 - Copy frame and Save frame in the right-click menu keep the picture at the video's own resolution (#658).

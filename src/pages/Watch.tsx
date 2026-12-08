@@ -257,7 +257,7 @@ export function Watch() {
   const description = isLocalFile ? null : (
     <>
       <WatchNote video={currentVideo} videoData={videoDetails} />
-      <DescriptionCard currentVideo={currentVideo} videoData={videoDetails} />
+      <DescriptionCard currentVideo={currentVideo} videoData={videoDetails} collapsible={!tabsLayout} />
     </>
   );
   const commentsShown = commentsEnabled && !offlineRecord && !isLocalFile;

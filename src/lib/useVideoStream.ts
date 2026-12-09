@@ -21,6 +21,7 @@ import { recoveryPosition } from "./playerProgress";
 import { recordAutoReResolve, shouldAutoReResolve, type ReResolveHistory } from "./videoRecoveryPolicy";
 import { isFinishedPosition, resumeStartSeconds } from "./resumePolicy";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
+import { IS_LINUX_RUNTIME } from "./platform";
 import type {
   AudioTrack,
   CaptionTrack,
@@ -143,12 +144,18 @@ const browserSupportsDash = (info: StreamInfo) =>
   info.variants.some((variant) => !!variant.mimeType && MediaSource.isTypeSupported(variant.mimeType)) &&
   info.audioTracks.some((track) => !!track.mimeType && MediaSource.isTypeSupported(track.mimeType));
 
-const computeAvailableSourceModes = (info: StreamInfo): SourceMode[] => {
+/**
+ * The order sources are tried in. On Linux, HLS comes before the direct files: WebKitGTK
+ * downloads a whole fragmented MP4 before it reports any metadata, so a long video sat on
+ * a black picture for the full 30 second timeout there before HLS was tried (#935).
+ */
+export const computeAvailableSourceModes = (info: StreamInfo, isLinux = IS_LINUX_RUNTIME): SourceMode[] => {
   const modes: SourceMode[] = [];
   const isLive = !!info.isLive;
 
   if (isLive && info.hlsManifestUrl) modes.push("hls");
   if (info.dashManifestUrl && browserSupportsDash(info)) modes.push("dash-native");
+  if (isLinux && info.hlsManifestUrl && !modes.includes("hls")) modes.push("hls");
   if (!isLive) {
     const canUseAdaptive = (info.audioTracks || []).some((track) => !!track.localUrl);
     const hasDirect =

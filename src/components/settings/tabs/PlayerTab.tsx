@@ -59,6 +59,8 @@ export function PlayerTab() {
   const [controlsShade, setControlsShade] = usePreference(SETTINGS.PLAYER_CONTROLS_SHADE, 'standard');
 
   const [subtitles, setSubtitles] = useBoolPref(SETTINGS.SUBTITLES_ENABLED, false);
+  const [subtitlesVideos, setSubtitlesVideos] = useBoolPref(SETTINGS.SUBTITLES_VIDEOS_ENABLED, true);
+  const [subtitlesShorts, setSubtitlesShorts] = useBoolPref(SETTINGS.SUBTITLES_SHORTS_ENABLED, true);
   const [subtitleLang, setSubtitleLang] = usePreference(SETTINGS.PREFERRED_SUBTITLE_LANGUAGE, 'en');
   const [subtitleScale, setSubtitleScale] = usePreference(SETTINGS.SUBTITLE_FONT_SCALE, '100');
   const [subtitleBold, setSubtitleBold] = useBoolPref(SETTINGS.SUBTITLE_BOLD, true);
@@ -185,6 +187,12 @@ export function PlayerTab() {
       <SettingsGroup title={getString('settings_group_subtitles')}>
         <SettingItem title={getString('settings_closed_captions')} description={getString('settings_closed_captions_desc')}>
           <ToggleSwitch checked={subtitles} onChange={setSubtitles} />
+        </SettingItem>
+        <SettingItem title={getString('settings_subtitles_videos')} description={getString('settings_subtitles_videos_desc')} disabled={!subtitles}>
+          <ToggleSwitch checked={subtitlesVideos} onChange={setSubtitlesVideos} disabled={!subtitles} />
+        </SettingItem>
+        <SettingItem title={getString('settings_subtitles_shorts')} description={getString('settings_subtitles_shorts_desc')} disabled={!subtitles}>
+          <ToggleSwitch checked={subtitlesShorts} onChange={setSubtitlesShorts} disabled={!subtitles} />
         </SettingItem>
         <SettingItem title={getString('settings_preferred_language')}>
           <Select value={subtitleLang} onChange={setSubtitleLang} options={subtitleLanguageOptions} />

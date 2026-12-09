@@ -161,6 +161,7 @@ FIXES
 - Reporting an AI channel works for one- and two-character handles.
 - The chapters and transcript panel is readable in light themes: the open tab, the loop and share buttons and the playing chapter no longer show in white.
 - Opening comments or the description on a Short keeps the video at full height instead of shrinking it to the bottom of the window (#856). The channel name and title line up with the avatar.
+- Subtitles open on the creator's track when the video has one, instead of YouTube's auto-generated one, also when the creator's track is tagged with a region like en-GB (#933).
 
 UNDER THE HOOD
 - While Google blocks your network, Flow pauses the requests you didn't ask for and waits 15 minutes, then 30, then an hour before trying again (#770).

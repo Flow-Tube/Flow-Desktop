@@ -991,7 +991,7 @@ export const Player: React.FC<PlayerProps> = ({
     const family =
       reason === "no-picture"
         ? codecToLeaveWhenNoPicture(codec, supportedQualitiesRef.current, useCodecHealthStore.getState().failures, videoId)
-        : codecToLeaveAfterDecodeError(codec, supportedQualitiesRef.current);
+        : codecToLeaveAfterDecodeError(codec, supportedQualitiesRef.current, useCodecHealthStore.getState().failures, videoId);
     if (!family) return false;
 
     const directStart = dashStartFamilyRef.current === null || dashStartFamilyRef.current === family;

@@ -84,27 +84,39 @@ export function withoutRuledOutCodecs<T extends { codec?: string | null }>(
 
 /**
  * The codec to leave behind after a decode error, or null when the usual source
- * fallback should handle it: H.264 is the last resort, so there's nowhere better to
- * go, and a video offered only in the failing codec has nothing else to play.
+ * fallback should handle it. H.264 is left too: on WebKitGTK it can fail to decode after
+ * every seek while VP9 plays (#935), and the source fallback then spends a minute on a
+ * black picture. Only a codec this device decodes, and that this video hasn't already
+ * given up on, counts as somewhere to go, so the hops end once every codec has failed.
  */
 export function codecToLeaveAfterDecodeError(
   currentCodec: string | null | undefined,
   qualities: StreamVariant[],
+  failures: DecodeFailures,
+  videoId: string,
+  supports: (family: VideoCodecFamily) => boolean = deviceSupportsCodec,
+  now = Date.now(),
 ): VideoCodecFamily | null {
   const family = codecFamily(currentCodec);
-  if (!family || family === "h264") return null;
+  if (!family) return null;
   const hasAlternative = qualities.some((quality) => {
     const other = codecFamily(quality.mimeType);
-    return quality.isVideoOnly && !!other && other !== family;
+    return (
+      quality.isVideoOnly
+      && !!other
+      && other !== family
+      && supports(other)
+      && !isCodecRuledOut(failures, quality.mimeType, videoId, now)
+    );
   });
   return hasAlternative ? family : null;
 }
 
 /**
- * The codec to leave when Linux plays sound but shows no picture. Unlike a decode
- * error, this leaves H.264 too: on a system whose only H.264 decoder can't handle
- * YouTube's profiles (Fedora's OpenH264), H.264 is the codec that fails. Only a codec
- * this video hasn't already given up on counts as somewhere to go.
+ * The codec to leave when Linux plays sound but shows no picture. H.264 is left too: on a
+ * system whose only H.264 decoder can't handle YouTube's profiles (Fedora's OpenH264),
+ * H.264 is the codec that fails. Only a codec this video hasn't already given up on
+ * counts as somewhere to go.
  */
 export function codecToLeaveWhenNoPicture(
   currentCodec: string | null | undefined,

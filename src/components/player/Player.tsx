@@ -142,6 +142,7 @@ import {
   hasSourceSwitchTimedOut,
   shouldEnterMediaBuffering,
 } from "../../lib/mediaBuffering";
+import { resumeHasLanded } from "../../lib/resumePolicy";
 import { useFrameHold } from "../../lib/player/useFrameHold";
 import {
   canAutoHidePlayerChrome,
@@ -387,6 +388,8 @@ export const Player: React.FC<PlayerProps> = ({
   const lastMediaIdentityRef = useRef<string>(src || dashManifestUrl || hlsManifestUrl || "");
   const desiredPlayingRef = useRef(false);
   const pendingResumeTimeRef = useRef(0);
+  // The saved place this source opens at, followed until the element gets there, for the log.
+  const resumeRef = useRef<{ target: number; issuedAt: number | null } | null>(null);
   const sourceSwitchingRef = useRef(false);
   const dashPlayerRef = useRef<DashPlayerController | null>(null);
   const dashReadyRef = useRef(false);
@@ -1383,6 +1386,8 @@ export const Player: React.FC<PlayerProps> = ({
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video) return;
+    // A seek of the viewer's own replaces the saved place.
+    resumeRef.current = null;
     let nextTime: number;
     if (isLive && video.seekable.length) {
       const { start, end } = liveWindow(video);
@@ -2252,6 +2257,10 @@ export const Player: React.FC<PlayerProps> = ({
     const targetTime = Math.max(0, resumeTime || 0);
 
     pendingResumeTimeRef.current = targetTime;
+    resumeRef.current = targetTime > 0 ? { target: targetTime, issuedAt: null } : null;
+    if (targetTime > 0) {
+      logPlayerEventRef.current("resume-start", { sourceMode: sourceModeRef.current, target: targetTime });
+    }
     sbTrackerRef.current.reset();
     undoSkippedSegmentsRef.current.clear();
     lastMediaIdentityRef.current = mediaIdentity;
@@ -2286,6 +2295,27 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
   }, [clearMediaBuffering, frameHold, mediaIdentity, resumeTime]);
+
+  // A resume is followed until it lands, so a report shows where the start position got lost (#935).
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const followResume = () => {
+      const resume = resumeRef.current;
+      if (!resume || !resumeHasLanded(resume.target, video.currentTime, video.seeking)) return;
+      resumeRef.current = null;
+      logPlayerEventRef.current("resume-landed", {
+        target: resume.target,
+        waitedMs: resume.issuedAt === null ? null : Math.round(performance.now() - resume.issuedAt),
+      });
+    };
+    video.addEventListener("seeked", followResume);
+    video.addEventListener("timeupdate", followResume);
+    return () => {
+      video.removeEventListener("seeked", followResume);
+      video.removeEventListener("timeupdate", followResume);
+    };
+  }, [mediaIdentity]);
 
   useEffect(() => {
     if (!isSourceSwitching) return;
@@ -2665,6 +2695,7 @@ export const Player: React.FC<PlayerProps> = ({
     const nextDuration = video.duration || duration || 0;
     setDuration(nextDuration);
     const pendingResumeTime = Math.max(resumeTime, pendingResumeTimeRef.current);
+    if (resumeRef.current && resumeRef.current.issuedAt === null) resumeRef.current.issuedAt = performance.now();
     if (pendingResumeTime > 0 && Math.abs(video.currentTime - pendingResumeTime) > 0.25) {
       const restoredTime = Math.min(pendingResumeTime, Math.max(0, nextDuration - 0.25));
       video.currentTime = restoredTime;

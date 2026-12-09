@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
 import { useUiStore } from "../store/useUiStore";
 import { usePlayerStore } from "../store/usePlayerStore";
+// SPIKE (AVPlayer, see nativePlayer.ts): remove this line to drop it.
+import "./nativePlayer";
 
 /**
  * iOS's own Picture in Picture, driven through WebKit's presentation modes. The system provides the

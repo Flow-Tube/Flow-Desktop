@@ -18,8 +18,11 @@ import {
 } from "../lib/playlistSort";
 import {
   formatVideoCountText,
+  getStoredPlaylistById,
   isProtectedPlaylistId,
   removePlaylistFromLibrary,
+  removeVideosFromStoredPlaylist,
+  restoreStoredPlaylistTracks,
   savePlaylistToLibrary,
   updateStoredPlaylistDetails,
   updateStoredPlaylistTracks,
@@ -36,6 +39,7 @@ import { usePublishTitle } from "../lib/usePublishTitle";
 import { useCollectionDownloadState } from "../lib/useCollectionDownloads";
 import { youtubePlaylistUrl } from "../lib/youtubeUrl";
 import { copyText } from "../lib/clipboard";
+import { showSaveFailedToast, showSaveToast, type SaveDestination, type SavedItem } from "../lib/saveToast";
 import { confirmPlaylistRemoval } from "../lib/confirmPlaylistRemoval";
 import { fisherYates } from "../lib/musicShuffle";
 import { usePlayerStore } from "../store/usePlayerStore";
@@ -197,6 +201,30 @@ export function PlaylistDetailsPage({
     }
   };
 
+  const handleRemoveVideo = async (video: VideoSummary, item: SavedItem) => {
+    if (!meta) return;
+    const id = meta.id;
+    const destination: SaveDestination = id === WATCH_LATER_PLAYLIST_ID
+      ? { kind: "watchLater" }
+      : { kind: "playlist", id, name: meta.title };
+    const reload = async () => {
+      handleTracksChanged((await getStoredPlaylistById(id))?.tracks ?? []);
+    };
+    try {
+      const removed = await removeVideosFromStoredPlaylist(id, new Set([video.id]));
+      await reload();
+      showSaveToast({
+        destination,
+        item,
+        removed: true,
+        undo: () => restoreStoredPlaylistTracks(id, removed).then(reload),
+      });
+    } catch (removeError) {
+      console.error("Failed to remove a video from the playlist", removeError);
+      showSaveFailedToast({ destination, item, removed: true, retry: () => handleRemoveVideo(video, item) });
+    }
+  };
+
   const handleCopyLink = async () => {
     if (!meta) return;
     if (await copyText(youtubePlaylistUrl(meta.id))) {
@@ -337,6 +365,10 @@ export function PlaylistDetailsPage({
           onReorder={handleReorder}
           onPlay={playFromPlaylist}
           onAddToQueue={onAddToQueue}
+          removeFromPlaylist={editable ? {
+            label: getString(meta.id === WATCH_LATER_PLAYLIST_ID ? "video_remove_from_watch_later" : "queue_remove_from_playlist"),
+            onRemove: (video, item) => void handleRemoveVideo(video, item),
+          } : undefined}
           selecting={selection.selecting}
           selectedIds={selection.selectedIds}
           onToggleSelected={selection.toggle}

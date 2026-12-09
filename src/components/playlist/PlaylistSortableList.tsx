@@ -19,6 +19,7 @@ import { IconButton } from "../ui/IconButton";
 import { SearchInput } from "../ui/SearchInput";
 import { Select } from "../ui/Select";
 import { playlistSortLabel, showsDateAdded, type PlaylistSortOrder } from "../../lib/playlistSort";
+import type { SavedItem } from "../../lib/saveToast";
 import type { VideoSummary } from "../../types/video";
 
 interface PlaylistSortableListProps {
@@ -33,6 +34,8 @@ interface PlaylistSortableListProps {
   onReorder: (videos: VideoSummary[]) => void;
   onPlay: (video: VideoSummary) => void;
   onAddToQueue?: (video: VideoSummary) => void;
+  /** Takes a video out of the playlist from its menu; left out when the playlist isn't yours to change. */
+  removeFromPlaylist?: PlaylistRowRemoval;
   /** Shown after the last row, such as the next-page loader. */
   footer?: ReactNode;
   selecting: boolean;
@@ -43,11 +46,14 @@ interface PlaylistSortableListProps {
   selectionBar?: ReactNode;
 }
 
+type PlaylistRowRemoval = { label: string; onRemove: (video: VideoSummary, item: SavedItem) => void };
+
 interface SortablePlaylistRowProps {
   video: VideoSummary;
   sortEnabled: boolean;
   onPlay: (video: VideoSummary) => void;
   onAddToQueue?: (video: VideoSummary) => void;
+  removeFromPlaylist?: PlaylistRowRemoval;
 }
 
 function SortablePlaylistRow({
@@ -55,6 +61,7 @@ function SortablePlaylistRow({
   sortEnabled,
   onPlay,
   onAddToQueue,
+  removeFromPlaylist,
 }: SortablePlaylistRowProps) {
   const {
     attributes,
@@ -78,6 +85,7 @@ function SortablePlaylistRow({
         video={video}
         onPlay={onPlay}
         onAddToQueue={onAddToQueue}
+        removeFromPlaylist={removeFromPlaylist}
         showDragHandle={sortEnabled}
         isDragActive={isDragging}
         dragHandleProps={{
@@ -100,6 +108,7 @@ function PlaylistVideoRows({
   onToggleSelected,
   onPlay,
   onAddToQueue,
+  removeFromPlaylist,
 }: {
   displayVideos: VideoSummary[];
   sortEnabled: boolean;
@@ -110,6 +119,7 @@ function PlaylistVideoRows({
   onToggleSelected: (videoId: string) => void;
   onPlay: (video: VideoSummary) => void;
   onAddToQueue?: (video: VideoSummary) => void;
+  removeFromPlaylist?: PlaylistRowRemoval;
 }) {
   if (displayVideos.length === 0) {
     return (
@@ -133,6 +143,7 @@ function PlaylistVideoRows({
             sortEnabled={sortEnabled}
             onPlay={onPlay}
             onAddToQueue={onAddToQueue}
+            removeFromPlaylist={removeFromPlaylist}
           />
         ))}
       </div>
@@ -153,6 +164,7 @@ function PlaylistVideoRows({
             video={video}
             onPlay={onPlay}
             onAddToQueue={onAddToQueue}
+            removeFromPlaylist={removeFromPlaylist}
             showDragHandle={false}
             showAddedDate={showAddedDate}
           />
@@ -173,6 +185,7 @@ export function PlaylistSortableList({
   onReorder,
   onPlay,
   onAddToQueue,
+  removeFromPlaylist,
   footer,
   selecting,
   selectedIds,
@@ -219,6 +232,7 @@ export function PlaylistSortableList({
       onToggleSelected={onToggleSelected}
       onPlay={onPlay}
       onAddToQueue={onAddToQueue}
+      removeFromPlaylist={removeFromPlaylist}
     />
   );
 

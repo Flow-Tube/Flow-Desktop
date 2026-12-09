@@ -31,6 +31,28 @@ let active = false;
 let busy = false;
 let button: HTMLButtonElement | null = null;
 
+const COVER_ID = "flow-native-player-cover";
+
+/**
+ * The page's own player sits right under the native one. When the native picture goes blank for the
+ * hand-over to the floating window, that player (poster, loader, controls) showed through as a flash.
+ * While the native player is open it is painted black instead, and everything in it is hidden.
+ */
+function setCover(on: boolean) {
+  const existing = document.getElementById(COVER_ID);
+  if (!on) {
+    existing?.remove();
+    return;
+  }
+  if (existing) return;
+  const style = document.createElement("style");
+  style.id = COVER_ID;
+  style.textContent =
+    "#flow-player-root{background:#000 !important}" +
+    "#flow-player-root > *{visibility:hidden !important}";
+  document.head.appendChild(style);
+}
+
 function webVideo(): HTMLVideoElement | null {
   return document.querySelector<HTMLVideoElement>("#flow-player-root video");
 }
@@ -79,12 +101,14 @@ async function openNative() {
   video?.pause();
   await invoke("native_player_open", { url: variant.localUrl, start });
   active = true;
+  setCover(true);
   setLabel(`Native ${variant.qualityLabel}: starting`);
 }
 
 async function closeNative() {
   const seconds = await invoke<number>("native_player_close");
   active = false;
+  setCover(false);
   const video = webVideo();
   // Leave the page's video where the native one stopped, paused: the person decides when to go on.
   if (video && Number.isFinite(seconds) && seconds > 0) video.currentTime = seconds;
@@ -141,6 +165,7 @@ async function refresh() {
     if (line === "closed") {
       // The native side lost it (taken down by something else): back to idle.
       active = false;
+      setCover(false);
       setLabel(IDLE_LABEL);
     } else {
       setLabel(`Native: ${line}`);

@@ -221,6 +221,11 @@ fn open_on_main(url: &str, start: f64) -> Result<(), String> {
         };
         let view: *mut AnyObject = msg_send![controller, view];
         let _: () = msg_send![view, setFrame: frame];
+        // While iOS hands the video to the floating window the picture goes blank for a moment; black
+        // there, instead of whatever lies behind, keeps that from showing as a flash.
+        let black: *mut AnyObject = msg_send![class!(UIColor), blackColor];
+        let _: () = msg_send![view, setBackgroundColor: black];
+        let _: () = msg_send![view, setClipsToBounds: Bool::YES];
         let _: () = msg_send![root, addChildViewController: controller];
         let _: () = msg_send![root_view, addSubview: view];
         let _: () = msg_send![controller, didMoveToParentViewController: root];

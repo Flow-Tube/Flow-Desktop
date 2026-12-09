@@ -21,3 +21,11 @@ export function resumeStartSeconds(positionSeconds: number, durationSeconds: num
   if (!Number.isFinite(positionSeconds) || positionSeconds <= MIN_RESUME_SECONDS) return 0;
   return isFinishedPosition(positionSeconds, durationSeconds) ? 0 : positionSeconds;
 }
+
+/** A seek lands on the keyframe at or after the target, so "there" is a little loose. */
+const LANDED_TOLERANCE_SECONDS = 2.5;
+
+/** Whether a video opened at a saved place has got there: at or past it, and no longer seeking. */
+export function resumeHasLanded(target: number, currentTime: number, seeking: boolean): boolean {
+  return !seeking && currentTime >= target - LANDED_TOLERANCE_SECONDS;
+}

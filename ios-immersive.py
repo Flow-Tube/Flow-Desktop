@@ -42,6 +42,12 @@ replace(
     "            ios_chrome::register_auto_pip,\n"
     "            ios_player::native_player_open,\n"
     "            ios_player::native_player_set_frame,\n"
+    "            ios_player::native_player_state,\n"
+    "            ios_player::native_player_play,\n"
+    "            ios_player::native_player_pause,\n"
+    "            ios_player::native_player_seek,\n"
+    "            ios_player::native_player_set_rate,\n"
+    "            ios_player::native_player_set_volume,\n"
     "            ios_player::native_player_close,\n"
     "            ios_player::native_player_status,\n",
 )

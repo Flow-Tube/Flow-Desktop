@@ -4,6 +4,7 @@ import { relaunchFlow } from "./process";
 import { isTauriEnv } from "./env";
 import { invokeBackend } from "./errors";
 import { parseUpdateSupport, type UpdateSupport } from "../updateSupport";
+import { manualPackage, parsePackageCheck, type ManualPackage } from "../updatePackage";
 import type { DownloadEvent, Update } from "@tauri-apps/plugin-updater";
 
 export type { Update } from "@tauri-apps/plugin-updater";
@@ -26,6 +27,21 @@ export function getUpdateSupport(): Promise<UpdateSupport> {
     }
   })();
   return updateSupportRequest;
+}
+
+/**
+ * The package to install by hand when rpm would refuse `update` (#942), or with `always`, whenever
+ * this is an RPM install, as after an in-app install failed. `null` when the app installs it.
+ */
+export async function manualUpdatePackage(update: Update, always = false): Promise<ManualPackage | null> {
+  if (!(await isTauriEnv())) return null;
+  try {
+    const check = parsePackageCheck(await invokeBackend<unknown>("update_package_check"));
+    return check.manual || always ? manualPackage(update.rawJson, check.rpmPlatform) : null;
+  } catch (error) {
+    console.error("Couldn't check the update package", error);
+    return null;
+  }
 }
 
 /**

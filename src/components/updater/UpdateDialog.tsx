@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { AlertTriangle, CalendarDays, ExternalLink, FlaskConical, MoreVertical, RefreshCw, SkipForward } from "lucide-react";
+import { AlertTriangle, CalendarDays, ExternalLink, FlaskConical, MoreVertical, Package, RefreshCw, SkipForward } from "lucide-react";
 import { getString } from "../../lib/i18n/index";
 import { alignToEnd } from "../../lib/direction";
 import { openExternal } from "../../lib/openExternal";
 import { nightlyRun } from "../../lib/updateNotes";
 import { useUpdaterStore } from "../../store/useUpdaterStore";
 import { Button } from "../ui/Button";
+import { CommandLine } from "../ui/CommandLine";
 import { IconButton } from "../ui/IconButton";
 import { MediaMenu } from "../ui/MediaMenu";
 import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
@@ -42,6 +43,7 @@ export function UpdateDialog() {
   const notes = useUpdaterStore((s) => s.notes);
   const releaseDate = useUpdaterStore((s) => s.releaseDate);
   const progress = useUpdaterStore((s) => s.progress);
+  const manualPackage = useUpdaterStore((s) => s.manualPackage);
   const install = useUpdaterStore((s) => s.installUpdate);
   const skip = useUpdaterStore((s) => s.skipCurrentVersion);
   const dismiss = useUpdaterStore((s) => s.dismiss);
@@ -64,7 +66,10 @@ export function UpdateDialog() {
   const pct = progress === null ? null : Math.round(progress * 100);
   const date = releaseDate ? formatReleaseDate(releaseDate.slice(0, 10)) : null;
 
-  const actionLabel = phase === "error"
+  const manual = phase === "manual" ? manualPackage : null;
+  const actionLabel = manual
+    ? getString("updater_download_rpm")
+    : phase === "error"
     ? getString("updater_retry")
     : phase === "installed"
       ? getString("updater_restarting")
@@ -128,6 +133,15 @@ export function UpdateDialog() {
               <span>{getString("updater_error")}</span>
             </div>
           )}
+          {manual && (
+            <div className="flex flex-col gap-3 rounded-2xl bg-surface-row p-4 text-sm text-chrome-neutral-300">
+              <div className="flex items-start gap-2">
+                <Package className="mt-0.5 h-4 w-4 shrink-0 text-chrome-neutral-400" />
+                <span>{getString("updater_rpm_manual")}</span>
+              </div>
+              <CommandLine command={manual.command} />
+            </div>
+          )}
           {isNightly && (
             <NoticeBanner icon={<FlaskConical className="h-4 w-4" />} message={getString("updater_nightly_notice")} />
           )}
@@ -155,7 +169,8 @@ export function UpdateDialog() {
             variant="primary"
             aria-busy={busy}
             onClick={() => {
-              if (!busy) void install();
+              if (manual) void openExternal(manual.url);
+              else if (!busy) void install();
             }}
             className="relative min-w-[12rem] overflow-hidden"
           >

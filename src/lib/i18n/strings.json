@@ -2361,6 +2361,8 @@
   "updater_up_to_date": "Flow is up to date",
   "updater_check_failed": "Couldn't check for updates",
   "updater_error": "The update couldn't be installed. Please try again.",
+  "updater_download_rpm": "Download RPM",
+  "updater_rpm_manual": "Your system only installs signed packages, so Flow can't install this update itself. Download the new RPM, then run this in the folder you saved it to:",
   "updater_retry": "Retry",
   "updater_title": "Flow %s is here",
   "updater_not_now": "Not now",

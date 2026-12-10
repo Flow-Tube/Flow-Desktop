@@ -3396,6 +3396,8 @@
   "linked_keys_missing_body": "The keychain no longer has the keys this device syncs with, so it can't take part in its group. Stop syncing on this device, then link it again. Nothing on your other devices changes.",
   "linked_last_sync": "This device: synced %s",
   "linked_never_synced": "Not synced yet",
+  "linked_tried_no_device": "Tried %s, no device on this network",
+  "linked_tried_server": "Tried %s, the server didn't answer",
   "linked_syncing": "Syncing…",
   "linked_device_synced": "Synced %s",
   "linked_device_name_with_id": "%1$s · %2$s",

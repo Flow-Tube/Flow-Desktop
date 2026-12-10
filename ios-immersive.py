@@ -40,6 +40,7 @@ replace(
     "            ios_chrome::set_system_volume,\n"
     "            ios_chrome::configure_audio_session,\n"
     "            ios_chrome::register_auto_pip,\n"
+    "            ios_chrome::set_pip_swipe_armed,\n"
     "            ios_player::native_player_open,\n"
     "            ios_player::native_player_set_frame,\n"
     "            ios_player::native_player_state,\n"

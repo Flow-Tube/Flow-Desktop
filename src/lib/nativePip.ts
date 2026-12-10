@@ -3,6 +3,7 @@ import { platform } from "@tauri-apps/plugin-os";
 import { useUiStore } from "../store/useUiStore";
 // SPIKE (AVPlayer, see nativePlayer.ts): remove this line to drop it.
 import "./nativePlayer";
+import { isNativePlayerActive } from "./nativeVideoFacade";
 
 /**
  * iOS's own Picture in Picture, driven through WebKit's presentation modes. The system provides the
@@ -88,6 +89,8 @@ export type NativePipResult = { ok: true; action: "entered" | "exited" } | { ok:
  * it says why, so the caller can show that rather than doing nothing.
  */
 export function toggleNativePip(video: HTMLVideoElement): NativePipResult {
+  // The native player floats by itself when the app is left; the page's video is only a stand-in then.
+  if (isNativePlayerActive()) return { ok: false, reason: "Swipe up to float the video." };
   if (!nativePipAvailable()) return { ok: false, reason: `no presentation-mode API (${nativePipDiagnosis(video)})` };
   const target = video as PresentationVideo;
   try {
@@ -157,6 +160,7 @@ let leftForBackground = false;
 let exitWhenActive = false;
 
 function autoPipOnLeave() {
+  if (isNativePlayerActive()) return;
   exitWhenActive = false;
   const video = playerVideo();
   // Only for a video that is playing and showing, and not one that is already floating.

@@ -119,6 +119,41 @@ fn runs_from_read_only_location() -> bool {
     false
 }
 
+/// What an update needs from the user on this install: for an RPM, its manifest key, and whether
+/// rpm would refuse the package so the user installs it with their package manager (#942).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageCheck {
+    pub rpm_platform: Option<String>,
+    pub manual: bool,
+}
+
+/// rpm's `%_pkgverify_level` values that refuse a package without a trusted signature. rpm 6 on
+/// Fedora 45 defaults to `all`. An rpm without the macro echoes its name, which installs as before.
+fn rpm_requires_signature(level: &str) -> bool {
+    matches!(level.trim(), "all" | "signature")
+}
+
+/// Asks rpm whether it would take an unsigned update, on an RPM install. Runs `rpm`, so it is
+/// called off the async runtime.
+pub fn check_package() -> PackageCheck {
+    if !matches!(tauri::utils::platform::bundle_type(), Some(BundleType::Rpm)) {
+        return PackageCheck::default();
+    }
+    let level = std::process::Command::new("rpm")
+        .args(["--eval", "%_pkgverify_level"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
+    let manual = level.as_deref().is_some_and(rpm_requires_signature);
+    tracing::info!(target: "flow::updater", level = level.as_deref().unwrap_or("unknown"), manual, "rpm update check");
+    PackageCheck {
+        rpm_platform: Some(format!("linux-{}-rpm", std::env::consts::ARCH)),
+        manual,
+    }
+}
+
 pub fn detect(resource_dir: Option<&Path>) -> UpdateSupport {
     if crate::portable::folder().is_some() {
         return UpdateSupport {
@@ -153,6 +188,15 @@ mod tests {
                 decide(false, false, Some(&bundle), false).supported,
                 "{bundle:?}"
             );
+        }
+    }
+
+    #[test]
+    fn rpm_refuses_unsigned_updates_only_when_it_checks_signatures() {
+        assert!(rpm_requires_signature("all\n"));
+        assert!(rpm_requires_signature("signature"));
+        for level in ["digest", "none", "", "%_pkgverify_level"] {
+            assert!(!rpm_requires_signature(level), "{level}");
         }
     }
 

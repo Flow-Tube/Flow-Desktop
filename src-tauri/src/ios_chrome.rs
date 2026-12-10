@@ -76,7 +76,7 @@ extern "C-unwind" fn preferred_screen_edges_deferring_system_gestures(
 }
 
 /// The window's root view controller, or null before there is one. Main thread only.
-fn root_view_controller() -> *mut AnyObject {
+pub(crate) fn root_view_controller() -> *mut AnyObject {
     // SAFETY: UIKit calls on the main thread. A message to nil returns nil, so a missing
     // application or window falls through to a null result.
     unsafe {
@@ -289,25 +289,35 @@ pub fn set_immersive(app: AppHandle, on: bool) {
     let _ = app.run_on_main_thread(move || apply(on));
 }
 
+/// Runs `work` on the main thread and waits up to `wait` for its answer. For async commands, so that
+/// they can wait for the main thread without being on it.
+pub(crate) fn on_main_thread<T: Send + 'static>(
+    app: &AppHandle,
+    wait: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = sender.send(work());
+    })
+    .map_err(|error| error.to_string())?;
+    receiver.recv_timeout(wait).map_err(|error| error.to_string())
+}
+
 /// Starts a brightness or volume swipe and returns the current `(brightness, volume)`, each 0 to 1.
 /// The volume view is in the window only for a volume swipe (`with_volume`), so a brightness swipe
 /// never touches the system volume pop-up. Volume is -1 when there is no slider yet, which the
 /// caller retries. Async so that it can wait for the main thread without being on it.
 #[tauri::command]
 pub async fn begin_screen_levels(app: AppHandle, with_volume: bool) -> Result<(f64, f64), String> {
-    let (sender, receiver) = std::sync::mpsc::channel();
-    app.run_on_main_thread(move || {
+    on_main_thread(&app, Duration::from_millis(500), move || {
         if with_volume {
             attach_volume_view();
         } else {
             detach_volume_view();
         }
-        let _ = sender.send((brightness(), system_volume()));
+        (brightness(), system_volume())
     })
-    .map_err(|error| error.to_string())?;
-    receiver
-        .recv_timeout(Duration::from_millis(500))
-        .map_err(|error| error.to_string())
 }
 
 /// Ends the swipe: the volume view leaves the window, so the system volume pop-up works again.

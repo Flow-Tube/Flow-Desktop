@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
 import { useUiStore } from "../store/useUiStore";
+import { usePlayerStore } from "../store/usePlayerStore";
 // SPIKE (AVPlayer, see nativePlayer.ts): remove this line to drop it.
 import "./nativePlayer";
 import { isNativePlayerActive } from "./nativeVideoFacade";
@@ -220,15 +221,132 @@ if (ON_IOS) {
   });
 }
 
-// ---- Picture in Picture asked for by the system -----------------------------------------------------
+// ---- Picture in Picture on the swipe away -----------------------------------------------------------
 //
-// Some WebKit versions can start PiP themselves when the app is left, by calling this action. Harmless where
-// it is unknown: registering it throws there.
+// WebKit starts PiP only for a real touch, never for script the app runs by itself, which rules out starting
+// it from "the app is about to leave" (that signal comes from native code, and a moment too late). The one
+// touch the app still sees on the way out is the first bottom-edge swipe: while a video plays, the system is
+// asked to hold that swipe back (ios_chrome.rs, `set_pip_swipe_armed`), so it only shows the home indicator
+// and reaches the page as an ordinary touch, with the app still in front. The page then starts PiP, exactly as
+// the PiP button does; the second swipe goes home with the video floating. It asks twice, once as soon as the
+// swipe has clearly begun and once when it ends, since which of the two counts as a gesture is up to WebKit.
+
+/** How close to the bottom of the screen a swipe has to start: the home indicator's zone, wider in fullscreen. */
+const SWIPE_EDGE_FULLSCREEN_PX = 44;
+const SWIPE_EDGE_INLINE_PX = 24;
+/** How far up it has to travel to be a swipe, and how long it may take. */
+const SWIPE_BEGUN_PX = 6;
+const SWIPE_MIN_TRAVEL_PX = 40;
+const SWIPE_MAX_MS = 1500;
+
+/** The video, if it is playing and could go to the floating window. */
+function floatableVideo(): HTMLVideoElement | null {
+  // While the native player is open the page's video is only a stand-in; the native one floats by itself.
+  if (isNativePlayerActive()) return null;
+  const video = playerVideo();
+  if (!video || video.paused || video.ended || video.readyState < 2 || nativePipActive(video)) return null;
+  return video;
+}
+
+let swipeArmed = false;
+let armedPoll: number | undefined;
+
+/** Keeps the native side holding back the bottom-edge swipe exactly while there is a video to float. */
+function syncSwipeArmed() {
+  const wanted = document.visibilityState === "visible" && floatableVideo() !== null;
+  // While armed, look again now and then: a video can go away without any event reaching here.
+  if (wanted && armedPoll === undefined) armedPoll = window.setInterval(syncSwipeArmed, 3000);
+  if (!wanted && armedPoll !== undefined) {
+    window.clearInterval(armedPoll);
+    armedPoll = undefined;
+  }
+  if (wanted === swipeArmed) return;
+  swipeArmed = wanted;
+  invoke("set_pip_swipe_armed", { armed: wanted }).catch(() => {
+    // Only iOS builds carry this command.
+  });
+}
+
+function toastError(message: string) {
+  useUiStore.getState().showToast({ variant: "error", message, durationMs: 15000 });
+}
+
+/** One try at starting PiP from a swipe. */
+function trySwipePip() {
+  const video = floatableVideo();
+  if (!video) return;
+  exitWhenActive = false;
+  const result = enterNativePip(video);
+  if (!result.ok) toastError(`Picture in picture cannot start: ${result.reason}`);
+}
+
 if (ON_IOS) {
+  // Media events do not bubble, but a capturing listener on the document hears them from the player's video.
+  for (const type of ["play", "playing", "pause", "ended", "emptied", "loadeddata"]) {
+    document.addEventListener(type, syncSwipeArmed, true);
+  }
+  document.addEventListener(
+    "webkitpresentationmodechanged",
+    syncSwipeArmed,
+    true,
+  );
+  document.addEventListener("visibilitychange", syncSwipeArmed);
+
+  let swipe: { x: number; y: number; at: number; begun: boolean } | null = null;
+  window.addEventListener(
+    "touchstart",
+    (event) => {
+      swipe = null;
+      const touch = event.touches[0];
+      if (!touch || event.touches.length !== 1) return;
+      const height = window.innerHeight;
+      const edge = usePlayerStore.getState().isVideoFullscreen ? SWIPE_EDGE_FULLSCREEN_PX : SWIPE_EDGE_INLINE_PX;
+      const inZone = touch.clientY >= height - edge;
+      if (swipeArmed && inZone) swipe = { x: touch.clientX, y: touch.clientY, at: Date.now(), begun: false };
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener(
+    "touchmove",
+    (event) => {
+      const touch = event.touches[0];
+      if (!swipe || !touch || swipe.begun || swipe.y - touch.clientY < SWIPE_BEGUN_PX) return;
+      swipe.begun = true;
+      trySwipePip();
+    },
+    { capture: true, passive: true },
+  );
+  window.addEventListener(
+    "touchend",
+    (event) => {
+      const start = swipe;
+      swipe = null;
+      const touch = event.changedTouches[0];
+      if (!start || !touch) return;
+      const up = start.y - touch.clientY;
+      const across = Math.abs(touch.clientX - start.x);
+      const ms = Date.now() - start.at;
+      if (up < SWIPE_MIN_TRAVEL_PX || across > up || ms > SWIPE_MAX_MS) return;
+      // This runs inside the touch's own end event, which is what makes it a user gesture.
+      trySwipePip();
+    },
+    { capture: true, passive: true },
+  );
+  // If the system takes the swipe instead of handing it over, the touch is cancelled and no PiP can follow.
+  window.addEventListener(
+    "touchcancel",
+    () => {
+      swipe = null;
+    },
+    { capture: true, passive: true },
+  );
+
+  // Some WebKit versions can start PiP themselves when the app is left, by calling this action. Harmless where
+  // it is unknown: registering it throws there.
   try {
     navigator.mediaSession.setActionHandler("enterpictureinpicture" as unknown as MediaSessionAction, () => {
-      const video = playerVideo();
-      if (video && !video.paused && !video.ended && video.readyState >= 2) enterNativePip(video);
+      const video = floatableVideo();
+      if (video) enterNativePip(video);
     });
   } catch {
     // Not supported on this WebKit.

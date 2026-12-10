@@ -141,7 +141,7 @@ export function enterNativePip(video: HTMLVideoElement): NativePipResult {
 // the next time the app is opened says so rather than leaving a swipe that silently did nothing.
 
 /** The one video in the player. */
-function playerVideo(): HTMLVideoElement | null {
+export function playerVideo(): HTMLVideoElement | null {
   return document.querySelector<HTMLVideoElement>("#flow-player-root video");
 }
 

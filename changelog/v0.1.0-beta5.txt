@@ -90,7 +90,7 @@ LIBRARY AND PLAYLISTS
 MUSIC
 - Songs start sooner, most of all on Linux, where AAC songs now play too (#806).
 - Fixed the full music player sliding under the title bar on Windows and Linux (#693).
-- A paused song no longer starts again by itself when you come back to Flow or wake your computer (#890).
+- A paused song or video no longer starts again by itself when you come back to Flow or wake your computer (#890, #944).
 
 RECAP
 - The recap story is restaged: each page stands on a stage that fits it, with new faces for figures and labels, title-card animations, rolling digits and quick cuts between pages. Nothing moves with reduced motion on.

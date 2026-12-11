@@ -28,6 +28,7 @@ HOME AND RECOMMENDATIONS
 SEARCH
 - Channels and Artists are separate tabs (#842).
 - Long searches work: up to 3,000 characters on YouTube and 5,000 on YouTube Music (#778).
+- The Videos tab uses YouTube's Videos filter, so Shorts and channels no longer show up in it (#951).
 - Suggestions keep up with typing, follow your content language, and keep the rows you had when a request is slow or fails.
 - Pause watch history, Pause search history and Pause search suggestions in Settings > Search and history replace the old switches, and pausing keeps your past searches listed (#784). Clear all on recent searches asks first.
 - Searching in Settings also finds the options on the Extensions page (#825).

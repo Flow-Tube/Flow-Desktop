@@ -2,6 +2,7 @@ import { getString, type StringKey } from './i18n/index';
 import { joinIsolated } from './direction';
 import type { SearchFilterState } from './searchFilterState';
 import type { AdvancedFilters, SearchCategory, SearchFeatureFilter, SearchSortBy, SearchWatchState } from './useCombinedSearch';
+import type { SearchVideosRequest } from '../types/video';
 
 export const CATEGORY_LABEL_KEYS: Record<SearchCategory, StringKey> = {
   all: 'search_cat_all',
@@ -17,6 +18,16 @@ export const CATEGORY_LABEL_KEYS: Record<SearchCategory, StringKey> = {
   podcasts: 'search_cat_podcasts',
   episodes: 'search_cat_episodes',
 };
+
+/**
+ * The result type a tab asks YouTube's search for. Without one YouTube mixes in Shorts and
+ * channels, as on All (#951). Live is videos with the live feature, as on Flow for Android.
+ */
+export function searchContentType(category: SearchCategory): SearchVideosRequest['contentType'] {
+  if (category === 'videos' || category === 'live') return 'video';
+  if (category === 'movies') return 'movie';
+  return null;
+}
 
 export interface FilterOption<T extends string> {
   value: T;

@@ -33,7 +33,7 @@ import { isWatched as isWatchedPosition, type WatchedThreshold } from '../../lib
 import { ThumbnailWatchProgress } from './ThumbnailWatchProgress';
 import { VideoDetailsDialog } from './VideoDetailsDialog';
 import { useUiStore } from '../../store/useUiStore';
-import { showSaveToast } from '../../lib/saveToast';
+import { showSaveToast, type SavedItem } from '../../lib/saveToast';
 import { toggleWatchLaterWithToast } from '../../lib/watchLaterToggle';
 import { usePlaylistModalStore } from '../../store/usePlaylistModalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -60,6 +60,8 @@ export interface VideoCardProps {
   onRemoveFromHistory?: (videoId: string) => void;
   onRemoveFromContinueWatching?: (videoId: string) => void;
   onRemoveFromLikes?: (videoId: string) => void;
+  /** The playlist the list shows can drop the video; its menu offers that under `label`. */
+  removeFromPlaylist?: { label: string; onRemove: (video: VideoSummary, item: SavedItem) => void };
   variant?: 'default' | 'grid' | 'history' | 'continue' | 'list' | 'compact' | 'search';
   hideChannelAvatar?: boolean;
   showDragHandle?: boolean;
@@ -143,6 +145,7 @@ function VideoCardComponent({
   onRemoveFromHistory,
   onRemoveFromContinueWatching,
   onRemoveFromLikes,
+  removeFromPlaylist,
   variant = 'default',
   hideChannelAvatar,
   showDragHandle = true,
@@ -550,6 +553,16 @@ function VideoCardComponent({
         group: "library" as const,
         danger: true,
         onSelect: () => onRemoveFromLikes(video.id),
+      }]
+      : []),
+    ...(removeFromPlaylist
+      ? [{
+        id: "remove-from-playlist",
+        label: removeFromPlaylist.label,
+        icon: <Trash2 size={16} />,
+        group: "library" as const,
+        danger: true,
+        onSelect: () => removeFromPlaylist.onRemove(video, toastItem),
       }]
       : []),
     ...openActions(route, displayTitle),

@@ -125,6 +125,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "idle_progress_strip_enabled",
     "player_controls_shade",
     "player_feedback_animations",
+    "player_controls_hide_delay",
     "frame_step_buttons_enabled",
     "show_fullscreen_title",
     "player_button_next_previous",

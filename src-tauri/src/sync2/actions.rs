@@ -12,7 +12,7 @@ use super::held::HeldStore;
 use super::hybrid::HybridStore;
 use super::join_requests::JoinRequest;
 use super::keys::MemberSecrets;
-use super::lan_peers::{addresses, met, nearby, removal_targets};
+use super::lan_peers::{addresses, last_met, nearby, removal_targets};
 use super::lan_runtime::{notice_removal, spread_leave};
 use super::linking::DeviceMeta;
 use super::membership::{leave_group, remove_devices, rename_device};
@@ -34,6 +34,7 @@ use super::state::{
 };
 use super::store::Store;
 use super::store_login::{forget_login_change, forget_login_sent, login_due, login_waiting};
+use super::synced::synced_ms;
 use super::webdav::{WebDavLogin, WebDavStore};
 use super::webdav_login::{
     forget_login, forget_pending_login, load_login, load_pending_login, save_login,
@@ -220,6 +221,10 @@ pub struct LinkedStatus {
     /// The device that set the recovery key left: nothing is written until it is replaced.
     pub recovery_due: bool,
     pub last_sync: Option<LastSync>,
+    /// When this device last really synced: a run its store answered, or a LAN meeting (#936).
+    pub synced_ms: Option<i64>,
+    /// A member was met on this network in the last few minutes.
+    pub nearby: bool,
     pub syncing: bool,
 }
 
@@ -282,6 +287,10 @@ pub async fn status(app: &AppHandle) -> Result<LinkedStatus> {
     let saved = get_setting(&pool, RECOVERY_SAVED).await?;
     let record = load_group(&pool).await?;
     let roster = replay_roster(&roster_entries(&pool).await?).ok();
+    let synced_ms = match &record {
+        Some(record) => synced_ms(app, &pool, &record.group_id).await,
+        None => None,
+    };
     Ok(LinkedStatus {
         kind: record.as_ref().map(|r| r.kind),
         stopped: stopped(&pool).await?,
@@ -299,6 +308,8 @@ pub async fn status(app: &AppHandle) -> Result<LinkedStatus> {
         recovery_notice: recovery_notice(&pool).await?,
         recovery_due: roster.is_some_and(|state| state.recovery_due),
         last_sync: last_sync(app),
+        synced_ms,
+        nearby: !nearby(app).is_empty(),
         syncing: is_syncing(app),
     })
 }
@@ -315,7 +326,7 @@ pub struct LinkedDevice {
     /// Met on this network in the last few minutes.
     pub nearby: bool,
     /// When the device last synced: as the server saw it, or for a LAN group when this device
-    /// last met it (or, for this device, its own last run).
+    /// last met it (or, for this device, when it last synced at all).
     pub last_sync_ms: Option<i64>,
 }
 
@@ -330,8 +341,9 @@ pub async fn devices(app: &AppHandle) -> Result<Vec<LinkedDevice>> {
     let last_synced = if let Some(server) = session.store().server() {
         server.last_seen().await.unwrap_or_default()
     } else {
-        let mut met = met(app);
-        met.extend(last_sync(app).map(|last| (me.clone(), last.at_ms)));
+        let mut met = last_met(app);
+        let mine = synced_ms(app, &local.pool, &record.group_id).await;
+        met.extend(mine.map(|at| (me.clone(), at)));
         met
     };
     let installer = recovery_member(&session.roster().members)

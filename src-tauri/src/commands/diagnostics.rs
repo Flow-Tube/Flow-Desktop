@@ -222,6 +222,14 @@ pub fn updates_supported(
     *support
 }
 
+/// Whether an update can install here, or the user installs the package themselves (#942).
+#[tauri::command]
+pub async fn update_package_check() -> crate::update_support::PackageCheck {
+    tauri::async_runtime::spawn_blocking(crate::update_support::check_package)
+        .await
+        .unwrap_or_default()
+}
+
 /// The Linux graphics compatibility mode chosen in Settings: "automatic",
 /// "compatible" or "safe". Always "automatic" on other platforms.
 #[tauri::command]

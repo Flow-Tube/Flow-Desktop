@@ -6,7 +6,7 @@ import { useNewSettingLabels } from '../../lib/settings/useNewSettingLabels';
 
 export interface SettingItemProps {
   title: string;
-  description?: string;
+  description?: ReactNode;
   disabled?: boolean;
   /** Optional leading glyph, for lists where the rows need to be scannable. */
   icon?: ReactNode;

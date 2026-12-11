@@ -77,7 +77,7 @@ use commands::diagnostics::{
     get_page_painting, graphics_report, graphics_trial_shown, keep_graphics_trial,
     linux_codec_source, log_frontend_event, logs_dir_path, read_logs, reset_visitor_identity,
     reveal_logs_folder, revert_graphics_trial, set_graphics_mode, set_page_painting,
-    start_graphics_trial, startup_render_ok, updates_supported,
+    start_graphics_trial, startup_render_ok, update_package_check, updates_supported,
 };
 use commands::discord::{clear_discord_presence, set_discord_presence};
 use commands::downloads::{
@@ -1168,6 +1168,7 @@ pub fn run() {
             revert_graphics_trial,
             linux_codec_source,
             graphics_report,
+            update_package_check,
             updates_supported,
             set_player_fullscreen,
             commands::window::set_window_background,

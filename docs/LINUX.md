@@ -19,11 +19,20 @@ Install a `.deb` or `.rpm` with the commands above rather than `dpkg -i` or
 
 ### Updating the `.rpm`
 
-Flow updates a `.deb` or `.rpm` install itself. On Fedora 45 and other systems
-whose rpm only installs signed packages (`rpm --eval %_pkgverify_level` prints
-`all` or `signature`), Flow's RPMs can't be installed by rpm directly yet, so
-the update dialog offers the new `.rpm` with the command to install it instead:
-`sudo dnf install ./Flow_*.rpm` in the folder you saved it to.
+Flow updates a `.deb` or `.rpm` install itself. Flow's RPMs are signed with
+an OpenPGP key (RSA 4096, fingerprint
+`6311 E784 FD33 8770 619A  2CD3 536A 6F6F AE4D 23E6`). On Fedora 45 and other
+systems whose rpm only installs signed packages (`rpm --eval %_pkgverify_level`
+prints `all` or `signature`), rpm takes an update only once it trusts that key.
+Import it once:
+
+```sh
+sudo rpm --import https://raw.githubusercontent.com/Flow-Tube/Flow-Desktop/main/packaging/rpm/flow-rpm.asc
+```
+
+Until then, the update dialog offers the new `.rpm` with a command that
+imports the key and installs it, to run in the folder you saved it to. After
+that, updates install in the app again.
 
 The AppImage brings its own WebKitGTK and codecs, so it plays everything
 without system packages. The `.deb`, `.rpm` and AUR packages use your

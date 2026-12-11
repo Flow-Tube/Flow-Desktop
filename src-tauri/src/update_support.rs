@@ -128,26 +128,46 @@ pub struct PackageCheck {
     pub manual: bool,
 }
 
+/// The key Flow's RPMs are signed with, also in `packaging/rpm/flow-rpm.asc`.
+const RPM_KEY_FINGERPRINT: &str = "6311e784fd338770619a2cd3536a6f6fae4d23e6";
+
+/// Whether one of the keys `rpm -q gpg-pubkey --qf '%{VERSION}\n'` lists is Flow's. rpm 6 names a
+/// key by its whole fingerprint, rpm 4 by the last 8 hex digits of it.
+fn rpm_trusts_flow_key(versions: &str) -> bool {
+    versions
+        .lines()
+        .map(|version| version.trim().to_ascii_lowercase())
+        .any(|version| version.len() >= 8 && RPM_KEY_FINGERPRINT.ends_with(&version))
+}
+
+fn rpm_output(args: &[&str]) -> Option<String> {
+    std::process::Command::new("rpm")
+        .args(args)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
 /// rpm's `%_pkgverify_level` values that refuse a package without a trusted signature. rpm 6 on
 /// Fedora 45 defaults to `all`. An rpm without the macro echoes its name, which installs as before.
 fn rpm_requires_signature(level: &str) -> bool {
     matches!(level.trim(), "all" | "signature")
 }
 
-/// Asks rpm whether it would take an unsigned update, on an RPM install. Runs `rpm`, so it is
-/// called off the async runtime.
+/// Asks rpm whether it would take the update, on an RPM install: it does when it doesn't check
+/// signatures or already trusts Flow's key. Runs `rpm`, so it is called off the async runtime.
 pub fn check_package() -> PackageCheck {
     if !matches!(tauri::utils::platform::bundle_type(), Some(BundleType::Rpm)) {
         return PackageCheck::default();
     }
-    let level = std::process::Command::new("rpm")
-        .args(["--eval", "%_pkgverify_level"])
-        .output()
-        .ok()
-        .filter(|output| output.status.success())
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned());
-    let manual = level.as_deref().is_some_and(rpm_requires_signature);
-    tracing::info!(target: "flow::updater", level = level.as_deref().unwrap_or("unknown"), manual, "rpm update check");
+    let level = rpm_output(&["--eval", "%_pkgverify_level"]);
+    let checks = level.as_deref().is_some_and(rpm_requires_signature);
+    let trusted = checks
+        && rpm_output(&["-q", "gpg-pubkey", "--qf", "%{VERSION}\\n"])
+            .is_some_and(|versions| rpm_trusts_flow_key(&versions));
+    let manual = checks && !trusted;
+    tracing::info!(target: "flow::updater", level = level.as_deref().unwrap_or("unknown"), trusted, manual, "rpm update check");
     PackageCheck {
         rpm_platform: Some(format!("linux-{}-rpm", std::env::consts::ARCH)),
         manual,
@@ -189,6 +209,20 @@ mod tests {
                 "{bundle:?}"
             );
         }
+    }
+
+    #[test]
+    fn flow_key_is_found_under_rpm_4_and_rpm_6_names() {
+        assert!(rpm_trusts_flow_key(
+            "4f50a6114cd5c6976a7f1179655a4b02f577861e\n6311e784fd338770619a2cd3536a6f6fae4d23e6\n"
+        ));
+        assert!(rpm_trusts_flow_key("ae4d23e6"));
+        assert!(rpm_trusts_flow_key("AE4D23E6\n"));
+        assert!(!rpm_trusts_flow_key(
+            "4f50a6114cd5c6976a7f1179655a4b02f577861e"
+        ));
+        assert!(!rpm_trusts_flow_key("23e6"));
+        assert!(!rpm_trusts_flow_key(""));
     }
 
     #[test]

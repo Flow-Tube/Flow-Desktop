@@ -20,11 +20,14 @@ export function parsePackageCheck(value: unknown): PackageCheck {
   };
 }
 
+/** Flow's RPM signing key; once rpm trusts it, later updates install in the app again. */
+export const RPM_KEY_URL = "https://raw.githubusercontent.com/Flow-Tube/Flow-Desktop/main/packaging/rpm/flow-rpm.asc";
+
 const quoteForShell = (file: string) => (/^[\w.+-]+$/.test(file) ? file : `'${file.replace(/'/g, "'\\''")}'`);
 
 /**
- * The package `platform` names in an update manifest, with the command that installs it from the
- * folder it was saved to. `null` when the manifest has no such package.
+ * The package `platform` names in an update manifest, with the command that trusts Flow's key and
+ * installs it from the folder it was saved to. `null` when the manifest has no such package.
  */
 export function manualPackage(manifest: Record<string, unknown>, platform: string | null): ManualPackage | null {
   if (!platform) return null;
@@ -38,5 +41,5 @@ export function manualPackage(manifest: Record<string, unknown>, platform: strin
     return null;
   }
   if (!file) return null;
-  return { url, command: `sudo dnf install ./${quoteForShell(file)}` };
+  return { url, command: `sudo rpm --import ${RPM_KEY_URL} && sudo dnf install ./${quoteForShell(file)}` };
 }

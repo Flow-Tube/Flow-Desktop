@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { manualPackage, parsePackageCheck } from "./updatePackage";
+import { manualPackage, parsePackageCheck, RPM_KEY_URL } from "./updatePackage";
 
 const manifest = {
   platforms: {
@@ -11,16 +11,17 @@ const manifest = {
 };
 
 describe("manualPackage", () => {
-  it("offers this build's RPM and the command that installs it", () => {
+  it("offers this build's RPM and the command that trusts Flow's key and installs it", () => {
     expect(manualPackage(manifest, "linux-x86_64-rpm")).toEqual({
       url: manifest.platforms["linux-x86_64-rpm"].url,
-      command: "sudo dnf install ./Flow-Nightly_0.1.0+nightly.2083-1_linux-x86_64.rpm",
+      command: `sudo rpm --import ${RPM_KEY_URL} && sudo dnf install ./Flow-Nightly_0.1.0+nightly.2083-1_linux-x86_64.rpm`,
     });
+    expect(RPM_KEY_URL).toBe("https://raw.githubusercontent.com/Flow-Tube/Flow-Desktop/main/packaging/rpm/flow-rpm.asc");
   });
 
   it("quotes a file name the shell would split", () => {
     const spaced = { platforms: { rpm: { url: "https://example.com/Flow%20Beta.rpm" } } };
-    expect(manualPackage(spaced, "rpm")?.command).toBe("sudo dnf install ./'Flow Beta.rpm'");
+    expect(manualPackage(spaced, "rpm")?.command).toBe(`sudo rpm --import ${RPM_KEY_URL} && sudo dnf install ./'Flow Beta.rpm'`);
   });
 
   it("has nothing to offer without a package for this build", () => {

@@ -34,7 +34,7 @@ export function EpisodeRatings({ id, show, onOpen }: { id: string; show: ShowDet
   };
 
   return (
-    <section ref={ref} id={id} className="flex flex-col gap-4">
+    <section ref={ref} id={id} className="flex scroll-mt-28 flex-col gap-4">
       <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{getString("titles_section_ratings")}</h2>
       {!data ? (
         ratings.error ? (

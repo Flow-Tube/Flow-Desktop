@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { DEFAULT_SEARCH_FILTER_STATE, availableWith, filtersInState, withFilters, type SearchFilterState } from "./searchFilterState";
+import { DEFAULT_SEARCH_FILTER_STATE, availableWith, filtersInState, sameFilterState, withFilters, type SearchFilterState } from "./searchFilterState";
+import { useScrollPageToTop } from "./useScrollContainer";
 import type { UseCombinedSearchReturn } from "./useCombinedSearch";
 import { useShortsEnabled } from "./useShortsContent";
 import { useMusicEnabled } from "./useMusicContent";
@@ -24,7 +25,8 @@ export function useInitialSearchFilters(): SearchFilterState {
 /**
  * Ties the page's filters to the search history and to the page's history entry: running a past
  * search brings its filters back, Back to the page does too (#912), and any later change is kept
- * on both. Returns the change handler for the filter controls.
+ * on both. A change shows its new results from the top. Returns the change handler for the filter
+ * controls.
  */
 export function useSearchFilterMemory(search: UseCombinedSearchReturn, query: string) {
   const location = useLocation();
@@ -32,6 +34,7 @@ export function useSearchFilterMemory(search: UseCombinedSearchReturn, query: st
   const shortsEnabled = useShortsEnabled();
   const musicEnabled = useMusicEnabled();
   const rememberFilters = useSearchHistoryStore((state) => state.rememberFilters);
+  const scrollPageToTop = useScrollPageToTop();
   const { applyFilterState } = search;
   const latest = useRef(currentFilterState(search));
   latest.current = currentFilterState(search);
@@ -51,10 +54,12 @@ export function useSearchFilterMemory(search: UseCombinedSearchReturn, query: st
   const { pathname, search: urlSearch, state } = location;
   return useCallback(
     (next: SearchFilterState) => {
+      // The tabs stay on screen (#952), so a switch can come from far down the old results.
+      if (!sameFilterState(next, latest.current)) scrollPageToTop();
       applyFilterState(next);
       rememberFilters(query, next);
       navigate({ pathname, search: urlSearch }, { replace: true, state: withFilters(state, next) });
     },
-    [applyFilterState, rememberFilters, query, navigate, pathname, urlSearch, state],
+    [scrollPageToTop, applyFilterState, rememberFilters, query, navigate, pathname, urlSearch, state],
   );
 }

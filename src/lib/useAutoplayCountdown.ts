@@ -8,8 +8,10 @@ export interface AutoplayCountdownState {
 }
 
 /**
- * The wait before the next video starts. It ends when the viewer starts playing again or moves to
- * another video, so a countdown never fires over something they chose.
+ * The wait before the next video starts. It ends when the viewer starts playing again, moves to
+ * another video or leaves the watch page, so a countdown never fires over something they chose
+ * or keeps playing in the mini player after they have moved on. Opening the mini player by hand
+ * keeps it running: they are still watching.
  */
 export function useAutoplayCountdown(videoId: string | null, onElapsed: () => void) {
   const [state, setState] = useState<AutoplayCountdownState | null>(null);
@@ -27,7 +29,9 @@ export function useAutoplayCountdown(videoId: string | null, onElapsed: () => vo
   useEffect(() => {
     if (!running) return;
     return usePlayerStore.subscribe((player, previous) => {
-      if (player.isPlaying && !previous.isPlaying) setState(null);
+      const playing = player.isPlaying && !previous.isPlaying;
+      const leftWatchPage = player.videoPipIntent === "auto" && previous.videoPipIntent !== "auto";
+      if (playing || leftWatchPage) setState(null);
     });
   }, [running]);
 

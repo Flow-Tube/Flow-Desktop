@@ -2362,7 +2362,7 @@
   "updater_check_failed": "Yeniləmələri yoxlamaq alınmadı",
   "updater_error": "Yeniləməni quraşdırmaq mümkün olmadı. Xahiş olunur, yenidən cəhd edin.",
   "updater_download_rpm": "RPM-i Yüklə",
-  "updater_rpm_manual": "Sisteminiz yalnız imzalanmış paketləri quraşdırır, ona görə də Flow bu yeniləməni özü quraşdıra bilmir. Yeni RPM-i yükləyin, sonra onu saxladığınız qovluqda işə salın:",
+  "updater_rpm_manual": "Sisteminiz yalnız etibar etdiyi açarla imzalanmış paketləri quraşdırır, buna görə də Flow hələ bu yeniləməni özü quraşdıra bilmir. Yeni RPM-i yükləyin, sonra onu saxladığınız qovluqda işə salın. Sistem Flow-un açarına etibar edir, ona görə də sonrakı yeniləmələr yenidən burada quraşdırılır:",
   "updater_retry": "Yenidən cəhd et",
   "updater_title": "Flow %s buradadır",
   "updater_not_now": "İndi yox",

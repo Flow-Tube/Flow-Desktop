@@ -17,6 +17,8 @@ vi.mock("../../../store/usePlayerStore", () => ({
 }));
 
 import { PlayerGestureOverlay } from "./overlay";
+import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
+import { SETTINGS } from "../../../lib/settings/schema";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -339,6 +341,78 @@ describe("PlayerGestureOverlay double-click vs single-click", () => {
       renderOverlay({ seekFeedback: { id: 3, direction: "forward", seconds: 30, visible: true } });
       expect(host.textContent).toContain("+30");
     });
+  });
+
+  describe("with the seek and play animations off", () => {
+    const rect = { left: 0, top: 0, right: 1000, bottom: 600, width: 1000, height: 600, x: 0, y: 0, toJSON: () => {} };
+
+    beforeEach(() => {
+      useAppSettingsStore.setState({ values: { [SETTINGS.PLAYER_FEEDBACK_ANIMATIONS]: "false" } });
+    });
+    afterEach(() => {
+      useAppSettingsStore.setState({ values: {} });
+    });
+
+    it("shows the seek total in a still pill instead of the tint", () => {
+      renderOverlay({ seekFeedback: { id: 3, direction: "backward", seconds: 30, visible: true } });
+
+      expect(host.querySelector(".animate-seek-ripple, .animate-seek-label-in")).toBeNull();
+      expect(host.querySelector('[role="status"]')?.textContent).toBe("-30");
+    });
+
+    it("hides the pill once the total has faded", () => {
+      renderOverlay({ seekFeedback: { id: 3, direction: "forward", seconds: 10, visible: false } });
+      expect(host.querySelector('[role="status"]')).toBeNull();
+    });
+
+    it("leaves out the play and pause circle", () => {
+      const togglePlay = vi.fn();
+      const { overlay } = renderOverlay({ togglePlay });
+
+      act(() => {
+        overlay.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(230);
+      });
+
+      expect(togglePlay).toHaveBeenCalledTimes(1);
+      expect(host.querySelector(".animate-player-feedback")).toBeNull();
+    });
+
+    it("still adds a step for a click on the side whose total is showing", () => {
+      const togglePlay = vi.fn();
+      const seekBy = vi.fn();
+      const { overlay } = renderOverlay({
+        togglePlay,
+        seekBy,
+        seekFeedback: { id: 1, direction: "forward", seconds: 10, visible: true },
+      });
+      vi.spyOn(overlay, "getBoundingClientRect").mockReturnValue(rect);
+
+      act(() => {
+        overlay.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 800, clientY: 300, detail: 1 }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(300);
+      });
+
+      expect(seekBy).toHaveBeenCalledWith(10);
+      expect(togglePlay).not.toHaveBeenCalled();
+    });
+  });
+
+  it("draws the play and pause circle by default", () => {
+    const { overlay } = renderOverlay();
+
+    act(() => {
+      overlay.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }));
+    });
+    act(() => {
+      vi.advanceTimersByTime(230);
+    });
+
+    expect(host.querySelector(".animate-player-feedback")).not.toBeNull();
   });
 
   describe("dragging the mini player", () => {

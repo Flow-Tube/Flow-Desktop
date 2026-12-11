@@ -9,7 +9,7 @@ import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { SETTINGS } from "../../lib/settings/schema";
 import { FlowPlayerCore } from "./FlowPlayerCore";
-import { decideRouteChangePlayerAction, isStoppedAtEnd, watchVideoIdFromPath } from "../../lib/watchRouteSync";
+import { decideRouteChangePlayerAction, watchVideoIdFromPath } from "../../lib/watchRouteSync";
 import { expandPlayerInOwnerTab } from "../../lib/tabs/tabPlayback";
 import { useTabsStore } from "../../store/useTabsStore";
 import { useMediaSessionMetadata } from "../../lib/useMediaSessionMetadata";
@@ -228,7 +228,6 @@ export function GlobalVideoPlayer() {
       videoPlayerMode: player.videoPlayerMode,
       autoPipEnabled,
       tabSwitch: useTabsStore.getState().cause === "tab",
-      ended: isStoppedAtEnd(player),
     });
     if (action === "expand") expandVideoPlayer();
     else if (action === "enter-pip") enterVideoPip("auto");

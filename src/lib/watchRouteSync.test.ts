@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideRouteChangePlayerAction, decideWatchRouteSync, isStoppedAtEnd, type WatchRouteSyncInput } from "./watchRouteSync";
+import { decideRouteChangePlayerAction, decideWatchRouteSync, type WatchRouteSyncInput } from "./watchRouteSync";
 
 const sync = (overrides: Partial<WatchRouteSyncInput>) =>
   decideWatchRouteSync({
@@ -54,20 +54,11 @@ describe("decideRouteChangePlayerAction", () => {
     videoPlayerMode: "watch" as const,
     autoPipEnabled: true,
     tabSwitch: false,
-    ended: false,
   };
 
   it("shrinks the video into the mini player when leaving its page, paused or playing", () => {
     expect(decideRouteChangePlayerAction(base)).toBe("enter-pip");
     expect(decideRouteChangePlayerAction({ ...base, autoPipEnabled: false })).toBe("dismiss");
-  });
-
-  it("closes a finished video when leaving its page instead of shrinking it", () => {
-    expect(decideRouteChangePlayerAction({ ...base, ended: true })).toBe("dismiss");
-  });
-
-  it("keeps a finished video in the mini player when you switch tabs", () => {
-    expect(decideRouteChangePlayerAction({ ...base, ended: true, tabSwitch: true })).toBe("enter-pip");
   });
 
   it("keeps the video in the mini player when you switch tabs, even with auto mini player off", () => {
@@ -89,18 +80,5 @@ describe("decideRouteChangePlayerAction", () => {
   it("leaves the pop-out window and the mini player where they are", () => {
     expect(decideRouteChangePlayerAction({ ...base, videoPlayerMode: "window" })).toBe("none");
     expect(decideRouteChangePlayerAction({ ...base, videoPlayerMode: "pip" })).toBe("none");
-  });
-});
-
-describe("isStoppedAtEnd", () => {
-  it("counts a video stopped at, or just short of, its end", () => {
-    expect(isStoppedAtEnd({ isPlaying: false, currentTime: 1634, duration: 1634 })).toBe(true);
-    expect(isStoppedAtEnd({ isPlaying: false, currentTime: 1633.6, duration: 1634 })).toBe(true);
-  });
-
-  it("does not count a video still playing, paused earlier, or live", () => {
-    expect(isStoppedAtEnd({ isPlaying: true, currentTime: 1634, duration: 1634 })).toBe(false);
-    expect(isStoppedAtEnd({ isPlaying: false, currentTime: 1600, duration: 1634 })).toBe(false);
-    expect(isStoppedAtEnd({ isPlaying: false, currentTime: 0, duration: 0 })).toBe(false);
   });
 });

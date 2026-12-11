@@ -54,4 +54,17 @@ describe("useAppSettingsStore.loadSettings", () => {
 
     expect(useSettingsStore.getState().discordMode).toBe("music");
   });
+
+  it.each([
+    [undefined, false],
+    ["true", true],
+    ["false", false],
+  ])("starts DeArrow off unless it was turned on (stored %s)", async (stored, expected) => {
+    if (stored !== undefined) db.stored[SETTINGS.DEARROW_ENABLED] = stored;
+    useSettingsStore.setState({ dearrowEnabled: !expected });
+
+    await useSettingsStore.getState().loadSettings();
+
+    expect(useSettingsStore.getState().dearrowEnabled).toBe(expected);
+  });
 });

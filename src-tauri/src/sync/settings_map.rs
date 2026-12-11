@@ -112,6 +112,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "double_tap_seek_seconds",
     "double_click_seek_enabled",
     "player_wheel_action",
+    "subtitles_videos_enabled",
+    "subtitles_shorts_enabled",
     "subtitle_font_scale",
     "subtitle_bold",
     "mini_player_show_skip_controls",

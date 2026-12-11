@@ -17,6 +17,14 @@ supported systems, see the [README](../README.md#downloads-and-supported-systems
 Install a `.deb` or `.rpm` with the commands above rather than `dpkg -i` or
 `rpm -i`, so the codec packages Flow needs come with it.
 
+### Updating the `.rpm`
+
+Flow updates a `.deb` or `.rpm` install itself. On Fedora 45 and other systems
+whose rpm only installs signed packages (`rpm --eval %_pkgverify_level` prints
+`all` or `signature`), Flow's RPMs can't be installed by rpm directly yet, so
+the update dialog offers the new `.rpm` with the command to install it instead:
+`sudo dnf install ./Flow_*.rpm` in the folder you saved it to.
+
 The AppImage brings its own WebKitGTK and codecs, so it plays everything
 without system packages. The `.deb`, `.rpm` and AUR packages use your
 system's WebKitGTK and GStreamer, which get your distribution's security

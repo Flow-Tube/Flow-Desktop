@@ -16,6 +16,7 @@ LINUX
 - Smoother on Linux: cards change at once under the pointer, pages switch without a fade, and seeking or changing speed no longer stutters or turns the video black for a moment (#696, #889).
 - Your own WebKitGTK renderer variables are now respected.
 - The AppImage registers itself for flow:// links again, so videos sent from the browser extension open in Flow (#770).
+- On Fedora and other systems that only install signed packages, the update dialog offers the new RPM and the command to install it, instead of asking for your password twice and failing (#942).
 
 HOME AND RECOMMENDATIONS
 - Refresh brings new videos and Shorts instead of reusing lists up to 45 minutes old, and videos you just saw move behind the new ones (#785).
@@ -49,7 +50,7 @@ CARDS
 - DeArrow thumbnails show again, and DeArrow picks titles and thumbnails the way its own extension does (#817). When its video frame isn't ready, cards show YouTube's own frame from the middle of the video.
 - DeArrow thumbnails only, on the Extensions page, never shows the uploader's thumbnail.
 - Thumbnails, channel pictures and music artwork load at the size they are drawn, and as WebP where YouTube has it, so pages load less.
-- Playlist and mix cards have a new stack tinted with the cover's colour, as on Flow for Android, and old playlists no longer show a broken cover.
+- Playlist and mix cards have a new stack tinted with the cover's colour, as on Flow for Android, old playlists no longer show a broken cover, and square covers show whole (#929).
 - Post cards are the same size everywhere, and clicking one opens the post with its comments.
 - See all buttons are rounded, shelves no longer show how many items they hold, and Continue Watching has View all.
 - Dates and video counts on cards follow the app's language.
@@ -67,6 +68,7 @@ PLAYER
 - Loop repeats only the video you are watching, instead of turning on Loop every video.
 - The pop-out and the full player keep your speed when a video moves between them (#807), and the pop-out's title and buttons stay readable over a bright video (#664).
 - Start videos paused, in Settings > Player, opens a video you pick on its thumbnail with a Play button instead of playing it, as on Flow for Android. Playlists, Next and autoplay still play (#910).
+- Closed captions in Settings > Player has separate Videos and Shorts switches, so Shorts with captions in the picture can stay clean while videos still open with subtitles (#933).
 - A Speed button for the player bar, off by default in Settings > Player > Player buttons, shows the speed between slower and faster steps and lists every speed, your own included, when you point at it (#879).
 - A video that opens as Flow starts plays at your default speed instead of 1x, and changing the speed with the keyboard shows the new speed over the video.
 - Hover Next on the player bar to see what plays next, and Next plays a suggestion instead of pausing when the queue runs out. The related column starts with the video autoplay will play, and the autoplay countdown shows the same title and thumbnail as its card.
@@ -89,7 +91,7 @@ LIBRARY AND PLAYLISTS
 MUSIC
 - Songs start sooner, most of all on Linux, where AAC songs now play too (#806).
 - Fixed the full music player sliding under the title bar on Windows and Linux (#693).
-- A paused song no longer starts again by itself when you come back to Flow or wake your computer (#890).
+- A paused song or video no longer starts again by itself when you come back to Flow or wake your computer (#890, #944).
 
 RECAP
 - The recap story is restaged: each page stands on a stage that fits it, with new faces for figures and labels, title-card animations, rolling digits and quick cuts between pages. Nothing moves with reduced motion on.
@@ -117,6 +119,7 @@ SYNC
 - When a phone can't reach this computer while linking, the hint and the firewall command name both ports Linked devices needs, 47900 and 47901, and the Flatpak shows the command for ufw and for firewalld (#853).
 - New installs are named after the computer, and devices with the same name show their id and last sync.
 - When a sync server or WebDAV folder can't be reached, Flow says why.
+- Linked devices shows when this computer last really synced, not when it last tried, and says when no device or server answered (#936).
 - DeArrow's Use a video frame switch syncs with Flow for Android.
 
 DESKTOP
@@ -161,6 +164,8 @@ FIXES
 - Reporting an AI channel works for one- and two-character handles.
 - The chapters and transcript panel is readable in light themes: the open tab, the loop and share buttons and the playing chapter no longer show in white.
 - Opening comments or the description on a Short keeps the video at full height instead of shrinking it to the bottom of the window (#856). The channel name and title line up with the avatar.
+- Subtitles open on the creator's track when the video has one, instead of YouTube's auto-generated one, also when the creator's track is tagged with a region like en-GB (#933).
+- A video that fails to decode after you seek or continue it switches to another codec, and on Linux to HLS, instead of showing a black picture for up to a minute while the sound plays (#935).
 
 UNDER THE HOOD
 - While Google blocks your network, Flow pauses the requests you didn't ask for and waits 15 minutes, then 30, then an hour before trying again (#770).

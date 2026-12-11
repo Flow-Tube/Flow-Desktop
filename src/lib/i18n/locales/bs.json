@@ -1080,6 +1080,8 @@
   "settings_show_shorts_content_desc": "Sakrij Shorts posvuda. Sačuvani Shorts i istorija se čuvaju.",
   "settings_speed_per_channel": "Zapamtite brzinu po kanalu",
   "settings_speed_per_channel_desc": "Svaki kanal počinje brzinom koju ste zadnji odabrali",
+  "settings_start_paused": "Započnite videozapise pauzirano",
+  "settings_start_paused_desc": "Otvorite video bez reprodukcije dok ne pritisnete play",
   "settings_subs_checked_count": "Provjeren broj videozapisa",
   "settings_subs_checked_count_desc": "Prikaži koliko je videozapisa provjereno pri osvježavanju",
   "settings_subs_collaborations": "Saradnje",

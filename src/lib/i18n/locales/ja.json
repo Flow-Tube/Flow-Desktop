@@ -1189,6 +1189,8 @@
   "settings_show_shorts_content_desc": "Shorts をどこにでも隠します。保存されたShortsと履歴は保持されます。",
   "settings_speed_per_channel": "チャネルごとの速度を記憶する",
   "settings_speed_per_channel_desc": "各チャンネルは最後に選択した速度で開始します",
+  "settings_start_paused": "動画を一時停止した状態で開始",
+  "settings_start_paused_desc": "動画を再生せずに開き、あなたがボタンを押すまでは再生されません",
   "settings_subs_checked_count": "確認した動画数",
   "settings_subs_checked_count_desc": "更新時にチェックされたビデオの数を表示します",
   "settings_subs_collaborations": "コラボレーション",

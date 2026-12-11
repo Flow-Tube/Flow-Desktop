@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Loader2, X } from "lucide-react";
 import { ChannelHero } from "../components/channel/ChannelHero";
 import { ChannelTabs } from "../components/channel/ChannelTabs";
@@ -19,6 +19,7 @@ import { VideoGrid } from "../components/video/VideoGrid";
 import { getString } from "../lib/i18n/index";
 import { itemsOfLayout, layoutForKind, tabForSection, visibleTabs, type ChannelLayout } from "../lib/channelPage";
 import { useChannelFeed, type ChannelFeedRequest } from "../lib/useChannelFeed";
+import { CHANNEL_HOME as HOME, channelViewInState, sameChannelView, withChannelView, type ChannelView } from "../lib/channelViewState";
 import { useChannelPage } from "../lib/useChannelPage";
 import { useChannelWatched } from "../lib/useChannelWatched";
 import { useInfiniteScroll } from "../lib/useInfiniteScroll";
@@ -41,14 +42,6 @@ interface ChannelProps {
   onPlay: (video: VideoSummary) => void;
   onAddToQueue: (video: VideoSummary) => void;
 }
-
-/** The tab a view belongs to, and what to load for it; Home's `request` is null. */
-interface ChannelView {
-  kind: string;
-  request: ChannelFeedRequest | null;
-}
-
-const HOME: ChannelView = { kind: "home", request: null };
 
 function TabSkeleton({ layout, onPlay }: { layout: ChannelLayout; onPlay: (video: VideoSummary) => void }) {
   switch (layout) {
@@ -107,17 +100,36 @@ export const Channel: React.FC<ChannelProps> = ({ onPlay, onAddToQueue }) => {
   const details = page?.details ?? null;
   usePublishTitle(details?.name);
 
-  const [view, setView] = useState<ChannelView>(HOME);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [activeSearch, setActiveSearch] = useState("");
+  const location = useLocation();
+  // Read, not followed: both change on every navigation, and only a change of tab or search writes.
+  const locationRef = useRef(location);
+  locationRef.current = location;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  // The tab and search come back with the page's history entry, on Back as on a reload (#912).
+  const [view, setView] = useState<ChannelView>(() => channelViewInState(location.state).view);
+  const [searchQuery, setSearchQuery] = useState(() => channelViewInState(location.state).search);
+  const [activeSearch, setActiveSearch] = useState(() => channelViewInState(location.state).search);
   const [aboutOpen, setAboutOpen] = useState(false);
 
+  const shownChannelRef = useRef(channelId);
   useEffect(() => {
-    setView(HOME);
-    setSearchQuery("");
-    setActiveSearch("");
+    if (shownChannelRef.current === channelId) return;
+    shownChannelRef.current = channelId;
+    const kept = channelViewInState(locationRef.current.state);
+    setView(kept.view);
+    setSearchQuery(kept.search);
+    setActiveSearch(kept.search);
     setAboutOpen(false);
   }, [channelId]);
+
+  // A new channel's entry is read above, never written over with the last channel's tab.
+  useEffect(() => {
+    const { pathname, search, state } = locationRef.current;
+    const kept = { view, search: activeSearch };
+    if (sameChannelView(channelViewInState(state), kept)) return;
+    navigateRef.current({ pathname, search }, { replace: true, state: withChannelView(state, kept) });
+  }, [view, activeSearch]);
 
   const shortsEnabled = useShortsEnabled();
   const keepShortsTab = useChannelShortsTabKept();

@@ -19,6 +19,7 @@ export type PlayerButtonId =
   | "sponsorBlock"
   | "autoplay"
   | "quality"
+  | "speed"
   | "captions"
   | "playOn"
   | "theater"
@@ -35,6 +36,7 @@ export const PLAYER_BUTTON_ROWS: readonly PlayerButtonRow[] = [
   { id: "sponsorBlock", setting: SETTINGS.PLAYER_BUTTON_SPONSORBLOCK, title: "settings_button_sponsorblock", summary: "settings_button_sponsorblock_desc" },
   { id: "autoplay", setting: SETTINGS.PLAYER_BUTTON_AUTOPLAY, title: "settings_button_autoplay", summary: "settings_button_autoplay_desc" },
   { id: "quality", setting: SETTINGS.PLAYER_BUTTON_QUALITY, title: "settings_button_quality", summary: "settings_button_quality_desc" },
+  { id: "speed", setting: SETTINGS.PLAYER_BUTTON_SPEED, title: "settings_button_speed", summary: "settings_button_speed_desc" },
   { id: "captions", setting: SETTINGS.PLAYER_BUTTON_CAPTIONS, title: "settings_button_captions", summary: "settings_button_captions_desc" },
   { id: "playOn", setting: SETTINGS.PLAYER_BUTTON_PLAY_ON, title: "settings_button_play_on", summary: "settings_button_play_on_desc" },
   { id: "theater", setting: SETTINGS.PLAYER_BUTTON_THEATER, title: "settings_button_theater", summary: "settings_button_theater_desc" },

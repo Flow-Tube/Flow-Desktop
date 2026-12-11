@@ -5,6 +5,7 @@
 //! do while the store refuses one. Roster appends still need the store, which orders them.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use sqlx::SqlitePool;
 
@@ -22,6 +23,8 @@ pub struct HybridStore<S> {
     pool: SqlitePool,
     /// This device's `did`: its own log is never something to read.
     me: String,
+    /// What is held answered at least once in the store's place.
+    stood_in: AtomicBool,
 }
 
 /// The store can't be reached, or failed on its side: what is held stands in for it. A server
@@ -52,6 +55,7 @@ impl<S: Store> HybridStore<S> {
             held,
             pool,
             me,
+            stood_in: AtomicBool::new(false),
         })
     }
 
@@ -78,6 +82,21 @@ impl<S: Store> HybridStore<S> {
 }
 
 impl<S> HybridStore<S> {
+    /// Whether the store was out of reach at some point and what is held answered instead, so a
+    /// run on this store didn't actually reach it (#936).
+    pub fn stood_in(&self) -> bool {
+        self.stood_in.load(Ordering::Relaxed)
+    }
+
+    /// [`unreachable`], noting that what is held answers this time.
+    fn stands_in(&self, error: &StoreError) -> bool {
+        let out = unreachable(error);
+        if out {
+            self.stood_in.store(true, Ordering::Relaxed);
+        }
+        out
+    }
+
     /// Objects go up in the order they were written, since readers stop at a gap in a log.
     async fn upload_later(&self, path: &str) -> Result<()> {
         sqlx::query("INSERT OR IGNORE INTO sync2_pending (path) VALUES (?)")
@@ -116,7 +135,7 @@ impl<S: Store + Sync> Store for HybridStore<S> {
                 }
                 Ok(entries)
             }
-            Err(error) if unreachable(&error) => self.held.roster_after(after).await,
+            Err(error) if self.stands_in(&error) => self.held.roster_after(after).await,
             Err(error) => Err(error),
         }
     }
@@ -130,7 +149,7 @@ impl<S: Store + Sync> Store for HybridStore<S> {
                 }
                 Ok(entries)
             }
-            Err(error) if unreachable(&error) => self.held.roster_view().await,
+            Err(error) if self.stands_in(&error) => self.held.roster_view().await,
             Err(error) => Err(error),
         }
     }
@@ -184,7 +203,7 @@ impl<S: Store + Sync> Store for HybridStore<S> {
             return self.upload_later(path).await;
         }
         match self.store.put_object(path, bytes).await {
-            Err(error) if unreachable(&error) || error.refused_write() => {
+            Err(error) if self.stands_in(&error) || error.refused_write() => {
                 self.upload_later(path).await
             }
             other => other,
@@ -207,10 +226,10 @@ impl<S: Store + Sync> Store for HybridStore<S> {
     /// plain storage lists them.
     async fn changes(&self, cursor: u64) -> Result<(Vec<ChangedObject>, u64)> {
         match self.store.changes(cursor).await {
-            Err(error) if unreachable(&error) && cursor == 0 => {
+            Err(error) if self.stands_in(&error) && cursor == 0 => {
                 self.held_above(&BTreeMap::new(), 1).await
             }
-            Err(error) if unreachable(&error) => Ok((Vec::new(), cursor)),
+            Err(error) if self.stands_in(&error) => Ok((Vec::new(), cursor)),
             other => other,
         }
     }
@@ -222,7 +241,7 @@ impl<S: Store + Sync> Store for HybridStore<S> {
         read: &BTreeMap<String, u64>,
     ) -> Result<(Vec<ChangedObject>, u64)> {
         match self.store.new_objects(cursor, read).await {
-            Err(error) if unreachable(&error) => self.held_above(read, cursor).await,
+            Err(error) if self.stands_in(&error) => self.held_above(read, cursor).await,
             other => other,
         }
     }

@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import { useFeedHiddenFilter } from "../store/useFeedActionsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
@@ -26,6 +26,8 @@ import {
 import { homeOriginLabel, homeReasonLine } from "../lib/homeOrigin";
 import { HOME_RESELECTED_EVENT, homeReselectAction } from "../lib/homeReselect";
 import { useScrollContainer } from "../lib/useScrollContainer";
+import { PAGE_SCROLL_SCOPE, savedPlace } from "../lib/tabs/usePageScrollMemory";
+import { useScrollAnchor } from "../lib/useScrollAnchor";
 import type { HomeMix } from "../lib/api/homeFeed";
 import type { VideoSummary } from "../types/video";
 import { VideoGrid } from "../components/video/VideoGrid";
@@ -70,7 +72,11 @@ export const Home: React.FC<HomeProps> = ({ onPlay, onAddToQueue }) => {
   const navigate = useNavigate();
   const setQueue = usePlayerStore((state) => state.setQueue);
   const scrollContainer = useScrollContainer();
-  const { snapshot, failed, refresh, retryMore, reportViewport } = useHomeFeed(homeFeedEnabled);
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  // Coming back to a card down the page: that feed stays, however old, up to eight hours (#912).
+  const [returnsDownThePage] = useState(() => savedPlace(PAGE_SCROLL_SCOPE, location, navigationType).top > 0);
+  const { snapshot, failed, refresh, retryMore, reportViewport } = useHomeFeed(homeFeedEnabled, returnsDownThePage);
   const continueWatching = useContinueWatching(continueWatchingEnabled);
   const chips = useHomeChips(homeFeedEnabled);
   const chipOptions = useMemo(() => {
@@ -201,6 +207,11 @@ export const Home: React.FC<HomeProps> = ({ onPlay, onAddToQueue }) => {
     [shelfVideos, homeShorts, onPlay, onAddToQueue, continueWatching.hide, navigate],
   );
 
+  const pageRef = useRef<HTMLDivElement>(null);
+  // The shelves load on their own timing and sit among the cards; WebKit has no scroll anchoring
+  // of its own, so without this they push the card being read down the page (#912).
+  useScrollAnchor(pageRef, [homeShelves, visibleVideos, chipVideos, showBackOnline]);
+
   const refreshButton = (
     <HomeFeedButton onClick={handleRefresh} disabled={refreshing || snapshot.loading}>
       <RefreshCw size={16} className={refreshing || snapshot.loading ? "animate-spin" : undefined} />
@@ -244,6 +255,7 @@ export const Home: React.FC<HomeProps> = ({ onPlay, onAddToQueue }) => {
           onPlay={onPlay}
           onAddToQueue={onAddToQueue}
           trackImpressions
+          scrollAnchors
         />
       );
     }
@@ -288,6 +300,7 @@ export const Home: React.FC<HomeProps> = ({ onPlay, onAddToQueue }) => {
           getReasonLine={reasonLineOf}
           getVideoKey={videoIdKey}
           onLastVisibleIndex={handleLastVisible}
+          scrollAnchors
         />
         <HomeFeedFooter
           hasMore={snapshot.hasMore}
@@ -303,7 +316,7 @@ export const Home: React.FC<HomeProps> = ({ onPlay, onAddToQueue }) => {
 
   // `<main>` above owns the scroll; an auto-height block here would only add a painted layer.
   return (
-    <div className="flex-1 space-y-6 px-8 py-6">
+    <div ref={pageRef} className="flex-1 space-y-6 px-8 py-6">
       {homeFeedEnabled && (
         <HomeChipRow chips={chipOptions} selected={chips.selected} onSelect={chips.select} />
       )}

@@ -37,6 +37,17 @@ impl GroupStore {
         }
     }
 
+    /// Whether a run reached the group's store itself, not only what this device holds: a server
+    /// that answered throughout, or a `WebDAV` folder, which fails the run when it can't be
+    /// reached. A LAN group has no store; it syncs when its members meet.
+    pub fn reached(&self) -> bool {
+        match self {
+            Self::Server(store) => !store.stood_in(),
+            Self::WebDav(_) => true,
+            Self::Held(_) => false,
+        }
+    }
+
     /// Uploads what a server group wrote while its server was out of reach.
     pub async fn upload_pending(&self) -> Result<()> {
         match self {

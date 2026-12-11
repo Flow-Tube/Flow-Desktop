@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import { RailTooltip } from './RailTooltip';
 import { wantsBackgroundTab } from '../../lib/clickIntent';
+import { RAIL_RETURN } from '../../lib/tabs/railReturn';
 
 type SidebarItemProps = {
   icon: ReactNode;
@@ -76,6 +77,7 @@ export function SidebarItem({
         <NavLink
           to={to}
           end={end}
+          state={RAIL_RETURN}
           onClick={(event) => {
             setTooltipAnchor(null);
             if (onOpenInNewTab && wantsBackgroundTab(event) && onOpenInNewTab(to, label)) {

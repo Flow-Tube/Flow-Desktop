@@ -31,6 +31,7 @@ use super::profile_links::reading;
 use super::server::StoreError;
 use super::snapshot::{PROFILES_KEY, note_merged, snapshot_due};
 use super::state::{link_read, links_to_read, load_group, save_floors};
+use super::synced::note_store_synced;
 use super::webdav_login::save_pending_login;
 use crate::sync::canonical::Collection;
 use crate::sync::export::export_collections;
@@ -48,12 +49,15 @@ const FIRST_RUN_DELAY: Duration = Duration::from_secs(15);
 const INTERVAL: Duration = Duration::from_mins(5);
 const LOCAL_EDIT_DELAY: Duration = Duration::from_secs(10);
 
-/// When the last run ended, and the kind of error it ended with, if any.
+/// When the last run ended, and the kind of error it ended with, if any. A run that ended well
+/// isn't necessarily a sync: see [`super::synced`].
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LastSync {
     pub at_ms: i64,
     pub error: Option<String>,
+    /// The group's server or `WebDAV` folder answered the run.
+    pub store_answered: bool,
 }
 
 /// Keeps a timer run and a run the user asked for from overlapping.
@@ -72,6 +76,13 @@ pub struct BackgroundSync {
 pub struct Received {
     pub name: String,
     pub count: u64,
+}
+
+/// What a run applied, and the group it ran for when the group's store answered it.
+#[derive(Default)]
+struct Ran {
+    received: Vec<Received>,
+    answered_for: Option<String>,
 }
 
 pub fn is_syncing(app: &AppHandle) -> bool {
@@ -99,7 +110,10 @@ pub async fn sync_now(app: &AppHandle) -> Result<Vec<Received>> {
         return Ok(Vec::new());
     }
     let _ = app.emit(EVENT_SYNCING, ());
-    let result = run(app).await;
+    let (result, answered_for) = match run(app).await {
+        Ok(ran) => (Ok(ran.received), ran.answered_for),
+        Err(error) => (Err(error), None),
+    };
     forget_keys(app).await;
     if let Err(error) = &result
         && let Err(failed) = stop_if_shut_out(&pool, error).await
@@ -116,7 +130,11 @@ pub async fn sync_now(app: &AppHandle) -> Result<Vec<Received>> {
     let last = LastSync {
         at_ms: now_ms(),
         error: result.as_ref().err().map(|e| e.kind().to_owned()),
+        store_answered: answered_for.is_some(),
     };
+    if let Some(group_id) = &answered_for {
+        note_store_synced(&pool, group_id, last.at_ms).await;
+    }
     if let Some(kind) = &last.error
         && let Err(failed) = error_log::note(&pool, kind, last.at_ms).await
     {
@@ -129,17 +147,18 @@ pub async fn sync_now(app: &AppHandle) -> Result<Vec<Received>> {
     result
 }
 
-async fn run(app: &AppHandle) -> Result<Vec<Received>> {
+async fn run(app: &AppHandle) -> Result<Ran> {
     let local = local(app).await?;
     let Some(record) = load_group(&local.pool).await? else {
-        return Ok(Vec::new());
+        return Ok(Ran::default());
     };
     let mut session = open_session(&local, &record).await?;
     let mut refused = None;
     let Some(received) = exchange(app, &local, &mut session, &mut refused).await? else {
-        return Ok(Vec::new());
+        return Ok(Ran::default());
     };
     let uploaded = session.store().upload_pending().await;
+    let answered_for = session.store().reached().then(|| record.group_id.clone());
     session.collect_garbage(&local.pool).await?;
     // A server without join requests (older than flow-sync#41) shouldn't fail the sync.
     if let Some(server) = session.store().server()
@@ -149,7 +168,13 @@ async fn run(app: &AppHandle) -> Result<Vec<Received>> {
         let _ = app.emit(EVENT_JOIN_REQUESTS, requests);
     }
     uploaded?;
-    refused.map_or(Ok(received), Err)
+    refused.map_or(
+        Ok(Ran {
+            received,
+            answered_for,
+        }),
+        Err,
+    )
 }
 
 /// A store that refuses a write still answers reads, so the run goes on and reports it at the end.

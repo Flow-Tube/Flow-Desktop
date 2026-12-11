@@ -127,7 +127,7 @@ export async function applyCommand(cmd: Cmd): Promise<boolean> {
       return true;
     case "next":
       if (current.music) music.next();
-      else video.playNext();
+      else video.playNext(true);
       return true;
     case "previous":
       if (current.music) music.previous();

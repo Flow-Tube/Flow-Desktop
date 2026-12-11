@@ -100,6 +100,7 @@ const SHARED: &[Shared] = &[
 /// credentials, cache sizes, private ids and Deep Flow runtime state are deliberately absent.
 const DESKTOP_ONLY: &[&str] = &[
     "autoplay_countdown_seconds",
+    "start_videos_paused",
     "allow_volume_boost",
     "remember_playback_speed",
     "speed_per_channel",
@@ -111,6 +112,8 @@ const DESKTOP_ONLY: &[&str] = &[
     "double_tap_seek_seconds",
     "double_click_seek_enabled",
     "player_wheel_action",
+    "subtitles_videos_enabled",
+    "subtitles_shorts_enabled",
     "subtitle_font_scale",
     "subtitle_bold",
     "mini_player_show_skip_controls",
@@ -131,6 +134,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "player_button_comments",
     "player_button_sponsorblock",
     "player_button_quality",
+    "player_button_speed",
     "player_button_captions",
     "player_button_play_on",
     "player_button_theater",

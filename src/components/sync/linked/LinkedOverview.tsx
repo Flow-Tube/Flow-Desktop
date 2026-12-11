@@ -4,6 +4,7 @@ import type { LinkedStatus } from "../../../lib/api/linked";
 import { formatBytes } from "../../../lib/downloadOptions";
 import { joinIsolated } from "../../../lib/direction";
 import { getString } from "../../../lib/i18n/index";
+import { lastSyncText } from "../../../lib/linked/lastSyncText";
 import { useGroupDashboard } from "../../../lib/linked/useGroupDashboard";
 import { formatYouTubeRelativeTime } from "../../../lib/publishedDate";
 import { SETTINGS } from "../../../lib/settings/schema";
@@ -28,14 +29,6 @@ const ICON = "h-5 w-5";
 const STORE_TITLES = { server: "linked_server", webdav: "linked_webdav", lan: "linked_on_lan" } as const;
 const STORE_ICONS = { server: Server, webdav: FolderKey, lan: Wifi } as const;
 
-function lastSyncText(status: LinkedStatus, syncing: boolean): string {
-  if (syncing) return getString("linked_syncing");
-  const last = status.lastSync;
-  if (!last) return getString("linked_never_synced");
-  if (last.error) return getString("linked_sync_failed", syncErrorMessage(last.error, null));
-  return getString("linked_last_sync", formatYouTubeRelativeTime(last.atMs));
-}
-
 const bytes = (value: number) => formatBytes(value) ?? "0 MB";
 
 /** Where the group lives, when this device last synced, and a way to sync now. */
@@ -45,12 +38,13 @@ function StatusRow({ status }: { status: LinkedStatus }) {
   const kind = status.kind ?? "server";
   const StoreIcon = STORE_ICONS[kind];
   const failed = Boolean(status.lastSync?.error) && !syncing;
+  const { text, hint } = lastSyncText(status, syncing);
   return (
     <SettingsGroup>
       <SettingItem
         icon={<StoreIcon className={`${ICON} ${failed ? "text-chrome-red-400" : ""}`} />}
         title={kind === "lan" ? getString(STORE_TITLES.lan) : joinIsolated([getString(STORE_TITLES[kind]), status.storeUrl])}
-        description={lastSyncText(status, syncing)}
+        description={hint ? <>{text}<span className="block">{hint}</span></> : text}
       >
         <Button size="sm" variant="tonal" disabled={busy || syncing} onClick={() => void syncNow()}>
           <RefreshCw className={`h-4 w-4 ${busy || syncing ? "animate-spin" : ""}`} /> {getString("linked_sync_now")}

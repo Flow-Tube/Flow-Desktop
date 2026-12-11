@@ -22,8 +22,8 @@ use super::keys::MemberSecrets;
 use super::lan::lan_tag;
 use super::lan_link::{IDLE, LiveSink};
 use super::lan_peers::{
-    addresses, keep_only, listen, load_addresses, met, nearby, note, reach_now, reach_wanted,
-    save_addresses, unreached,
+    addresses, keep_only, listen, load_kept_lan, met, nearby, note, reach_now, reach_wanted,
+    save_kept_lan, unreached,
 };
 use super::lan_sync::{deliver_removal, meet, meet_as, serve};
 use super::live_hub::{announce, changed, forget_keys, receive, subscribe};
@@ -432,7 +432,7 @@ async fn run(app: &AppHandle, daemon: Option<&ServiceDaemon>) -> Result<()> {
         .local_addr()
         .map_err(crate::sync::error::SyncError::from)?
         .port();
-    let mut saved = load_addresses(app, &local.pool).await;
+    let mut saved = load_kept_lan(app, &local.pool).await;
     tracing::info!(target: "flow::sync2", "LAN sync started");
     // Dropped with the run, which aborts the tasks holding its keys.
     let mut tasks = JoinSet::new();
@@ -512,7 +512,7 @@ async fn run(app: &AppHandle, daemon: Option<&ServiceDaemon>) -> Result<()> {
             let round = Round::due(app, meeting, &mut found, &mut tried, since);
             start_round(&mut rounds, app, &local, port, round);
         }
-        save_addresses(app, &local.pool, &mut saved).await;
+        save_kept_lan(app, &local.pool, &mut saved).await;
         follow_nearby(app, &mut near).await;
     }
     if let Some(daemon) = daemon {

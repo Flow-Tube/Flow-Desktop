@@ -5,6 +5,13 @@ import { usePlayerStore } from "../store/usePlayerStore";
 // SPIKE (AVPlayer, see nativePlayer.ts): remove this line to drop it.
 import "./nativePlayer";
 import { isNativePlayerActive } from "./nativeVideoFacade";
+// TEMPORARY (see pipDebug.ts): remove this line and the file to drop the on-screen log.
+import "./pipDebug";
+
+/** Writes to the temporary on-screen log, if it is there. */
+export function dbg(message: string) {
+  (window as unknown as { __flowPipDebug?: (text: string) => void }).__flowPipDebug?.(message);
+}
 
 /**
  * iOS's own Picture in Picture, driven through WebKit's presentation modes. The system provides the
@@ -161,12 +168,19 @@ let leftForBackground = false;
 let exitWhenActive = false;
 
 function autoPipOnLeave() {
+  dbg(`LIFECYCLE willResignActive -> autoPipOnLeave native=${isNativePlayerActive()}`);
   if (isNativePlayerActive()) return;
   exitWhenActive = false;
   const video = playerVideo();
+  dbg(
+    video
+      ? `  video paused=${video.paused} ended=${video.ended} ready=${video.readyState} mode=${(video as PresentationVideo).webkitPresentationMode}`
+      : "  no video",
+  );
   // Only for a video that is playing and showing, and not one that is already floating.
   if (!video || video.paused || video.ended || video.readyState < 2 || nativePipActive(video)) return;
   const attempt: AutoPipAttempt = { at: Date.now(), diagnosis: "", entered: false };
+  dbg("  resign path asks for PiP");
   lastAutoPipAttempt = attempt;
   leftForBackground = false;
   exitWhenActive = true;
@@ -179,6 +193,7 @@ function autoPipOnLeave() {
   );
   const result = enterNativePip(video);
   attempt.diagnosis = result.ok ? nativePipDiagnosis(video) : result.reason;
+  dbg(`  resign result ok=${result.ok} ${result.ok ? "" : result.reason}`);
 }
 
 /**
@@ -187,6 +202,7 @@ function autoPipOnLeave() {
  * without having gone to the background, the window is sent back into the page.
  */
 function autoPipOnActive() {
+  dbg(`LIFECYCLE didBecomeActive exitWhenActive=${exitWhenActive} leftForBackground=${leftForBackground}`);
   const video = playerVideo();
   if (exitWhenActive && video && !leftForBackground && nativePipActive(video)) exitNativePip(video);
   exitWhenActive = false;
@@ -201,6 +217,7 @@ if (ON_IOS) {
   };
   hooks.__flowAutoPip = autoPipOnLeave;
   hooks.__flowAutoPipBackground = () => {
+    dbg("LIFECYCLE didEnterBackground");
     leftForBackground = true;
   };
   hooks.__flowAutoPipActive = autoPipOnActive;
@@ -262,6 +279,7 @@ function syncSwipeArmed() {
   }
   if (wanted === swipeArmed) return;
   swipeArmed = wanted;
+  dbg(`armed -> ${wanted} (video playing=${floatableVideo() !== null})`);
   invoke("set_pip_swipe_armed", { armed: wanted }).catch(() => {
     // Only iOS builds carry this command.
   });
@@ -274,9 +292,16 @@ function toastError(message: string) {
 /** One try at starting PiP from a swipe. */
 function trySwipePip() {
   const video = floatableVideo();
-  if (!video) return;
+  if (!video) {
+    dbg("trySwipePip: no floatable video");
+    return;
+  }
   exitWhenActive = false;
   const result = enterNativePip(video);
+  dbg(`trySwipePip: ok=${result.ok} ${result.ok ? "" : result.reason}`);
+  for (const delay of [300, 1500]) {
+    window.setTimeout(() => dbg(`  +${delay}ms mode=${(video as PresentationVideo).webkitPresentationMode}`), delay);
+  }
   if (!result.ok) toastError(`Picture in picture cannot start: ${result.reason}`);
 }
 
@@ -302,6 +327,7 @@ if (ON_IOS) {
       const height = window.innerHeight;
       const edge = usePlayerStore.getState().isVideoFullscreen ? SWIPE_EDGE_FULLSCREEN_PX : SWIPE_EDGE_INLINE_PX;
       const inZone = touch.clientY >= height - edge;
+      if (touch.clientY >= height - 140) dbg(`  swipe check: armed=${swipeArmed} inZone=${inZone} edge=${edge}px`);
       if (swipeArmed && inZone) swipe = { x: touch.clientX, y: touch.clientY, at: Date.now(), begun: false };
     },
     { capture: true, passive: true },
@@ -326,6 +352,7 @@ if (ON_IOS) {
       const up = start.y - touch.clientY;
       const across = Math.abs(touch.clientX - start.x);
       const ms = Date.now() - start.at;
+      dbg(`  swipe end: up=${Math.round(up)} across=${Math.round(across)} ${ms}ms (needs up>=${SWIPE_MIN_TRAVEL_PX})`);
       if (up < SWIPE_MIN_TRAVEL_PX || across > up || ms > SWIPE_MAX_MS) return;
       // This runs inside the touch's own end event, which is what makes it a user gesture.
       trySwipePip();

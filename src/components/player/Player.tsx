@@ -1425,6 +1425,12 @@ export const Player: React.FC<PlayerProps> = ({
     setCurrentTime(nextTime);
   }, [duration, frameHold, isLive, isScrubbing, setCurrentTime, sponsorSkipTarget]);
 
+  // A drag on the seek bar seeks on every move; its seeks share one held frame (#949).
+  useEffect(() => {
+    if (isScrubbing) frameHold.beginDrag();
+    else frameHold.endDrag();
+  }, [isScrubbing, frameHold]);
+
   // Letting go of the seek bar inside such a segment skips it too.
   const wasScrubbingRef = useRef(false);
   useEffect(() => {

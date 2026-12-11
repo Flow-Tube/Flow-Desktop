@@ -141,6 +141,7 @@ import {
   hasMediaPlaybackProgressed,
   BUFFERING_SPINNER_DELAY_MS,
   hasSourceSwitchTimedOut,
+  isTimeBuffered,
   shouldEnterMediaBuffering,
 } from "../../lib/mediaBuffering";
 import { resumeHasLanded } from "../../lib/resumePolicy";
@@ -1399,9 +1400,20 @@ export const Player: React.FC<PlayerProps> = ({
       nextTime = dur > 0 ? Math.min(Math.max(time, 0), dur) : Math.max(time, 0);
       nextTime = sponsorSkipTarget(nextTime) ?? nextTime;
     }
-    frameHold.around({ kind: "seek", target: nextTime }, () => {
-      video.currentTime = nextTime;
-    });
+    const buffered = isTimeBuffered(video.buffered, nextTime);
+    const dragging = isScrubbing;
+    frameHold.around(
+      { kind: "seek", target: nextTime },
+      () => {
+        video.currentTime = nextTime;
+      },
+      (end, gapMs) => {
+        // How long a Linux seek showed no new frame, and what kind of seek it was (#949).
+        if (gapMs !== null) {
+          logPlayerEventRef.current("seek-gap", { to: nextTime, end, gapMs, buffered, drag: dragging, height: video.videoHeight });
+        }
+      },
+    );
     if (audio) {
       audioHoldRef.current = false;
       lastAudioResyncAtRef.current = performance.now();
@@ -1411,7 +1423,7 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
     setCurrentTime(nextTime);
-  }, [duration, frameHold, isLive, setCurrentTime, sponsorSkipTarget]);
+  }, [duration, frameHold, isLive, isScrubbing, setCurrentTime, sponsorSkipTarget]);
 
   // Letting go of the seek bar inside such a segment skips it too.
   const wasScrubbingRef = useRef(false);

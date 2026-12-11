@@ -166,6 +166,7 @@ FIXES
 - Opening comments or the description on a Short keeps the video at full height instead of shrinking it to the bottom of the window (#856). The channel name and title line up with the avatar.
 - Subtitles open on the creator's track when the video has one, instead of YouTube's auto-generated one, also when the creator's track is tagged with a region like en-GB (#933).
 - A video that fails to decode after you seek or continue it switches to another codec, and on Linux to HLS, instead of showing a black picture for up to a minute while the sound plays (#935).
+- Leaving the watch page during the Up next countdown stops it, so the next video no longer starts in the mini player. Opening the mini player with its button keeps the countdown.
 
 UNDER THE HOOD
 - While Google blocks your network, Flow pauses the requests you didn't ask for and waits 15 minutes, then 30, then an hour before trying again (#770).

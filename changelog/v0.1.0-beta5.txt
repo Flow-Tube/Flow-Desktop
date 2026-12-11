@@ -16,6 +16,7 @@ LINUX
 - Smoother on Linux: cards change at once under the pointer, pages switch without a fade, and seeking or changing speed no longer stutters or turns the video black for a moment (#696, #889).
 - Your own WebKitGTK renderer variables are now respected.
 - The AppImage registers itself for flow:// links again, so videos sent from the browser extension open in Flow (#770).
+- On Fedora and other systems that only install signed packages, the update dialog offers the new RPM and the command to install it, instead of asking for your password twice and failing (#942).
 
 HOME AND RECOMMENDATIONS
 - Refresh brings new videos and Shorts instead of reusing lists up to 45 minutes old, and videos you just saw move behind the new ones (#785).

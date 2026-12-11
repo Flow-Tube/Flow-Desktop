@@ -21,7 +21,7 @@ function Probe({ videoId }: { videoId: string }) {
 beforeEach(() => {
   vi.useFakeTimers();
   onElapsed.mockReset();
-  usePlayerStore.setState({ isPlaying: false, videoPipIntent: null });
+  usePlayerStore.setState({ isPlaying: false, videoPlayerMode: "watch", videoPipIntent: null });
   root = createRoot(document.createElement("div"));
   act(() => root.render(createElement(Probe, { videoId: "a" })));
 });

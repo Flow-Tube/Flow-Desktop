@@ -108,6 +108,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_seek_interval", summary: "settings_seek_interval_desc" },
     { title: "settings_double_click_seek", summary: "settings_double_click_seek_desc" },
     { title: "settings_player_wheel", summary: "settings_player_wheel_desc" },
+    { title: "settings_seek_frame_hold", summary: "settings_seek_frame_hold_desc", keywords: ["flicker", "black", "linux", "nvidia"] },
     { title: "settings_closed_captions", summary: "settings_closed_captions_desc" },
     { title: "settings_subtitles_videos", summary: "settings_subtitles_videos_desc" },
     { title: "settings_subtitles_shorts", summary: "settings_subtitles_shorts_desc" },

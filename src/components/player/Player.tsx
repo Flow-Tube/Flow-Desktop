@@ -141,6 +141,7 @@ import {
   hasMediaPlaybackProgressed,
   BUFFERING_SPINNER_DELAY_MS,
   hasSourceSwitchTimedOut,
+  isTimeBuffered,
   shouldEnterMediaBuffering,
 } from "../../lib/mediaBuffering";
 import { resumeHasLanded } from "../../lib/resumePolicy";
@@ -582,7 +583,8 @@ export const Player: React.FC<PlayerProps> = ({
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const bufferingTimerRef = useRef<number | null>(null);
-  const frameHold = useFrameHold(videoRef);
+  const holdsSeekFrames = useAppSettingsStore((state) => state.values[SETTINGS.SEEK_FRAME_HOLD_ENABLED] !== "false");
+  const frameHold = useFrameHold(videoRef, IS_LINUX_RUNTIME, holdsSeekFrames);
 
   // Every exit from buffering has to drop both the flag and the clock reading
   // it started from; leaving one behind is what strands the spinner.
@@ -1399,9 +1401,20 @@ export const Player: React.FC<PlayerProps> = ({
       nextTime = dur > 0 ? Math.min(Math.max(time, 0), dur) : Math.max(time, 0);
       nextTime = sponsorSkipTarget(nextTime) ?? nextTime;
     }
-    frameHold.around({ kind: "seek", target: nextTime }, () => {
-      video.currentTime = nextTime;
-    });
+    const buffered = isTimeBuffered(video.buffered, nextTime);
+    const dragging = isScrubbing;
+    frameHold.around(
+      { kind: "seek", target: nextTime },
+      () => {
+        video.currentTime = nextTime;
+      },
+      (end, gapMs) => {
+        // How long a Linux seek showed no new frame, and what kind of seek it was (#949).
+        if (gapMs !== null) {
+          logPlayerEventRef.current("seek-gap", { to: nextTime, end, gapMs, buffered, drag: dragging, height: video.videoHeight });
+        }
+      },
+    );
     if (audio) {
       audioHoldRef.current = false;
       lastAudioResyncAtRef.current = performance.now();
@@ -1411,7 +1424,13 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
     setCurrentTime(nextTime);
-  }, [duration, frameHold, isLive, setCurrentTime, sponsorSkipTarget]);
+  }, [duration, frameHold, isLive, isScrubbing, setCurrentTime, sponsorSkipTarget]);
+
+  // A drag on the seek bar seeks on every move; its seeks share one held frame (#949).
+  useEffect(() => {
+    if (isScrubbing) frameHold.beginDrag();
+    else frameHold.endDrag();
+  }, [isScrubbing, frameHold]);
 
   // Letting go of the seek bar inside such a segment skips it too.
   const wasScrubbingRef = useRef(false);

@@ -7,6 +7,8 @@ export interface LastSync {
   atMs: number;
   /** The backend `EngineError::kind` the run ended with. */
   error?: string | null;
+  /** The group's server or WebDAV folder answered the run; never for a LAN group. */
+  storeAnswered?: boolean;
 }
 
 export interface RecoveryNotice {
@@ -45,7 +47,12 @@ export interface LinkedStatus {
   recoveryNotice: RecoveryNotice | null;
   /** The device that set the recovery key left: nothing is written until it is replaced. */
   recoveryDue: boolean;
+  /** When the last run ended, which isn't always a sync. */
   lastSync?: LastSync | null;
+  /** When this device last really synced: a run its store answered, or a meeting on the LAN. */
+  syncedMs?: number | null;
+  /** A device of the group was met on this network in the last few minutes. */
+  nearby?: boolean;
   /** A run is under way. */
   syncing: boolean;
 }

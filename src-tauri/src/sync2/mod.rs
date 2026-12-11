@@ -71,6 +71,7 @@ pub mod snapshot;
 pub mod state;
 pub mod store;
 pub mod store_login;
+pub mod synced;
 pub mod webdav;
 pub mod webdav_login;
 pub mod wrap;

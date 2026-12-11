@@ -118,6 +118,7 @@ SYNC
 - When a phone can't reach this computer while linking, the hint and the firewall command name both ports Linked devices needs, 47900 and 47901, and the Flatpak shows the command for ufw and for firewalld (#853).
 - New installs are named after the computer, and devices with the same name show their id and last sync.
 - When a sync server or WebDAV folder can't be reached, Flow says why.
+- Linked devices shows when this computer last really synced, not when it last tried, and says when no device or server answered (#936).
 - DeArrow's Use a video frame switch syncs with Flow for Android.
 
 DESKTOP

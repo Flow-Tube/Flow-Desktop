@@ -53,6 +53,7 @@ import { useCodecHealthStore } from "../../store/useCodecHealthStore";
 import { sponsorBlockCategoryLabel } from "../../lib/sponsorBlockCategories";
 import { usePersistedPlayerVolume } from "../../lib/usePersistedPlayerVolume";
 import { recordPlayerEvent } from "../../lib/playerDiagnostics";
+import { isUnaskedStart } from "../../lib/player/unaskedStart";
 import { shouldPublishPlaybackTime } from "../../lib/playerProgress";
 import { SponsorBlockTracker } from "../../lib/sponsorBlockPolicy";
 import { useManualSponsorSegment } from "../../lib/useManualSponsorSegment";
@@ -1466,6 +1467,20 @@ export const Player: React.FC<PlayerProps> = ({
       audio?.pause();
     }
   }, [error, isDashPlayback, setIsPlaying, src, usesExternalAudio]);
+
+  // Something other than Flow started the video or its audio while paused, such as WebKit on wake.
+  const pauseUnaskedStart = (element: "video" | "audio"): boolean => {
+    const unasked = isUnaskedStart({
+      wanted: desiredPlayingRef.current,
+      storePlaying: usePlayerStore.getState().isPlaying,
+      switchingSource: sourceSwitchingRef.current || qualitySwitchSnapshotRef.current !== null,
+    });
+    if (!unasked) return false;
+    logPlayerEvent("media-started-by-itself", { element, window: document.visibilityState });
+    videoRef.current?.pause();
+    audioRef.current?.pause();
+    return true;
+  };
 
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
@@ -2901,6 +2916,7 @@ export const Player: React.FC<PlayerProps> = ({
           if (activeVideoId) usePlayerStore.getState().markPlaybackStarted(activeVideoId);
         }}
         onPlay={() => {
+          if (pauseUnaskedStart("video")) return;
           desiredPlayingRef.current = true;
           setHasStartedPlayback(true);
           setIsPlaying(true);
@@ -2980,6 +2996,7 @@ export const Player: React.FC<PlayerProps> = ({
           src={selectedAudioTrack.localUrl}
           preload="auto"
           onLoadedMetadata={handleAudioLoadedMetadata}
+          onPlay={() => pauseUnaskedStart("audio")}
           onError={handleAudioError}
           className="hidden"
         />

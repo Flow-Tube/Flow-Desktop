@@ -172,6 +172,23 @@ describe("media session arbiter", () => {
       expect(music.play).toHaveBeenCalledTimes(1);
     });
 
+    it("keeps a paused video paused too, while music waits in the background (#944)", () => {
+      const music = client("Song");
+      const video = client("Video", true);
+      register("music", music.c);
+      register("video", video.c);
+      claimMediaSession("video");
+      video.state.playing = false;
+      refreshMediaSession("video");
+      system("pause");
+      system("play");
+      expect(video.play).not.toHaveBeenCalled();
+      expect(music.play).not.toHaveBeenCalled();
+      expect(getDiagnosticEvents().map((event) => event.message)).toContain(
+        "video stays paused: the system's Play ended its own pause (window visible)",
+      );
+    });
+
     it("plays when something else came between the pause and the play", () => {
       const music = client("Song");
       register("music", music.c);

@@ -5,6 +5,7 @@ import { getString } from "../../lib/i18n/index";
 import { copyText } from "../../lib/clipboard";
 import { IS_LINUX_RUNTIME, IS_WINDOWS_RUNTIME } from "../../lib/platform";
 import { pairingFirewallCommands, useSyncFirewallHelp } from "../../lib/syncFirewall";
+import { CommandLine } from "../ui/CommandLine";
 
 /// How long the QR waits before suggesting network and firewall checks.
 const NOT_CONNECTING_AFTER_MS = 45_000;
@@ -40,28 +41,6 @@ export function CopyConnectionData({ data }: { data: string }) {
           />
         </>
       )}
-    </div>
-  );
-}
-
-/** A terminal command to copy, shown as text too since WebKitGTK may refuse the copy. */
-function CommandLine({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
-  const label = copied ? getString("sync_copied") : getString("sync_copy_command");
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-chrome-neutral-800 bg-surface-container px-3 py-2">
-      <code dir="ltr" className="min-w-0 flex-1 select-text break-all text-start font-mono text-xs text-chrome-neutral-200">
-        {command}
-      </code>
-      <button
-        type="button"
-        aria-label={label}
-        title={label}
-        onClick={() => void copyText(command).then(setCopied)}
-        className="shrink-0 rounded-full p-1.5 text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-      </button>
     </div>
   );
 }

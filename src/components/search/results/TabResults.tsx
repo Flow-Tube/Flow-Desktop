@@ -8,6 +8,7 @@ import { SearchCorrectionLine } from '../SearchCorrectionLine';
 import { SearchCreatorCard } from '../SearchCreatorCard';
 import { getString } from '../../../lib/i18n/index';
 import { VIDEO_FILTER_CATEGORIES } from '../../../lib/searchFilterState';
+import { withoutShorts } from '../../../lib/searchResults';
 import { useGridStyle } from '../../../lib/useGridColumns';
 import type { UseCombinedSearchReturn } from '../../../lib/useCombinedSearch';
 import type { VisibleSearchResults } from '../../../lib/useVisibleSearchResults';
@@ -32,6 +33,8 @@ export function TabResults({ search, visible, actions, sentinelRef, layout, onPl
   const wideGridStyle = useGridStyle();
   const { creator, results: r } = visible;
   const { filterType } = search;
+  // Videos holds plain videos only, as on YouTube: no creator card, channels, Shorts or posts (#951).
+  const longForm = filterType === 'videos' ? withoutShorts(r) : r;
   const more = (
     <LoadMore sentinelRef={sentinelRef} loading={search.isFetchingNextPage} failed={Boolean(search.error)} onRetry={search.fetchNextPage} />
   );
@@ -49,7 +52,22 @@ export function TabResults({ search, visible, actions, sentinelRef, layout, onPl
         </>
       )}
 
-      {(filterType === 'videos' || filterType === 'movies') && (
+      {filterType === 'videos' && (
+        <>
+          <VideoResults
+            videos={longForm.videos}
+            order={search.results.videos.map((video) => video.id)}
+            shelves={longForm.shelves}
+            layout={layout}
+            query={search.query}
+            onPlay={onPlayVideo}
+            onAddToQueue={onAddToQueue}
+          />
+          {more}
+        </>
+      )}
+
+      {filterType === 'movies' && (
         <div className="flex flex-col gap-8">
           {creator && <SearchCreatorCard creator={creator} onPlay={onPlayVideo} onAddToQueue={onAddToQueue} />}
           {r.channels.length > 0 && (

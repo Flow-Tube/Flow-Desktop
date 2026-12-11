@@ -15,6 +15,8 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { usePlayerStore, type PlaybackRate } from "../../../store/usePlayerStore";
+import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
+import { SETTINGS } from "../../../lib/settings/schema";
 import { copyText } from "../../../lib/clipboard";
 import { copyVideoFrame, saveVideoFrame } from "../../../lib/videoFrame";
 import { getString } from "../../../lib/i18n/index";
@@ -23,6 +25,7 @@ import type { VolumeFeedback } from "../../../lib/useVolumeFeedback";
 import { VolumeFeedbackPill } from "../../ui/VolumeFeedbackPill";
 import type { SpeedFeedback } from "../../../lib/useSpeedFeedback";
 import { SpeedFeedbackPill } from "../../ui/SpeedFeedbackPill";
+import { SeekTotalPill } from "../../ui/SeekTotalPill";
 import { youtubeWatchUrl } from "../../../lib/youtubeUrl";
 import { LONG_PRESS_MS, shouldStartDrag } from "../../../lib/pointerGesture";
 import { useHoldToSpeed, type HoldToSpeed } from "../../../lib/useHoldToSpeed";
@@ -190,6 +193,8 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
   onCloseSettings,
 }) => {
   const [centerFeedback, setCenterFeedback] = useState<CenterFeedback | null>(null);
+  // Off only skips the drawing: the seek total still decides whether a click adds another step.
+  const animations = useAppSettingsStore((state) => state.values[SETTINGS.PLAYER_FEEDBACK_ANIMATIONS] !== "false");
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [copiedLabel, setCopiedLabel] = useState<string | null>(null);
   const ownBoost = useHoldToSpeed(longPressPlaybackRate, setPlaybackRate);
@@ -657,7 +662,7 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
         onContextMenu={handleContextMenu}
       />
 
-      {centerFeedback && (
+      {animations && centerFeedback && (
         <div
           key={centerFeedback.id}
           className="pointer-events-none absolute inset-0 z-30 grid place-items-center"
@@ -688,7 +693,12 @@ export const PlayerGestureOverlay: React.FC<PlayerGestureOverlayProps> = ({
 
       {speedFeedback && <SpeedFeedbackPill feedback={speedFeedback} className="absolute left-1/2 top-8 z-30 -translate-x-1/2" />}
 
-      {seekFeedback && <SeekFeedback feedback={seekFeedback} compact={isCompact} />}
+      {seekFeedback &&
+        (animations ? (
+          <SeekFeedback feedback={seekFeedback} compact={isCompact} />
+        ) : (
+          <SeekTotalPill feedback={seekFeedback} className="absolute left-1/2 top-8 z-30 -translate-x-1/2" />
+        ))}
 
       {zoom?.enabled && <ZoomReadout zoom={zoom} />}
 

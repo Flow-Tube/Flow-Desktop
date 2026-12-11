@@ -21,7 +21,7 @@ function Probe({ videoId }: { videoId: string }) {
 beforeEach(() => {
   vi.useFakeTimers();
   onElapsed.mockReset();
-  usePlayerStore.setState({ isPlaying: false });
+  usePlayerStore.setState({ isPlaying: false, videoPlayerMode: "watch", videoPipIntent: null });
   root = createRoot(document.createElement("div"));
   act(() => root.render(createElement(Probe, { videoId: "a" })));
 });
@@ -60,6 +60,22 @@ describe("useAutoplayCountdown", () => {
     expect(hook.state).toBeNull();
     tick(5000);
     expect(onElapsed).not.toHaveBeenCalled();
+  });
+
+  it("ends when the viewer leaves the watch page for the mini player", () => {
+    act(() => hook.start(3, next));
+    act(() => usePlayerStore.setState({ videoPlayerMode: "pip", videoPipIntent: "auto" }));
+    expect(hook.state).toBeNull();
+    tick(5000);
+    expect(onElapsed).not.toHaveBeenCalled();
+  });
+
+  it("keeps counting when the viewer opens the mini player by hand", () => {
+    act(() => hook.start(2, next));
+    act(() => usePlayerStore.setState({ videoPlayerMode: "pip", videoPipIntent: "manual" }));
+    tick(1000);
+    tick(1000);
+    expect(onElapsed).toHaveBeenCalledTimes(1);
   });
 
   it("ends when another video takes over", () => {

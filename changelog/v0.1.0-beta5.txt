@@ -133,6 +133,7 @@ DESKTOP
 - Profile in the top bar and Deep Flow button switches in Settings > Content (#783).
 - The watch page uses the width of wide windows (#783), and every page leaves room at its end for the music bar (#794).
 - Cards and panels drop their outline for a lighter look.
+- Azerbaijani is fully translated (#950).
 - Setup starts with Language and region (#882). App language and content language follow your system when Flow has them, and the content country is the one YouTube places your connection in, so Explore and charts match where you are. All three can be changed there or later in Settings.
 - Settings > Appearance > Show scrollbars shows a theme-coloured scrollbar on pages and lists that scroll up and down, which you can drag (#883). It is off by default.
 - Flow starts faster: Settings, Sync, Recap and other rarely used pages load when first opened.

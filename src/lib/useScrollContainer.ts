@@ -1,4 +1,4 @@
-import { createContext, useContext, type RefObject } from "react";
+import { createContext, useCallback, useContext, type RefObject } from "react";
 
 /**
  * The element that actually scrolls a routed page.
@@ -15,4 +15,16 @@ export const ScrollContainerContext = createContext<RefObject<HTMLElement | null
 /** Null outside a `PageWrapper` route — callers should fall back to the viewport. */
 export function useScrollContainer(): RefObject<HTMLElement | null> | null {
   return useContext(ScrollContainerContext);
+}
+
+/**
+ * Brings the routed page back to its top, as when new results replace the old ones under a
+ * pinned bar. Does nothing at the top already or outside a `PageWrapper`.
+ */
+export function useScrollPageToTop(): () => void {
+  const scroller = useScrollContainer();
+  return useCallback(() => {
+    const page = scroller?.current;
+    if (page && page.scrollTop > 0) page.scrollTop = 0;
+  }, [scroller]);
 }

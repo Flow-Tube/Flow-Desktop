@@ -8,6 +8,7 @@ import { personPath } from "../../../lib/titles/paths";
 import { rememberFilters, rememberedFilters } from "../../../lib/titles/searchFilterMemory";
 import { sortTitles, type TitleSearchSort } from "../../../lib/titles/searchFilters";
 import { useTitleSearch } from "../../../lib/titles/useTitleSearch";
+import { useScrollPageToTop } from "../../../lib/useScrollContainer";
 import { useTitlesStore } from "../../../store/useTitlesStore";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadMoreRow } from "../../ui/LoadMoreRow";
@@ -23,7 +24,10 @@ export function TitlesSearchResults({ query }: { query: string }) {
   const [filters, setFiltersState] = useState<TitleSearchFilters>(() => rememberedFilters("all"));
   const sort = (filters.sort ?? "relevance") as TitleSearchSort;
   const genres = useTitleGenres();
+  const scrollPageToTop = useScrollPageToTop();
+  // The bar stays on screen, so a change can come from far down the old results.
   const setFilters = (next: TitleSearchFilters) => {
+    scrollPageToTop();
     setFiltersState(next);
     rememberFilters(next);
   };
@@ -42,7 +46,10 @@ export function TitlesSearchResults({ query }: { query: string }) {
         query={query}
         filters={filters}
         onFilters={setFilters}
-        onKind={(kind) => setFiltersState(rememberedFilters(kind))}
+        onKind={(kind) => {
+          scrollPageToTop();
+          setFiltersState(rememberedFilters(kind));
+        }}
         sort={sort}
         onSort={(next) => setFilters({ ...filters, sort: next })}
         genres={genres}

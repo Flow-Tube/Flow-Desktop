@@ -343,7 +343,7 @@ export default function TitleDetails() {
 
   return (
     // Keyed on the title, so following "More like this" starts the new page at the top.
-    <div key={`${kind}:${tmdb}`} className="flex-1 overflow-y-auto">
+    <div key={`${kind}:${tmdb}`}>
       <div className="flex flex-col pb-20">
         {query.error && !query.data ? (
           <div className="mx-auto w-full max-w-[1600px] px-4 pt-10 sm:px-6 lg:px-8">

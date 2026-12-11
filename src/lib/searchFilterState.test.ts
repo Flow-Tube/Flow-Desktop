@@ -5,6 +5,7 @@ import {
   availableWith,
   filtersInState,
   isDefaultFilterState,
+  sameFilterState,
   sanitizeFilterState,
   withFilters,
   type SearchFilterState,
@@ -18,6 +19,23 @@ describe("search filter state", () => {
       isDefaultFilterState({
         ...DEFAULT_SEARCH_FILTER_STATE,
         filters: { ...DEFAULT_SEARCH_FILTER_STATE.filters, watchState: "unwatched" },
+      }),
+    ).toBe(false);
+  });
+
+  it("compares two states field by field, features in any order", () => {
+    const withFeatures = (features: SearchFilterState["filters"]["features"]): SearchFilterState => ({
+      ...DEFAULT_SEARCH_FILTER_STATE,
+      filters: { ...DEFAULT_SEARCH_FILTER_STATE.filters, features },
+    });
+    expect(sameFilterState(withFeatures(["hd", "4k"]), withFeatures(["4k", "hd"]))).toBe(true);
+    expect(sameFilterState(withFeatures(["hd"]), withFeatures(["hd", "4k"]))).toBe(false);
+    expect(sameFilterState(DEFAULT_SEARCH_FILTER_STATE, { ...DEFAULT_SEARCH_FILTER_STATE, category: "shorts" })).toBe(false);
+    expect(sameFilterState(DEFAULT_SEARCH_FILTER_STATE, { ...DEFAULT_SEARCH_FILTER_STATE, sortBy: "views" })).toBe(false);
+    expect(
+      sameFilterState(DEFAULT_SEARCH_FILTER_STATE, {
+        ...DEFAULT_SEARCH_FILTER_STATE,
+        filters: { ...DEFAULT_SEARCH_FILTER_STATE.filters, duration: "long" },
       }),
     ).toBe(false);
   });

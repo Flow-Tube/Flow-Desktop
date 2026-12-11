@@ -87,11 +87,11 @@ describe("useFrameHold", () => {
     vi.useRealTimers();
   });
 
-  function mount(video: HTMLVideoElement, enabled = true): FrameHold {
+  function mount(video: HTMLVideoElement, enabled = true, holdSeeks = true): FrameHold {
     const videoRef: RefObject<HTMLVideoElement | null> = { current: video };
     const out: { hold: FrameHold | null } = { hold: null };
     function Probe() {
-      const hold = useFrameHold(videoRef, enabled);
+      const hold = useFrameHold(videoRef, enabled, holdSeeks);
       out.hold = hold;
       return createElement("canvas", { ref: hold.canvasRef, hidden: true });
     }
@@ -262,6 +262,23 @@ describe("useFrameHold", () => {
     video.dispatchEvent(new Event("seeked"));
     present(60);
     expect(canvas().hidden).toBe(true);
+  });
+
+  it("holds nothing for seeks when seek holds are off, but still for a speed change", () => {
+    const { video } = fakeVideo();
+    const hold = mount(video, true, false);
+    const write = vi.fn();
+    const onEnd = vi.fn();
+
+    hold.beginDrag();
+    hold.around({ kind: "seek", target: 5 }, write, onEnd);
+    hold.endDrag();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledWith("none", null);
+    expect(drawImage).not.toHaveBeenCalled();
+
+    hold.around({ kind: "rate" }, () => {});
+    expect(drawImage).toHaveBeenCalledTimes(1);
   });
 
   it("drops a hold when told to, as on a new video", () => {

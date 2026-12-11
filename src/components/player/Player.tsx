@@ -583,7 +583,8 @@ export const Player: React.FC<PlayerProps> = ({
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const bufferingTimerRef = useRef<number | null>(null);
-  const frameHold = useFrameHold(videoRef);
+  const holdsSeekFrames = useAppSettingsStore((state) => state.values[SETTINGS.SEEK_FRAME_HOLD_ENABLED] !== "false");
+  const frameHold = useFrameHold(videoRef, IS_LINUX_RUNTIME, holdsSeekFrames);
 
   // Every exit from buffering has to drop both the flag and the clock reading
   // it started from; leaving one behind is what strands the spinner.

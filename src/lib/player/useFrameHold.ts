@@ -89,7 +89,12 @@ interface Drag {
   onEnd?: FrameHoldEndHandler;
 }
 
-export function useFrameHold(videoRef: RefObject<HTMLVideoElement | null>, enabled = IS_LINUX_RUNTIME): FrameHold {
+/** `holdSeeks` off leaves seeks alone and keeps the hold for speed changes (Settings, #949). */
+export function useFrameHold(
+  videoRef: RefObject<HTMLVideoElement | null>,
+  enabled = IS_LINUX_RUNTIME,
+  holdSeeks = true,
+): FrameHold {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const watchRef = useRef<{ stop: () => void; onEnd?: FrameHoldEndHandler } | null>(null);
   const holdingRef = useRef(false);
@@ -208,18 +213,19 @@ export function useFrameHold(videoRef: RefObject<HTMLVideoElement | null>, enabl
         drag.onEnd = onEnd;
         return;
       }
+      const active = enabled && (change.kind !== "seek" || holdSeeks);
       // A change during a hold keeps the frame already up: the video may show nothing by now.
-      const holding = enabled && video && canvas && (holdingRef.current || show(video, canvas));
+      const holding = active && video && canvas && (holdingRef.current || show(video, canvas));
       write();
       if (holding) watch(video, change, onEnd);
       else onEnd?.("none", null);
     },
-    [enabled, show, videoRef, watch],
+    [enabled, holdSeeks, show, videoRef, watch],
   );
 
   const beginDrag = useCallback(() => {
     const video = videoRef.current as FrameCallbackVideo | null;
-    if (!enabled || dragRef.current || typeof video?.requestVideoFrameCallback !== "function") return;
+    if (!enabled || !holdSeeks || dragRef.current || typeof video?.requestVideoFrameCallback !== "function") return;
     const drag: Drag = { target: null, lastFrame: null, handle: null };
     const onFrame = (_now: number, metadata: { mediaTime: number }) => {
       drag.lastFrame = metadata.mediaTime;
@@ -227,7 +233,7 @@ export function useFrameHold(videoRef: RefObject<HTMLVideoElement | null>, enabl
     };
     drag.handle = video.requestVideoFrameCallback(onFrame);
     dragRef.current = drag;
-  }, [enabled, videoRef]);
+  }, [enabled, holdSeeks, videoRef]);
 
   const endDrag = useCallback(() => {
     const drag = stopDrag();

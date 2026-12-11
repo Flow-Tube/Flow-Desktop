@@ -87,6 +87,7 @@ COMMENTS
 
 LIBRARY AND PLAYLISTS
 - The Save menu shows which playlists hold the video, and choosing one again takes it out, as on Flow for Android (#868). The remove button on the playing video in the queue takes it out of its playlist too.
+- A video's menu on Watch Later and your own playlists can remove it, with Undo, and those pages update when a video is added or removed elsewhere, such as by Sync.
 
 MUSIC
 - Songs start sooner, most of all on Linux, where AAC songs now play too (#806).

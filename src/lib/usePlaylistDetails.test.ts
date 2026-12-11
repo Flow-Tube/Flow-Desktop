@@ -17,6 +17,7 @@ vi.mock("./playlistMetadataChecks", () => ({
   rememberChecks: async () => undefined,
 }));
 
+import { addVideoToWatchLater, removeVideoFromWatchLater, updateStoredPlaylistTracks } from "./playlistLibrary";
 import { usePlaylistDetails } from "./usePlaylistDetails";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -128,5 +129,34 @@ describe("usePlaylistDetails", () => {
     expect(latest.meta?.title).toBe("New");
     expect(latest.meta?.description).toBe("Notes");
     expect(getPlaylistDetails.mock.calls.length).toBe(calls);
+  });
+
+  const watchLater = async (ids: string[]) => {
+    settings.set("user_playlists", JSON.stringify([{ id: "watch-later", name: "Watch Later", tracks: ids.map(video) }]));
+    await mount("watch-later");
+  };
+  const ids = () => latest.videos.map((item) => item.id);
+
+  it("drops a video taken out of Watch Later elsewhere, and its count", async () => {
+    await watchLater(["a", "b", "c"]);
+    await act(async () => void (await removeVideoFromWatchLater("b")));
+    await act(async () => undefined);
+    expect(ids()).toEqual(["a", "c"]);
+    expect(latest.meta?.videoCount).toBe(2);
+  });
+
+  it("shows a video saved to Watch Later elsewhere", async () => {
+    await watchLater(["a"]);
+    await act(async () => void (await addVideoToWatchLater(video("z"))));
+    await act(async () => undefined);
+    expect(ids()).toEqual(["z", "a"]);
+  });
+
+  it("keeps the order shown when only the stored order differs", async () => {
+    await watchLater(["a", "b"]);
+    act(() => latest.setVideos([video("b"), video("a")]));
+    await act(async () => void (await updateStoredPlaylistTracks("watch-later", (tracks) => tracks)));
+    await act(async () => undefined);
+    expect(ids()).toEqual(["b", "a"]);
   });
 });

@@ -415,6 +415,7 @@ jobs:
             scripts/nightly-updater-manifest.mjs
             scripts/nightly-version.mjs
             scripts/sign-rpm-packages.sh
+            packaging/rpm/flow-rpm.asc
             scripts/sign-updater-files.sh
             scripts/updater-manifest.mjs
             scripts/verify-updater-manifests.mjs
@@ -442,7 +443,7 @@ jobs:
         env:
           RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
           RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
-        run: bash scripts/sign-rpm-packages.sh upload "$RUNNER_TEMP/flow-rpm.asc"
+        run: bash scripts/sign-rpm-packages.sh upload packaging/rpm/flow-rpm.asc
 
       - name: Plan the signatures
         run: node scripts/nightly-updater-manifest.mjs plan upload > signing-plan.tsv
@@ -491,6 +492,7 @@ jobs:
             scripts/nightly-updater-manifest.mjs
             scripts/nightly-version.mjs
             scripts/sign-rpm-packages.sh
+            packaging/rpm/flow-rpm.asc
             scripts/sign-updater-files.sh
             scripts/updater-manifest.mjs
             scripts/verify-updater-manifests.mjs
@@ -524,7 +526,7 @@ jobs:
             --armor --export-secret-keys)"
           export RPM_GPG_PASSPHRASE RPM_GPG_PRIVATE_KEY
           unset GNUPGHOME
-          bash scripts/sign-rpm-packages.sh upload "$RUNNER_TEMP/flow-rpm.asc"
+          bash scripts/sign-rpm-packages.sh upload
 
       - name: Plan the signatures
         run: node scripts/nightly-updater-manifest.mjs plan upload > signing-plan.tsv

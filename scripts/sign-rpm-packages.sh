@@ -2,14 +2,16 @@
 # Signs every .rpm in a folder with Flow's OpenPGP key, so rpm on systems that
 # only install signed packages (Fedora 45 and later) takes them once the key is
 # imported (#942). rpmsign rewrites each package, so this runs before the
-# updater signatures are made. Then checks each package against the public key.
-# Usage: sign-rpm-packages.sh <folder> <public key file to write>
+# updater signatures are made. Then checks each package against the public key
+# users import: the published one when given, so a release can't be signed with
+# any other key, or the signing key's own for a dry run.
+# Usage: sign-rpm-packages.sh <folder> [packaging/rpm/flow-rpm.asc]
 # Env: RPM_GPG_PRIVATE_KEY (ASCII-armored) and RPM_GPG_PASSPHRASE
 # Needs: gpg, rpmsign and rpmkeys (the rpm package on Ubuntu)
 set -euo pipefail
 
 folder="$1"
-public_key="$2"
+published_key="${2:-}"
 
 if [[ -z "${RPM_GPG_PRIVATE_KEY:-}" || -z "${RPM_GPG_PASSPHRASE:-}" ]]; then
   echo "::error::No RPM signing key in this job's environment." >&2
@@ -27,7 +29,15 @@ if [[ -z "$fingerprint" ]]; then
   echo "the RPM signing key didn't import" >&2
   exit 1
 fi
+public_key="$work/signing.asc"
 gpg --batch --armor --export "$fingerprint" >"$public_key"
+if [[ -n "$published_key" ]]; then
+  if ! gpg --batch --with-colons --show-keys "$published_key" | awk -F: '$1 == "fpr" { print $10 }' | grep -qx "$fingerprint"; then
+    echo "the signing key is not the one in $published_key" >&2
+    exit 1
+  fi
+  public_key="$published_key"
+fi
 
 shopt -s nullglob
 packages=("$folder"/*.rpm)

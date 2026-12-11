@@ -18,6 +18,7 @@ import { audioLanguageOptions } from '../../../lib/audioLanguages';
 import { NO_PREFERRED_LANGUAGE } from '../../../lib/settings/playerRuntime';
 import { APP_LOCALE } from '../../../lib/i18n/index';
 import { useCanPinWindows } from '../../../lib/graphicsReport';
+import { IS_LINUX_RUNTIME } from '../../../lib/platform';
 
 const AUTOPLAY_DELAY_OPTIONS = [0, 3, 5, 10, 15, 20, 30];
 
@@ -55,6 +56,7 @@ export function PlayerTab() {
 
   const [doubleTapSeek, setDoubleTapSeek] = useNumberPref(SETTINGS.DOUBLE_TAP_SEEK_SECONDS, 10);
   const [doubleClickSeek, setDoubleClickSeek] = useBoolPref(SETTINGS.DOUBLE_CLICK_SEEK_ENABLED, true);
+  const [seekFrameHold, setSeekFrameHold] = useBoolPref(SETTINGS.SEEK_FRAME_HOLD_ENABLED, true);
   const [wheelAction, setWheelAction] = usePreference(SETTINGS.PLAYER_WHEEL_ACTION, 'scroll');
   const [controlsShade, setControlsShade] = usePreference(SETTINGS.PLAYER_CONTROLS_SHADE, 'standard');
 
@@ -182,6 +184,11 @@ export function PlayerTab() {
             { value: 'zoom', label: getString('settings_player_wheel_zoom') },
           ]} />
         </SettingItem>
+        {IS_LINUX_RUNTIME && (
+          <SettingItem title={getString('settings_seek_frame_hold')} description={getString('settings_seek_frame_hold_desc')}>
+            <ToggleSwitch checked={seekFrameHold} onChange={setSeekFrameHold} />
+          </SettingItem>
+        )}
       </SettingsGroup>
 
       <SettingsGroup title={getString('settings_group_subtitles')}>

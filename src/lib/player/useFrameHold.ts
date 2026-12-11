@@ -7,6 +7,10 @@ import { IS_LINUX_RUNTIME } from "../platform";
  * pipeline flush drops the frame on screen before the next one is decoded, and the player's black
  * background shows through. A copy of the last frame on a canvas above the video covers that gap.
  * WebView2 and WKWebView keep their last frame, so the hold runs on Linux only.
+ *
+ * Dragging the seek bar seeks on every pointer move. A seek in a small video lands within a frame
+ * or two, so a hold per seek came up and went down dozens of times a second (#949): a drag keeps
+ * one hold from its first seek until the frame at its last.
  */
 
 export type FrameHoldChange = { kind: "seek"; target: number } | { kind: "rate" };
@@ -67,15 +71,34 @@ export interface FrameHold {
   /**
    * Shows the frame on screen, runs `write` (the seek or rate change), and lets go once a new frame
    * is up. `onEnd` runs once when the hold ends; a later change during the hold carries it to its own end.
+   * During a drag only the last seek's `onEnd` runs, when the drag's hold ends.
    */
   around: (change: FrameHoldChange, write: () => void, onEnd?: FrameHoldEndHandler) => void;
+  /** The seek bar is being dragged: its seeks share one hold. */
+  beginDrag: () => void;
+  /** The drag let go: the hold ends on the frame at its last seek. */
+  endDrag: () => void;
   release: () => void;
 }
 
-export function useFrameHold(videoRef: RefObject<HTMLVideoElement | null>, enabled = IS_LINUX_RUNTIME): FrameHold {
+/** A drag in progress: its last seek, and the last frame the video showed. */
+interface Drag {
+  target: number | null;
+  lastFrame: number | null;
+  handle: number | null;
+  onEnd?: FrameHoldEndHandler;
+}
+
+/** `holdSeeks` off leaves seeks alone and keeps the hold for speed changes (Settings, #949). */
+export function useFrameHold(
+  videoRef: RefObject<HTMLVideoElement | null>,
+  enabled = IS_LINUX_RUNTIME,
+  holdSeeks = true,
+): FrameHold {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const watchRef = useRef<{ stop: () => void; onEnd?: FrameHoldEndHandler } | null>(null);
   const holdingRef = useRef(false);
+  const dragRef = useRef<Drag | null>(null);
 
   const hide = useCallback(() => {
     holdingRef.current = false;
@@ -86,13 +109,23 @@ export function useFrameHold(videoRef: RefObject<HTMLVideoElement | null>, enabl
     canvas.width = 0;
   }, []);
 
+  const stopDrag = useCallback((): Drag | null => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    const video = videoRef.current as FrameCallbackVideo | null;
+    if (drag?.handle != null) video?.cancelVideoFrameCallback?.(drag.handle);
+    return drag;
+  }, [videoRef]);
+
   const release = useCallback(() => {
+    const drag = stopDrag();
     const watch = watchRef.current;
     watchRef.current = null;
     watch?.stop();
     hide();
     watch?.onEnd?.("released", null);
-  }, [hide]);
+    if (drag?.target != null) drag.onEnd?.("released", null);
+  }, [hide, stopDrag]);
 
   const show = useCallback((video: FrameCallbackVideo, canvas: HTMLCanvasElement): boolean => {
     if (video.readyState < 2 || typeof video.requestVideoFrameCallback !== "function") return false;
@@ -121,7 +154,7 @@ export function useFrameHold(videoRef: RefObject<HTMLVideoElement | null>, enabl
   }, []);
 
   const watch = useCallback(
-    (video: FrameCallbackVideo, change: FrameHoldChange, onEnd?: FrameHoldEndHandler) => {
+    (video: FrameCallbackVideo, change: FrameHoldChange, onEnd?: FrameHoldEndHandler, alreadySeeked = false) => {
       const previous = watchRef.current;
       previous?.stop();
       // The change this one replaces still hears when the frame it waited for is up.
@@ -131,7 +164,7 @@ export function useFrameHold(videoRef: RefObject<HTMLVideoElement | null>, enabl
         : undefined;
       const startedAt = performance.now();
       let frames = 0;
-      let seeked = change.kind !== "seek";
+      let seeked = change.kind !== "seek" || alreadySeeked;
       let handle: number | null = null;
       const finish = (end: "frame" | "timeout") => {
         if (watchRef.current !== current) return;
@@ -168,16 +201,63 @@ export function useFrameHold(videoRef: RefObject<HTMLVideoElement | null>, enabl
     (change: FrameHoldChange, write: () => void, onEnd?: FrameHoldEndHandler) => {
       const video = videoRef.current as FrameCallbackVideo | null;
       const canvas = canvasRef.current;
+      const drag = dragRef.current;
+      if (drag && change.kind === "seek" && video && canvas) {
+        // The drag's own hold takes over from one still waiting for an earlier seek.
+        const previous = watchRef.current;
+        watchRef.current = null;
+        previous?.stop();
+        if (!holdingRef.current) show(video, canvas);
+        write();
+        drag.target = change.target;
+        drag.onEnd = onEnd;
+        return;
+      }
+      const active = enabled && (change.kind !== "seek" || holdSeeks);
       // A change during a hold keeps the frame already up: the video may show nothing by now.
-      const holding = enabled && video && canvas && (holdingRef.current || show(video, canvas));
+      const holding = active && video && canvas && (holdingRef.current || show(video, canvas));
       write();
       if (holding) watch(video, change, onEnd);
       else onEnd?.("none", null);
     },
-    [enabled, show, videoRef, watch],
+    [enabled, holdSeeks, show, videoRef, watch],
   );
+
+  const beginDrag = useCallback(() => {
+    const video = videoRef.current as FrameCallbackVideo | null;
+    if (!enabled || !holdSeeks || dragRef.current || typeof video?.requestVideoFrameCallback !== "function") return;
+    const drag: Drag = { target: null, lastFrame: null, handle: null };
+    const onFrame = (_now: number, metadata: { mediaTime: number }) => {
+      drag.lastFrame = metadata.mediaTime;
+      drag.handle = video.requestVideoFrameCallback!(onFrame);
+    };
+    drag.handle = video.requestVideoFrameCallback(onFrame);
+    dragRef.current = drag;
+  }, [enabled, holdSeeks, videoRef]);
+
+  const endDrag = useCallback(() => {
+    const drag = stopDrag();
+    const video = videoRef.current as FrameCallbackVideo | null;
+    // A press without a move leaves its own seek's hold to finish as usual.
+    if (!drag || drag.target === null || !video) return;
+    if (!holdingRef.current) {
+      drag.onEnd?.("none", null);
+      return;
+    }
+    // A small video often lands before the pointer lets go, and shows no later frame while paused.
+    const landed = !video.seeking && drag.lastFrame !== null && frameEndsHold({ kind: "seek", target: drag.target }, drag.lastFrame, 1, true);
+    if (landed) {
+      hide();
+      drag.onEnd?.("frame", 0);
+      return;
+    }
+    watch(video, { kind: "seek", target: drag.target }, drag.onEnd, !video.seeking);
+  }, [hide, stopDrag, videoRef, watch]);
 
   useEffect(() => release, [release]);
 
-  return useMemo(() => ({ enabled, canvasRef, around, release }), [enabled, around, release]);
+  return useMemo(
+    () => ({ enabled, canvasRef, around, beginDrag, endDrag, release }),
+    [enabled, around, beginDrag, endDrag, release],
+  );
 }

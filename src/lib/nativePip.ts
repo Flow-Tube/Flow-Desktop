@@ -166,10 +166,18 @@ let leftForBackground = false;
  * never does) made the next "app is active" close a window that a swipe had started on purpose.
  */
 let exitWhenActive = false;
+/** The app is being left right now (it resigned and has not become active again). */
+let resigning = false;
+/** When a swipe last asked for PiP, and how many times it has been asked again since it fell back. */
+let swipePipAskedAt = 0;
+let swipePipRetries = 0;
+const SWIPE_PIP_RETRY_WINDOW_MS = 2500;
+const SWIPE_PIP_MAX_RETRIES = 3;
 
 function autoPipOnLeave() {
   dbg(`LIFECYCLE willResignActive -> autoPipOnLeave native=${isNativePlayerActive()}`);
   if (isNativePlayerActive()) return;
+  resigning = true;
   exitWhenActive = false;
   const video = playerVideo();
   dbg(
@@ -203,6 +211,7 @@ function autoPipOnLeave() {
  */
 function autoPipOnActive() {
   dbg(`LIFECYCLE didBecomeActive exitWhenActive=${exitWhenActive} leftForBackground=${leftForBackground}`);
+  resigning = false;
   const video = playerVideo();
   if (exitWhenActive && video && !leftForBackground && nativePipActive(video)) exitNativePip(video);
   exitWhenActive = false;
@@ -221,6 +230,27 @@ if (ON_IOS) {
     leftForBackground = true;
   };
   hooks.__flowAutoPipActive = autoPipOnActive;
+  // A swipe starts PiP, but iOS takes the app away within a fraction of a second, and when that comes before
+  // the floating window has finished opening, the video falls back to inline and nothing floats. Ask again
+  // while the app is still being left.
+  document.addEventListener(
+    "webkitpresentationmodechanged",
+    (event) => {
+      const video = event.target;
+      if (!(video instanceof HTMLVideoElement) || nativePipActive(video)) return;
+      if (!resigning || Date.now() - swipePipAskedAt > SWIPE_PIP_RETRY_WINDOW_MS) return;
+      if (swipePipRetries >= SWIPE_PIP_MAX_RETRIES) return;
+      swipePipRetries += 1;
+      dbg(`PiP fell back to inline while leaving: retry #${swipePipRetries}`);
+      window.setTimeout(() => {
+        if (!resigning || nativePipActive(video)) return;
+        const result = enterNativePip(video);
+        dbg(`  retry ok=${result.ok} ${result.ok ? "" : result.reason}`);
+        window.setTimeout(() => dbg(`  retry +300ms mode=${(video as PresentationVideo).webkitPresentationMode}`), 300);
+      }, 0);
+    },
+    true,
+  );
   invoke("register_auto_pip").catch(() => {
     // Only iOS builds carry this command.
   });
@@ -298,6 +328,10 @@ function trySwipePip() {
   }
   exitWhenActive = false;
   const result = enterNativePip(video);
+  if (result.ok) {
+    swipePipAskedAt = Date.now();
+    swipePipRetries = 0;
+  }
   dbg(`trySwipePip: ok=${result.ok} ${result.ok ? "" : result.reason}`);
   for (const delay of [300, 1500]) {
     window.setTimeout(() => dbg(`  +${delay}ms mode=${(video as PresentationVideo).webkitPresentationMode}`), delay);

@@ -290,6 +290,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_pause_watch_history", summary: "settings_pause_watch_history_desc", keywords: ["privacy", "incognito"] },
     { title: "settings_pause_search_history", summary: "settings_pause_search_history_desc", keywords: ["privacy", "save"] },
     { title: "settings_pause_search_suggestions", summary: "settings_pause_search_suggestions_desc", keywords: ["suggestions"] },
+    { title: "settings_default_search_tab", summary: "settings_default_search_tab_desc", keywords: ["videos", "results", "focus"] },
     { title: "settings_search_history_size" },
     { title: "settings_auto_delete_search_history", keywords: ["privacy", "retention"] },
     { title: "settings_search_history_retention" },

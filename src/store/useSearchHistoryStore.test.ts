@@ -50,6 +50,14 @@ describe("search history", () => {
     expect(useSearchHistoryStore.getState().filtersOf("lofi")).toBeUndefined();
   });
 
+  it("remembers an explicit All tab when new searches start on Videos", () => {
+    useAppSettingsStore.setState({ values: { [SETTINGS.DEFAULT_SEARCH_TAB]: "videos" } });
+    const store = useSearchHistoryStore.getState();
+    store.record("lofi");
+    store.rememberFilters("lofi", DEFAULT_SEARCH_FILTER_STATE);
+    expect(store.filtersOf("lofi")?.category).toBe("all");
+  });
+
   it("does not make an entry just to hold filters", () => {
     useSearchHistoryStore.getState().rememberFilters("never searched", {
       ...DEFAULT_SEARCH_FILTER_STATE,

@@ -7,10 +7,12 @@ vi.mock("../../lib/recap/recapQueue", () => ({ recapQueriesCleared, recapSearch:
 vi.mock("../../lib/usePreference", async () => {
   const { useState } = await import("react");
   const pref = <T,>(_key: string, fallback: T) => useState(fallback);
-  return { useBoolPref: pref, useNumberPref: pref };
+  return { useBoolPref: pref, useNumberPref: pref, usePreference: pref };
 });
 
 import { getString } from "../../lib/i18n/index";
+import { SETTINGS } from "../../lib/settings/schema";
+import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { SearchHistoryGroup } from "./SearchHistoryGroup";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -28,6 +30,7 @@ describe("SearchHistoryGroup", () => {
 
   afterEach(() => {
     act(() => root.unmount());
+    useAppSettingsStore.setState({ values: {} });
     host.remove();
   });
 
@@ -43,6 +46,23 @@ describe("SearchHistoryGroup", () => {
     expect(isOn(switchFor("settings_pause_watch_history"))).toBe(false);
     expect(isOn(switchFor("settings_pause_search_history"))).toBe(false);
     expect(isOn(switchFor("settings_pause_search_suggestions"))).toBe(false);
+  });
+
+  it("offers only enabled tabs, even while search history is paused", async () => {
+    useAppSettingsStore.setState({ values: {
+      [SETTINGS.SHORTS_CONTENT_ENABLED]: "false",
+      [SETTINGS.MUSIC_CONTENT_ENABLED]: "false",
+    } });
+    await act(async () => root.render(createElement(SearchHistoryGroup)));
+    await act(async () => switchFor("settings_pause_search_history").click());
+    const select = host.querySelector<HTMLButtonElement>(`[data-setting-title="${getString("settings_default_search_tab")}"] button`)!;
+    expect(select.textContent).toBe(getString("search_cat_all"));
+    await act(async () => select.click());
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map((option) => option.textContent)).not.toContain(getString("search_cat_shorts"));
+    expect(options.map((option) => option.textContent)).not.toContain(getString("search_cat_songs"));
+    await act(async () => options.find((option) => option.textContent === getString("search_cat_videos"))!.click());
+    expect(select.textContent).toBe(getString("search_cat_videos"));
   });
 
   it("forgets the recap's stored searches when search history is paused", async () => {

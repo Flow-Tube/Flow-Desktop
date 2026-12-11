@@ -464,11 +464,12 @@ export function useCombinedSearch(
   useEffect(() => {
     // A past search restores its tab and filters together; the settled copy then catches up to
     // what already ran.
-    if (requestKey === lastRequestRef.current) return;
+    // A new tab can arrive before its query settles. Never run it against the previous words.
+    if (query.trim() !== debouncedQuery || requestKey === lastRequestRef.current) return;
     lastRequestRef.current = requestKey;
     void execute('reset', true);
     // `requestKey` is read, not watched, so a filter change waits for `settledFilters`.
-  }, [debouncedQuery, filterType, sortBy, settledFilters, exact, musicEnabled, execute]);
+  }, [query, debouncedQuery, filterType, sortBy, settledFilters, exact, musicEnabled, execute]);
 
   // Whatever has loaded, kept for Back. A failed load keeps what was cached before it.
   useEffect(() => {

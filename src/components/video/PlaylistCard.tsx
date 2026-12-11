@@ -28,6 +28,8 @@ import { backgroundTabClickProps, cardKeyboardProps, openedInBackgroundTab } fro
 import { openActions } from '../common/openActions';
 import { alignToEnd, growFromPoint } from '../../lib/direction';
 import { hoverMotion } from '../../lib/platform';
+import { coverFit, type CoverFit } from '../../lib/coverFit';
+import { SoftBackdrop } from '../ui/SoftBackdrop';
 
 interface PlaylistCardProps {
   playlist: PlaylistSummary & {
@@ -87,12 +89,15 @@ export function StackedPlaylistThumbnail({
   );
   const { src, onError, onLoad, isLast } = useImageFallback(candidates);
   const [coverLoaded, setCoverLoaded] = useState(false);
+  const [fit, setFit] = useState<CoverFit>('cover');
   const handleLoad = (event: React.SyntheticEvent<HTMLImageElement>) => {
-    if (!isLast && isUnavailableYoutubeThumbnail(event.currentTarget)) {
+    const image = event.currentTarget;
+    if (!isLast && isUnavailableYoutubeThumbnail(image)) {
       onError();
       return;
     }
     onLoad();
+    setFit(coverFit(image.naturalWidth, image.naturalHeight, Boolean(thumbnailVideoId(thumbnailUrl))));
     setCoverLoaded(true);
   };
   const swatches = useArtworkSwatches(useCoverColorSample(coverLoaded ? thumbnailUrl : null));
@@ -112,13 +117,16 @@ export function StackedPlaylistThumbnail({
       />
 
       <div className="relative z-10 aspect-video w-full overflow-hidden rounded-xl bg-chrome-zinc-900">
+        {src && fit === 'contain' && (
+          <SoftBackdrop src={src} detail={12} className="absolute inset-0 h-full w-full" />
+        )}
         {src ? (
           <img
             src={src}
             alt={title}
             onError={onError}
             onLoad={handleLoad}
-            className={`h-full w-full object-cover ${hoverMotion("transition-transform duration-300 group-hover:scale-105")}`}
+            className={`relative h-full w-full ${fit === 'contain' ? 'object-contain' : 'object-cover'} ${hoverMotion("transition-transform duration-300 group-hover:scale-105")}`}
             loading="lazy"
           />
         ) : (

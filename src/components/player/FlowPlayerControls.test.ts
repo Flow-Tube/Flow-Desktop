@@ -19,9 +19,8 @@ const { SETTINGS } = await import("../../lib/settings/schema");
 const host = document.createElement("div");
 let root: Root;
 
-const controls = (fullscreen = false, extra: { title?: string; showFullscreenTitle?: boolean; isPopOut?: boolean } = {}) =>
+const controls = (fullscreen = false, extra: { title?: string; showFullscreenTitle?: boolean; isPopOut?: boolean; seekTo?: (time: number) => void } = {}) =>
   createElement(FlowPlayerControls, {
-        ...extra,
         containerRef: createRef<HTMLDivElement>(),
         controlsVisible: true,
         setControlsVisible: () => {},
@@ -42,6 +41,7 @@ const controls = (fullscreen = false, extra: { title?: string; showFullscreenTit
         setSettingsOpen: () => {},
         isScrubbing: false,
         setIsScrubbing: () => {},
+        ...extra,
       });
 const render = (...args: Parameters<typeof controls>) => act(() => root.render(controls(...args)));
 // Next trades its tooltip for a preview card when it has something to show, keeping its name in aria-label.
@@ -203,6 +203,47 @@ describe("video title above the seek bar", () => {
   it("defaults the fullscreen switch to on", async () => {
     const { getSettingDefinition } = await import("../../lib/settings/values");
     expect(getSettingDefinition(SETTINGS.SHOW_FULLSCREEN_TITLE).defaultValue).toBe("true");
+  });
+});
+
+describe("video seek bar", () => {
+  it.each([{ deltaY: 100 }, { deltaX: 100 }, { deltaY: 100, shiftKey: true }])(
+    "leaves wheel input %j to the watch page with trackpad gestures enabled",
+    (wheel) => {
+      useAppSettingsStore.setState((s) => ({ values: { ...s.values, [SETTINGS.TRACKPAD_GESTURES_ENABLED]: "true" } }));
+      usePlayerStore.setState({ duration: 300, currentTime: 60 });
+      const seekTo = vi.fn();
+      render(false, { seekTo });
+
+      const track = host.querySelector("[data-progress-track]")!;
+      const event = new WheelEvent("wheel", { ...wheel, bubbles: true, cancelable: true });
+      expect(track.dispatchEvent(event)).toBe(true);
+      expect(seekTo).not.toHaveBeenCalled();
+    },
+  );
+
+  it("seeks by the configured step in fullscreen and scrolls after leaving fullscreen", () => {
+    useAppSettingsStore.setState((s) => ({
+      values: {
+        ...s.values,
+        [SETTINGS.TRACKPAD_GESTURES_ENABLED]: "true",
+        [SETTINGS.DOUBLE_TAP_SEEK_SECONDS]: "15",
+      },
+    }));
+    usePlayerStore.setState({ duration: 300, currentTime: 60 });
+    const seekTo = vi.fn();
+    render(true, { seekTo });
+
+    const wheelTimeline = () => host.querySelector("[data-progress-track]")!.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true }),
+    );
+    expect(wheelTimeline()).toBe(false);
+    expect(seekTo).toHaveBeenCalledWith(75);
+
+    seekTo.mockClear();
+    render(false, { seekTo });
+    expect(wheelTimeline()).toBe(true);
+    expect(seekTo).not.toHaveBeenCalled();
   });
 });
 

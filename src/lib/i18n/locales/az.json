@@ -1449,7 +1449,7 @@
   "grid_columns_hint": "Hər sətirdə %s",
   "settings_group_trackpad": "Trekpad və siçan",
   "settings_trackpad_gestures": "Trekpad jestləri",
-  "settings_trackpad_gestures_desc": "Geri və ya irəli getmək və ya video üzərində irəliləmək üçün iki barmaqla yana sürüşdürün, sarma addımı qədər hərəkət etmək üçün sarma zolağı üzərində təkəri fırladın və miniatürlərin ölçüsünü dəyişmək üçün lenti çimdikləyin. Videonu yaxınlaşdırmaq üçün çimdikləmə hər iki halda işləyir.",
+  "settings_trackpad_gestures_desc": "Geri və ya irəli getmək və ya video üzərində irəliləmək üçün iki barmaqla yana sürüşdürün, sarma addımı qədər hərəkət etmək üçün sarma zolağı üzərində təkəri fırladın (YouTube videoları üçün yalnız tam ekranda) və miniatürlərin ölçüsünü dəyişmək üçün lenti çimdikləyin. Videonu yaxınlaşdırmaq üçün çimdikləmə hər iki halda işləyir.",
   "settings_single_key_shortcuts": "Tək düyməli qısayollar",
   "settings_single_key_shortcuts_desc": "K, M və ? kimi düymələr Ctrl, Alt və ya Cmd olmadan təkbaşına işləyir. Səsli daxiletmədən istifadə edirsinizsə və ya təsadüfən düymələrə basırsınızsa, bunu söndürün. Modifikatorlu düymələr, oxlar və Boşluq işləməyə davam edir.",
   "keyboard_shortcuts_video": "Video oynadıcısı",

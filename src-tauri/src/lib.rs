@@ -53,6 +53,7 @@ mod update_support;
 mod web_process;
 #[cfg(any(windows, test))]
 mod webview2;
+mod window_chrome;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -315,6 +316,11 @@ pub fn run() {
         }
         portable::apply(context.config_mut());
     }
+    // The main window is built from this config, so its frame is chosen before it exists.
+    let window_buttons = profiles::app_data_dir(context.config().identifier.as_str())
+        .map(|dir| window_chrome::read(&dir))
+        .unwrap_or_default();
+    window_chrome::apply_to_config(context.config_mut(), window_buttons);
     relaunch::capture_launch_env();
     let crash_folder = profiles::app_data_dir(context.config().identifier.as_str())
         .map(|dir| services::crash_report::folder(&dir));
@@ -716,6 +722,7 @@ pub fn run() {
                 db::device::pool(&pool).clone(),
             );
             app.manage(PlayerFullscreenState::default());
+            app.manage(window_chrome::WindowChrome::new(window_buttons));
             app.manage(PipState::default());
             app.manage(AppWindowState::default());
             app.manage(commands::theme::ThemeFileWatch::default());
@@ -1175,6 +1182,7 @@ pub fn run() {
             update_package_check,
             updates_supported,
             set_player_fullscreen,
+            window_chrome::set_window_buttons,
             commands::window::set_window_background,
             commands::gestures::haptic_tick,
             commands::app_font::save_custom_font,

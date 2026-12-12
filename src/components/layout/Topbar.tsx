@@ -14,9 +14,7 @@ import { activeTab, useTabsStore } from '../../store/useTabsStore';
 import { ProfileMenuButton } from '../profiles/ProfileMenuButton';
 import { useSidebarDrawer } from '../../lib/useSidebarDrawer';
 import { IS_MACOS_RUNTIME } from '../../lib/platform';
-import { MAC_TRAFFIC_LIGHTS_ROOM, useMacButtonsInTopBar, useWindowButtonsPlace } from '../../lib/windowButtons';
-import { readInterfaceZoom } from '../../lib/interfaceZoom';
-import { useWindowControls } from '../../lib/useWindowControls';
+import { useMacButtonsInTopBar, useMacTrafficLightsRoom, useWindowButtonsPlace } from '../../lib/windowButtons';
 import { WindowButtons } from './WindowButtons';
 
 /** PageWrapper returns focus here when Escape closes the drawer. */
@@ -48,19 +46,15 @@ export function Topbar() {
   });
   const windowButtons = useWindowButtonsPlace();
   const macButtons = useMacButtonsInTopBar();
-  const { isFullscreen } = useWindowControls();
-  const interfaceZoom = useAppSettingsStore((state) => readInterfaceZoom(state.values[SETTINGS.INTERFACE_ZOOM]));
+  const trafficLightsRoom = useMacTrafficLightsRoom();
   // Without the title bar, the top bar's empty space moves the window, and a double click maximizes it.
   const movesWindow = IS_MACOS_RUNTIME ? macButtons : windowButtons === 'topbar' || windowButtons === 'none';
   const dragRegion = movesWindow ? { 'data-tauri-drag-region': true } : {};
-  // The traffic lights stay at the physical left in right-to-left layouts, and keep their size in
-  // points whatever the interface size. Fullscreen hides them.
-  const trafficLightsRoom = macButtons && !isFullscreen ? { paddingLeft: MAC_TRAFFIC_LIGHTS_ROOM / interfaceZoom } : undefined;
 
   return (
     <header
       {...dragRegion}
-      style={trafficLightsRoom}
+      style={trafficLightsRoom ? { paddingLeft: trafficLightsRoom } : undefined}
       className={`sticky top-0 z-40 flex h-14 items-center justify-between border-b border-transparent px-3 ${
         seeThrough ? 'bg-transparent transition-colors duration-200 ease-out' : 'bg-background'
       }`}

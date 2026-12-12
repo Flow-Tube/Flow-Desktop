@@ -3,6 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { IS_MAIN_WINDOW } from "./appWindow";
 import { logToBackend } from "./diagnostics";
+import { readInterfaceZoom } from "./interfaceZoom";
+import { useWindowControls } from "./useWindowControls";
 import { SETTINGS } from "./settings/schema";
 import { APP_TITLEBAR_HEIGHT, IS_MACOS_RUNTIME } from "./platform";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
@@ -23,7 +25,7 @@ export function readWindowButtonsPlace(raw: string | undefined, isMac = IS_MACOS
 
 /**
  * The strip a macOS screen without a top bar keeps for the traffic lights to sit in and the window
- * to be dragged by. They are placed for the 56-point top bar and reach 35 points down.
+ * to be dragged by. They are centred in the 56-point top bar, so they reach 35 points down.
  */
 export const MAC_BUTTON_STRIP_HEIGHT = 40;
 
@@ -70,6 +72,19 @@ export function useMacButtonsInTopBar(isMac = IS_MACOS_RUNTIME): boolean {
     };
   }, [isMac]);
   return inTopBar;
+}
+
+/**
+ * Room, in CSS pixels, a row at the top left of the window leaves for the traffic lights over it:
+ * 0 unless they sit over the top bar and the window is not fullscreen, where macOS hides them.
+ * They keep their size in points whatever the interface size, and stay at the physical left in
+ * right-to-left layouts, so callers give it as `paddingLeft`.
+ */
+export function useMacTrafficLightsRoom(): number {
+  const inTopBar = useMacButtonsInTopBar();
+  const { isFullscreen } = useWindowControls();
+  const zoom = useAppSettingsStore((state) => readInterfaceZoom(state.values[SETTINGS.INTERFACE_ZOOM]));
+  return inTopBar && !isFullscreen ? MAC_TRAFFIC_LIGHTS_ROOM / zoom : 0;
 }
 
 /** The place the page lays itself out for: on macOS the one this launch was built with. */

@@ -134,7 +134,7 @@ import { usePlayOnEvents } from "./lib/live/usePlayOnEvents";
 import { IS_MAIN_WINDOW } from "./lib/appWindow";
 import { SelectionMenu } from "./components/common/SelectionMenu";
 
-import { APP_TITLEBAR_HEIGHT, IS_LINUX_RUNTIME } from "./lib/platform";
+import { APP_TITLEBAR_HEIGHT, IS_LINUX_RUNTIME, IS_MACOS_RUNTIME } from "./lib/platform";
 import { showsTitleBar, titleBarHeight, useLaidOutWindowButtonsPlace, useWindowButtonsSync } from "./lib/windowButtons";
 import { useWindowFullscreenTracking } from "./lib/windowFullscreenKey";
 import { useWindowFullscreenStore } from "./store/useWindowFullscreenStore";
@@ -164,8 +164,9 @@ if (typeof document !== "undefined") {
  * sit below it read it: the layout div and `<html>` (the music sheet reads the latter, #693).
  * A window made fullscreen with F11 keeps its bar out of the layout and slides it in at the top.
  */
-function useTitleBar(screenHasTopBar: boolean) {
-  const wanted = showsTitleBar(useLaidOutWindowButtonsPlace(), screenHasTopBar);
+function useTitleBar(screenHasTopBar: boolean, musicPlayerOpen: boolean) {
+  // On macOS the full music player fills the window and makes room for the traffic lights itself.
+  const wanted = showsTitleBar(useLaidOutWindowButtonsPlace(), screenHasTopBar || (IS_MACOS_RUNTIME && musicPlayerOpen));
   const appFullscreen = useWindowFullscreenStore((state) => state.appFullscreen);
   const shown = wanted && !appFullscreen;
   const height = titleBarHeight(shown);
@@ -275,6 +276,7 @@ function App() {
 
   const titleBar = useTitleBar(
     !loadingOnboarding && tabsRestored && location.pathname !== "/onboarding" && !musicPlayerOpen,
+    musicPlayerOpen,
   );
 
   if (loadingOnboarding || !tabsRestored) {

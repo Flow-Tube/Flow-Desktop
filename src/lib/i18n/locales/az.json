@@ -1738,6 +1738,8 @@
   "settings_pause_search_history_desc": "Axtardıqlarınızı saxlamağı dayandırın. Keçmiş axtarışlar siz təmizləyənə qədər qalır",
   "settings_pause_search_suggestions": "Axtarış təkliflərini dayandır",
   "settings_pause_search_suggestions_desc": "Yazarkən təklifləri göstərməyi dayandırın",
+  "settings_default_search_tab": "Standart axtarış vərəqi",
+  "settings_default_search_tab_desc": "Yeni YouTube axtarışları üçün hansı vərəqin açılacağını seçin. Saxlanılmış axtarışlar öz filtrlərini saxlayır.",
   "settings_search_history_size": "Maksimum tarixçə ölçüsü",
   "settings_search_history_size_option": "%d axtarış",
   "settings_auto_delete_search_history": "Tarixçəni avtomatik sil",

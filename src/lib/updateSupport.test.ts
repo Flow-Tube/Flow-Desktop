@@ -21,6 +21,10 @@ describe("parseUpdateSupport", () => {
     expect(parseUpdateSupport({ supported: false, reason: "portable" })).toEqual({ supported: false, reason: "portable" });
   });
 
+  it("keeps an RPM install that updates from Flow's dnf repository", () => {
+    expect(parseUpdateSupport({ supported: false, reason: "dnf-repository" })).toEqual({ supported: false, reason: "dnf-repository" });
+  });
+
   it("treats a supported install as supported", () => {
     expect(parseUpdateSupport({ supported: true, reason: null })).toEqual({
       supported: true,
@@ -42,5 +46,6 @@ describe("updateBlockedStringKey", () => {
     expect(updateBlockedStringKey("unbundled")).toBe("settings_updates_unbundled");
     expect(updateBlockedStringKey("read-only-location")).toBe("settings_updates_move_to_applications");
     expect(updateBlockedStringKey("portable")).toBe("settings_updates_portable");
+    expect(updateBlockedStringKey("dnf-repository")).toBe("settings_updates_dnf_repository");
   });
 });

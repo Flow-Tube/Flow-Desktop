@@ -138,7 +138,7 @@ DESKTOP
 - The update dialog is redesigned like Flow for Android's and lists only what changed since your version.
 - YouTube links open in Flow from the browser extension (#777) or from an Open in Flow bookmark in Safari and other browsers, starting at the link's time.
 - App icon offers every launcher icon from Flow for Android, also on the Dock, Start menu and app menu shortcuts (#802). Flow Nightly has its own icon with a moon badge, and on macOS 26 the icon sits on a white square.
-- On Linux and Windows, Window buttons can move the window buttons into the top bar, hide them, or switch to the system's own title bar (#931).
+- On Linux and Windows, Window buttons can move the window buttons into the top bar, hide them, or switch to the system's own title bar (#931). On macOS it can put the close, minimize and full screen buttons at the start of Flow's top bar, for a window with no title bar.
 - Profile in the top bar and Deep Flow button switches in Settings > Content (#783).
 - The watch page uses the width of wide windows (#783), and every page leaves room at its end for the music bar (#794).
 - Cards and panels drop their outline for a lighter look.

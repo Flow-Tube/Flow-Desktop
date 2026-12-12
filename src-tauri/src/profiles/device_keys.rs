@@ -5,7 +5,7 @@
 
 /// Device settings defined in `src/lib/settings/schema.ts` (`SETTING_SCOPES`); a test keeps the
 /// two lists equal.
-pub const SCHEMA_DEVICE_KEYS: [&str; 82] = [
+pub const SCHEMA_DEVICE_KEYS: [&str; 83] = [
     "allow_volume_boost",
     "player_volume",
     "player_volume_boost",
@@ -57,6 +57,7 @@ pub const SCHEMA_DEVICE_KEYS: [&str; 82] = [
     "download_threads",
     "download_location",
     "music_download_location",
+    "thumbnail_download_location",
     "download_poster_sidecar",
     "download_video_codec",
     "download_music_quality",

@@ -84,9 +84,10 @@ use commands::downloads::{
     DownloadManager, cancel_download, clear_downloads, create_download_collection,
     delete_download_collections, delete_downloads, discard_download, find_earlier_downloads,
     get_download_formats, get_download_logs, get_downloaded_video_ids, get_offline_stream,
-    list_download_collections, list_downloads, pause_download, restore_downloads, resume_download,
-    retag_older_downloads, retry_download, reveal_download, set_download_concurrency,
-    show_download_notification, start_download,
+    get_thumbnail_options, list_download_collections, list_downloads, pause_download,
+    restore_downloads, resume_download, retag_older_downloads, retry_download, reveal_download,
+    reveal_saved_thumbnail, save_thumbnail, set_download_concurrency, show_download_notification,
+    start_download,
 };
 use commands::external::open_external;
 use commands::files::{
@@ -911,6 +912,9 @@ pub fn run() {
             get_download_logs,
             set_download_concurrency,
             reveal_download,
+            get_thumbnail_options,
+            save_thumbnail,
+            reveal_saved_thumbnail,
             show_download_notification,
             list_downloads,
             find_earlier_downloads,

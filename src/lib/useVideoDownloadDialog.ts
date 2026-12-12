@@ -31,7 +31,7 @@ import type { SongItem } from "../types/music";
 import type { VideoSummary } from "../types/video";
 import { useOriginalTitle } from "./useOriginalTitle";
 
-export type VideoDownloadMode = "video" | "audio";
+export type VideoDownloadMode = "video" | "audio" | "thumbnail";
 
 /** A short description of a format for the dock: "1080p · VP9 · 60 fps". */
 export function describeFormat(format: DownloadableFormat): string {

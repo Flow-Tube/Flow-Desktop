@@ -35,10 +35,12 @@ mod sidecars;
 mod source;
 mod subtitles;
 pub mod tags;
+mod thumbnail;
 mod transfer;
 
 use job::DownloadJob;
 use progress::{DownloadProgress, DownloadStatus, ProgressEmitter};
+pub use thumbnail::{get_thumbnail_options, reveal_saved_thumbnail, save_thumbnail};
 
 const MAX_ACTIVE_DOWNLOADS: usize = 3;
 /// Logs of this many recent downloads stay readable in the details view.

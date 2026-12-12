@@ -146,6 +146,7 @@ import {
 } from "../../lib/mediaBuffering";
 import { resumeHasLanded } from "../../lib/resumePolicy";
 import { useFrameHold } from "../../lib/player/useFrameHold";
+import { useSeekFrameLog } from "../../lib/player/seekFrameLog";
 import { canAutoHidePlayerChrome, shouldPinPlayerChrome } from "../../lib/playerChrome";
 import { useControlsHideDelayRef } from "../../lib/player/useControlsHideDelay";
 
@@ -2327,6 +2328,8 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
   }, [clearMediaBuffering, frameHold, mediaIdentity, resumeTime]);
+
+  useSeekFrameLog(videoRef, logPlayerEventRef, mediaIdentity);
 
   // A resume is followed until it lands, so a report shows where the start position got lost (#935).
   useEffect(() => {

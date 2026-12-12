@@ -1,6 +1,8 @@
 //! Settings > Appearance > Window buttons, kept in a small device file as well as in the settings
 //! table, because the main window is built from the config before the database opens. With the
-//! system title bar (#931) the window has to be decorated from its first frame.
+//! system title bar (#931) the window has to be decorated from its first frame. On macOS, "in the
+//! top bar" builds the windows with the traffic lights over Flow's top bar; Tauri places them only
+//! when a window is built, so that choice applies on the next launch.
 
 use std::path::Path;
 use std::sync::Mutex;
@@ -64,28 +66,53 @@ fn write(dir: &Path, buttons: WindowButtons) -> std::io::Result<()> {
     std::fs::write(dir.join(FILE), raw)
 }
 
+/// Where the close button sits with the traffic lights over the top bar: 18 points in, and low
+/// enough that the three buttons are centred in the 56-point bar (`h-14` in `Topbar.tsx`).
+pub const TRAFFIC_LIGHTS: (f64, f64) = (18.0, 21.0);
+
 /// Gives the main window, and so every window copied from its config, the saved frame.
 pub fn apply_to_config(config: &mut tauri::Config, buttons: WindowButtons) {
     for window in config.app.windows.iter_mut().filter(|w| w.label == "main") {
         window.decorations = buttons.system_frame();
+        if cfg!(target_os = "macos") && buttons == WindowButtons::Topbar {
+            window.title_bar_style = tauri::TitleBarStyle::Overlay;
+            window.hidden_title = true;
+            window.traffic_light_position = Some(tauri::utils::config::LogicalPosition {
+                x: TRAFFIC_LIGHTS.0,
+                y: TRAFFIC_LIGHTS.1,
+            });
+        }
     }
 }
 
-/// The choice in effect, for windows opened later.
-pub struct WindowChrome(Mutex<WindowButtons>);
+/// The choice in effect, for windows opened later, and the one the windows were built with.
+pub struct WindowChrome {
+    current: Mutex<WindowButtons>,
+    launched: WindowButtons,
+}
 
 impl WindowChrome {
     #[must_use]
     pub fn new(buttons: WindowButtons) -> Self {
-        Self(Mutex::new(buttons))
+        Self {
+            current: Mutex::new(buttons),
+            launched: buttons,
+        }
     }
 
     #[must_use]
     pub fn current(&self) -> WindowButtons {
-        self.0
+        self.current
             .lock()
             .map_or_else(|poisoned| *poisoned.into_inner(), |buttons| *buttons)
     }
+}
+
+/// The choice this launch built its windows with. On macOS the page makes room for the traffic
+/// lights only when they really sit over the top bar.
+#[tauri::command]
+pub fn window_buttons_at_launch(state: State<'_, WindowChrome>) -> WindowButtons {
+    state.launched
 }
 
 fn is_app_window(label: &str) -> bool {
@@ -106,7 +133,7 @@ pub fn set_window_buttons<R: Runtime>(
         )))
     })?;
     let changed = {
-        let mut current = state.0.lock().map_err(|error| {
+        let mut current = state.current.lock().map_err(|error| {
             ErrorResponse::from(AppError::Internal(format!(
                 "Window buttons lock failed: {error}"
             )))
@@ -124,7 +151,8 @@ pub fn set_window_buttons<R: Runtime>(
             )))
         })?;
     }
-    if changed {
+    // macOS keeps its frame; its windows pick up the new place when Flow restarts.
+    if changed && !cfg!(target_os = "macos") {
         for (label, window) in app.webview_windows() {
             if !is_app_window(&label) {
                 continue;
@@ -174,6 +202,32 @@ mod tests {
         assert!(!config.app.windows[0].decorations);
         apply_to_config(&mut config, WindowButtons::System);
         assert!(config.app.windows[0].decorations);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_top_bar_choice_puts_the_traffic_lights_over_the_page_on_macos() {
+        let main = || tauri::utils::config::WindowConfig {
+            label: "main".into(),
+            decorations: true,
+            title_bar_style: tauri::TitleBarStyle::Transparent,
+            ..Default::default()
+        };
+        let mut config = tauri::Config::default();
+        config.app.windows = vec![main()];
+        apply_to_config(&mut config, WindowButtons::Titlebar);
+        assert_eq!(
+            config.app.windows[0].title_bar_style,
+            tauri::TitleBarStyle::Transparent
+        );
+        assert!(config.app.windows[0].traffic_light_position.is_none());
+
+        config.app.windows = vec![main()];
+        apply_to_config(&mut config, WindowButtons::Topbar);
+        let window = &config.app.windows[0];
+        assert_eq!(window.title_bar_style, tauri::TitleBarStyle::Overlay);
+        assert!(window.hidden_title && window.decorations);
+        assert!(window.traffic_light_position.is_some());
     }
 
     #[test]

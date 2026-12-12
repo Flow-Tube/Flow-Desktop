@@ -113,6 +113,7 @@ KEYBOARD AND GESTURES
 - Music keys work while only the music bar shows, and the wheel over the music progress bar seeks.
 - Cards can be reached with Tab and the arrow keys, and Ctrl+Enter opens one in a new tab.
 - Interface size, in Settings > Appearance, goes from 67% to 200%, and Ctrl and = or - change it anywhere.
+- F11 makes the whole window fullscreen on Linux and Windows, and the title bar shows when the pointer reaches the top (#931). A video leaving fullscreen keeps the window fullscreen.
 - Swipe sideways with two fingers on a trackpad to go back or forward, and pinch a feed to change how many thumbnails share a row. Trackpad gestures in Settings > Keyboard turns them off.
 - Keyboard shortcuts work with Arabic, Russian, Greek and other non-Latin keyboard layouts.
 

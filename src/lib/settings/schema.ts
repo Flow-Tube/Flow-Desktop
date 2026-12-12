@@ -53,6 +53,7 @@ export const SETTINGS = {
   APP_FONT_CUSTOM_NAME: "app_font_custom_name",
   EXPRESSIVE_SLIDERS_ENABLED: "expressive_sliders_enabled",
   SHOW_SCROLLBARS: "show_scrollbars",
+  SCROLLBAR_SIZE: "scrollbar_size",
   CUSTOM_THEMES: "custom_themes",
 
   AUTOPLAY_ENABLED: "autoplay_enabled",
@@ -389,6 +390,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.APP_FONT_CUSTOM_NAME]: "profile",
   [SETTINGS.EXPRESSIVE_SLIDERS_ENABLED]: "profile",
   [SETTINGS.SHOW_SCROLLBARS]: "profile",
+  [SETTINGS.SCROLLBAR_SIZE]: "profile",
   [SETTINGS.CUSTOM_THEMES]: "profile",
   [SETTINGS.AUTOPLAY_ENABLED]: "profile",
   [SETTINGS.QUEUE_AUTOPLAY_ENABLED]: "profile",
@@ -801,6 +803,7 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.APP_FONT_CUSTOM_NAME, "appearance", "", "wired"),
   bool(SETTINGS.EXPRESSIVE_SLIDERS_ENABLED, "appearance", true, "wired"),
   bool(SETTINGS.SHOW_SCROLLBARS, "appearance", false, "wired"),
+  str(SETTINGS.SCROLLBAR_SIZE, "appearance", "thin", "wired", ["thin", "wide"]),
   json(SETTINGS.CUSTOM_THEMES, "appearance", "[]", "wired"),
 
   bool(SETTINGS.AUTOPLAY_ENABLED, "player", true, "wired"),

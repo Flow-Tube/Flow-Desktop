@@ -46,38 +46,39 @@ export default function ExploreCategories({ onPlay, onAddToQueue }: ExploreCateg
   const activeLabel = destinations.find((destination) => destination.id === explore.destination)?.label ?? '';
 
   return (
-    <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
+    <div className="px-4 py-5 sm:px-6 lg:px-8">
       <div className="mx-auto flex max-w-[1800px] flex-col gap-5">
-        <div className="flex flex-col gap-4 border-b border-outline-soft pb-4">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-chrome-neutral-500">
-                {getString('explore_overline')}
-              </p>
-              <h1 className="mt-1 text-3xl font-bold tracking-tight text-chrome-neutral-100">
-                {page?.title || activeLabel || getString('explore_title')}
-              </h1>
-              <p className="mt-1 text-sm text-chrome-neutral-400">
-                {getString('explore_subtitle', currentRegionLabel)}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {explore.showRegionPicker && (
-                <Select value={region} onChange={explore.setRegion} options={REGION_OPTIONS} className="w-48" />
-              )}
-              <IconButton
-                aria-label={getString('refresh')}
-                title={getString('refresh')}
-                onClick={explore.refresh}
-                disabled={loading}
-                variant="secondary"
-                size="sm"
-              >
-                {loading ? <Loader2 className="animate-spin" /> : <RefreshCcw />}
-              </IconButton>
-            </div>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-chrome-neutral-500">
+              {getString('explore_overline')}
+            </p>
+            <h1 className="mt-1 text-3xl font-bold tracking-tight text-chrome-neutral-100">
+              {page?.title || activeLabel || getString('explore_title')}
+            </h1>
+            <p className="mt-1 text-sm text-chrome-neutral-400">
+              {getString('explore_subtitle', currentRegionLabel)}
+            </p>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {explore.showRegionPicker && (
+              <Select value={region} onChange={explore.setRegion} options={REGION_OPTIONS} className="w-48" />
+            )}
+            <IconButton
+              aria-label={getString('refresh')}
+              title={getString('refresh')}
+              onClick={explore.refresh}
+              disabled={loading}
+              variant="secondary"
+              size="sm"
+            >
+              {loading ? <Loader2 className="animate-spin" /> : <RefreshCcw />}
+            </IconButton>
+          </div>
+        </div>
 
+        {/* Its own block, outside the title's, so it pins for the whole page (#962). */}
+        <div className="sticky top-0 z-20 -mx-4 -mt-2 flex flex-col gap-4 border-b border-outline-soft bg-background px-4 pb-4 pt-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           <CategoryChips
             sticky={false}
             categories={destinations.map((destination) => destination.label)}
@@ -152,6 +153,6 @@ export default function ExploreCategories({ onPlay, onAddToQueue }: ExploreCateg
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }

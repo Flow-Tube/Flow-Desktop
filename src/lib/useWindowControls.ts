@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { getCurrentWindow, type Window } from "@tauri-apps/api/window";
-import { IS_MACOS_RUNTIME } from "./platform";
 import { logToBackend } from "./diagnostics";
 
 function reportFailure(cause: unknown) {
@@ -16,7 +15,6 @@ export function useWindowControls() {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
-    if (IS_MACOS_RUNTIME) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
     const setup = async () => {

@@ -187,6 +187,7 @@ export function AppearanceTab() {
                   { value: "titlebar", label: getString("settings_window_buttons_titlebar") },
                   { value: "topbar", label: getString("settings_window_buttons_topbar") },
                   { value: "none", label: getString("settings_window_buttons_none") },
+                  { value: "system", label: getString("settings_window_buttons_system") },
                 ]}
               />
             </SettingItem>

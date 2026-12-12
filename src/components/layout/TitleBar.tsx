@@ -7,7 +7,7 @@ import { useResolvedWindowTitle } from "../../lib/useResolvedWindowTitle";
 import { useWindowControls } from "../../lib/useWindowControls";
 import { WindowResizeEdges } from "../ui/WindowResizeEdges";
 import { WindowButtons } from "./WindowButtons";
-import { drawsOwnFrame, useWindowButtonsPlace } from "../../lib/windowButtons";
+import { drawsOwnFrame, MAC_BUTTON_STRIP_HEIGHT, useWindowButtonsPlace } from "../../lib/windowButtons";
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
@@ -59,7 +59,11 @@ export function TitleBar({ shown, revealable = false }: { shown: boolean; reveal
     if (!revealable) setRevealed(false);
   }, [revealable]);
 
-  if (IS_MACOS_RUNTIME) return null;
+  // macOS draws its own bar. With the traffic lights over the top bar, a screen without one
+  // keeps a strip for them to sit in and the window to be dragged by.
+  if (IS_MACOS_RUNTIME) {
+    return shown ? <div data-tauri-drag-region style={{ height: MAC_BUTTON_STRIP_HEIGHT }} className="shrink-0 bg-background" /> : null;
+  }
 
   return (
     <>

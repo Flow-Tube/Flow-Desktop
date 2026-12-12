@@ -135,7 +135,7 @@ import { IS_MAIN_WINDOW } from "./lib/appWindow";
 import { SelectionMenu } from "./components/common/SelectionMenu";
 
 import { APP_TITLEBAR_HEIGHT, IS_LINUX_RUNTIME } from "./lib/platform";
-import { showsTitleBar, titleBarHeight, useWindowButtonsPlace, useWindowButtonsSync } from "./lib/windowButtons";
+import { showsTitleBar, titleBarHeight, useLaidOutWindowButtonsPlace, useWindowButtonsSync } from "./lib/windowButtons";
 import { useWindowFullscreenTracking } from "./lib/windowFullscreenKey";
 import { useWindowFullscreenStore } from "./store/useWindowFullscreenStore";
 import { useMusicPlayerStore } from "./store/useMusicPlayerStore";
@@ -165,7 +165,7 @@ if (typeof document !== "undefined") {
  * A window made fullscreen with F11 keeps its bar out of the layout and slides it in at the top.
  */
 function useTitleBar(screenHasTopBar: boolean) {
-  const wanted = showsTitleBar(useWindowButtonsPlace(), screenHasTopBar);
+  const wanted = showsTitleBar(useLaidOutWindowButtonsPlace(), screenHasTopBar);
   const appFullscreen = useWindowFullscreenStore((state) => state.appFullscreen);
   const shown = wanted && !appFullscreen;
   const height = titleBarHeight(shown);

@@ -88,10 +88,11 @@ describe("useWindowControls", () => {
     expect(latest.isFullscreen).toBe(true);
   });
 
-  it("leaves macOS window controls to the native title bar", async () => {
+  it("follows fullscreen on macOS too, where the top bar gives up the traffic lights' room", async () => {
     native.macos = true;
+    native.isFullscreen.mockResolvedValue(true);
     await act(async () => { root.render(createElement(Harness)); });
-    expect(native.onResized).not.toHaveBeenCalled();
-    expect(native.isMaximized).not.toHaveBeenCalled();
+    expect(native.onResized).toHaveBeenCalled();
+    expect(latest.isFullscreen).toBe(true);
   });
 });

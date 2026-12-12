@@ -1282,6 +1282,8 @@
   "settings_controls_shade_light": "İşıqlı",
   "settings_controls_shade_off": "Qapalı",
   "settings_feedback_animations": "Sarma və oynatma animasiyaları",
+  "settings_quality_names": "Keyfiyyət adları",
+  "settings_quality_names_desc": "Oynadıcı menyusunda keyfiyyətlərin yanında 8K, 4K və HD göstər.",
   "settings_feedback_animations_desc": "Ötürdükdə rəng çalarlarını və oxları, həmçinin böyük oynat və dayandır işarəsini göstər. Söndürüldükdə ötürmə yalnız kiçik etiket göstərir.",
   "settings_controls_hide_delay": "İdarəetmələri gizlət:",
   "settings_controls_hide_delay_desc": "Kursor hərəkətini dayandırdıqdan sonra idarəetmələrin videonun üzərində nə qədər qalacağı.",

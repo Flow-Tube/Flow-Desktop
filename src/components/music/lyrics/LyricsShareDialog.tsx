@@ -118,15 +118,15 @@ function Swatches({ styles, selected, onSelect }: { styles: CardStyle[]; selecte
  * LyricsShareSheet does: its colours, layouts, sizes, edges and alignment, and copying the lines as text.
  */
 export function LyricsShareDialog({ track, initialAlign, onClose }: { track: SongItem | null; initialAlign: CardAlign; onClose: () => void }) {
-  const entries = useLyricsStore((s) => s.entries);
-  const plain = useLyricsStore((s) => s.plain);
-  const syncOffsetMs = useLyricsStore((s) => s.syncOffsetMs);
-  const currentTrack = useMusicPlayerStore((s) => s.currentTrack);
-  const song = track ?? currentTrack;
-
-  const lines = useMemo(() => shareLines(entries, plain ?? ""), [entries, plain]);
-  // Read once: the picker opens at the line being sung and doesn't follow playback.
-  const [playingIndex] = useState(() => shareLineIndexAt(lines, musicAudioEngine.getCurrentTime() * 1000 + syncOffsetMs));
+  // Read once on open: keep the song and its lyrics pinned even if playback advances to the next track.
+  const [song] = useState(() => track ?? useMusicPlayerStore.getState().currentTrack);
+  const [lines] = useState(() => {
+    const { entries, plain } = useLyricsStore.getState();
+    return shareLines(entries, plain ?? "");
+  });
+  const [playingIndex] = useState(() =>
+    shareLineIndexAt(lines, musicAudioEngine.getCurrentTime() * 1000 + useLyricsStore.getState().syncOffsetMs),
+  );
   const [selected, setSelected] = useState<number[]>(() => autoSelectLyricIndices(lines.length, playingIndex, 4));
   const [step, setStep] = useState<"select" | "style">("select");
   // Held here so going back to change the lines keeps the look already picked.
@@ -145,12 +145,16 @@ export function LyricsShareDialog({ track, initialAlign, onClose }: { track: Son
   const styles = artwork?.colors.styles;
   const style = styles?.find((candidate) => candidate.id === styleId) ?? styles?.[0] ?? null;
   const artist = song?.artists.map((a) => a.name).filter(Boolean).join(", ") ?? "";
+  const pickedLines = useMemo(
+    () => selected.flatMap((index) => (lines[index] ? [lines[index].text] : [])),
+    [selected, lines],
+  );
   const data = useMemo(
     () =>
-      step === "style" && selected.length > 0
-        ? { lines: selected.map((index) => lines[index]!.text), title: song?.title ?? "", artist }
+      step === "style" && pickedLines.length > 0
+        ? { lines: pickedLines, title: song?.title ?? "", artist }
         : null,
-    [step, selected, lines, song?.title, artist],
+    [step, pickedLines, song?.title, artist],
   );
   const look = useMemo(
     () =>

@@ -106,6 +106,15 @@ describe("LyricsShareDialog", () => {
     click(button("Next"));
     expect(lastLook()).toMatchObject({ layout: "poster", aspect: "story", frame: "backdrop" });
   });
+
+  it("keeps the pinned lines intact without crashing if lyrics clear on track auto-advance", () => {
+    click(button("Next"));
+    act(() => {
+      useLyricsStore.setState({ entries: [], plain: null, syncOffsetMs: 0 });
+    });
+    const [data] = imageArgs.mock.calls[imageArgs.mock.calls.length - 1]!;
+    expect(data).toEqual({ lines: ["Line 3", "Line 4", "Line 5", "Line 6"], title: "Test Song", artist: "Test Artist" });
+  });
 });
 
 describe("LyricsShareDialog source", () => {

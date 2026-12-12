@@ -171,12 +171,26 @@ pub async fn get_watch_history(
     limit: i64,
     offset: i64,
 ) -> AppResult<Vec<WatchHistoryRecord>> {
+    get_filtered_watch_history(pool, limit, offset, true, true).await
+}
+
+/// Returns watch history filtered in SQLite so disabled content types never cross IPC.
+pub async fn get_filtered_watch_history(
+    pool: &SqlitePool,
+    limit: i64,
+    offset: i64,
+    include_shorts: bool,
+    include_music: bool,
+) -> AppResult<Vec<WatchHistoryRecord>> {
     let records = sqlx::query_as::<_, WatchHistoryRecord>(
         "SELECT id, video_id, title, channel_name, channel_id, watch_date, watch_duration_seconds, total_duration_seconds, is_music, is_short
          FROM watch_history
+         WHERE (? OR is_short = 0) AND (? OR is_music = 0)
          ORDER BY watch_date DESC, created_at DESC
-         LIMIT ? OFFSET ?"
+         LIMIT ? OFFSET ?",
     )
+    .bind(include_shorts)
+    .bind(include_music)
     .bind(limit)
     .bind(offset)
     .fetch_all(pool)
@@ -634,5 +648,37 @@ mod shorts_and_years_tests {
             .await
             .unwrap();
         assert_eq!(found.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn filters_shorts_and_music_in_sql() {
+        let pool = pool().await;
+        let mut music = record("song", "2026-01-01T10:00:00Z", false);
+        music.is_music = true;
+        upsert_watch_record(&pool, &music).await.unwrap();
+        upsert_watch_record(&pool, &record("short", "2026-01-01T10:00:00Z", true))
+            .await
+            .unwrap();
+        upsert_watch_record(&pool, &record("video", "2026-01-01T10:00:00Z", false))
+            .await
+            .unwrap();
+
+        let no_shorts: Vec<String> = get_filtered_watch_history(&pool, 10, 0, false, true)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.video_id)
+            .collect();
+        assert!(!no_shorts.contains(&"short".to_string()));
+        assert!(no_shorts.contains(&"song".to_string()));
+        assert!(no_shorts.contains(&"video".to_string()));
+
+        let only_videos: Vec<String> = get_filtered_watch_history(&pool, 10, 0, false, false)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|r| r.video_id)
+            .collect();
+        assert_eq!(only_videos, vec!["video"]);
     }
 }

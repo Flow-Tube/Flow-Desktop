@@ -213,7 +213,7 @@ export function FullLayer({ offsetX, offsetY }: { offsetX: MotionValue<number>; 
           </PlayerButtonGroup>
 
           {queueSource ? (
-            <p className="line-clamp-1 max-w-md rounded-full bg-[var(--player-tonal)] px-4 py-2 text-center text-sm text-[color-mix(in_srgb,var(--player-ink)_72%,transparent)]">
+            <p className="truncate max-w-md rounded-full bg-[var(--player-tonal)] px-4 py-2 text-center text-sm text-[color-mix(in_srgb,var(--player-ink)_72%,transparent)]">
               {getString("playing_from")} <span className="font-medium text-[var(--player-ink)]">{queueSource}</span>
             </p>
           ) : (

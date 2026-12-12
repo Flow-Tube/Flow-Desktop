@@ -1084,7 +1084,7 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.AUTO_BACKUP_LAST_ERROR, "data", "", "wired", undefined, "internal", "internal"),
 
   bool(SETTINGS.SPONSORBLOCK_ENABLED, "extensions", true, "wired"),
-  bool(SETTINGS.DEARROW_ENABLED, "extensions", true, "wired"),
+  bool(SETTINGS.DEARROW_ENABLED, "extensions", false, "wired"),
   bool(SETTINGS.DEARROW_BADGE_ENABLED, "extensions", true, "wired"),
   bool(SETTINGS.DEARROW_RANDOM_FRAME, "extensions", true, "wired"),
   bool(SETTINGS.DEARROW_THUMBNAILS_ONLY, "extensions", false, "wired"),

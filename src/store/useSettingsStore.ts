@@ -174,7 +174,7 @@ interface SettingsState {
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   sponsorBlockEnabled: true,
-  dearrowEnabled: true,
+  dearrowEnabled: false,
   dearrowBadgeEnabled: true,
   rytdEnabled: true,
   discordMode: "off",
@@ -197,7 +197,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
       set({
         sponsorBlockEnabled: getSettingValue(SETTINGS.SPONSORBLOCK_ENABLED) !== "false",
-        dearrowEnabled: getSettingValue(SETTINGS.DEARROW_ENABLED) !== "false",
+        dearrowEnabled: getSettingValue(SETTINGS.DEARROW_ENABLED) === "true",
         dearrowBadgeEnabled: getSettingValue(SETTINGS.DEARROW_BADGE_ENABLED) !== "false",
         rytdEnabled: getSettingValue(SETTINGS.RYTD_ENABLED) !== "false",
         discordMode: normalizeDiscordMode(getSettingValue(SETTINGS.DISCORD_RPC_MODE)),

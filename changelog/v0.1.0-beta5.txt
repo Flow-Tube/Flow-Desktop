@@ -51,6 +51,7 @@ SUBSCRIPTIONS AND CHANNELS
 CARDS
 - DeArrow thumbnails show again, and DeArrow picks titles and thumbnails the way its own extension does (#817). When its video frame isn't ready, cards show YouTube's own frame from the middle of the video.
 - DeArrow thumbnails only, on the Extensions page, never shows the uploader's thumbnail.
+- DeArrow now starts off, as on Flow for Android, so cards show the uploader's own titles and thumbnails. If you never changed it, turn it back on in Extensions (#928).
 - Thumbnails, channel pictures and music artwork load at the size they are drawn, and as WebP where YouTube has it, so pages load less.
 - Playlist and mix cards have a new stack tinted with the cover's colour, as on Flow for Android, old playlists no longer show a broken cover, and square covers show whole (#929).
 - Post cards are the same size everywhere, and clicking one opens the post with its comments.

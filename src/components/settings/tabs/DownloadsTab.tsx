@@ -46,6 +46,7 @@ export function DownloadsTab() {
   const [threads, setThreads] = useNumberPref(SETTINGS.DOWNLOAD_THREADS, 3);
   const [downloadPath, setDownloadPath] = usePreference(SETTINGS.DOWNLOAD_LOCATION, '');
   const [musicPath, setMusicPath] = usePreference(SETTINGS.MUSIC_DOWNLOAD_LOCATION, '');
+  const [thumbnailPath, setThumbnailPath] = usePreference(SETTINGS.THUMBNAIL_DOWNLOAD_LOCATION, '');
   const [posterSidecar, setPosterSidecar] = useBoolPref(SETTINGS.DOWNLOAD_POSTER_SIDECAR, false);
   const [lyricsFile, setLyricsFile] = useBoolPref(SETTINGS.DOWNLOAD_LYRICS_FILE, true);
   const [autoOpened, setAutoOpened] = useBoolPref(SETTINGS.AUTO_DOWNLOAD_OPENED_VIDEOS, false);
@@ -63,6 +64,11 @@ export function DownloadsTab() {
   const browseMusicFolder = async () => {
     const path = await pickFolder(getString('settings_music_download_folder'));
     if (path) setMusicPath(path);
+  };
+
+  const browseThumbnailFolder = async () => {
+    const path = await pickFolder(getString('settings_thumbnail_download_folder'));
+    if (path) setThumbnailPath(path);
   };
 
   return (
@@ -149,6 +155,12 @@ export function DownloadsTab() {
         </SettingItem>
         <SettingItem title={getString('settings_music_download_folder')} description={musicPath || getString('settings_system_default_music')} disabled={musicDownloadLocationDisabled}>
           <Button type="button" variant="secondary" size="sm" onClick={browseMusicFolder} disabled={musicDownloadLocationDisabled}>
+            <FolderOpen size={14} />
+            {getString('settings_browse')}
+          </Button>
+        </SettingItem>
+        <SettingItem title={getString('settings_thumbnail_download_folder')} description={thumbnailPath || getString('settings_system_default_pictures')}>
+          <Button type="button" variant="secondary" size="sm" onClick={browseThumbnailFolder}>
             <FolderOpen size={14} />
             {getString('settings_browse')}
           </Button>

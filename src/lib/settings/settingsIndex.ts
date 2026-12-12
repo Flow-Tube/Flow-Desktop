@@ -373,6 +373,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_auto_download_likes", summary: "settings_auto_download_likes_desc", keywords: ["automatic", "offline", "music"] },
     { title: "settings_video_download_folder", keywords: ["location", "path"] },
     { title: "settings_music_download_folder", keywords: ["location", "path"] },
+    { title: "settings_thumbnail_download_folder", keywords: ["location", "path", "poster", "image"] },
     { title: "settings_titles_download_folder", summary: "settings_titles_download_folder_desc", keywords: ["movies", "tv", "download", "offline", "folder", "location"] },
     { title: "settings_titles_download_height", summary: "settings_titles_download_height_desc", keywords: ["movies", "tv", "download", "offline", "quality", "resolution"] },
     { title: "settings_titles_download_subtitles", summary: "settings_titles_download_subtitles_desc", keywords: ["movies", "tv", "download", "offline", "subtitles", "srt"] },

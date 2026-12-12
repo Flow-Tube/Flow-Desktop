@@ -51,6 +51,7 @@ SUBSCRIPTIONS AND CHANNELS
 CARDS
 - DeArrow thumbnails show again, and DeArrow picks titles and thumbnails the way its own extension does (#817). When its video frame isn't ready, cards show YouTube's own frame from the middle of the video.
 - DeArrow thumbnails only, on the Extensions page, never shows the uploader's thumbnail.
+- DeArrow now starts off, as on Flow for Android, so cards show the uploader's own titles and thumbnails. If you never changed it, turn it back on in Extensions (#928).
 - Thumbnails, channel pictures and music artwork load at the size they are drawn, and as WebP where YouTube has it, so pages load less.
 - Playlist and mix cards have a new stack tinted with the cover's colour, as on Flow for Android, old playlists no longer show a broken cover, and square covers show whole (#929).
 - Post cards are the same size everywhere, and clicking one opens the post with its comments.
@@ -65,6 +66,7 @@ PLAYER
 - Swipe sideways with two fingers over a video to seek, and turn the wheel over the seek bar to move by the seek step.
 - Copy frame and Save frame in the right-click menu keep the picture at the video's own resolution (#658).
 - When the controls hide, the seek bar slides to the bottom edge across the whole video. The shade behind the controls is lighter and only covers their band, and Shade behind the controls picks Standard, Light or Off (#719).
+- Seek and play animations, in Settings > Player, can turn off the tint and arrows on a skip and the big play and pause icon, leaving a small label, and Hide controls after picks 1, 2.4 or 4 seconds (#958).
 - Auto quality stops at the size that fills the player on your screen, and on Linux it stays on H.264 up to 1080p. A quality you pick yourself is never limited.
 - The gear menu shows a More button when it holds more than fits (#803).
 - Loop repeats only the video you are watching, instead of turning on Loop every video.

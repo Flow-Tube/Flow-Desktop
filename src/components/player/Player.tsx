@@ -146,11 +146,8 @@ import {
 } from "../../lib/mediaBuffering";
 import { resumeHasLanded } from "../../lib/resumePolicy";
 import { useFrameHold } from "../../lib/player/useFrameHold";
-import {
-  canAutoHidePlayerChrome,
-  PLAYER_CHROME_HIDE_DELAY_MS,
-  shouldPinPlayerChrome,
-} from "../../lib/playerChrome";
+import { canAutoHidePlayerChrome, shouldPinPlayerChrome } from "../../lib/playerChrome";
+import { useControlsHideDelayRef } from "../../lib/player/useControlsHideDelay";
 
 type PlayerProps = {
   src?: string | null;
@@ -1318,6 +1315,7 @@ export const Player: React.FC<PlayerProps> = ({
   // every playback-state flip would re-subscribe that listener and defeat
   // memoisation on the children holding it.
   const canAutoHideChromeRef = useRef(canAutoHideChrome);
+  const hideDelayRef = useControlsHideDelayRef();
 
   const clearHideTimer = useCallback(() => {
     if (!hideTimerRef.current) return;
@@ -1334,8 +1332,8 @@ export const Player: React.FC<PlayerProps> = ({
       hideTimerRef.current = null;
       setControlsVisible(false);
       if (pointerInsideRef.current) setCursorHidden(true);
-    }, PLAYER_CHROME_HIDE_DELAY_MS);
-  }, [clearHideTimer]);
+    }, hideDelayRef.current);
+  }, [clearHideTimer, hideDelayRef]);
 
   useEffect(() => {
     canAutoHideChromeRef.current = canAutoHideChrome;

@@ -14,6 +14,15 @@ import { autoCodec } from '../../../lib/downloadOptions';
 import { useDownloadRecovery } from '../../../lib/useDownloadRecovery';
 import { Button } from '../../ui/Button';
 import { IS_MACOS_RUNTIME } from '../../../lib/platform';
+import { qualityTier } from '../../../lib/qualityTier';
+
+const DOWNLOAD_QUALITY_OPTIONS = [
+  { value: 'Auto', label: getString('quality_auto') },
+  ...[2160, 1440, 1080, 720, 480, 360].map((height) => {
+    const tier = qualityTier(height);
+    return { value: `${height}p`, label: tier ? `${height}p (${tier})` : `${height}p` };
+  }),
+];
 
 /** Subtitle languages offered for downloads that skip the dialog. */
 const SUBTITLE_LANGUAGES = ['en', 'es', 'fr', 'de', 'pt', 'it', 'nl', 'ru', 'ar', 'hi', 'ja', 'ko', 'zh-Hans', 'tr'];
@@ -60,11 +69,7 @@ export function DownloadsTab() {
     <div className="space-y-6 pb-8">
       <SettingsGroup title={getString('settings_group_download_quality')}>
         <SettingItem title={getString('settings_download_quality')} description={getString('settings_download_quality_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.DEFAULT_DOWNLOAD_QUALITY)}>
-          <Select value={downloadQuality} onChange={setDownloadQuality} disabled={isSettingDisabledUntilWired(SETTINGS.DEFAULT_DOWNLOAD_QUALITY)} options={[
-            { value: 'Auto', label: getString('quality_auto') }, { value: '2160p', label: '2160p (4K)' },
-            { value: '1440p', label: '1440p' }, { value: '1080p', label: '1080p' },
-            { value: '720p', label: '720p' }, { value: '480p', label: '480p' }, { value: '360p', label: '360p' },
-          ]} />
+          <Select value={downloadQuality} onChange={setDownloadQuality} disabled={isSettingDisabledUntilWired(SETTINGS.DEFAULT_DOWNLOAD_QUALITY)} options={DOWNLOAD_QUALITY_OPTIONS} />
         </SettingItem>
         <SettingItem title={getString('settings_download_codec')} description={getString('settings_download_codec_desc')}>
           <Select value={videoCodec} onChange={setVideoCodec} options={[

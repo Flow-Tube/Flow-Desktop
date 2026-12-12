@@ -60,6 +60,7 @@ export function PlayerTab() {
   const [wheelAction, setWheelAction] = usePreference(SETTINGS.PLAYER_WHEEL_ACTION, 'scroll');
   const [controlsShade, setControlsShade] = usePreference(SETTINGS.PLAYER_CONTROLS_SHADE, 'standard');
   const [feedbackAnimations, setFeedbackAnimations] = useBoolPref(SETTINGS.PLAYER_FEEDBACK_ANIMATIONS, true);
+  const [qualityNames, setQualityNames] = useBoolPref(SETTINGS.PLAYER_QUALITY_NAMES, true);
   const [hideDelay, setHideDelay] = usePreference(SETTINGS.PLAYER_CONTROLS_HIDE_DELAY, 'standard');
 
   const [subtitles, setSubtitles] = useBoolPref(SETTINGS.SUBTITLES_ENABLED, false);
@@ -272,6 +273,9 @@ export function PlayerTab() {
         </SettingItem>
         <SettingItem title={getString('settings_feedback_animations')} description={getString('settings_feedback_animations_desc')}>
           <ToggleSwitch checked={feedbackAnimations} onChange={setFeedbackAnimations} />
+        </SettingItem>
+        <SettingItem title={getString('settings_quality_names')} description={getString('settings_quality_names_desc')}>
+          <ToggleSwitch checked={qualityNames} onChange={setQualityNames} />
         </SettingItem>
         <SettingItem title={getString('settings_controls_hide_delay')} description={getString('settings_controls_hide_delay_desc')}>
           <Select value={hideDelay} onChange={setHideDelay} options={[

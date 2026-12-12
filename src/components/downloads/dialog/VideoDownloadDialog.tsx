@@ -12,7 +12,8 @@ import {
 
 import { getString } from "../../../lib/i18n/index";
 import { pickFolder } from "../../../lib/dialogs";
-import { CODEC_CHOICES, displayHeight, formatBytes, formatDuration, resolutionBadge, type CodecChoice } from "../../../lib/downloadOptions";
+import { CODEC_CHOICES, displayHeight, formatBytes, formatDuration, type CodecChoice } from "../../../lib/downloadOptions";
+import { qualityTier } from "../../../lib/qualityTier";
 import { IS_MACOS_RUNTIME } from "../../../lib/platform";
 import { classifyPlayerError } from "../../../lib/playerError";
 import { SETTINGS } from "../../../lib/settings/schema";
@@ -168,7 +169,7 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
             {state.rows.map((row) => {
               const selected = row.formatId === state.selectedId;
               const height = displayHeight(row);
-              const badge = resolutionBadge(height);
+              const badge = qualityTier(height);
               return (
                 <button
                   key={row.formatId}

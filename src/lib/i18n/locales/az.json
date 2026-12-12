@@ -1270,6 +1270,8 @@
   "settings_double_click_seek": "Sarmaq üçün tərəflərə iki dəfə klikləyin",
   "settings_double_click_seek_desc": "Geri və ya irəli ötürmək üçün videonun sol və ya sağ tərəfinə iki dəfə klikləyin. İstənilən yerdə iki dəfə klikləmənin tam ekrana keçid etməsi üçün söndürün.",
   "settings_player_wheel": "Video üzərində təkər",
+  "settings_seek_frame_hold": "Sarma zamanı görüntünü saxla",
+  "settings_seek_frame_hold_desc": "Sarma yüklənərkən qara görüntü əvəzinə son kadrı göstərir. Qrafik kartınızda sarma zamanı titrəmə və ya səhv rənglər görünərsə, söndürün.",
   "settings_player_wheel_desc": "Kursor video üzərində olarkən siçan təkəri və ya iki barmaqla sürüşdürmənin nə etdiyi. Yaxınlaşdır (Zoom) seçildikdə Ctrl (macOS-da Cmd) və təkər yaxınlaşdırır və ya səsi dəyişir.",
   "settings_player_wheel_scroll": "Səhifəni sürüşdür",
   "settings_player_wheel_volume": "Səs",

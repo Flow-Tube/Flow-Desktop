@@ -115,14 +115,14 @@ pub fn set_window_buttons<R: Runtime>(
         *current = buttons;
         changed
     };
-    if let Some(dir) = crate::profiles::app_data_dir(&app.config().identifier) {
-        if read(&dir) != buttons {
-            write(&dir, buttons).map_err(|error| {
-                ErrorResponse::from(AppError::Internal(format!(
-                    "Could not save the window buttons: {error}"
-                )))
-            })?;
-        }
+    if let Some(dir) = crate::profiles::app_data_dir(&app.config().identifier)
+        && read(&dir) != buttons
+    {
+        write(&dir, buttons).map_err(|error| {
+            ErrorResponse::from(AppError::Internal(format!(
+                "Could not save the window buttons: {error}"
+            )))
+        })?;
     }
     if changed {
         for (label, window) in app.webview_windows() {

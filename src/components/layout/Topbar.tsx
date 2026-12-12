@@ -46,7 +46,7 @@ export function Topbar() {
   });
   const windowButtons = useWindowButtonsPlace();
   // Without the title bar, the top bar's empty space moves the window, and a double click maximizes it.
-  const dragRegion = !IS_MACOS_RUNTIME && windowButtons !== 'titlebar' ? { 'data-tauri-drag-region': true } : {};
+  const dragRegion = !IS_MACOS_RUNTIME && (windowButtons === 'topbar' || windowButtons === 'none') ? { 'data-tauri-drag-region': true } : {};
 
   return (
     <header

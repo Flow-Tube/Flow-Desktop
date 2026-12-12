@@ -798,7 +798,7 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.THEME_DARK_STYLE, "appearance", "dark", "wired", ["dark", "amoled"]),
   str(SETTINGS.APP_FONT, "appearance", "inter", "wired", ["inter", "system", "condensed", "serif", "custom"]),
   num(SETTINGS.INTERFACE_ZOOM, "appearance", 1, "wired", 0.67, 2),
-  str(SETTINGS.WINDOW_BUTTONS, "appearance", "titlebar", "wired", ["titlebar", "topbar", "none"]),
+  str(SETTINGS.WINDOW_BUTTONS, "appearance", "titlebar", "wired", ["titlebar", "topbar", "none", "system"]),
   str(SETTINGS.APP_ICON, "appearance", "default", "wired", APP_ICON_IDS),
   str(SETTINGS.APP_FONT_CUSTOM_NAME, "appearance", "", "wired"),
   bool(SETTINGS.EXPRESSIVE_SLIDERS_ENABLED, "appearance", true, "wired"),

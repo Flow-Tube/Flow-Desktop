@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   canAutoHidePlayerChrome,
+  controlsHideDelayMs,
+  PLAYER_CHROME_HIDE_DELAY_MS,
   shouldPinPlayerChrome,
   type PlayerChromeConditions,
 } from "./playerChrome";
@@ -59,5 +61,18 @@ describe("shouldPinPlayerChrome", () => {
   it("ignores focus that left the player", () => {
     expect(shouldPinPlayerChrome(root, outside)).toBe(false);
     expect(shouldPinPlayerChrome(root, null)).toBe(false);
+  });
+});
+
+describe("controlsHideDelayMs", () => {
+  it("maps each choice to its delay", () => {
+    expect(controlsHideDelayMs("quick")).toBe(1000);
+    expect(controlsHideDelayMs("standard")).toBe(PLAYER_CHROME_HIDE_DELAY_MS);
+    expect(controlsHideDelayMs("relaxed")).toBe(4000);
+  });
+
+  it("keeps today's delay when nothing or something unknown is stored", () => {
+    expect(controlsHideDelayMs(undefined)).toBe(PLAYER_CHROME_HIDE_DELAY_MS);
+    expect(controlsHideDelayMs("instant")).toBe(PLAYER_CHROME_HIDE_DELAY_MS);
   });
 });

@@ -60,6 +60,7 @@ export function PlayerTab() {
   const [wheelAction, setWheelAction] = usePreference(SETTINGS.PLAYER_WHEEL_ACTION, 'scroll');
   const [controlsShade, setControlsShade] = usePreference(SETTINGS.PLAYER_CONTROLS_SHADE, 'standard');
   const [feedbackAnimations, setFeedbackAnimations] = useBoolPref(SETTINGS.PLAYER_FEEDBACK_ANIMATIONS, true);
+  const [hideDelay, setHideDelay] = usePreference(SETTINGS.PLAYER_CONTROLS_HIDE_DELAY, 'standard');
 
   const [subtitles, setSubtitles] = useBoolPref(SETTINGS.SUBTITLES_ENABLED, false);
   const [subtitlesVideos, setSubtitlesVideos] = useBoolPref(SETTINGS.SUBTITLES_VIDEOS_ENABLED, true);
@@ -271,6 +272,13 @@ export function PlayerTab() {
         </SettingItem>
         <SettingItem title={getString('settings_feedback_animations')} description={getString('settings_feedback_animations_desc')}>
           <ToggleSwitch checked={feedbackAnimations} onChange={setFeedbackAnimations} />
+        </SettingItem>
+        <SettingItem title={getString('settings_controls_hide_delay')} description={getString('settings_controls_hide_delay_desc')}>
+          <Select value={hideDelay} onChange={setHideDelay} options={[
+            { value: 'quick', label: getString('settings_controls_hide_quick') },
+            { value: 'standard', label: getString('settings_controls_hide_standard') },
+            { value: 'relaxed', label: getString('settings_controls_hide_relaxed') },
+          ]} />
         </SettingItem>
         <SettingItem title={getString('settings_ambient_mode')} description={getString('settings_ambient_mode_desc')}>
           <div className="flex items-center gap-2.5">

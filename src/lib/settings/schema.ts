@@ -4,6 +4,7 @@ import { APP_ICON_IDS } from "../appIcons";
 import { MINI_PLAYER_SIZES } from "../miniPlayerSize";
 import { PLAYER_WHEEL_ACTIONS } from "../player/wheelAction";
 import { CONTROLS_SHADES } from "../player/controlsShade";
+import { CONTROLS_HIDE_DELAYS } from "../playerChrome";
 
 export type SettingValueType = "boolean" | "number" | "string" | "json";
 export type SettingArea =
@@ -116,6 +117,7 @@ export const SETTINGS = {
   FRAME_STEP_BUTTONS_ENABLED: "frame_step_buttons_enabled",
   PLAYER_CONTROLS_SHADE: "player_controls_shade",
   PLAYER_FEEDBACK_ANIMATIONS: "player_feedback_animations",
+  PLAYER_CONTROLS_HIDE_DELAY: "player_controls_hide_delay",
   AUTO_PIP_ENABLED: "auto_pip_enabled",
   MANUAL_PIP_BUTTON_ENABLED: "manual_pip_button_enabled",
   PIP_SEPARATE_WINDOW: "pip_separate_window",
@@ -447,6 +449,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.IDLE_PROGRESS_STRIP_ENABLED]: "device",
   [SETTINGS.PLAYER_CONTROLS_SHADE]: "device",
   [SETTINGS.PLAYER_FEEDBACK_ANIMATIONS]: "device",
+  [SETTINGS.PLAYER_CONTROLS_HIDE_DELAY]: "device",
   [SETTINGS.FRAME_STEP_BUTTONS_ENABLED]: "device",
   [SETTINGS.AUTO_PIP_ENABLED]: "profile",
   [SETTINGS.MANUAL_PIP_BUTTON_ENABLED]: "profile",
@@ -858,6 +861,7 @@ export const SETTING_DEFINITIONS = [
   bool(SETTINGS.IDLE_PROGRESS_STRIP_ENABLED, "player", true, "wired"),
   str(SETTINGS.PLAYER_CONTROLS_SHADE, "player", "standard", "wired", CONTROLS_SHADES),
   bool(SETTINGS.PLAYER_FEEDBACK_ANIMATIONS, "player", true, "wired"),
+  str(SETTINGS.PLAYER_CONTROLS_HIDE_DELAY, "player", "standard", "wired", CONTROLS_HIDE_DELAYS),
   bool(SETTINGS.FRAME_STEP_BUTTONS_ENABLED, "player", false, "wired"),
   bool(SETTINGS.AUTO_PIP_ENABLED, "player", true, "wired"),
   bool(SETTINGS.MANUAL_PIP_BUTTON_ENABLED, "player", true, "wired"),

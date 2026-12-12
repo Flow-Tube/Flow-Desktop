@@ -59,6 +59,7 @@ export function PlayerTab() {
   const [seekFrameHold, setSeekFrameHold] = useBoolPref(SETTINGS.SEEK_FRAME_HOLD_ENABLED, true);
   const [wheelAction, setWheelAction] = usePreference(SETTINGS.PLAYER_WHEEL_ACTION, 'scroll');
   const [controlsShade, setControlsShade] = usePreference(SETTINGS.PLAYER_CONTROLS_SHADE, 'standard');
+  const [feedbackAnimations, setFeedbackAnimations] = useBoolPref(SETTINGS.PLAYER_FEEDBACK_ANIMATIONS, true);
 
   const [subtitles, setSubtitles] = useBoolPref(SETTINGS.SUBTITLES_ENABLED, false);
   const [subtitlesVideos, setSubtitlesVideos] = useBoolPref(SETTINGS.SUBTITLES_VIDEOS_ENABLED, true);
@@ -267,6 +268,9 @@ export function PlayerTab() {
             { value: 'light', label: getString('settings_controls_shade_light') },
             { value: 'off', label: getString('settings_controls_shade_off') },
           ]} />
+        </SettingItem>
+        <SettingItem title={getString('settings_feedback_animations')} description={getString('settings_feedback_animations_desc')}>
+          <ToggleSwitch checked={feedbackAnimations} onChange={setFeedbackAnimations} />
         </SettingItem>
         <SettingItem title={getString('settings_ambient_mode')} description={getString('settings_ambient_mode_desc')}>
           <div className="flex items-center gap-2.5">

@@ -1281,6 +1281,8 @@
   "settings_controls_shade_standard": "Standard",
   "settings_controls_shade_light": "Light",
   "settings_controls_shade_off": "Off",
+  "settings_feedback_animations": "Seek and play animations",
+  "settings_feedback_animations_desc": "Show the tint and arrows when you skip, and the big play and pause icon. When off, a skip only shows a small label.",
   "settings_group_subtitles": "Subtitles",
   "settings_closed_captions": "Closed Captions",
   "settings_closed_captions_desc": "Turn subtitles on when a video starts",

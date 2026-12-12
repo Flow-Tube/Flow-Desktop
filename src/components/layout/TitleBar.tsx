@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
+
 import { getString } from "../../lib/i18n/index";
-import { IS_MACOS_RUNTIME } from "../../lib/platform";
+import { APP_TITLEBAR_HEIGHT, IS_MACOS_RUNTIME } from "../../lib/platform";
 import { useNativeWindowTitle } from "../../lib/useNativeWindowTitle";
 import { useResolvedWindowTitle } from "../../lib/useResolvedWindowTitle";
 import { useWindowControls } from "../../lib/useWindowControls";
@@ -11,45 +13,64 @@ function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
 }
 
+/** The bar itself: drag area, window title and the window buttons. */
+function Bar({ className }: { className: string }) {
+  const { text, section } = useResolvedWindowTitle();
+  return (
+    <div style={{ height: APP_TITLEBAR_HEIGHT }} className={cx("z-[100] flex shrink-0 select-none items-center border-b border-outline-variant/60 bg-background", className)}>
+      <div data-tauri-drag-region className="absolute inset-0" />
+
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-40">
+        {text && (
+          <span dir="auto"
+            className={cx(
+              "max-w-full truncate text-center text-xs",
+              section
+                ? "font-semibold uppercase tracking-[0.14em] text-on-surface-variant"
+                : "font-medium tracking-wide text-on-surface"
+            )}
+          >
+            {text}
+          </span>
+        )}
+      </div>
+
+      <div className="ms-auto h-full">
+        <WindowButtons variant="titlebar" />
+      </div>
+    </div>
+  );
+}
+
 /**
  * Flow's own title bar on Linux and Windows, where the window has no system chrome. The window
  * title and the resize edges stay even when the bar itself is hidden (Settings > Appearance >
- * Window buttons).
+ * Window buttons). In a window made fullscreen with F11 the bar takes no room, and shows over the
+ * page while the pointer is at the top edge (#931).
  */
-export function TitleBar({ shown }: { shown: boolean }) {
-  const { text, section } = useResolvedWindowTitle();
+export function TitleBar({ shown, revealable = false }: { shown: boolean; revealable?: boolean }) {
+  const { text } = useResolvedWindowTitle();
   const { isMaximized, isFullscreen } = useWindowControls();
   const ownFrame = drawsOwnFrame(useWindowButtonsPlace());
+  const [revealed, setRevealed] = useState(false);
   useNativeWindowTitle(text || getString('app_name'));
+
+  useEffect(() => {
+    if (!revealable) setRevealed(false);
+  }, [revealable]);
 
   if (IS_MACOS_RUNTIME) return null;
 
   return (
     <>
-      {shown && (
-        <div className="relative z-[100] flex h-[var(--app-titlebar-height)] shrink-0 select-none items-center border-b border-outline-variant/60 bg-background">
-          <div data-tauri-drag-region className="absolute inset-0" />
-
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-40">
-            {text && (
-              <span dir="auto"
-                className={cx(
-                  "max-w-full truncate text-center text-xs",
-                  section
-                    ? "font-semibold uppercase tracking-[0.14em] text-on-surface-variant"
-                    : "font-medium tracking-wide text-on-surface"
-                )}
-              >
-                {text}
-              </span>
-            )}
-          </div>
-
-          <div className="ms-auto h-full">
-            <WindowButtons variant="titlebar" />
-          </div>
+      {shown && <Bar className="relative" />}
+      {revealable && (revealed ? (
+        <div className="fixed inset-x-0 top-0 z-[100]" onPointerLeave={() => setRevealed(false)}>
+          <Bar className="relative" />
         </div>
-      )}
+      ) : (
+        <div aria-hidden="true" className="fixed inset-x-0 top-0 z-[100] h-1" onPointerEnter={() => setRevealed(true)} />
+      ))}
       {/* A maximized or fullscreen window can't be resized, so its edges would
           only show a resize cursor over controls that still look clickable (#75).
           The system's frame brings its own edges. */}

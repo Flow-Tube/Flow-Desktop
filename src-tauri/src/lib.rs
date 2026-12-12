@@ -373,6 +373,7 @@ pub fn run() {
         tauri::utils::platform::resource_dir(context.package_info(), &tauri::Env::default())
             .ok()
             .as_deref(),
+        context.config().identifier.as_str(),
     );
 
     let mut builder = tauri::Builder::default();

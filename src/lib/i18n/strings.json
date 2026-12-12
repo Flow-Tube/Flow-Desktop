@@ -1282,6 +1282,8 @@
   "settings_controls_shade_light": "Light",
   "settings_controls_shade_off": "Off",
   "settings_feedback_animations": "Seek and play animations",
+  "settings_quality_names": "Quality names",
+  "settings_quality_names_desc": "Show 8K, 4K and HD next to the qualities in the player menu.",
   "settings_feedback_animations_desc": "Show the tint and arrows when you skip, and the big play and pause icon. When off, a skip only shows a small label.",
   "settings_controls_hide_delay": "Hide controls after",
   "settings_controls_hide_delay_desc": "How long the controls stay on the video after the pointer stops moving.",

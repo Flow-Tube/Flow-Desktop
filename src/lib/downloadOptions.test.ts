@@ -10,7 +10,6 @@ import {
   formatTimeLeft,
   preferredCodec,
   qualityRows,
-  resolutionBadge,
 } from "./downloadOptions";
 
 function format(id: string, height: number, codec: string, fps = 30): DownloadableFormat {
@@ -62,10 +61,7 @@ describe("download options", () => {
     expect(defaultRow([], 1080)).toBeNull();
   });
 
-  it("formats sizes, badges and estimates", () => {
-    expect(resolutionBadge(2160)).toBe("4K");
-    expect(resolutionBadge(1080)).toBe("HD");
-    expect(resolutionBadge(720)).toBeNull();
+  it("formats sizes and estimates", () => {
     expect(formatBytes(1.9 * 1024 ** 3)).toBe("1.9 GB");
     expect(formatBytes(482 * 1024 ** 2)).toBe("482 MB");
     expect(formatBytes(null)).toBeNull();

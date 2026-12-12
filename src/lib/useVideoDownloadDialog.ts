@@ -21,7 +21,6 @@ import {
   displayHeight,
   preferredCodec,
   qualityRows,
-  resolutionBadge,
   type CodecChoice,
 } from "./downloadOptions";
 import { IS_MACOS_RUNTIME } from "./platform";
@@ -40,8 +39,6 @@ export function describeFormat(format: DownloadableFormat): string {
   const height = displayHeight(format);
   return `${height ? `${height}p` : format.resolution} · ${format.videoCodec}${fps}`;
 }
-
-export { resolutionBadge };
 
 /** A video's audio saved on its own: kept as an AAC song tagged with the video. */
 function audioOnlySong(video: VideoSummary): SongItem {

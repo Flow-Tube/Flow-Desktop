@@ -127,6 +127,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_fullscreen_title", summary: "settings_fullscreen_title_desc" },
     { title: "settings_controls_shade", summary: "settings_controls_shade_desc", keywords: ["dim", "dark", "scrim", "overlay"] },
     { title: "settings_feedback_animations", summary: "settings_feedback_animations_desc", keywords: ["animation", "ripple", "skip", "immersion", "immersive"] },
+    { title: "settings_quality_names", summary: "settings_quality_names_desc", keywords: ["4K", "8K", "HD", "resolution", "label"] },
     { title: "settings_controls_hide_delay", summary: "settings_controls_hide_delay_desc", keywords: ["hide", "timeout", "delay", "immersion", "immersive"] },
     { title: "settings_ambient_mode", summary: "settings_ambient_mode_desc" },
     { title: "settings_ambient_glow", summary: "settings_ambient_glow_desc" },

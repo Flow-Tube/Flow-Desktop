@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { manualPackage, parsePackageCheck, RPM_KEY_URL } from "./updatePackage";
+import betaRepo from "../../packaging/rpm/flow-desktop-beta.repo?raw";
+import nightlyRepo from "../../packaging/rpm/flow-desktop-nightly.repo?raw";
+import { dnfRepoCommand, DNF_REPO_URL, manualPackage, parsePackageCheck, RPM_KEY_URL } from "./updatePackage";
 
 const manifest = {
   platforms: {
@@ -38,5 +40,20 @@ describe("parsePackageCheck", () => {
       manual: true,
     });
     expect(parsePackageCheck(null)).toEqual({ rpmPlatform: null, manual: false });
+  });
+});
+
+describe("dnfRepoCommand", () => {
+  it("adds the channel's published repository file", () => {
+    expect(dnfRepoCommand("beta")).toBe(`sudo dnf config-manager addrepo --from-repofile=${DNF_REPO_URL}/flow-desktop-beta.repo`);
+    expect(dnfRepoCommand("nightly")).toContain("/flow-desktop-nightly.repo");
+    expect(dnfRepoCommand("stable")).toBeNull();
+  });
+
+  it("points where the repository files say they are served", () => {
+    for (const [channel, file] of [["beta", betaRepo], ["nightly", nightlyRepo]] as const) {
+      expect(file).toContain(`baseurl=${DNF_REPO_URL}/${channel}/$basearch`);
+      expect(file).toContain(`gpgkey=${DNF_REPO_URL}/flow-rpm.asc`);
+    }
   });
 });

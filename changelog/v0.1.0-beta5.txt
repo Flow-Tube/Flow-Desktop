@@ -66,7 +66,7 @@ PLAYER
 - Swipe sideways with two fingers over a video to seek, and turn the wheel over the seek bar to move by the seek step.
 - Copy frame and Save frame in the right-click menu keep the picture at the video's own resolution (#658).
 - When the controls hide, the seek bar slides to the bottom edge across the whole video. The shade behind the controls is lighter and only covers their band, and Shade behind the controls picks Standard, Light or Off (#719).
-- Seek and play animations, in Settings > Player, can turn off the tint and arrows on a skip and the big play and pause icon, leaving a small label (#958).
+- Seek and play animations, in Settings > Player, can turn off the tint and arrows on a skip and the big play and pause icon, leaving a small label, and Hide controls after picks 1, 2.4 or 4 seconds (#958).
 - Auto quality stops at the size that fills the player on your screen, and on Linux it stays on H.264 up to 1080p. A quality you pick yourself is never limited.
 - The gear menu shows a More button when it holds more than fits (#803).
 - Loop repeats only the video you are watching, instead of turning on Loop every video.

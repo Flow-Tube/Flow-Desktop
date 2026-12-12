@@ -21,6 +21,22 @@
 
 export const PLAYER_CHROME_HIDE_DELAY_MS = 2400;
 
+/** How soon the controls hide once the pointer stops, picked in Settings (#958). */
+export type ControlsHideDelay = "quick" | "standard" | "relaxed";
+
+export const CONTROLS_HIDE_DELAYS: readonly ControlsHideDelay[] = ["quick", "standard", "relaxed"];
+
+const HIDE_DELAY_MS: Record<ControlsHideDelay, number> = {
+  quick: 1000,
+  standard: PLAYER_CHROME_HIDE_DELAY_MS,
+  relaxed: 4000,
+};
+
+export function controlsHideDelayMs(value: string | undefined): number {
+  const delay = CONTROLS_HIDE_DELAYS.find((option) => option === value) ?? "standard";
+  return HIDE_DELAY_MS[delay];
+}
+
 export type PlayerChromeConditions = {
   isPlaying: boolean;
   settingsOpen: boolean;

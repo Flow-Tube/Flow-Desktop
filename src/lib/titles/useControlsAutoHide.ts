@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { PLAYER_CHROME_HIDE_DELAY_MS } from "../playerChrome";
+import { useControlsHideDelayRef } from "../player/useControlsHideDelay";
 
 /**
- * Player controls that show on pointer movement and hide after the YouTube player's delay while playing,
+ * Player controls that show on pointer movement and hide after the chosen delay while playing,
  * taking the cursor with them. `pinned` keeps them up (paused, a menu open, scrubbing).
  */
 export function useControlsAutoHide(pinned: boolean) {
@@ -11,6 +11,7 @@ export function useControlsAutoHide(pinned: boolean) {
   const timer = useRef<number | null>(null);
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
+  const delayRef = useControlsHideDelayRef();
 
   const clear = () => {
     if (timer.current !== null) window.clearTimeout(timer.current);
@@ -23,8 +24,8 @@ export function useControlsAutoHide(pinned: boolean) {
     timer.current = window.setTimeout(() => {
       timer.current = null;
       if (!pinnedRef.current) setVisible(false);
-    }, PLAYER_CHROME_HIDE_DELAY_MS);
-  }, []);
+    }, delayRef.current);
+  }, [delayRef]);
 
   const hide = useCallback(() => {
     clear();

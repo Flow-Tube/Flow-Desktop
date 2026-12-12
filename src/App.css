@@ -293,6 +293,16 @@
   background-color: color-mix(in srgb, var(--color-on-surface) 28%, transparent);
 }
 
+:root[data-scrollbars="shown"][data-scrollbar-size="wide"] ::-webkit-scrollbar {
+  width: 12px;
+}
+
+/* The wide thumb keeps a 2 px clear edge, so it reads as a bar rather than filling the gutter. */
+:root[data-scrollbars="shown"][data-scrollbar-size="wide"] ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
 :root[data-scrollbars="shown"] ::-webkit-scrollbar-thumb:hover,
 :root[data-scrollbars="shown"] ::-webkit-scrollbar-thumb:active {
   background-color: color-mix(in srgb, var(--color-on-surface) 48%, transparent);

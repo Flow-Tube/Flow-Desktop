@@ -26,10 +26,8 @@ export function Search(props: SearchProps) {
   const titlesEnabled = useTitlesEnabled();
   if (titlesEnabled && searchParams.get("scope") === "titles") {
     return (
-      <div className="grow overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-400 flex-col gap-6 px-8 pb-20">
-          <TitlesSearchResults key={query} query={query} />
-        </div>
+      <div className="mx-auto flex w-full max-w-400 flex-col gap-6 px-8 pb-20">
+        <TitlesSearchResults key={query} query={query} />
       </div>
     );
   }
@@ -50,34 +48,32 @@ function YoutubeSearch({ onPlay, onAddToQueue, query, tabsEnd }: SearchProps & {
   const layout: SearchLayout = storedLayout === "grid" ? "grid" : "list";
 
   return (
-    <div className="grow overflow-y-auto">
-      <div className="mx-auto w-full max-w-400 px-8">
-        {query.trim() ? (
-          <>
-            <SearchControlBar
-              filterType={search.filterType}
-              onFilterChange={(category) => changeFilters({ ...state, category })}
-              sortBy={search.sortBy}
-              onSortChange={(sortBy) => changeFilters({ ...state, sortBy })}
-              filters={search.filters}
-              onFiltersChange={(filters) => changeFilters({ ...state, filters })}
-              offeredMusicFilters={search.offeredMusicFilters}
-              layout={layout}
-              onLayoutChange={setLayout}
-              tabsEnd={tabsEnd}
-            />
-            <SearchResults
-              search={{ ...search, setFilterType: (category) => changeFilters({ ...state, category }) }}
-              layout={layout}
-              onFiltersChange={(filters) => changeFilters({ ...state, filters })}
-              onPlayVideo={onPlay}
-              onAddToQueue={onAddToQueue}
-            />
-          </>
-        ) : (
-          <SearchHome />
-        )}
-      </div>
+    <div className="mx-auto w-full max-w-400 px-8">
+      {query.trim() ? (
+        <>
+          <SearchControlBar
+            filterType={search.filterType}
+            onFilterChange={(category) => changeFilters({ ...state, category })}
+            sortBy={search.sortBy}
+            onSortChange={(sortBy) => changeFilters({ ...state, sortBy })}
+            filters={search.filters}
+            onFiltersChange={(filters) => changeFilters({ ...state, filters })}
+            offeredMusicFilters={search.offeredMusicFilters}
+            layout={layout}
+            onLayoutChange={setLayout}
+            tabsEnd={tabsEnd}
+          />
+          <SearchResults
+            search={{ ...search, setFilterType: (category) => changeFilters({ ...state, category }) }}
+            layout={layout}
+            onFiltersChange={(filters) => changeFilters({ ...state, filters })}
+            onPlayVideo={onPlay}
+            onAddToQueue={onAddToQueue}
+          />
+        </>
+      ) : (
+        <SearchHome />
+      )}
     </div>
   );
 }

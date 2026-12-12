@@ -13,7 +13,7 @@ LINUX
 - Settings > About names the graphics path in use and why, and the GPUs Flow can draw with. Its Device rows can be copied.
 - NVIDIA: no more freezes and reloads with "Too many open files" on the 580 driver, and no more falling back to drawing without the GPU on WebKitGTK 2.52 and later (#660).
 - Fixed sound running ahead of the picture after the first pause (#660). It came from the equalizer and Volume boost, which on Linux now apply to music only.
-- Smoother on Linux: cards change at once under the pointer, pages switch without a fade, and seeking or changing speed no longer stutters or turns the video black for a moment (#696, #889).
+- Smoother on Linux: cards change at once under the pointer, pages switch without a fade, and seeking or changing speed no longer stutters or turns the video black for a moment (#696, #889). If seeking flickers on your graphics card, Settings > Player > Keep the picture during seeks turns that part off.
 - Your own WebKitGTK renderer variables are now respected.
 - The AppImage registers itself for flow:// links again, so videos sent from the browser extension open in Flow (#770).
 - The RPMs are now signed. On Fedora and other systems that only install signed packages, the update dialog offers the new RPM and a command that trusts Flow's key and installs it, instead of asking for your password twice and failing; later updates install in the app (#942).
@@ -28,10 +28,12 @@ HOME AND RECOMMENDATIONS
 SEARCH
 - Channels and Artists are separate tabs (#842).
 - Long searches work: up to 3,000 characters on YouTube and 5,000 on YouTube Music (#778).
+- The Videos tab uses YouTube's Videos filter, so Shorts and channels no longer show up in it (#951).
 - Suggestions keep up with typing, follow your content language, and keep the rows you had when a request is slow or fails.
 - Pause watch history, Pause search history and Pause search suggestions in Settings > Search and history replace the old switches, and pausing keeps your past searches listed (#784). Clear all on recent searches asks first.
 - Searching in Settings also finds the options on the Extensions page (#825).
 - Going back to a search keeps its tab, filters and the results you had scrolled through (#912).
+- The result tabs stay at the top while you scroll, and switching tabs, sorting or filtering starts from the top of the new results (#952).
 - Search, channels, Explore, Home and the music pages load again by themselves when the connection comes back. The music pages say when you are offline, rate limited or stopped by a bot check.
 
 EXPLORE

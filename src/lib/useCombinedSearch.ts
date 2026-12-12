@@ -19,6 +19,7 @@ import {
   type MusicBucket,
 } from './searchResults';
 import { DEFAULT_SEARCH_FILTER_STATE, MUSIC_ONLY_CATEGORIES, type SearchFilterState } from './searchFilterState';
+import { searchContentType } from './searchFilterOptions';
 import { useMusicEnabled } from './useMusicContent';
 import type { PlaylistSummary, SearchFeature, ShortVideoSummary } from '../types/video';
 import { learnFromSearch } from './api/recommendation';
@@ -329,7 +330,7 @@ export function useCombinedSearch(
             sortBy: sortRef.current,
             uploadDate: adv.uploadDate,
             duration: adv.duration,
-            contentType: category === 'movies' ? 'movie' : null,
+            contentType: searchContentType(category),
             features: isLive ? ['live', ...adv.features] : adv.features,
             exact: exactRef.current,
           });

@@ -67,8 +67,10 @@ fn write(dir: &Path, buttons: WindowButtons) -> std::io::Result<()> {
 }
 
 /// Where the close button sits with the traffic lights over the top bar: 18 points in, and low
-/// enough that the three buttons are centred in the 56-point bar (`h-14` in `Topbar.tsx`).
-pub const TRAFFIC_LIGHTS: (f64, f64) = (18.0, 21.0);
+/// enough that the three buttons are centred in the 56-point bar (`h-14` in `Topbar.tsx`). Tao
+/// grows the title bar to the button height plus `y`, and `AppKit` keeps the buttons 2 points above
+/// its middle, so their centre lands at `y - 2`.
+pub const TRAFFIC_LIGHTS: (f64, f64) = (18.0, 30.0);
 
 /// Gives the main window, and so every window copied from its config, the saved frame.
 pub fn apply_to_config(config: &mut tauri::Config, buttons: WindowButtons) {

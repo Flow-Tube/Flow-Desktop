@@ -7,6 +7,7 @@ import {
   ListVideo,
   AudioLines,
   Film,
+  RotateCcw,
   Type,
 } from "lucide-react";
 
@@ -18,12 +19,24 @@ import { IS_MACOS_RUNTIME } from "../../../lib/platform";
 import { classifyPlayerError } from "../../../lib/playerError";
 import { SETTINGS } from "../../../lib/settings/schema";
 import { useVideoDownloadDialog, type VideoDownloadMode } from "../../../lib/useVideoDownloadDialog";
+import { useThumbnailDownload } from "../../../lib/useThumbnailDownload";
+import type { ThumbnailFormat } from "../../../lib/api/downloads";
 import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
 import type { VideoSummary } from "../../../types/video";
+import { Button } from "../../ui/Button";
 import { PlayerErrorState } from "../../ui/PlayerErrorState";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Select } from "../../ui/Select";
 import { DialogFooter, DialogFrame, DialogHeader, SectionLabel, SkeletonRows } from "./DownloadDialogShell";
+import { ThumbnailRows } from "./ThumbnailRows";
+
+const FORMAT_LABELS: Record<ThumbnailFormat, string> = { jpg: "JPG", webp: "WebP" };
+const CHIP =
+  "h-7 rounded-full px-3 text-xs font-medium transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+const chipTone = (active: boolean) =>
+  active
+    ? "bg-chrome-neutral-100 text-chrome-neutral-950"
+    : "bg-surface-container-high text-chrome-neutral-300 hover:bg-surface-container-highest";
 
 function SavedInFile({ chapters }: { chapters: boolean }) {
   const items = [
@@ -48,6 +61,7 @@ function SavedInFile({ chapters }: { chapters: boolean }) {
 
 export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; onClose: () => void }) {
   const state = useVideoDownloadDialog(video);
+  const thumbnail = useThumbnailDownload(video.id, state.mode === "thumbnail");
   const defaultFolder = useAppSettingsStore(
     (store) => store.values[SETTINGS.DOWNLOAD_LOCATION] || getString("settings_system_default_videos"),
   );
@@ -78,18 +92,25 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
     [state.captions],
   );
 
+  const audioMode = state.mode === "audio";
+  const thumbnailMode = state.mode === "thumbnail";
+  const videoMode = state.mode === "video";
+
   const start = async () => {
-    if (await state.submit()) onClose();
+    if (thumbnailMode ? await thumbnail.save(state.title) : await state.submit()) onClose();
   };
   const changeFolder = async () => {
-    const path = await pickFolder(getString("settings_video_download_folder"));
-    if (path) state.setFolder(path);
+    const path = await pickFolder(getString(thumbnailMode ? "settings_thumbnail_download_folder" : "settings_video_download_folder"));
+    if (path) (thumbnailMode ? thumbnail.setFolder : state.setFolder)(path);
   };
 
-  const audioMode = state.mode === "audio";
-  const extension = audioMode ? "m4a" : state.selected?.container ?? "mp4";
+  const extension = thumbnailMode ? thumbnail.format : audioMode ? "m4a" : state.selected?.container ?? "mp4";
   const failure = state.error && state.rows.length === 0 ? classifyPlayerError(state.error) : null;
-  const vp9OnMac = IS_MACOS_RUNTIME && state.codec === "VP9";
+  const vp9OnMac = IS_MACOS_RUNTIME && videoMode && state.codec === "VP9";
+  const folder = thumbnailMode
+    ? thumbnail.folder ?? (thumbnail.defaultFolder || getString("settings_system_default_pictures"))
+    : state.folder ?? (audioMode ? musicFolder : defaultFolder);
+  const errorMessage = thumbnailMode ? thumbnail.error : failure ? null : state.errorMessage;
 
   return (
     <DialogFrame onClose={onClose}>
@@ -112,9 +133,25 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
             options={[
               { value: "video", label: getString("download_mode_video"), icon: <Film size={15} /> },
               { value: "audio", label: getString("download_mode_audio"), icon: <AudioLines size={15} /> },
+              { value: "thumbnail", label: getString("download_mode_thumbnail"), icon: <ImageIcon size={15} /> },
             ]}
           />
-          {!audioMode ? (
+          {thumbnailMode ? (
+            <div role="radiogroup" aria-label={getString("download_thumbnail_format")} className="flex flex-wrap gap-1.5">
+              {thumbnail.formats.map((format) => (
+                <button
+                  key={format}
+                  type="button"
+                  role="radio"
+                  aria-checked={thumbnail.format === format}
+                  onClick={() => thumbnail.setFormat(format)}
+                  className={`${CHIP} ${chipTone(thumbnail.format === format)}`}
+                >
+                  {FORMAT_LABELS[format]}
+                </button>
+              ))}
+            </div>
+          ) : videoMode ? (
             <div role="radiogroup" aria-label={getString("download_codec")} className="flex flex-wrap gap-1.5">
               {CODEC_CHOICES.filter((choice) => choice === "Auto" || state.availableCodecs.has(choice)).map((choice) => (
                 <button
@@ -123,11 +160,7 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
                   role="radio"
                   aria-checked={state.codec === choice}
                   onClick={() => state.setCodec(choice as CodecChoice)}
-                  className={`h-7 rounded-full px-3 text-xs font-medium transition-colors duration-200 ease-out ${
-                    state.codec === choice
-                      ? "bg-chrome-neutral-100 text-chrome-neutral-950"
-                      : "bg-surface-container-high text-chrome-neutral-300 hover:bg-surface-container-highest"
-                  }`}
+                  className={`${CHIP} ${chipTone(state.codec === choice)}`}
                 >
                   {choice === "Auto" ? getString("download_codec_auto") : choice}
                 </button>
@@ -137,7 +170,28 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
         </div>
         {vp9OnMac ? <p className="text-xs text-chrome-neutral-400">{getString("download_vp9_mac_note")}</p> : null}
 
-        {state.loading ? (
+        {thumbnailMode ? (
+          thumbnail.loading ? (
+            <SkeletonRows />
+          ) : thumbnail.failed ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl surface-panel px-3 py-3 text-sm text-chrome-neutral-400">
+              <span>{getString("download_thumbnail_load_failed")}</span>
+              <Button variant="secondary" size="sm" onClick={thumbnail.retry}>
+                <RotateCcw size={14} />
+                {getString("retry")}
+              </Button>
+            </div>
+          ) : thumbnail.rows.length === 0 ? (
+            <p className="text-sm text-chrome-neutral-400">{getString("download_thumbnail_none")}</p>
+          ) : (
+            <ThumbnailRows
+              rows={thumbnail.rows}
+              selectedKey={thumbnail.selectedKey}
+              onSelect={thumbnail.setSelectedKey}
+              onConfirm={() => void start()}
+            />
+          )
+        ) : state.loading ? (
           <SkeletonRows />
         ) : failure ? (
           <PlayerErrorState error={failure} variant="compact" onRetry={state.retry} />
@@ -217,7 +271,7 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
           </div>
         )}
 
-        {!audioMode && !state.loading && state.rows.length > 0 ? (
+        {videoMode && !state.loading && state.rows.length > 0 ? (
           <div className="grid gap-2.5 sm:grid-cols-2">
             <label className="grid gap-1.5">
               <SectionLabel>{getString("download_audio_label")}</SectionLabel>
@@ -240,22 +294,23 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
           </div>
         ) : null}
 
-        <SavedInFile chapters={!audioMode} />
+        {thumbnailMode ? null : <SavedInFile chapters={videoMode} />}
       </div>
       <DialogFooter
         fileName={state.title}
         extension={extension}
         onRename={state.setTitle}
-        folder={state.folder ?? (audioMode ? musicFolder : defaultFolder)}
+        folder={folder}
         onChangeFolder={() => void changeFolder()}
-        sizeLabel={formatBytes(state.totalSize)}
-        starting={state.starting}
-        disabled={state.loading || (!audioMode && !state.selected)}
+        sizeLabel={formatBytes(thumbnailMode ? thumbnail.selected?.bytes : state.totalSize)}
+        primaryLabel={thumbnailMode ? getString("save") : undefined}
+        starting={thumbnailMode ? thumbnail.saving : state.starting}
+        disabled={thumbnailMode ? thumbnail.loading || !thumbnail.selected : state.loading || (videoMode && !state.selected)}
         onCancel={onClose}
         onSubmit={() => void start()}
       />
-      {state.errorMessage && !failure ? (
-        <p role="alert" className="px-5 pb-3 text-sm text-chrome-red-300">{state.errorMessage}</p>
+      {errorMessage ? (
+        <p role="alert" className="px-5 pb-3 text-sm text-chrome-red-300">{errorMessage}</p>
       ) : null}
     </DialogFrame>
   );

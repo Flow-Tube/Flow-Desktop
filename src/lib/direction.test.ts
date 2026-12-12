@@ -53,6 +53,10 @@ const ALLOWED_IN_FILE: Record<string, { tokens: string[]; reason: string }> = {
     tokens: ["right-3", "sm:right-5", "origin-bottom-right"],
     reason: "opens over the gear in the left-to-right Movies & TV player, like the YouTube player's menu",
   },
+  "components/music/sheet/FullLayer.tsx": {
+    tokens: ["left-0"],
+    reason: "the drag corner around the macOS window buttons, which stay at the left in every language",
+  },
 };
 
 /** `left-1/2 -translate-x-1/2` centres, and a transform beside its rtl: twin already mirrors. */

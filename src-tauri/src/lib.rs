@@ -1184,6 +1184,7 @@ pub fn run() {
             updates_supported,
             set_player_fullscreen,
             window_chrome::set_window_buttons,
+            window_chrome::window_buttons_at_launch,
             commands::window::set_window_background,
             commands::gestures::haptic_tick,
             commands::app_font::save_custom_font,

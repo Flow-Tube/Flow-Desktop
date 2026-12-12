@@ -46,7 +46,7 @@ export default function ExploreCategories({ onPlay, onAddToQueue }: ExploreCateg
   const activeLabel = destinations.find((destination) => destination.id === explore.destination)?.label ?? '';
 
   return (
-    <main className="flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-8">
+    <div className="px-4 py-5 sm:px-6 lg:px-8">
       <div className="mx-auto flex max-w-[1800px] flex-col gap-5">
         <div className="flex flex-col gap-4 border-b border-outline-soft pb-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
@@ -152,6 +152,6 @@ export default function ExploreCategories({ onPlay, onAddToQueue }: ExploreCateg
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }

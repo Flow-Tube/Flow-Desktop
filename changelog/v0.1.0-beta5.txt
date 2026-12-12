@@ -17,6 +17,7 @@ LINUX
 - Your own WebKitGTK renderer variables are now respected.
 - The AppImage registers itself for flow:// links again, so videos sent from the browser extension open in Flow (#770).
 - The RPMs are now signed. On Fedora and other systems that only install signed packages, the update dialog offers the new RPM and a command that trusts Flow's key and installs it, instead of asking for your password twice and failing; later updates install in the app (#942).
+- Flow Beta and Flow Nightly have their own signed dnf repository, so dnf and GNOME Software keep them up to date with the rest of the system (#963). docs/LINUX.md has the command to add it, and Flow's own updater then steps aside.
 
 HOME AND RECOMMENDATIONS
 - Refresh brings new videos and Shorts instead of reusing lists up to 45 minutes old, and videos you just saw move behind the new ones (#785).

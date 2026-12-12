@@ -34,6 +34,29 @@ Until then, the update dialog offers the new `.rpm` with a command that
 imports the key and installs it, to run in the folder you saved it to. After
 that, updates install in the app again.
 
+### Updating with dnf
+
+Flow Beta and Flow Nightly also come from Flow's own dnf repository, so
+`dnf upgrade`, GNOME Software and other dnf tools update them with the rest of
+your system. The repository and every package in it are signed with the key
+above, and dnf checks both. Add the one for your channel:
+
+```sh
+# Fedora 41 and later (dnf 5)
+sudo dnf config-manager addrepo --from-repofile=https://flow-tube.github.io/Flow-Desktop/rpm/flow-desktop-beta.repo
+# Older dnf 4
+sudo dnf config-manager --add-repo https://flow-tube.github.io/Flow-Desktop/rpm/flow-desktop-beta.repo
+```
+
+Use `flow-desktop-nightly.repo` for Flow Nightly. Then install or update with
+`sudo dnf install flow-desktop-beta` (or `flow-desktop-nightly`). Once the
+repository is set up, Flow leaves updates to dnf and its own updater stays
+off. On Fedora Silverblue and other rpm-ostree systems, save the `.repo` file
+to `/etc/yum.repos.d/` and run `rpm-ostree install flow-desktop-beta`.
+
+The Beta repository starts with the first beta after 0.1.0-beta4, the first
+with signed packages. Stable releases get a repository of their own later.
+
 The AppImage brings its own WebKitGTK and codecs, so it plays everything
 without system packages. The `.deb`, `.rpm` and AUR packages use your
 system's WebKitGTK and GStreamer, which get your distribution's security

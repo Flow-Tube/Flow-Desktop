@@ -38,6 +38,7 @@ SEARCH
 
 EXPLORE
 - Music and Gaming show the shelves YouTube shows for your country (#885). Music adds mixes and playlists below the Trending 20 chart, and Gaming adds featured videos, Shorts and top live games around its trending videos. A shelf whose See all is a playlist opens that playlist.
+- The category bar stays at the top while you scroll Explore, and a new category, tab or See all opens at its top (#962).
 
 SUBSCRIPTIONS AND CHANNELS
 - Pin channels to the top from Subscriptions > Manage, the side rail or the Subscribed menu. Pins sync with Flow for Android.

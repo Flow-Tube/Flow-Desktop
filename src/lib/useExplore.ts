@@ -4,6 +4,7 @@ import { useBoolPref, usePreference } from './usePreference';
 import { videosWithShorts } from './useShortsContent';
 import { SETTINGS } from './settings/schema';
 import { normalizeBackendError } from './api/errors';
+import { useScrollPageToTop } from './useScrollContainer';
 import type { StringKey } from './i18n/index';
 import type {
   ExploreDestinationId,
@@ -76,6 +77,9 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
   const [region, setRegion] = usePreference(SETTINGS.TRENDING_REGION, 'US');
   const [showRegionPicker] = useBoolPref(SETTINGS.SHOW_REGION_PICKER_IN_EXPLORE, true);
   const requestRef = useRef(0);
+  // The category bar stays pinned (#962), so a new page would otherwise open wherever the old one
+  // was scrolled to.
+  const scrollPageToTop = useScrollPageToTop();
 
   const key = `${destination}:${tab?.target.params ?? ''}:${region}`;
 
@@ -137,9 +141,15 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
       if (!shelf.more) return;
       setSeeAll({ title: shelf.title, target: shelf.more, videos: shelf.videos, continuation: null, loading: true });
       loadGrid(shelf.more, null);
+      scrollPageToTop();
     },
-    [loadGrid],
+    [loadGrid, scrollPageToTop],
   );
+
+  const closeSeeAll = useCallback(() => {
+    setSeeAll(null);
+    scrollPageToTop();
+  }, [scrollPageToTop]);
 
   const loadMoreSeeAll = useCallback(() => {
     if (seeAll && seeAll.continuation && !seeAll.loading) loadGrid(seeAll.target, seeAll.continuation);
@@ -149,12 +159,14 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
     setDestination(id);
     setTab(null);
     setSeeAll(null);
-  }, []);
+    scrollPageToTop();
+  }, [scrollPageToTop]);
 
   const selectTab = useCallback((next: ExploreTab) => {
     setTab(next.selected ? null : next);
     setSeeAll(null);
-  }, []);
+    scrollPageToTop();
+  }, [scrollPageToTop]);
 
   // A tab and a See all grid were read out of the old country's page, so a new country starts at
   // the destination itself.
@@ -163,8 +175,9 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
       setTab(null);
       setSeeAll(null);
       setRegion(next);
+      scrollPageToTop();
     },
-    [setRegion],
+    [setRegion, scrollPageToTop],
   );
 
   const refresh = useCallback(() => {
@@ -185,7 +198,7 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
     error,
     seeAll,
     openSeeAll,
-    closeSeeAll: () => setSeeAll(null),
+    closeSeeAll,
     loadMoreSeeAll,
     refresh,
   };

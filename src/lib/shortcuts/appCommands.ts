@@ -8,6 +8,7 @@ export type AppShortcut =
   | { kind: "help" }
   | { kind: "settings" }
   | { kind: "side-rail" }
+  | { kind: "window-fullscreen" }
   | { kind: "refresh" }
   | { kind: "go"; path: string }
   | { kind: "interface-zoom"; step: -1 | 0 | 1 };
@@ -37,6 +38,7 @@ export const APP_COMMANDS: readonly AppCommand[] = [
   app("refresh", "keyboard_shortcut_refresh", ["Mod+R", "F5"], () => ({ kind: "refresh" })),
   app("settings", "keyboard_shortcut_settings", ["Mod+,"], () => ({ kind: "settings" })),
   app("side-rail", "keyboard_shortcut_side_rail", ["Mod+B"], () => ({ kind: "side-rail" })),
+  app("window-fullscreen", "keyboard_shortcut_window_fullscreen", ["F11"], () => ({ kind: "window-fullscreen" }), ["Ctrl+Mod+F"]),
   app("help", "keyboard_shortcut_help", ["?"], () => ({ kind: "help" })),
   app("interface-larger", "keyboard_shortcut_interface_larger", ["Mod+=", "Mod+Plus"], () => ({ kind: "interface-zoom", step: 1 })),
   app("interface-smaller", "keyboard_shortcut_interface_smaller", ["Mod+-"], () => ({ kind: "interface-zoom", step: -1 })),

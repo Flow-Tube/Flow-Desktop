@@ -1,8 +1,12 @@
 import { clearSearchHistoryAfterAsking } from '../../lib/clearSearchHistory';
 import { getString, type StringKey } from '../../lib/i18n/index';
 import { recapQueriesCleared } from '../../lib/recap/recapQueue';
+import { CATEGORY_LABEL_KEYS } from '../../lib/searchFilterOptions';
+import { isSearchTabEnabled, SEARCH_TABS } from '../../lib/searchFilterState';
 import { SETTINGS } from '../../lib/settings/schema';
-import { useBoolPref, useNumberPref } from '../../lib/usePreference';
+import { useMusicEnabled } from '../../lib/useMusicContent';
+import { useBoolPref, useNumberPref, usePreference } from '../../lib/usePreference';
+import { useShortsEnabled } from '../../lib/useShortsContent';
 import { useSearchHistoryStore, useTitleSearchHistoryStore } from '../../store/useSearchHistoryStore';
 import { Button } from '../ui/Button';
 import { Select } from '../ui/Select';
@@ -24,6 +28,10 @@ export function SearchHistoryGroup() {
   const [pausedHistory, setPausedHistory] = useBoolPref(SETTINGS.PAUSE_WATCH_HISTORY, false);
   const [saveSearches, setSaveSearches] = useBoolPref(SETTINGS.SEARCH_HISTORY_ENABLED, true);
   const [suggestions, setSuggestions] = useBoolPref(SETTINGS.SEARCH_SUGGESTIONS_ENABLED, true);
+  const [defaultTab, setDefaultTab] = usePreference(SETTINGS.DEFAULT_SEARCH_TAB, 'all');
+  const shortsEnabled = useShortsEnabled();
+  const musicEnabled = useMusicEnabled();
+  const tabs = SEARCH_TABS.filter((tab) => isSearchTabEnabled(tab, shortsEnabled, musicEnabled));
   const [maxSize, setMaxSize] = useNumberPref(SETTINGS.SEARCH_HISTORY_MAX_SIZE, 50);
   const [autoDelete, setAutoDelete] = useBoolPref(SETTINGS.AUTO_DELETE_SEARCH_HISTORY, false);
   const [retention, setRetention] = useNumberPref(SETTINGS.SEARCH_HISTORY_RETENTION_DAYS, 90);
@@ -52,6 +60,13 @@ export function SearchHistoryGroup() {
       </SettingItem>
       <SettingItem title={getString('settings_pause_search_suggestions')} description={getString('settings_pause_search_suggestions_desc')}>
         <ToggleSwitch checked={!suggestions} onChange={(paused) => setSuggestions(!paused)} />
+      </SettingItem>
+      <SettingItem title={getString('settings_default_search_tab')} description={getString('settings_default_search_tab_desc')}>
+        <Select
+          value={tabs.find((tab) => tab === defaultTab) ?? 'all'}
+          onChange={setDefaultTab}
+          options={tabs.map((value) => ({ value, label: getString(CATEGORY_LABEL_KEYS[value]) }))}
+        />
       </SettingItem>
       <SettingItem title={getString('settings_search_history_size')} disabled={!saveSearches}>
         <Select

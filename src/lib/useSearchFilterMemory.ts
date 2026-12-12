@@ -1,23 +1,41 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { DEFAULT_SEARCH_FILTER_STATE, availableWith, filtersInState, sameFilterState, withFilters, type SearchFilterState } from "./searchFilterState";
+import {
+  DEFAULT_SEARCH_FILTER_STATE,
+  SEARCH_TABS,
+  availableWith,
+  filtersInState,
+  sameFilterState,
+  withFilters,
+  type SearchFilterState,
+} from "./searchFilterState";
+import { SETTINGS } from "./settings/schema";
 import { useScrollPageToTop } from "./useScrollContainer";
 import type { UseCombinedSearchReturn } from "./useCombinedSearch";
 import { useShortsEnabled } from "./useShortsContent";
 import { useMusicEnabled } from "./useMusicContent";
+import { getSettingValue } from "../store/useAppSettingsStore";
 import { useSearchHistoryStore } from "../store/useSearchHistoryStore";
 
 export function currentFilterState(search: UseCombinedSearchReturn): SearchFilterState {
   return { category: search.filterType, sortBy: search.sortBy, filters: search.filters };
 }
 
-/** The tab and filters the page opens on: those kept with its history entry, if it has any. */
+/** Keep the current filters when refining a query. Only an explicit tab preference overrides its tab. */
+function newSearchFilters(current = DEFAULT_SEARCH_FILTER_STATE): SearchFilterState {
+  const preferred = getSettingValue(SETTINGS.DEFAULT_SEARCH_TAB);
+  const category = SEARCH_TABS.find((tab) => tab === preferred);
+  if (!category || category === "all" || category === current.category) return current;
+  return { ...current, category };
+}
+
+/** History entries take precedence over the preferred tab, including on the very first request. */
 export function useInitialSearchFilters(): SearchFilterState {
   const location = useLocation();
   const shortsEnabled = useShortsEnabled();
   const musicEnabled = useMusicEnabled();
   const [initial] = useState(() =>
-    availableWith(filtersInState(location.state) ?? DEFAULT_SEARCH_FILTER_STATE, shortsEnabled, musicEnabled),
+    availableWith(filtersInState(location.state) ?? newSearchFilters(), shortsEnabled, musicEnabled),
   );
   return initial;
 }
@@ -41,8 +59,10 @@ export function useSearchFilterMemory(search: UseCombinedSearchReturn, query: st
 
   useEffect(() => {
     const stored = filtersInState(location.state);
-    if (stored) applyFilterState(availableWith(stored, shortsEnabled, musicEnabled));
-    else if (query) rememberFilters(query, latest.current);
+    if (!stored && !query) return;
+    const next = availableWith(stored ?? newSearchFilters(latest.current), shortsEnabled, musicEnabled);
+    if (next !== latest.current) applyFilterState(next);
+    if (!stored) rememberFilters(query, next);
     // Once per navigation: a later change of the switch is handled below.
   }, [location.key]);
 

@@ -2,6 +2,7 @@ import type { StringKey } from "../i18n/index";
 import { IS_LINUX_RUNTIME } from "../platform";
 import { APP_ICON_IDS } from "../appIcons";
 import { MINI_PLAYER_SIZES } from "../miniPlayerSize";
+import { SEARCH_TABS } from "../searchFilterState";
 import { PLAYER_WHEEL_ACTIONS } from "../player/wheelAction";
 import { CONTROLS_SHADES } from "../player/controlsShade";
 import { CONTROLS_HIDE_DELAYS } from "../playerChrome";
@@ -272,6 +273,7 @@ export const SETTINGS = {
   PAUSE_WATCH_HISTORY: "pause_watch_history",
   SEARCH_HISTORY_ENABLED: "search_history_enabled",
   SEARCH_SUGGESTIONS_ENABLED: "search_suggestions_enabled",
+  DEFAULT_SEARCH_TAB: "default_search_tab",
   SEARCH_RESULTS_LAYOUT: "search_results_layout",
   SEARCH_HISTORY_MAX_SIZE: "max_history_size",
   AUTO_DELETE_SEARCH_HISTORY: "auto_delete_history",
@@ -607,6 +609,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.PAUSE_WATCH_HISTORY]: "profile",
   [SETTINGS.SEARCH_HISTORY_ENABLED]: "profile",
   [SETTINGS.SEARCH_SUGGESTIONS_ENABLED]: "profile",
+  [SETTINGS.DEFAULT_SEARCH_TAB]: "profile",
   [SETTINGS.SEARCH_RESULTS_LAYOUT]: "profile",
   [SETTINGS.SEARCH_HISTORY_MAX_SIZE]: "profile",
   [SETTINGS.AUTO_DELETE_SEARCH_HISTORY]: "profile",
@@ -1031,6 +1034,7 @@ export const SETTING_DEFINITIONS = [
   bool(SETTINGS.PAUSE_WATCH_HISTORY, "content", false, "wired"),
   bool(SETTINGS.SEARCH_HISTORY_ENABLED, "content", true, "wired"),
   bool(SETTINGS.SEARCH_SUGGESTIONS_ENABLED, "content", true, "wired"),
+  str(SETTINGS.DEFAULT_SEARCH_TAB, "content", "all", "wired", SEARCH_TABS),
   str(SETTINGS.SEARCH_RESULTS_LAYOUT, "content", "list", "wired", ["list", "grid"]),
   num(SETTINGS.SEARCH_HISTORY_MAX_SIZE, "content", 50, "wired", 1, 500),
   bool(SETTINGS.AUTO_DELETE_SEARCH_HISTORY, "content", false, "wired"),

@@ -67,17 +67,25 @@ export function withFilters(state: unknown, filters: SearchFilterState): Record<
   return { ...rest, searchFilters: filters };
 }
 
+// Shorts second, as YouTube has it, so the tab people reach for most is never far.
+export const YOUTUBE_TABS: SearchCategory[] = ["all", "shorts", "videos", "live", "movies", "playlists", "channels"];
+export const MUSIC_TABS: SearchCategory[] = ["songs", "albums", "artists", "podcasts", "episodes"];
+export const SEARCH_TABS = [...YOUTUBE_TABS, ...MUSIC_TABS];
+
 /** Categories only YouTube Music answers. Playlists also has YouTube's playlists. */
-export const MUSIC_ONLY_CATEGORIES: ReadonlySet<SearchCategory> = new Set(["songs", "albums", "artists", "podcasts", "episodes"]);
+export const MUSIC_ONLY_CATEGORIES: ReadonlySet<SearchCategory> = new Set(MUSIC_TABS);
+
+export function isSearchTabEnabled(category: SearchCategory, shortsEnabled: boolean, musicEnabled: boolean): boolean {
+  if (category === "shorts") return shortsEnabled;
+  return musicEnabled || !MUSIC_ONLY_CATEGORIES.has(category);
+}
 
 /**
  * The stored filters this device can still run: a Shorts search falls back to All once Shorts are
  * hidden, and a music-only one once Show Music is off.
  */
 export function availableWith(state: SearchFilterState, shortsEnabled: boolean, musicEnabled = true): SearchFilterState {
-  const hidden = (!shortsEnabled && state.category === "shorts")
-    || (!musicEnabled && MUSIC_ONLY_CATEGORIES.has(state.category));
-  return hidden ? { ...state, category: "all" } : state;
+  return isSearchTabEnabled(state.category, shortsEnabled, musicEnabled) ? state : { ...state, category: "all" };
 }
 
 /** The tabs YouTube's video search answers, where the upload, length, feature and watched filters apply. */

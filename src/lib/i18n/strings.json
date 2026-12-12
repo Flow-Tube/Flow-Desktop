@@ -1752,6 +1752,8 @@
   "settings_pause_search_history_desc": "Stop saving what you search. Past searches stay until you clear them",
   "settings_pause_search_suggestions": "Pause search suggestions",
   "settings_pause_search_suggestions_desc": "Stop showing suggestions while you type",
+  "settings_default_search_tab": "Default search tab",
+  "settings_default_search_tab_desc": "Choose which tab opens for new YouTube searches. Saved searches keep their filters.",
   "settings_search_history_size": "Max history size",
   "settings_search_history_size_option": "%d searches",
   "settings_auto_delete_search_history": "Auto-delete history",

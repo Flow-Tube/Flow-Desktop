@@ -950,6 +950,8 @@
   "settings_creator": "Entwickler",
   "settings_custom_theme_delete_body": "Dies kann nicht rückgängig gemacht werden.",
   "settings_custom_theme_delete_title": "%1$s löschen?",
+  "settings_default_search_tab": "Standard-Tab für die Suche",
+  "settings_default_search_tab_desc": "Wählen Sie den Tab für neue YouTube-Suchen. Gespeicherte Suchen behalten ihre Filter.",
   "settings_disable_shorts_player": "Shorts-Player deaktivieren",
   "settings_display": "Anzeige",
   "settings_download_codec": "Bevorzugter Codec",

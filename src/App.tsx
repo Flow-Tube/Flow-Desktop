@@ -135,7 +135,7 @@ import { IS_MAIN_WINDOW } from "./lib/appWindow";
 import { SelectionMenu } from "./components/common/SelectionMenu";
 
 import { APP_TITLEBAR_HEIGHT, IS_LINUX_RUNTIME } from "./lib/platform";
-import { showsTitleBar, titleBarHeight, useWindowButtonsPlace } from "./lib/windowButtons";
+import { showsTitleBar, titleBarHeight, useWindowButtonsPlace, useWindowButtonsSync } from "./lib/windowButtons";
 import { useMusicPlayerStore } from "./store/useMusicPlayerStore";
 import { armStartPausedFor } from "./lib/startPaused";
 import type { CSSProperties } from "react";
@@ -191,6 +191,7 @@ function App() {
   useImageProxyBootstrap();
   useTabHistoryMouseButtons();
   useAppShortcuts();
+  useWindowButtonsSync();
   useCardArrowKeys();
   useInterfaceZoom();
   useEffect(installTabPlaybackSync, []);

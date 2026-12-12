@@ -5,6 +5,7 @@ import { useResolvedWindowTitle } from "../../lib/useResolvedWindowTitle";
 import { useWindowControls } from "../../lib/useWindowControls";
 import { WindowResizeEdges } from "../ui/WindowResizeEdges";
 import { WindowButtons } from "./WindowButtons";
+import { drawsOwnFrame, useWindowButtonsPlace } from "../../lib/windowButtons";
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(" ");
@@ -18,6 +19,7 @@ function cx(...classes: Array<string | false | null | undefined>) {
 export function TitleBar({ shown }: { shown: boolean }) {
   const { text, section } = useResolvedWindowTitle();
   const { isMaximized, isFullscreen } = useWindowControls();
+  const ownFrame = drawsOwnFrame(useWindowButtonsPlace());
   useNativeWindowTitle(text || getString('app_name'));
 
   if (IS_MACOS_RUNTIME) return null;
@@ -49,8 +51,9 @@ export function TitleBar({ shown }: { shown: boolean }) {
         </div>
       )}
       {/* A maximized or fullscreen window can't be resized, so its edges would
-          only show a resize cursor over controls that still look clickable (#75). */}
-      {!isMaximized && !isFullscreen && <WindowResizeEdges />}
+          only show a resize cursor over controls that still look clickable (#75).
+          The system's frame brings its own edges. */}
+      {ownFrame && !isMaximized && !isFullscreen && <WindowResizeEdges />}
     </>
   );
 }

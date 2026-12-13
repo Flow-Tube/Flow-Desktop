@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 
-import { fractionOf, frequencyAt, magnitudeDb } from "../../../lib/audio/eq/filterMath";
+import { fractionOf, frequencyAt, responseCurve } from "../../../lib/audio/eq/filterMath";
 import { useElementWidth } from "../../../lib/useElementWidth";
 import { GraphicEq } from "../../../lib/audio/eq/limits";
 import { EqLimits, hasGain, type EqBand } from "../../../lib/audio/eq/models";
@@ -61,10 +61,10 @@ export function EqResponseGraph({
   const yOf = (db: number) => height / 2 - (clamp(db, -rangeDb, rangeDb) / rangeDb) * (height / 2 - 6);
 
   const path = useMemo(() => {
+    const curve = responseCurve(bands, POINTS);
     let d = "";
     for (let i = 0; i <= POINTS; i++) {
-      const f = frequencyAt(i / POINTS);
-      d += `${i === 0 ? "M" : "L"}${((i / POINTS) * width).toFixed(1)},${yOf(magnitudeDb(bands, f)).toFixed(1)}`;
+      d += `${i === 0 ? "M" : "L"}${((i / POINTS) * width).toFixed(1)},${yOf(curve[i]!).toFixed(1)}`;
     }
     return d;
   }, [bands, width, height, rangeDb]);

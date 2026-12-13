@@ -652,6 +652,17 @@ class MusicAudioEngine {
   }
 
   /**
+   * Auto preamp already pulls the signal down to protect headroom, so loudness normalization
+   * only needs to supply whatever extra attenuation remains beyond `eqSpec.preampDb`.
+   */
+  private routedNormalizationFactor(loudnessDb: number | null): number {
+    const norm = this.normalizationFactor(loudnessDb);
+    if (!this.eqSpec.enabled || !this.eqSpec.autoPreamp || this.eqSpec.preampDb >= 0) return norm;
+    const preampGain = Math.pow(10, this.eqSpec.preampDb / 20);
+    return Math.min(1, norm / preampGain);
+  }
+
+  /**
    * Fades the music to silence by the time `remainingSeconds` have passed,
    * from `level` now. With WebAudio the ramp runs on the audio clock, so it
    * keeps going while timers are throttled in a hidden window; without it the
@@ -690,7 +701,7 @@ class MusicAudioEngine {
       if (!slot.el) continue;
       const norm = this.normalizationFactor(slot.loudnessDb);
       if (this.routes(slot)) {
-        slot.normGain?.gain.setTargetAtTime(norm, t, RAMP_TIME_CONSTANT);
+        slot.normGain?.gain.setTargetAtTime(this.routedNormalizationFactor(slot.loudnessDb), t, RAMP_TIME_CONSTANT);
         if (!scheduledFade && slot !== scheduledSolo) slot.fadeGain?.gain.setTargetAtTime(slot.fade, t, RAMP_TIME_CONSTANT);
         slot.el.volume = 1;
         slot.el.muted = false;
@@ -729,6 +740,7 @@ class MusicAudioEngine {
     this.eqEngaged = engaged;
     this.engageWhilePlaying();
     this.chain?.apply(spec);
+    this.applyGain();
   }
 
   private needsGraph(): boolean {

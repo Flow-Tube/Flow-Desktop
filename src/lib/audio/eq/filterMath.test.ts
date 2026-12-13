@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { autoPreampDb, fractionOf, frequencyAt, isBypassed, magnitudeDb, peakDb } from "./filterMath";
+import { autoPreampDb, fractionOf, frequencyAt, isBypassed, magnitudeDb, peakDb, responseCurve } from "./filterMath";
 import { band, type EqBand } from "./models";
 
 const db = (b: EqBand, frequency: number) => magnitudeDb([b], frequency);
@@ -53,6 +53,16 @@ describe("EqFilterMath", () => {
   it("the log axis round trips", () => {
     for (const frequency of [20, 63, 1_000, 12_345, 20_000]) {
       expect(Math.abs(frequencyAt(fractionOf(frequency)) - frequency)).toBeLessThan(0.01);
+    }
+  });
+
+  it("responseCurve matches magnitudeDb at each sampled point", () => {
+    const bands = [band(80, 5, 0.707, "LOW_SHELF"), band(1_000, -3, 1.41, "PEAK")];
+    const points = 16;
+    const sampled = responseCurve(bands, points);
+    expect(sampled).toHaveLength(points + 1);
+    for (let i = 0; i <= points; i++) {
+      expect(sampled[i]).toBeCloseTo(magnitudeDb(bands, frequencyAt(i / points)), 10);
     }
   });
 });

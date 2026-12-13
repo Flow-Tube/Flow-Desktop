@@ -31,7 +31,8 @@ export function crossfadeTick(position: number): void {
   const state = useMusicPlayerStore.getState();
   const settings = crossfadeSettings();
   const speed = musicAudioEngine.getSpeed();
-  const pausesAtEnd = useSleepTimerStore.getState().mode === "endOfSong";
+  const sleep = useSleepTimerStore.getState();
+  const pausesAtEnd = sleep.mode === "endOfSong" || (sleep.mode === "songs" && sleep.remainingSongs === 1);
   const start = crossfadeStart(state, settings, position, speed, pausesAtEnd);
   if (!start) {
     if (tickTimer === null && crossfadeStart(state, settings, position + TICK_SECONDS * speed, speed, pausesAtEnd)) {

@@ -31,9 +31,9 @@ function expire(): void {
 
 /** Seconds until the timer stops playback, or null when that is not known yet. */
 function remainingSeconds(): number | null {
-  const { mode, endsAt } = useSleepTimerStore.getState();
+  const { mode, endsAt, remainingSongs } = useSleepTimerStore.getState();
   if (mode === "timer" && endsAt !== null) return (endsAt - Date.now()) / 1000;
-  if (mode === "endOfSong") {
+  if (mode === "endOfSong" || (mode === "songs" && remainingSongs === 1)) {
     const duration = musicAudioEngine.getDuration() || useMusicPlayerStore.getState().duration;
     if (duration > 0 && useMusicPlayerStore.getState().isPlaying) return duration - musicAudioEngine.getCurrentTime();
   }
@@ -65,12 +65,19 @@ export function tickSleepTimer(): void {
 
 /**
  * Called when a song or video plays to its end. Returns true when "End of song"
- * was waiting for it, so the player stops instead of moving on.
+ * or the final song of a song-count timer was waiting for it, so the player stops instead of moving on.
  */
 export function sleepTimerTakesEnd(): boolean {
-  if (useSleepTimerStore.getState().mode !== "endOfSong") return false;
-  expire();
-  return true;
+  const store = useSleepTimerStore.getState();
+  if (store.mode === "endOfSong") {
+    expire();
+    return true;
+  }
+  if (store.mode === "songs" && store.consumeSong()) {
+    expire();
+    return true;
+  }
+  return false;
 }
 
 /** Runs the shared sleep timer while one is set. */

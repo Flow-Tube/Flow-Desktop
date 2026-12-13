@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Music2 } from "lucide-react";
 
 import { getString } from "../../lib/i18n/index";
-import { SLEEP_TIMER_PRESETS, parseCustomMinutes } from "../../lib/sleepTimer";
+import { SLEEP_TIMER_PRESETS, parseCustomMinutes, parseCustomSongs } from "../../lib/sleepTimer";
 import { useSleepTimerStatus } from "../../lib/useSleepTimerStatus";
 import { prefersQuitOnExpiry, setPrefersQuitOnExpiry, useSleepTimerStore } from "../../store/useSleepTimerStore";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
@@ -34,11 +34,14 @@ export function SleepTimerPanel({ tone, onDone }: SleepTimerPanelProps) {
   const activeQuit = useSleepTimerStore((s) => s.quitOnExpiry);
   const start = useSleepTimerStore((s) => s.start);
   const startEndOfSong = useSleepTimerStore((s) => s.startEndOfSong);
+  const startSongs = useSleepTimerStore((s) => s.startSongs);
   const cancel = useSleepTimerStore((s) => s.cancel);
   const setQuitOnExpiry = useSleepTimerStore((s) => s.setQuitOnExpiry);
   const [quit, setQuit] = useState(() => (status.mode === "off" ? prefersQuitOnExpiry() : activeQuit));
   const [custom, setCustom] = useState("");
   const [customInvalid, setCustomInvalid] = useState(false);
+  const [songsInput, setSongsInput] = useState("");
+  const [songsInvalid, setSongsInvalid] = useState(false);
 
   const choose = (action: () => void) => {
     action();
@@ -52,6 +55,15 @@ export function SleepTimerPanel({ tone, onDone }: SleepTimerPanelProps) {
       return;
     }
     choose(() => start(minutes, quit));
+  };
+
+  const startCustomSongs = () => {
+    const songs = parseCustomSongs(songsInput);
+    if (songs === null) {
+      setSongsInvalid(true);
+      return;
+    }
+    choose(() => startSongs(songs, quit));
   };
 
   const toggleQuit = (next: boolean) => {
@@ -106,6 +118,40 @@ export function SleepTimerPanel({ tone, onDone }: SleepTimerPanelProps) {
         </button>
       </form>
       {customInvalid && <p className="px-3 text-xs text-chrome-red-400">{getString("sleep_timer_custom_invalid")}</p>}
+
+      {tone === "music" && (
+        <div className="border-t border-outline-soft/60 pt-1">
+          <p className={`px-3 pt-1 text-xs font-medium ${MUTED[tone]}`}>{getString("sleep_timer_by_songs")}</p>
+          <form
+            className="flex items-center gap-2 px-3 py-1"
+            onSubmit={(event) => {
+              event.preventDefault();
+              startCustomSongs();
+            }}
+          >
+            <input
+              type="text"
+              inputMode="numeric"
+              value={songsInput}
+              onChange={(event) => {
+                setSongsInput(event.target.value);
+                setSongsInvalid(false);
+              }}
+              placeholder={getString("sleep_timer_songs_placeholder")}
+              aria-label={getString("sleep_timer_songs_placeholder")}
+              aria-invalid={songsInvalid}
+              className="h-9 min-w-0 flex-1 rounded-md border border-chrome-neutral-700 bg-transparent px-2 text-sm text-chrome-neutral-100 outline-none placeholder:text-chrome-neutral-500 focus:border-chrome-neutral-500"
+            />
+            <button
+              type="submit"
+              className="h-9 shrink-0 rounded-full bg-[var(--color-primary)] px-3 text-sm font-medium text-[var(--color-on-primary)]"
+            >
+              {getString("sleep_timer_start")}
+            </button>
+          </form>
+          {songsInvalid && <p className="px-3 text-xs text-chrome-red-400">{getString("sleep_timer_songs_invalid")}</p>}
+        </div>
+      )}
 
       <div className={`${ROW[tone]} cursor-default hover:bg-transparent`}>
         <span>{getString("sleep_timer_quit_on_end")}</span>

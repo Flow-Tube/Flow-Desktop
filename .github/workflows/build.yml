@@ -724,6 +724,16 @@ jobs:
             fi
           done
 
+  # Points the dnf repository at the packages just published.
+  nightly-rpm-repository:
+    name: Nightly (RPM repository)
+    needs: nightly-publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/rpm-repo.yml
+
   # The Flatpak builds offline inside flatpak-builder, so its Cargo and pnpm
   # sources are generated on the host first and handed to the build job.
   flatpak-sources:

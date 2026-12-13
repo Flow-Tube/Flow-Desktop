@@ -146,6 +146,8 @@ import {
 } from "../../lib/mediaBuffering";
 import { resumeHasLanded } from "../../lib/resumePolicy";
 import { useFrameHold } from "../../lib/player/useFrameHold";
+import { useSeekFrameLog } from "../../lib/player/seekFrameLog";
+import { playerWindowFullscreen } from "../../lib/windowFullscreenKey";
 import { canAutoHidePlayerChrome, shouldPinPlayerChrome } from "../../lib/playerChrome";
 import { useControlsHideDelayRef } from "../../lib/player/useControlsHideDelay";
 
@@ -1567,7 +1569,8 @@ export const Player: React.FC<PlayerProps> = ({
   }
 
   const syncNativeFullscreen = useCallback((active: boolean) => {
-    return windowFullscreenControllerRef.current?.sync(active) ?? Promise.resolve(false);
+    // A window the user made fullscreen with F11 stays fullscreen when the video leaves it (#931).
+    return windowFullscreenControllerRef.current?.sync(playerWindowFullscreen(active)) ?? Promise.resolve(false);
   }, []);
 
   useEffect(() => {
@@ -2327,6 +2330,8 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
   }, [clearMediaBuffering, frameHold, mediaIdentity, resumeTime]);
+
+  useSeekFrameLog(videoRef, logPlayerEventRef, mediaIdentity);
 
   // A resume is followed until it lands, so a report shows where the start position got lost (#935).
   useEffect(() => {

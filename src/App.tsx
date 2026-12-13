@@ -134,8 +134,10 @@ import { usePlayOnEvents } from "./lib/live/usePlayOnEvents";
 import { IS_MAIN_WINDOW } from "./lib/appWindow";
 import { SelectionMenu } from "./components/common/SelectionMenu";
 
-import { APP_TITLEBAR_HEIGHT, IS_LINUX_RUNTIME } from "./lib/platform";
-import { showsTitleBar, titleBarHeight, useWindowButtonsPlace } from "./lib/windowButtons";
+import { APP_TITLEBAR_HEIGHT, IS_LINUX_RUNTIME, IS_MACOS_RUNTIME } from "./lib/platform";
+import { showsTitleBar, titleBarHeight, useLaidOutWindowButtonsPlace, useWindowButtonsSync } from "./lib/windowButtons";
+import { useWindowFullscreenTracking } from "./lib/windowFullscreenKey";
+import { useWindowFullscreenStore } from "./store/useWindowFullscreenStore";
 import { useMusicPlayerStore } from "./store/useMusicPlayerStore";
 import { armStartPausedFor } from "./lib/startPaused";
 import type { CSSProperties } from "react";
@@ -160,15 +162,19 @@ if (typeof document !== "undefined") {
 /**
  * Whether the title bar shows on this screen, with its height published where the layers that
  * sit below it read it: the layout div and `<html>` (the music sheet reads the latter, #693).
+ * A window made fullscreen with F11 keeps its bar out of the layout and slides it in at the top.
  */
-function useTitleBar(screenHasTopBar: boolean) {
-  const shown = showsTitleBar(useWindowButtonsPlace(), screenHasTopBar);
+function useTitleBar(screenHasTopBar: boolean, musicPlayerOpen: boolean) {
+  // On macOS the full music player fills the window and makes room for the traffic lights itself.
+  const wanted = showsTitleBar(useLaidOutWindowButtonsPlace(), screenHasTopBar || (IS_MACOS_RUNTIME && musicPlayerOpen));
+  const appFullscreen = useWindowFullscreenStore((state) => state.appFullscreen);
+  const shown = wanted && !appFullscreen;
   const height = titleBarHeight(shown);
   useEffect(() => {
     document.documentElement.style.setProperty("--app-titlebar-height", `${height}px`);
   }, [height]);
   const style = useMemo(() => ({ "--app-titlebar-height": `${height}px` }) as CSSProperties, [height]);
-  return { shown, style };
+  return { shown, revealable: wanted && appFullscreen, style };
 }
 
 function App() {
@@ -191,6 +197,8 @@ function App() {
   useImageProxyBootstrap();
   useTabHistoryMouseButtons();
   useAppShortcuts();
+  useWindowButtonsSync();
+  useWindowFullscreenTracking();
   useCardArrowKeys();
   useInterfaceZoom();
   useEffect(installTabPlaybackSync, []);
@@ -268,13 +276,14 @@ function App() {
 
   const titleBar = useTitleBar(
     !loadingOnboarding && tabsRestored && location.pathname !== "/onboarding" && !musicPlayerOpen,
+    musicPlayerOpen,
   );
 
   if (loadingOnboarding || !tabsRestored) {
     return (
       <div style={titleBar.style} className="relative flex h-screen flex-col overflow-hidden bg-background text-chrome-zinc-100 font-sans">
         <ThemeController />
-        <TitleBar shown={titleBar.shown} />
+        <TitleBar shown={titleBar.shown} revealable={titleBar.revealable} />
         <div className="flex flex-1 items-center justify-center">
           {arrivedFrom ? (
             <ProfileSwitchPanel profile={arrivedFrom} />
@@ -294,7 +303,7 @@ function App() {
       <TitlePlayerHost />
       <TitleDownloadsHost />
       <MediaSourcesUpdater />
-      <TitleBar shown={titleBar.shown} />
+      <TitleBar shown={titleBar.shown} revealable={titleBar.revealable} />
       <div data-app-content className="relative min-h-0 flex-1">
       <Routes>
         <Route path="/onboarding" element={<Suspense fallback={null}><Onboarding /></Suspense>} />

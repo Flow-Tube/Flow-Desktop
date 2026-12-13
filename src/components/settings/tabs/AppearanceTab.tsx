@@ -24,6 +24,7 @@ import { useTheme } from "../../../lib/useTheme";
 import { useThemeTransfer } from "../../../lib/useThemeTransfer";
 import { IS_LINUX_RUNTIME, IS_MACOS_RUNTIME } from "../../../lib/platform";
 import { useWindowButtonsPlace } from "../../../lib/windowButtons";
+import { relaunchFlow } from "../../../lib/api/process";
 import { INTERFACE_ZOOMS, readInterfaceZoom, setInterfaceZoom } from "../../../lib/interfaceZoom";
 import { setSettingValue, useAppSettingsStore } from "../../../store/useAppSettingsStore";
 import { AppIconSection } from "../AppIconSection";
@@ -49,11 +50,20 @@ export function AppearanceTab() {
   const [appFont, setAppFont] = usePreference(SETTINGS.APP_FONT, "inter");
   const interfaceZoom = useAppSettingsStore((state) => readInterfaceZoom(state.values[SETTINGS.INTERFACE_ZOOM]));
   const windowButtons = useWindowButtonsPlace();
+  // macOS places the traffic lights when a window is built, so the change waits for a restart.
+  const changeMacWindowButtons = async (value: string) => {
+    if (!(await setSettingValue(SETTINGS.WINDOW_BUTTONS, value))) return;
+    useUiStore.getState().showToast({
+      message: getString("settings_window_buttons_restart"),
+      actions: [{ label: getString("settings_restart_now"), onSelect: () => void relaunchFlow() }],
+    });
+  };
   const [customFontName] = usePreference(SETTINGS.APP_FONT_CUSTOM_NAME, "");
   const fontInputRef = useRef<HTMLInputElement>(null);
   const themeOptions = [...BUILTIN_THEMES, ...customThemes].map((theme) => ({ value: theme.id, label: theme.name }));
   const [expressiveSliders, setExpressiveSliders] = useBoolPref(SETTINGS.EXPRESSIVE_SLIDERS_ENABLED, true);
   const [showScrollbars, setShowScrollbars] = useBoolPref(SETTINGS.SHOW_SCROLLBARS, false);
+  const [scrollbarSize, setScrollbarSize] = usePreference(SETTINGS.SCROLLBAR_SIZE, "thin");
   const [highlightNew, setHighlightNew] = useBoolPref(SETTINGS.HIGHLIGHT_NEW_SETTINGS, false);
   const [highlightDays, setHighlightDays] = usePreference(SETTINGS.HIGHLIGHT_NEW_SETTINGS_DAYS, "7");
   const { exportThemes, importThemes } = useThemeTransfer();
@@ -177,6 +187,18 @@ export function AppearanceTab() {
               options={INTERFACE_ZOOMS.map((zoom) => ({ value: String(zoom), label: `${Math.round(zoom * 100)}%` }))}
             />
           </SettingItem>
+          {IS_MACOS_RUNTIME && (
+            <SettingItem title={getString("settings_window_buttons")} description={getString("settings_window_buttons_desc_macos")}>
+              <Select
+                value={windowButtons}
+                onChange={(value) => void changeMacWindowButtons(value)}
+                options={[
+                  { value: "titlebar", label: getString("settings_window_buttons_titlebar") },
+                  { value: "topbar", label: getString("settings_window_buttons_topbar") },
+                ]}
+              />
+            </SettingItem>
+          )}
           {!IS_MACOS_RUNTIME && (
             <SettingItem title={getString("settings_window_buttons")} description={getString("settings_window_buttons_desc")}>
               <Select
@@ -186,6 +208,7 @@ export function AppearanceTab() {
                   { value: "titlebar", label: getString("settings_window_buttons_titlebar") },
                   { value: "topbar", label: getString("settings_window_buttons_topbar") },
                   { value: "none", label: getString("settings_window_buttons_none") },
+                  { value: "system", label: getString("settings_window_buttons_system") },
                 ]}
               />
             </SettingItem>
@@ -215,6 +238,18 @@ export function AppearanceTab() {
           <SettingItem title={getString("settings_show_scrollbars")} description={getString("settings_show_scrollbars_desc")}>
             <ToggleSwitch checked={showScrollbars} onChange={setShowScrollbars} />
           </SettingItem>
+          {showScrollbars && (
+            <SettingItem title={getString("settings_scrollbar_size")} description={getString("settings_scrollbar_size_desc")}>
+              <Select
+                value={scrollbarSize}
+                onChange={setScrollbarSize}
+                options={[
+                  { value: "thin", label: getString("settings_scrollbar_size_thin") },
+                  { value: "wide", label: getString("settings_scrollbar_size_wide") },
+                ]}
+              />
+            </SettingItem>
+          )}
           <SettingItem title={getString("settings_highlight_new")} description={getString("settings_highlight_new_desc")}>
             <ToggleSwitch checked={highlightNew} onChange={setHighlightNew} />
           </SettingItem>

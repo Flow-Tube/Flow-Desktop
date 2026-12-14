@@ -34,6 +34,7 @@ const { engine, resolveMusicStream, prefetchMusicStream, getLocalStream, getLoca
     pause: vi.fn(),
     stop: vi.fn(),
     getErrorCode: vi.fn((): number | null => 4),
+    getErrorMessage: vi.fn((): string | null => null),
     wantsAac: vi.fn(() => false),
     setVolume: vi.fn(),
     setMuted: vi.fn(),
@@ -50,6 +51,7 @@ vi.mock("../lib/musicStreamResolution", () => ({
   resolveMusicStream,
   prefetchMusicStream,
   invalidateMusicStream: vi.fn(),
+  lastMusicStreamSource: vi.fn(() => null),
   isResolveTimeout: () => false,
 }));
 vi.mock("../lib/musicPreload", () => ({ preloadTrack: vi.fn() }));

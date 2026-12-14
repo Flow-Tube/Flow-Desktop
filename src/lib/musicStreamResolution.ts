@@ -33,12 +33,33 @@ export interface MusicStreamOptions {
   preferAac?: boolean;
 }
 
+/** Where a link came from, for the log when the element refuses it. */
+export type MusicStreamSource = Pick<MusicStreamInfo, "usedClient" | "itag" | "mimeType">;
+
 type CacheKey = string;
 type CacheEntry = { info: MusicStreamInfo; resolvedAt: number };
 
 const cache = new Map<CacheKey, CacheEntry>();
 /** Backend walks still running, which may outlive the wait that started them. */
 const walks = new Map<CacheKey, Promise<MusicStreamInfo>>();
+/** The last link handed out per song. Kept through an invalidate, which runs before the error is logged. */
+const handedOut = new Map<string, MusicStreamSource>();
+
+function noteHandedOut(info: MusicStreamInfo): MusicStreamInfo {
+  handedOut.delete(info.videoId);
+  handedOut.set(info.videoId, { usedClient: info.usedClient, itag: info.itag, mimeType: info.mimeType });
+  while (handedOut.size > MAX_CACHED_TRACKS) {
+    const oldest = handedOut.keys().next().value;
+    if (oldest === undefined) break;
+    handedOut.delete(oldest);
+  }
+  return info;
+}
+
+/** The client and format of the last link handed out for `videoId`, preloads included. */
+export function lastMusicStreamSource(videoId: string): MusicStreamSource | null {
+  return handedOut.get(videoId) ?? null;
+}
 
 const keyFor = (videoId: string, quality: MusicAudioQuality, options?: MusicStreamOptions): CacheKey =>
   `${videoId}::${quality}${options?.preferAac ? "::aac" : ""}`;
@@ -109,8 +130,8 @@ export function resolveMusicStream(
   options?: MusicStreamOptions,
 ): Promise<MusicStreamInfo> {
   const cached = readCache(keyFor(videoId, quality, options));
-  if (cached) return Promise.resolve(cached);
-  return request(videoId, quality, options);
+  if (cached) return Promise.resolve(noteHandedOut(cached));
+  return request(videoId, quality, options).then(noteHandedOut);
 }
 
 /**

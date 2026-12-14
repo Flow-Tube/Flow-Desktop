@@ -21,7 +21,7 @@ use crate::models::music_pages::{
     AlbumPage, MoodGenrePage, MusicHomePage, MusicPlaylistPage, MusicSearchResponse,
     MusicSearchSuggestions, QueuePage, RelatedPage, RelatedShelfType, SearchSummaryPage,
 };
-use crate::models::music_stream::{MusicAudioQuality, MusicStreamInfo};
+use crate::models::music_stream::{MusicAudioQuality, MusicCodec, MusicStreamInfo};
 
 const PAGE_MAX_AGE_SECONDS: i64 = 7 * 24 * 60 * 60;
 const ALBUM_MAX_AGE_SECONDS: i64 = 30 * 24 * 60 * 60;
@@ -469,10 +469,10 @@ impl MusicService {
         &self,
         video_id: &str,
         audio_quality: MusicAudioQuality,
-        prefer_aac: bool,
+        codec: MusicCodec,
     ) -> AppResult<MusicStreamInfo> {
         self.client
-            .resolve_music_stream(video_id, audio_quality, prefer_aac)
+            .resolve_music_stream(video_id, audio_quality, codec)
             .await
     }
 }

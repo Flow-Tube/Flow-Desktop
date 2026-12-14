@@ -11,6 +11,7 @@ use crate::api::innertube::download::{
     DownloadContainer, DownloadableFormat, container_from_mime, pair_downloadable_formats_with,
     video_codec_name,
 };
+use crate::models::music_stream::MusicCodec;
 use crate::models::video::{CaptionTrack, StreamInfo};
 use crate::services::music_service::MusicService;
 use crate::services::youtube_service::YoutubeService;
@@ -151,7 +152,15 @@ async fn resolve_music(
         .inner()
         .clone();
     let info = service
-        .resolve_stream(video_id, selection.quality, selection.prefer_aac)
+        .resolve_stream(
+            video_id,
+            selection.quality,
+            if selection.prefer_aac {
+                MusicCodec::Aac
+            } else {
+                MusicCodec::Any
+            },
+        )
         .await
         .map_err(|error| error.to_string())?;
     Ok(Resolved::Single(StreamSource {

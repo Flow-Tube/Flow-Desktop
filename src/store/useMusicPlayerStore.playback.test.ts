@@ -17,7 +17,7 @@ const song = (id: string): SongItem => ({
 });
 
 const calls: string[] = [];
-const { engine, resolveMusicStream, getMusicWatchQueue } = vi.hoisted(() => ({
+const { engine, resolveMusicStream, getMusicWatchQueue, lastMusicStreamSource } = vi.hoisted(() => ({
   engine: {
     activatePreloaded: vi.fn(() => false),
     clearPreload: vi.fn(() => null),
@@ -43,6 +43,7 @@ const { engine, resolveMusicStream, getMusicWatchQueue } = vi.hoisted(() => ({
     setMuted: vi.fn(),
   },
   resolveMusicStream: vi.fn(),
+  lastMusicStreamSource: vi.fn<(videoId: string) => { usedClient: string; itag: number; mimeType: string } | null>(() => null),
   getMusicWatchQueue: vi.fn(),
 }));
 
@@ -51,7 +52,7 @@ vi.mock("../lib/musicStreamResolution", () => ({
   resolveMusicStream,
   prefetchMusicStream: vi.fn(),
   invalidateMusicStream: vi.fn(),
-  lastMusicStreamSource: vi.fn(() => null),
+  lastMusicStreamSource,
   isResolveTimeout: (error: { timedOut?: boolean }) => error?.timedOut === true,
 }));
 vi.mock("../lib/musicPreload", () => ({ preloadTrack: vi.fn() }));
@@ -254,12 +255,22 @@ describe("recovering from a playback error", () => {
     await store().playTrack(song("odd-codec"));
     await fail(MEDIA_ERR_DECODE);
     await vi.waitFor(() =>
-      expect(resolveMusicStream).toHaveBeenLastCalledWith("odd-codec", expect.anything(), { preferAac: true }),
+      expect(resolveMusicStream).toHaveBeenLastCalledWith("odd-codec", expect.anything(), { codec: "aac" }),
     );
     await vi.waitFor(() => expect(store().loadingStreamId).toBeNull());
 
     await fail(MEDIA_ERR_DECODE);
     expect(store().streamErrorKind).toBe("mediaDecode");
+  });
+
+  it("asks for Opus when the AAC link is the one that could not be decoded", async () => {
+    lastMusicStreamSource.mockReturnValue({ usedClient: "VISIONOS", itag: 140, mimeType: 'audio/mp4; codecs="mp4a.40.2"' });
+    await store().playTrack(song("aac-refused"));
+    await fail(MEDIA_ERR_DECODE);
+    await vi.waitFor(() =>
+      expect(resolveMusicStream).toHaveBeenLastCalledWith("aac-refused", expect.anything(), { codec: "opus" }),
+    );
+    lastMusicStreamSource.mockReturnValue(null);
   });
 
   it("keeps a paused song paused while it recovers", async () => {

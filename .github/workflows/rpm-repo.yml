@@ -1,12 +1,11 @@
 name: RPM repository
 
 # Rebuilds the dnf repository on GitHub Pages from the newest beta's and the
-# nightly's RPMs, so `dnf upgrade` picks them up (#963). The nightly calls it
+# nightly's RPMs, so `dnf upgrade` picks them up (#963). The nightly starts it
 # once it has published; the daily run catches a new beta, and it can be run
 # by hand. Every run is on main, where the signing and Pages environments
 # allow it.
 on:
-  workflow_call:
   workflow_dispatch:
   schedule:
     - cron: "41 5 * * *"

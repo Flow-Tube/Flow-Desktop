@@ -16,6 +16,7 @@ export interface SleepTimerStatus {
 export function useSleepTimerStatus(): SleepTimerStatus {
   const mode = useSleepTimerStore((s) => s.mode);
   const endsAt = useSleepTimerStore((s) => s.endsAt);
+  const remainingSongs = useSleepTimerStore((s) => s.remainingSongs);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -31,6 +32,15 @@ export function useSleepTimerStatus(): SleepTimerStatus {
   }
   if (mode === "endOfSong") {
     return { mode, label: getString("sleep_timer_end_of_song"), detail: getString("sleep_timer_stops_at_end") };
+  }
+  if (mode === "songs" && remainingSongs !== null) {
+    return remainingSongs === 1
+      ? { mode, label: getString("sleep_timer_songs_one"), detail: getString("sleep_timer_stops_after_songs_one") }
+      : {
+          mode,
+          label: getString("sleep_timer_songs_count", remainingSongs),
+          detail: getString("sleep_timer_stops_after_songs", remainingSongs),
+        };
   }
   return { mode, label: getString("sleep_timer_off"), detail: null };
 }

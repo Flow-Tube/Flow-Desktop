@@ -1,6 +1,8 @@
 import { act, createElement, useRef, type CSSProperties } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { useAppSettingsStore } from "../store/useAppSettingsStore";
+import { SETTINGS } from "./settings/schema";
 import { useGridStyle, useResolvedGridColumns } from "./useGridColumns";
 
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -65,4 +67,12 @@ function gridStyle(options?: Parameters<typeof useGridStyle>[0]): Record<string,
 it("keeps video cards at least 15rem wide, so a narrower window drops to three per row", () => {
   expect(gridStyle()).toMatchObject({ "--flow-grid-columns": "4", "--flow-grid-card-min": "15rem" });
   expect(gridStyle({ density: "dense" })).toMatchObject({ "--flow-grid-columns": "6", "--flow-grid-card-min": "8rem" });
+});
+
+it("tells the card placeholder how many title lines to expect", () => {
+  expect(gridStyle()["--flow-grid-title-lines"]).toBe("2");
+  useAppSettingsStore.setState((state) => ({ values: { ...state.values, [SETTINGS.VIDEO_TITLE_MAX_LINES]: "0" } }));
+  expect(gridStyle()["--flow-grid-title-lines"]).toBe("3");
+  useAppSettingsStore.setState((state) => ({ values: { ...state.values, [SETTINGS.VIDEO_TITLE_MAX_LINES]: "1" } }));
+  expect(gridStyle()["--flow-grid-title-lines"]).toBe("1");
 });

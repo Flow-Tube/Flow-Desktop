@@ -12,6 +12,8 @@ export const GRID_COLUMNS_DEFAULT = Number(getSettingDefinition(SETTINGS.GRID_CO
  */
 const DENSE_COLUMN_OFFSET = 2;
 
+const UNLIMITED_TITLE_LINES_GUESS = 3;
+
 export type GridDensity = 'video' | 'dense';
 
 /**
@@ -36,6 +38,7 @@ interface GridStyleOptions {
  */
 export function useGridStyle({ density = 'video', gapRem = 1 }: GridStyleOptions = {}): CSSProperties {
   const [columns] = useNumberPref(SETTINGS.GRID_COLUMNS, GRID_COLUMNS_DEFAULT);
+  const [titleLines] = useNumberPref(SETTINGS.VIDEO_TITLE_MAX_LINES);
 
   return useMemo(() => {
     const target = density === 'dense' ? columns + DENSE_COLUMN_OFFSET : columns;
@@ -43,8 +46,10 @@ export function useGridStyle({ density = 'video', gapRem = 1 }: GridStyleOptions
       '--flow-grid-columns': String(target),
       '--flow-grid-card-min': `${CARD_MIN_REM[density]}rem`,
       '--flow-grid-gap': `${gapRem}rem`,
+      // Sizes `.flow-grid-card`'s placeholder; an unlimited title is guessed at the longest clamp.
+      '--flow-grid-title-lines': String(titleLines > 0 ? titleLines : UNLIMITED_TITLE_LINES_GUESS),
     } as CSSProperties;
-  }, [columns, density, gapRem]);
+  }, [columns, density, gapRem, titleLines]);
 }
 
 /**

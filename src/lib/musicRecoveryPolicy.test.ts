@@ -70,4 +70,14 @@ describe("RecoveryLedger", () => {
     ledger.forgive("a");
     expect(ledger.decide("a", "link", 1)).toBe("retry");
   });
+
+  it("tries the first format again when the user retries after AAC failed too", () => {
+    const ledger = new RecoveryLedger();
+    ledger.decide("a", "decode", 0);
+    expect(ledger.decide("a", "decode", 1)).toBe("giveUp");
+    ledger.forgive("a");
+    expect(ledger.prefersAac("a")).toBe(false);
+    expect(ledger.decide("a", "decode", 2)).toBe("retry");
+    expect(ledger.prefersAac("a")).toBe(true);
+  });
 });

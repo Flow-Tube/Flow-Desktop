@@ -107,6 +107,10 @@ pub fn b64_key(value: &str) -> Result<[u8; KEY_SIZE]> {
 }
 
 fn is_safe_store_url(raw: &str) -> bool {
+    // In-process test mailbox sentinel used by `tests/sync2_pairing.rs`.
+    if raw == "memory" {
+        return true;
+    }
     let Ok(url) = reqwest::Url::parse(raw) else {
         return false;
     };
@@ -191,7 +195,11 @@ mod tests {
             let offer = new_offer(Some(StoreLocation::server(bad)), "PC", None);
             assert!(read_code(&offer.qr).is_err(), "expected {bad} to fail");
         }
-        for good in ["https://sync.example.com", "http://127.0.0.1:8080"] {
+        for good in [
+            "https://sync.example.com",
+            "http://127.0.0.1:8080",
+            "memory",
+        ] {
             let offer = new_offer(Some(StoreLocation::server(good)), "PC", None);
             assert!(read_code(&offer.qr).is_ok(), "expected {good} to succeed");
         }

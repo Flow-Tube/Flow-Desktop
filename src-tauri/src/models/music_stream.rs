@@ -54,6 +54,28 @@ impl FromStr for MusicAudioQuality {
     }
 }
 
+/// The codec a music lookup asks for where a client offers both: the player's retry after the
+/// media element could not decode the other one, and AAC for the equalizer and crossfade.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MusicCodec {
+    #[default]
+    Any,
+    Aac,
+    Opus,
+}
+
+impl MusicCodec {
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::Aac => "aac",
+            Self::Opus => "opus",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MusicStreamInfo {

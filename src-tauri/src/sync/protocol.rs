@@ -857,6 +857,7 @@ where
         })?;
 
         let mut acc: Vec<u8> = Vec::new();
+        let max_bytes = usize::try_from(entry.bytes.min(codec::MAX_DECOMPRESSED)).unwrap_or(usize::MAX);
         loop {
             if header.collection.as_deref() != Some(name.as_str()) {
                 return Err(SyncError::Protocol(format!(
@@ -864,7 +865,13 @@ where
                     header.collection
                 )));
             }
-            if !acc.is_empty() && !body.is_empty() {
+            let sep = usize::from(!acc.is_empty() && !body.is_empty());
+            if acc.len().saturating_add(sep).saturating_add(body.len()) > max_bytes {
+                return Err(SyncError::Protocol(format!(
+                    "received more bytes for {name} than advertised ({max_bytes})"
+                )));
+            }
+            if sep == 1 {
                 acc.push(b'\n');
             }
             acc.extend_from_slice(&body);

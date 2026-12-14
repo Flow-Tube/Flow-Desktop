@@ -372,6 +372,17 @@ fn is_aac(format: &Value) -> bool {
     })
 }
 
+/// Opus gets the same 10 kbps head start as in `audio_score`. Ranked by bitrate alone, a song
+/// whose Opus copy averages a few kbps below its AAC copy played as AAC, which `WebKitGTK` in
+/// the Flatpak and the AppImage refused for a reporter (#972) while Opus played.
+fn high_rank(candidate: &AudioCandidate) -> (i64, i64) {
+    let bitrate = i64::try_from(candidate.bitrate).unwrap_or(i64::MAX);
+    (
+        bitrate.saturating_add(codec_bonus(&candidate.format)),
+        candidate.score,
+    )
+}
+
 /// Choose a directly-playable audio-only format. Returns `(format, url)`.
 fn pick_audio_format(
     streaming: &Value,
@@ -432,11 +443,11 @@ fn pick_audio_format(
         MusicAudioQuality::High => candidates
             .iter()
             .filter(|candidate| candidate.is_original)
-            .max_by_key(|candidate| (candidate.bitrate, candidate.score))
+            .max_by_key(|candidate| high_rank(candidate))
             .or_else(|| {
                 candidates
                     .iter()
-                    .max_by_key(|candidate| (candidate.bitrate, candidate.score))
+                    .max_by_key(|candidate| high_rank(candidate))
             }),
         MusicAudioQuality::Medium => pick_targeted_quality(&candidates, 128_000, 160_000),
         MusicAudioQuality::Low => pick_targeted_quality(&candidates, 64_000, 96_000),
@@ -587,6 +598,31 @@ mod tests {
             let (opus, _) = pick_audio_format(&streaming, quality, MusicCodec::Opus).unwrap();
             assert_eq!(opus["itag"], 251);
         }
+    }
+
+    #[test]
+    fn high_quality_takes_opus_over_aac_a_few_kbps_ahead() {
+        // zkngq4iXPC4 from #972: AAC averages 4 kbps more than Opus.
+        let streaming = json!({
+            "adaptiveFormats": [
+                { "itag": 139, "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"", "averageBitrate": 48_838,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=139" },
+                { "itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "averageBitrate": 129_544,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=140" },
+                { "itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "averageBitrate": 125_258,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=251" },
+            ],
+        });
+        let (picked, _) =
+            pick_audio_format(&streaming, MusicAudioQuality::High, MusicCodec::Any).unwrap();
+        assert_eq!(picked["itag"], 251);
+
+        // A clearly higher AAC copy still wins.
+        let mut premium = streaming.clone();
+        premium["adaptiveFormats"][1]["averageBitrate"] = json!(256_000);
+        let (picked, _) =
+            pick_audio_format(&premium, MusicAudioQuality::High, MusicCodec::Any).unwrap();
+        assert_eq!(picked["itag"], 140);
     }
 
     #[test]

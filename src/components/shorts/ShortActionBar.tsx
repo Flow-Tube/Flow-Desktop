@@ -194,7 +194,7 @@ export function ShortActionBar({
 
   const dontRecommendChannel = () => {
     setMenuOpen(false);
-    if (!short.channelId) return;
+    if (!resolvedChannelId) return;
     void feedback.blockChannel(video);
     onRequestAdvance?.();
   };
@@ -290,7 +290,7 @@ export function ShortActionBar({
               <MenuItem icon={Download} onClick={downloadShort}>{getString("shorts_menu_download")}</MenuItem>
               <MenuItem icon={ThumbsUp} onClick={moreLikeThis}>{getString("shorts_menu_more_like_this")}</MenuItem>
               <MenuItem icon={Ban} danger onClick={notInterested}>{getString("shorts_menu_not_interested")}</MenuItem>
-              {short.channelId && (
+              {resolvedChannelId && (
                 <MenuItem icon={EyeOff} danger onClick={dontRecommendChannel}>
                   {getString("shorts_menu_dont_recommend_channel")}
                 </MenuItem>

@@ -19,7 +19,7 @@ describe("music stream resolution", () => {
     getMusicStream.mockResolvedValueOnce({ videoId: "src", audioUrl: "http://a", usedClient: "VISIONOS", itag: 251, mimeType: "audio/webm" });
     await resolveMusicStream("src", "Auto");
     getMusicStream.mockResolvedValueOnce({ videoId: "src", audioUrl: "http://b", usedClient: "ANDROID_VR", itag: 140, mimeType: "audio/mp4" });
-    await resolveMusicStream("src", "Auto", { preferAac: true });
+    await resolveMusicStream("src", "Auto", { codec: "aac" });
     invalidateMusicStream("src");
     expect(lastMusicStreamSource("src")).toEqual({ usedClient: "ANDROID_VR", itag: 140, mimeType: "audio/mp4" });
     expect(lastMusicStreamSource("other")).toBeNull();
@@ -64,10 +64,10 @@ describe("music stream resolution", () => {
   it("looks AAC up separately from the default format", async () => {
     getMusicStream.mockResolvedValueOnce(info("http://opus")).mockResolvedValueOnce(info("http://aac"));
     await resolveMusicStream("both", "Auto");
-    await expect(resolveMusicStream("both", "Auto", { preferAac: true })).resolves.toMatchObject({
+    await expect(resolveMusicStream("both", "Auto", { codec: "aac" })).resolves.toMatchObject({
       audioUrl: "http://aac",
     });
-    expect(getMusicStream).toHaveBeenLastCalledWith("both", "Auto", true);
+    expect(getMusicStream).toHaveBeenLastCalledWith("both", "Auto", "aac");
   });
 
   it("serves a recent link from cache", async () => {

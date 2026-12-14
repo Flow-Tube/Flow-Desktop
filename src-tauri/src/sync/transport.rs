@@ -383,7 +383,9 @@ mod tests {
         });
 
         // A stray non-WebSocket TCP connection fails upgrade; accept_until keeps listening.
-        let mut stray = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+        let mut stray = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
         stray.write_all(b"NOT HTTP\r\n\r\n").await.unwrap();
         drop(stray);
 

@@ -857,7 +857,8 @@ where
         })?;
 
         let mut acc: Vec<u8> = Vec::new();
-        let max_bytes = usize::try_from(entry.bytes.min(codec::MAX_DECOMPRESSED)).unwrap_or(usize::MAX);
+        let max_bytes =
+            usize::try_from(entry.bytes.min(codec::MAX_DECOMPRESSED)).unwrap_or(usize::MAX);
         loop {
             if header.collection.as_deref() != Some(name.as_str()) {
                 return Err(SyncError::Protocol(format!(

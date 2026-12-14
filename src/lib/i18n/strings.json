@@ -3046,7 +3046,7 @@
   "watch_go_back": "Go Back",
   "watch_back_home": "Back to Home",
   "deep_flow_mode_title": "Deep Flow Mode",
-  "deep_flow_mode_subtitle": "Pause learning and browse without shaping your taste profile.",
+  "deep_flow_mode_subtitle": "Learning is on. Turn this on to browse without shaping your taste profile.",
   "deep_flow_learning_paused": "Learning paused",
   "deep_flow_expire_duration_title": "Auto-disable after",
   "deep_flow_expire_duration_subtitle": "Learning resumes automatically after %s.",

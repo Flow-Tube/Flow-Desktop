@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { useMusicActionsStore } from "../../store/useMusicActionsStore";
+import { useUiStore } from "../../store/useUiStore";
 import type { SongItem } from "../../types/music";
 import type { MusicMenuAction } from "./MusicCardMenu";
 import { useTrackBlockActions } from "./useTrackBlockActions";
@@ -37,7 +39,17 @@ function actionsFor(song: SongItem | null): MusicMenuAction[] {
   return actions;
 }
 
+const notInterested = vi.fn();
+const blockArtist = vi.fn();
+
 describe("useTrackBlockActions", () => {
+  beforeEach(() => {
+    notInterested.mockReset().mockResolvedValue(undefined);
+    blockArtist.mockReset().mockResolvedValue(undefined);
+    useMusicActionsStore.setState({ notInterested, blockArtist });
+    useUiStore.setState({ toast: null });
+  });
+
   it("offers Don't recommend without the artist's name", () => {
     const actions = actionsFor(track([{ name: "A Very Long Artist Name Indeed", id: "UCartist" }]));
     expect(actions.map((action) => action.label)).toEqual(["Not interested", "Don't recommend this artist"]);
@@ -49,5 +61,19 @@ describe("useTrackBlockActions", () => {
 
   it("has nothing for no track", () => {
     expect(actionsFor(null)).toEqual([]);
+  });
+
+  it("names the blocked artist in the toast as written", async () => {
+    const [, block] = actionsFor(track([{ name: "Cash $& Co", id: "UCcash" }]));
+    await block!.onSelect();
+    expect(blockArtist).toHaveBeenCalledWith({ id: "UCcash", name: "Cash $& Co" });
+    expect(useUiStore.getState().toast).toMatchObject({ variant: "success", message: "Won't recommend Cash $& Co anymore" });
+  });
+
+  it("reports a failure instead of confirming it", async () => {
+    notInterested.mockRejectedValue(new Error("db"));
+    const [hide] = actionsFor(track([{ name: "Artist", id: null }]));
+    await hide!.onSelect();
+    expect(useUiStore.getState().toast).toMatchObject({ variant: "error", message: "Couldn't save that. Try again." });
   });
 });

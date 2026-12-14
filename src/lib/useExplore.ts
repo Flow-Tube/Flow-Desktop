@@ -20,7 +20,8 @@ export function exploreDestinationFrom(value: string | null): ExploreDestination
   return EXPLORE_DESTINATIONS.find((destination) => destination.id === value)?.id;
 }
 
-export const EXPLORE_DESTINATIONS: { id: ExploreDestinationId; labelKey: StringKey }[] = [
+/** `regional`: YouTube offers the page only in some countries and sends it back empty elsewhere (#968). */
+export const EXPLORE_DESTINATIONS: { id: ExploreDestinationId; labelKey: StringKey; regional?: boolean }[] = [
   { id: 'live', labelKey: 'explore_category_live' },
   { id: 'gaming', labelKey: 'explore_category_gaming' },
   { id: 'music', labelKey: 'explore_category_music' },
@@ -28,7 +29,16 @@ export const EXPLORE_DESTINATIONS: { id: ExploreDestinationId; labelKey: StringK
   { id: 'sports', labelKey: 'explore_category_sports' },
   { id: 'learning', labelKey: 'explore_category_learning' },
   { id: 'fashion', labelKey: 'explore_category_fashion' },
+  { id: 'podcasts', labelKey: 'explore_category_podcasts', regional: true },
+  { id: 'shopping', labelKey: 'explore_category_shopping', regional: true },
 ];
+
+/** What an empty page says: a regional page that came back empty is not offered here, so retrying won't help. */
+export function exploreEmptyKey(destination: ExploreDestinationId): StringKey {
+  return EXPLORE_DESTINATIONS.find((entry) => entry.id === destination)?.regional
+    ? 'explore_unavailable_here'
+    : 'explore_empty_category';
+}
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -87,7 +97,7 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
     const cached = pageCache.get(key);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
       setPage(cached.page);
-      setError(cached.page.shelves.length === 0 ? 'explore_empty_category' : null);
+      setError(cached.page.shelves.length === 0 ? exploreEmptyKey(destination) : null);
       setLoading(false);
       return;
     }
@@ -99,7 +109,7 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
         if (request !== requestRef.current) return;
         pageCache.set(key, { page: next, at: Date.now() });
         setPage(next);
-        setError(next.shelves.length === 0 ? 'explore_empty_category' : null);
+        setError(next.shelves.length === 0 ? exploreEmptyKey(destination) : null);
       })
       .catch((err) => {
         if (request !== requestRef.current) return;

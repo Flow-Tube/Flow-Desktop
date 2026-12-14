@@ -694,7 +694,16 @@ export interface CommentsResponse {
 }
 
 /** Explore's destinations, as Flow for Android lists them. */
-export type ExploreDestinationId = "live" | "gaming" | "music" | "news" | "sports" | "learning" | "fashion";
+export type ExploreDestinationId =
+  | "live"
+  | "gaming"
+  | "music"
+  | "news"
+  | "sports"
+  | "learning"
+  | "fashion"
+  | "podcasts"
+  | "shopping";
 
 /** A page to browse: a destination, one of its tabs, or a shelf's full grid. */
 export interface ExploreTarget {

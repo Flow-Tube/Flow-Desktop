@@ -512,7 +512,9 @@ pub async fn create_on_lan(app: &AppHandle) -> Result<String> {
     start_membership(&mut local).await?;
     let link = &local.running_profile;
     let words = create_lan_group(&local.pool, &local.device, &local.meta, link).await?;
-    started(&local, words).await
+    let words = started(&local, words).await?;
+    super::lan_runtime::wake();
+    Ok(words)
 }
 
 /// Restores the group from its recovery words, on a Flow server or, with `login`, in a `WebDAV`

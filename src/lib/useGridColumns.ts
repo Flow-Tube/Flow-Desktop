@@ -1,9 +1,10 @@
 import { useLayoutEffect, useMemo, useState, type CSSProperties, type RefObject } from 'react';
 import { SETTINGS } from './settings/schema';
+import { getSettingDefinition } from './settings/values';
 import { useNumberPref } from './usePreference';
 
 export const GRID_COLUMN_OPTIONS = [2, 3, 4, 5, 6, 7, 8] as const;
-export const GRID_COLUMNS_DEFAULT = 4;
+export const GRID_COLUMNS_DEFAULT = Number(getSettingDefinition(SETTINGS.GRID_COLUMNS).defaultValue);
 
 /**
  * Square/portrait cards (shorts, albums, artists, channels) carry no meta column,

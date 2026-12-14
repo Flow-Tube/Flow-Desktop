@@ -6,7 +6,7 @@ import { useBoolPref, usePreference, useNumberPref } from '../../../lib/usePrefe
 import { getString } from '../../../lib/i18n/index';
 import { SETTINGS } from '../../../lib/settings/schema';
 import { isSettingDisabledUntilWired } from '../../../lib/settings/values';
-import { GRID_COLUMN_OPTIONS, GRID_COLUMNS_DEFAULT } from '../../../lib/useGridColumns';
+import { GRID_COLUMN_OPTIONS } from '../../../lib/useGridColumns';
 import { useHideWatched } from '../../../lib/useWatchedFilter';
 import { BlockedKeywordsPanel } from '../BlockedKeywordsPanel';
 import { LibrarySectionsGroup } from '../LibrarySectionsGroup';
@@ -16,10 +16,10 @@ import { startPageChoices, startPagePath, START_PAGES } from '../../../lib/start
 import { HOVER_PREVIEW_MODES, HOVER_PREVIEW_MODE_LABELS, useHoverPreviewMode } from '../../../lib/hoverPreviewMode';
 
 export function ContentTab() {
-  const [titleMaxLines, setTitleMaxLines] = useNumberPref(SETTINGS.VIDEO_TITLE_MAX_LINES, 1);
+  const [titleMaxLines, setTitleMaxLines] = useNumberPref(SETTINGS.VIDEO_TITLE_MAX_LINES);
   const hoverPreviewMode = useHoverPreviewMode();
   const [, setHoverPreviewMode] = usePreference(SETTINGS.VIDEO_HOVER_PREVIEW_MODE);
-  const [gridColumns, setGridColumns] = useNumberPref(SETTINGS.GRID_COLUMNS, GRID_COLUMNS_DEFAULT);
+  const [gridColumns, setGridColumns] = useNumberPref(SETTINGS.GRID_COLUMNS);
   const [homeFeed, setHomeFeed] = useBoolPref(SETTINGS.HOME_FEED_ENABLED, true);
   const [appLogo, setAppLogo] = useBoolPref(SETTINGS.SHOW_APP_LOGO_ICON, true);
   const [topbarProfile, setTopbarProfile] = useBoolPref(SETTINGS.SHOW_PROFILE_IN_TOP_BAR, true);

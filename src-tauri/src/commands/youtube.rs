@@ -313,7 +313,7 @@ pub async fn search_videos(
             search_query(&request.query, MAX_SEARCH_CHARS).map_err(ErrorResponse::from)?;
     }
 
-    let mut response = youtube_service
+    let response = youtube_service
         .search_videos(request)
         .await
         .map_err(ErrorResponse::from)?;
@@ -332,10 +332,6 @@ pub async fn search_videos(
     let _ =
         crate::db::known_shorts::remember(&pool, &shorts, chrono::Utc::now().timestamp_millis())
             .await;
-    if !crate::db::settings::is_enabled(&pool, "shorts_content_enabled").await {
-        response.shorts.clear();
-        response.items.retain(|video| !video.is_short);
-    }
     Ok(response)
 }
 
@@ -344,18 +340,13 @@ pub async fn search_videos(
 pub async fn get_video_details(
     video_id: String,
     youtube_service: State<'_, YoutubeService>,
-    pool: State<'_, sqlx::SqlitePool>,
 ) -> Result<VideoDetails, ErrorResponse> {
     validate_video_id(&video_id).map_err(ErrorResponse::from)?;
 
-    let mut details = youtube_service
+    youtube_service
         .get_video_details(&video_id)
         .await
-        .map_err(ErrorResponse::from)?;
-    if !crate::db::settings::is_enabled(&pool, "music_content_enabled").await {
-        details.description_extras.music.clear();
-    }
-    Ok(details)
+        .map_err(ErrorResponse::from)
 }
 
 #[tauri::command]
@@ -1472,15 +1463,6 @@ pub async fn scan_subscription_collaborations(
     )
 }
 
-async fn filter_hidden_shorts(
-    pool: &sqlx::SqlitePool,
-    videos: &mut Vec<crate::models::video::VideoSummary>,
-) {
-    if !crate::db::settings::is_enabled(pool, "shorts_content_enabled").await {
-        videos.retain(|video| !video.is_short);
-    }
-}
-
 #[tauri::command]
 pub async fn get_subscription_rss_feed(
     channel_ids: Vec<String>,
@@ -1493,7 +1475,7 @@ pub async fn get_subscription_rss_feed(
     let mut uploads =
         subscription_feed::fetch_channels(&youtube_service, &unique_channel_ids).await;
     subscription_feed::sort_and_dedupe(&mut uploads.videos);
-    let mut videos = subscription_feed::finish_feed(
+    let videos = subscription_feed::finish_feed(
         &youtube_service,
         &pool,
         uploads.videos,
@@ -1501,7 +1483,6 @@ pub async fn get_subscription_rss_feed(
         limit,
     )
     .await;
-    filter_hidden_shorts(&pool, &mut videos).await;
     let total = unique_channel_ids.len();
     Ok(SubscriptionRssFeed {
         videos,
@@ -1536,10 +1517,8 @@ pub async fn stream_subscription_rss_feed(
         uploads.unclassified.extend(found.unclassified);
         processed = (processed + batch.len()).min(total);
         subscription_feed::sort_and_dedupe(&mut uploads.videos);
-        let mut videos = subscription_feed::partial_feed(&uploads.videos, limit);
-        filter_hidden_shorts(&pool, &mut videos).await;
         let _ = on_event.send(SubscriptionRssFeed {
-            videos,
+            videos: subscription_feed::partial_feed(&uploads.videos, limit),
             channels: uploads.channels.clone(),
             failed_channel_ids: uploads.failed_channel_ids.clone(),
             processed,
@@ -1547,7 +1526,7 @@ pub async fn stream_subscription_rss_feed(
         });
     }
 
-    let mut videos = subscription_feed::finish_feed(
+    let videos = subscription_feed::finish_feed(
         &youtube_service,
         &pool,
         uploads.videos,
@@ -1555,7 +1534,6 @@ pub async fn stream_subscription_rss_feed(
         limit,
     )
     .await;
-    filter_hidden_shorts(&pool, &mut videos).await;
     let _ = on_event.send(SubscriptionRssFeed {
         videos,
         channels: uploads.channels,

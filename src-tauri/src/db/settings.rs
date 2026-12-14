@@ -45,11 +45,6 @@ pub async fn get_setting(pool: &SqlitePool, key: &str) -> AppResult<Option<Strin
     }
 }
 
-/// Returns `true` unless the setting is explicitly stored as `"false"`.
-pub async fn is_enabled(pool: &SqlitePool, key: &str) -> bool {
-    !matches!(get_setting(pool, key).await, Ok(Some(ref value)) if value == "false")
-}
-
 #[allow(dead_code)]
 pub async fn clear_settings(pool: &SqlitePool) -> AppResult<()> {
     sqlx::query("DELETE FROM settings")

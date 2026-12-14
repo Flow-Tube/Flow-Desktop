@@ -20,11 +20,7 @@ pub async fn get_watch_history(
     offset: i64,
     pool: State<'_, SqlitePool>,
 ) -> Result<Vec<WatchHistoryRecord>, ErrorResponse> {
-    let (include_shorts, include_music) = tokio::join!(
-        crate::db::settings::is_enabled(&pool, "shorts_content_enabled"),
-        crate::db::settings::is_enabled(&pool, "music_content_enabled"),
-    );
-    watch_history::get_filtered_watch_history(&pool, limit, offset, include_shorts, include_music)
+    watch_history::get_watch_history(&pool, limit, offset)
         .await
         .map_err(ErrorResponse::from)
 }

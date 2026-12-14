@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeFilters, filterSummary } from './searchFilterOptions';
+import { activeFilters, filterSummary, searchContentType } from './searchFilterOptions';
 import { DEFAULT_ADVANCED_FILTERS } from './searchFilterState';
 
 describe('activeFilters', () => {
@@ -22,5 +22,16 @@ describe('filterSummary', () => {
     const state = { category: 'videos' as const, sortBy: 'views' as const, filters: { ...DEFAULT_ADVANCED_FILTERS, uploadDate: 'week' as const } };
     expect(filterSummary(state).replace(/[\u2068\u2069]/g, '')).toBe('Videos · View count · This week');
     expect(filterSummary({ category: 'all', sortBy: 'relevance', filters: DEFAULT_ADVANCED_FILTERS })).toBe('');
+  });
+});
+
+describe('searchContentType', () => {
+  it('asks for videos on Videos and Live, movies on Movies, and no type elsewhere', () => {
+    expect(searchContentType('videos')).toBe('video');
+    expect(searchContentType('live')).toBe('video');
+    expect(searchContentType('movies')).toBe('movie');
+    expect(searchContentType('all')).toBeNull();
+    expect(searchContentType('shorts')).toBeNull();
+    expect(searchContentType('channels')).toBeNull();
   });
 });

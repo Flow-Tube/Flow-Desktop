@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isTimeBuffered,
   SOURCE_SWITCH_TIMEOUT_MS,
   hasMediaPlaybackProgressed,
   hasSourceSwitchTimedOut,
@@ -66,5 +67,20 @@ describe("hasSourceSwitchTimedOut", () => {
   it("keeps waiting on a source that has answered", () => {
     expect(hasSourceSwitchTimedOut(0, SOURCE_SWITCH_TIMEOUT_MS * 2, 1)).toBe(false);
     expect(hasSourceSwitchTimedOut(0, SOURCE_SWITCH_TIMEOUT_MS * 2, 4)).toBe(false);
+  });
+});
+
+describe("isTimeBuffered", () => {
+  const ranges = (...spans: [number, number][]) => ({
+    length: spans.length,
+    start: (index: number) => spans[index]![0],
+    end: (index: number) => spans[index]![1],
+  });
+
+  it("finds a time inside any buffered range, edges included", () => {
+    expect(isTimeBuffered(ranges([0, 20], [40, 60]), 45)).toBe(true);
+    expect(isTimeBuffered(ranges([0, 20], [40, 60]), 20)).toBe(true);
+    expect(isTimeBuffered(ranges([0, 20], [40, 60]), 30)).toBe(false);
+    expect(isTimeBuffered(ranges(), 0)).toBe(false);
   });
 });

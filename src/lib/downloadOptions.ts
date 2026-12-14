@@ -52,19 +52,14 @@ export function defaultRow(rows: DownloadableFormat[], preferredHeight: number):
   return rows.find((row) => (displayHeight(row) ?? 0) <= preferredHeight) ?? rows[rows.length - 1] ?? null;
 }
 
-export function resolutionBadge(height: number | null): string | null {
-  if (!height) return null;
-  if (height >= 2160) return "4K";
-  if (height >= 1440) return "2K";
-  if (height >= 1080) return "HD";
-  return null;
-}
-
 export function formatBytes(bytes: number | null | undefined): string | null {
   if (!bytes || bytes <= 0) return null;
   if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
   if (bytes >= 100 * 1024 ** 2) return `${Math.round(bytes / 1024 ** 2)} MB`;
-  return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  // Thumbnails are a few kilobytes, which "0.1 MB" would hide.
+  if (bytes >= 10 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
 }
 
 /** A constant-bitrate audio estimate: kbps × seconds. */

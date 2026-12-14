@@ -1,0 +1,154 @@
+name: RPM repository
+
+# Rebuilds the dnf repository on GitHub Pages from the newest beta's and the
+# nightly's RPMs, so `dnf upgrade` picks them up (#963). The nightly starts it
+# once it has published; the daily run catches a new beta, and it can be run
+# by hand. Every run is on main, where the signing and Pages environments
+# allow it.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 5 * * *"
+
+permissions: {}
+
+jobs:
+  metadata:
+    name: Build the repository metadata
+    if: github.ref == 'refs/heads/main' && github.repository == 'Flow-Tube/Flow-Desktop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: nightly-signing
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out the repository files
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            scripts/rpm-repo.sh
+            packaging/rpm/
+
+      - name: Install the RPM tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends rpm createrepo-c
+
+      - name: Download the newest beta's and the nightly's RPMs
+        id: packages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          beta_tag="$(gh api "repos/${GH_REPO}/releases?per_page=30" \
+            --jq '[.[] | select((.draft | not) and (.tag_name | test("-beta")))][0].tag_name // ""')"
+          if [[ -n "$beta_tag" ]]; then
+            gh release download "$beta_tag" --pattern '*.rpm' --dir packages/beta
+          fi
+          gh release download nightly --pattern '*.rpm' --dir packages/nightly
+          echo "beta_tag=${beta_tag}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and sign the metadata
+        env:
+          GH_REPO: ${{ github.repository }}
+          BETA_TAG: ${{ steps.packages.outputs.beta_tag }}
+          RPM_GPG_PRIVATE_KEY: ${{ secrets.RPM_GPG_PRIVATE_KEY }}
+          RPM_GPG_PASSPHRASE: ${{ secrets.RPM_GPG_PASSPHRASE }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          downloads="https://github.com/${GH_REPO}/releases/download"
+          # Releases from before RPM signing (#942) can't be served: dnf would
+          # trust the metadata and then refuse the package.
+          beta=(packages/beta/*.rpm)
+          if [[ ${#beta[@]} -eq 0 ]]; then
+            echo "::notice::No beta release has RPMs; the beta repository is left out."
+          elif rpm -qp --qf '%{RSAHEADER:pgpsig}\n' "${beta[@]}" | grep -q '(none)'; then
+            echo "::notice::${BETA_TAG}'s RPMs are not signed; the beta repository starts with the next beta."
+          else
+            bash scripts/rpm-repo.sh packages/beta site beta "${downloads}/${BETA_TAG}"
+          fi
+          bash scripts/rpm-repo.sh packages/nightly site nightly "${downloads}/nightly"
+          touch site/.nojekyll
+
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  # Installs nothing: reads the metadata through the published .repo files,
+  # with their signature checks, and downloads each package from the release.
+  check:
+    name: Check the repositories with dnf
+    needs: metadata
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    container:
+      image: fedora:43
+    permissions: {}
+
+    steps:
+      - name: Download the site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: github-pages
+          path: pages
+
+      - name: Read each channel through dnf
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          site="$PWD/site"
+          mkdir -p "$site" repos
+          tar -xf pages/artifact.tar -C "$site"
+          repo_files=("$site"/rpm/flow-desktop-*.repo)
+          if [[ ${#repo_files[@]} -eq 0 ]]; then
+            echo "the site has no .repo files" >&2
+            exit 1
+          fi
+          rpmkeys --import "$site/rpm/flow-rpm.asc"
+          for repo_file in "${repo_files[@]}"; do
+            id="$(basename "$repo_file" .repo)"
+            # The published file, pointed at this run's copy of the site.
+            sed -e "s|https://flow-tube.github.io/Flow-Desktop|file://${site}|" "$repo_file" > "repos/${id}.repo"
+            names="$(dnf -y -q --setopt=reposdir="$PWD/repos" --repo="$id" repoquery --qf '%{name}\n' | sort -u)"
+            if [[ -z "$names" ]]; then
+              echo "$id lists no packages" >&2
+              exit 1
+            fi
+            for name in $names; do
+              dnf -y -q --setopt=reposdir="$PWD/repos" --repo="$id" download --destdir "downloads/$id" "$name"
+            done
+            for package in "downloads/$id"/*.rpm; do
+              rpmkeys --checksig "$package"
+            done
+            echo "$id: ${names//$'\n'/ }"
+          done
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
+    # Pages keeps one site, built whole by each run, so deploys queue up.
+    concurrency:
+      group: rpm-repository-pages
+      cancel-in-progress: false
+
+    steps:
+      - name: Deploy the site
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

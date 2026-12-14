@@ -1163,6 +1163,8 @@
   "settings_show_shorts_content_desc": "Peida Shorts kõikjal. Salvestatud Shorts ja ajalugu säilitatakse.",
   "settings_speed_per_channel": "Pidage meeles kiirust kanali kohta",
   "settings_speed_per_channel_desc": "Iga kanal algab teie viimati valitud kiirusega",
+  "settings_start_paused": "Videote käivitamine on peatatud",
+  "settings_start_paused_desc": "Avage video ilma seda esitamata, kuni vajutate nuppu Esita",
   "settings_subs_checked_count": "Kontrollitud videote arv",
   "settings_subs_checked_count_desc": "Näidake, mitut videot värskendamisel kontrolliti",
   "settings_subs_collaborations": "Koostööd",

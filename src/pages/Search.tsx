@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import type { VideoSummary } from "../types/video";
 import { useCombinedSearch } from "../lib/useCombinedSearch";
-import { currentFilterState, useSearchFilterMemory } from "../lib/useSearchFilterMemory";
+import { currentFilterState, useInitialSearchFilters, useSearchFilterMemory } from "../lib/useSearchFilterMemory";
 import { SearchControlBar } from "../components/search/SearchControlBar";
 import { SearchResults } from "../components/search/SearchResults";
 import { SearchHome } from "../components/search/SearchHome";
@@ -26,10 +26,8 @@ export function Search(props: SearchProps) {
   const titlesEnabled = useTitlesEnabled();
   if (titlesEnabled && searchParams.get("scope") === "titles") {
     return (
-      <div className="grow overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-400 flex-col gap-6 px-8 pb-20">
-          <TitlesSearchResults key={query} query={query} />
-        </div>
+      <div className="mx-auto flex w-full max-w-400 flex-col gap-6 px-8 pb-20">
+        <TitlesSearchResults key={query} query={query} />
       </div>
     );
   }
@@ -42,41 +40,40 @@ export function Search(props: SearchProps) {
 function YoutubeSearch({ onPlay, onAddToQueue, query, tabsEnd }: SearchProps & { query: string; tabsEnd: ReactNode }) {
 
   const location = useLocation();
-  const search = useCombinedSearch({ query, learn: searchTeaches(location.search) });
+  const initialState = useInitialSearchFilters();
+  const search = useCombinedSearch({ query, initialState, learn: searchTeaches(location.search) });
   const changeFilters = useSearchFilterMemory(search, query);
   const state = currentFilterState(search);
   const [storedLayout, setLayout] = usePreference(SETTINGS.SEARCH_RESULTS_LAYOUT);
   const layout: SearchLayout = storedLayout === "grid" ? "grid" : "list";
 
   return (
-    <div className="grow overflow-y-auto">
-      <div className="mx-auto w-full max-w-400 px-8">
-        {query.trim() ? (
-          <>
-            <SearchControlBar
-              filterType={search.filterType}
-              onFilterChange={(category) => changeFilters({ ...state, category })}
-              sortBy={search.sortBy}
-              onSortChange={(sortBy) => changeFilters({ ...state, sortBy })}
-              filters={search.filters}
-              onFiltersChange={(filters) => changeFilters({ ...state, filters })}
-              offeredMusicFilters={search.offeredMusicFilters}
-              layout={layout}
-              onLayoutChange={setLayout}
-              tabsEnd={tabsEnd}
-            />
-            <SearchResults
-              search={{ ...search, setFilterType: (category) => changeFilters({ ...state, category }) }}
-              layout={layout}
-              onFiltersChange={(filters) => changeFilters({ ...state, filters })}
-              onPlayVideo={onPlay}
-              onAddToQueue={onAddToQueue}
-            />
-          </>
-        ) : (
-          <SearchHome />
-        )}
-      </div>
+    <div className="mx-auto w-full max-w-400 px-8">
+      {query.trim() ? (
+        <>
+          <SearchControlBar
+            filterType={search.filterType}
+            onFilterChange={(category) => changeFilters({ ...state, category })}
+            sortBy={search.sortBy}
+            onSortChange={(sortBy) => changeFilters({ ...state, sortBy })}
+            filters={search.filters}
+            onFiltersChange={(filters) => changeFilters({ ...state, filters })}
+            offeredMusicFilters={search.offeredMusicFilters}
+            layout={layout}
+            onLayoutChange={setLayout}
+            tabsEnd={tabsEnd}
+          />
+          <SearchResults
+            search={{ ...search, setFilterType: (category) => changeFilters({ ...state, category }) }}
+            layout={layout}
+            onFiltersChange={(filters) => changeFilters({ ...state, filters })}
+            onPlayVideo={onPlay}
+            onAddToQueue={onAddToQueue}
+          />
+        </>
+      ) : (
+        <SearchHome />
+      )}
     </div>
   );
 }

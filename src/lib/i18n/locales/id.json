@@ -986,6 +986,8 @@
   "settings_show_shorts_content_desc": "Sembunyikan Shorts di semua tempat. Shorts tersimpan dan riwayat tetap disimpan.",
   "settings_speed_per_channel": "Ingat kecepatan per channel",
   "settings_speed_per_channel_desc": "Setiap channel dimulai dengan kecepatan terakhir yang Anda pilih",
+  "settings_start_paused": "Buka video dalam keadaan dijeda",
+  "settings_start_paused_desc": "Buka video tanpa memutarnya hingga Anda menekan tombol putar",
   "settings_subs_checked_count": "Jumlah video yang diperiksa",
   "settings_subs_checked_count_desc": "Tampilkan jumlah video yang diperiksa saat memuat ulang",
   "settings_subscriptions_count": "Langganan",

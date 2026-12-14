@@ -110,6 +110,10 @@ pub fn open_app_window_with<R: Runtime>(
         .ok_or_else(|| internal("The main window has no config to copy".into()))?;
     config.label.clone_from(&label);
     config.maximized = false;
+    // The frame chosen in Settings since launch, which the main window's config doesn't know.
+    config.decorations = app
+        .try_state::<crate::window_chrome::WindowChrome>()
+        .map_or(config.decorations, |chrome| chrome.current().system_frame());
 
     let mut builder = WebviewWindowBuilder::from_config(app, &config)
         .map_err(|error| internal(format!("Failed to prepare a new window: {error}")))?;

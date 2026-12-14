@@ -7,19 +7,43 @@ export function keyBelongsToTarget(target: EventTarget | null, key: string): boo
   // A slider uses the arrows itself; a button uses Space.
   if (target.getAttribute("role") === "slider" && key.startsWith("Arrow")) return true;
   if ((tag === "BUTTON" || target.getAttribute("role") === "button") && (key === " " || key === "Enter")) {
-    return focusedFromKeyboard(target);
+    return keyboardFocused.has(target);
   }
   return false;
 }
 
-/**
- * A button clicked with the mouse keeps focus in Chromium, and Space would press it again, so
- * Space there still plays or pauses as before. A button reached with Tab keeps its own keys.
+/*
+ * A button clicked with the mouse keeps focus in Chromium and WebKitGTK, and Space would press it
+ * again, so Space there still plays or pauses. Only a button reached from the keyboard keeps its
+ * keys. `:focus-visible` can't tell the two apart: Chromium turns it on for a clicked button at the
+ * first key press, before the shortcut handlers run (#934). So how focus arrived is recorded when it
+ * arrives.
  */
-function focusedFromKeyboard(element: HTMLElement): boolean {
-  try {
-    return element.matches(":focus-visible");
-  } catch {
-    return true;
-  }
+let lastInput: "keyboard" | "pointer" = "keyboard";
+const keyboardFocused = new WeakSet<Element>();
+
+function trackFocusOrigin(doc: Document) {
+  const fromPointer = () => {
+    lastInput = "pointer";
+  };
+  doc.addEventListener("pointerdown", fromPointer, true);
+  doc.addEventListener("mousedown", fromPointer, true);
+  doc.addEventListener(
+    "keydown",
+    () => {
+      lastInput = "keyboard";
+    },
+    true,
+  );
+  doc.addEventListener(
+    "focusin",
+    (event) => {
+      if (!(event.target instanceof Element)) return;
+      if (lastInput === "keyboard") keyboardFocused.add(event.target);
+      else keyboardFocused.delete(event.target);
+    },
+    true,
+  );
 }
+
+if (typeof document !== "undefined") trackFocusOrigin(document);

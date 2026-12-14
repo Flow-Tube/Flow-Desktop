@@ -17,6 +17,13 @@ export interface ConfirmRequest {
   destructive?: boolean;
   /** A third button at the start of the row that does something without answering, such as a backup. */
   sideAction?: ConfirmSideAction;
+  /** A checkbox under the message, unticked when the dialog opens. */
+  option?: ConfirmOption;
+}
+
+export interface ConfirmOption {
+  label: string;
+  onChange: (checked: boolean) => void;
 }
 
 export interface ConfirmSideAction {

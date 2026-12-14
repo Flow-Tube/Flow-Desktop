@@ -57,8 +57,9 @@ function surfaceVariables(tint: Rgb | null): CSSProperties {
  * chapters and transcript, the channel and the tags. Collapsed, it shows the views, the date and
  * the first lines.
  */
-export function DescriptionCard({ currentVideo, videoData }: DescriptionCardProps) {
-  const [expanded, setExpanded] = useState(false);
+export function DescriptionCard({ currentVideo, videoData, collapsible = true }: DescriptionCardProps) {
+  const [opened, setOpened] = useState(false);
+  const expanded = opened || !collapsible;
   const tintEnabled = useAppSettingsStore((s) => s.values[SETTINGS.DESCRIPTION_TINT_ENABLED] === "true");
   const summariesEnabled = useAppSettingsStore((s) => s.values[SETTINGS.AI_SUMMARIES_ENABLED] === "true");
   const thumbnail = useProxiedImageUrl(tintEnabled ? currentVideo.thumbnailUrl ?? videoData?.thumbnailUrl ?? null : null);
@@ -82,7 +83,7 @@ export function DescriptionCard({ currentVideo, videoData }: DescriptionCardProp
   return (
     <div
       onClick={() => {
-        if (!expanded && !hasTextSelection()) setExpanded(true);
+        if (!expanded && !hasTextSelection()) setOpened(true);
       }}
       style={surfaceVariables(tintEnabled ? tint : null)}
       className={`flex flex-col gap-4 rounded-2xl bg-[var(--desc-container)] p-4 text-sm transition-colors duration-300 ease-out ${expanded ? "" : "cursor-pointer"}`}
@@ -131,16 +132,18 @@ export function DescriptionCard({ currentVideo, videoData }: DescriptionCardProp
             chapterCount={videoData?.chapters?.length ?? 0}
           />
           <DescriptionTags tags={videoData?.tags} category={videoData?.category} />
-          <button
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              setExpanded(false);
-            }}
-            className="self-start font-medium text-chrome-neutral-400 transition-colors duration-200 ease-out hover:text-chrome-neutral-100"
-          >
-            {getString("watch_show_less")}
-          </button>
+          {collapsible && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                setOpened(false);
+              }}
+              className="self-start font-medium text-chrome-neutral-400 transition-colors duration-200 ease-out hover:text-chrome-neutral-100"
+            >
+              {getString("watch_show_less")}
+            </button>
+          )}
         </>
       )}
     </div>

@@ -25,6 +25,9 @@ import { useBoolPref } from "../../lib/usePreference";
 import { IS_MAIN_WINDOW } from "../../lib/appWindow";
 import { AmbientModeIcon } from "../ui/AmbientModeIcon";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
+import { QualityTierMark } from "../ui/QualityTierMark";
+import { qualityTier, variantHeight } from "../../lib/qualityTier";
+import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { SETTINGS } from "../../lib/settings/schema";
 import { SleepTimerLabel } from "../sleep/SleepTimerLabel";
 import { SleepTimerPanel } from "../sleep/SleepTimerPanel";
@@ -158,6 +161,7 @@ export function PlayerSettingsMenu({
   const setVideoFit = usePlayerStore((s) => s.setVideoFit);
   const [ambientMode, setAmbientMode] = useBoolPref(SETTINGS.AMBIENT_MODE_ENABLED);
   const [ambientGlow, setAmbientGlow] = useBoolPref(SETTINGS.AMBIENT_GLOW_ENABLED);
+  const qualityNames = useAppSettingsStore((state) => state.values[SETTINGS.PLAYER_QUALITY_NAMES] !== "false");
 
   const panesRef = useRef<HTMLDivElement>(null);
   const shownPaneRef = useRef(pane);
@@ -418,7 +422,10 @@ export function PlayerSettingsMenu({
                   )}
                 >
                   <span className="flex flex-col text-start leading-tight">
-                    <span>{quality.qualityLabel}</span>
+                    <span>
+                      {quality.qualityLabel}
+                      {qualityNames && <QualityTierMark tier={qualityTier(variantHeight(quality))} />}
+                    </span>
                     {codec && <span className="text-xs font-normal text-chrome-zinc-400">{codec}</span>}
                   </span>
                   {check(selectedQualityId === quality.id)}

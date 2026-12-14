@@ -5,8 +5,9 @@ import { availableTabs, flagsFor, shownTab, tabFromFlags } from "./watchTabRules
 const off = flagsFor(null);
 
 describe("watch tabs", () => {
-  it("shows the tabs a video has, in a fixed order", () => {
-    expect(availableTabs({ queue: true, related: true, info: true, chat: false })).toEqual(["info", "related", "queue"]);
+  it("shows the tabs a video has, the playing session first", () => {
+    expect(availableTabs({ queue: true, related: true, info: true, chat: false })).toEqual(["queue", "info", "related"]);
+    expect(availableTabs({ related: true, comments: true, chapters: true, info: true })).toEqual(["info", "chapters", "comments", "related"]);
   });
 
   it("opens the last tab used when the video has it, else Related, else the first", () => {

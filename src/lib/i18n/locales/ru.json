@@ -1123,6 +1123,8 @@
   "settings_show_shorts_content_desc": "Спрячьте шортсы повсюду. Сохраненные короткие видео и история сохраняются.",
   "settings_speed_per_channel": "Помните о скорости для каждого канала",
   "settings_speed_per_channel_desc": "Каждый канал запускается со скоростью, которую вы выбрали в прошлый раз",
+  "settings_start_paused": "Запуск видео приостановлен",
+  "settings_start_paused_desc": "Открыть видео, не запуская его до нажатия кнопки воспроизведения.",
   "settings_subs_checked_count": "Счетчик проверенных видео",
   "settings_subs_checked_count_desc": "Показать, сколько видео было проверено при обновлении",
   "settings_subs_collaborations": "Колоборации",

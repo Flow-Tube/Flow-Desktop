@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isFinishedPosition, resumeStartSeconds } from "./resumePolicy";
+import { isFinishedPosition, resumeHasLanded, resumeStartSeconds } from "./resumePolicy";
 
 describe("resume policy", () => {
   it("resumes from half a second on", () => {
@@ -22,5 +22,18 @@ describe("resume policy", () => {
     expect(resumeStartSeconds(3600, 0)).toBe(3600);
     expect(resumeStartSeconds(5 * 3600, 0)).toBe(0);
     expect(isFinishedPosition(0, 0)).toBe(false);
+  });
+});
+
+describe("resumeHasLanded", () => {
+  it("counts the keyframe after the target and playback past it as landed", () => {
+    expect(resumeHasLanded(600, 600, false)).toBe(true);
+    expect(resumeHasLanded(600, 601.1, false)).toBe(true);
+    expect(resumeHasLanded(600, 640, false)).toBe(true);
+  });
+
+  it("doesn't count a seek still running, or an element playing from the start", () => {
+    expect(resumeHasLanded(600, 600, true)).toBe(false);
+    expect(resumeHasLanded(600, 12, false)).toBe(false);
   });
 });

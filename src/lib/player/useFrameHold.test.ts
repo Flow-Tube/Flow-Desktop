@@ -87,11 +87,11 @@ describe("useFrameHold", () => {
     vi.useRealTimers();
   });
 
-  function mount(video: HTMLVideoElement, enabled = true): FrameHold {
+  function mount(video: HTMLVideoElement, enabled = true, holdSeeks = true): FrameHold {
     const videoRef: RefObject<HTMLVideoElement | null> = { current: video };
     const out: { hold: FrameHold | null } = { hold: null };
     function Probe() {
-      const hold = useFrameHold(videoRef, enabled);
+      const hold = useFrameHold(videoRef, enabled, holdSeeks);
       out.hold = hold;
       return createElement("canvas", { ref: hold.canvasRef, hidden: true });
     }
@@ -148,15 +148,51 @@ describe("useFrameHold", () => {
     expect(canvas().hidden).toBe(true);
   });
 
-  it("lets go after a while when no new frame arrives", () => {
+  it("lets go after a while when no new frame arrives, later for a speed change than a seek", () => {
     const { video } = fakeVideo();
     const hold = mount(video);
 
-    hold.around({ kind: "rate" }, () => {});
-    vi.advanceTimersByTime(1499);
+    hold.around({ kind: "seek", target: 5 }, () => {});
+    vi.advanceTimersByTime(1500);
+    expect(canvas().hidden).toBe(true);
+
+    const onEnd = vi.fn();
+    hold.around({ kind: "rate" }, () => {}, onEnd);
+    vi.advanceTimersByTime(2999);
     expect(canvas().hidden).toBe(false);
     vi.advanceTimersByTime(1);
     expect(canvas().hidden).toBe(true);
+    expect(onEnd).toHaveBeenCalledWith("timeout", 3000);
+  });
+
+  it("says when the new frame came up, once, even after a later change took the hold over", () => {
+    const { video, present } = fakeVideo();
+    const hold = mount(video);
+    const first = vi.fn();
+    const second = vi.fn();
+
+    hold.around({ kind: "rate" }, () => {}, first);
+    vi.advanceTimersByTime(400);
+    hold.around({ kind: "rate" }, () => {}, second);
+    expect(first).not.toHaveBeenCalled();
+    present(10);
+    vi.advanceTimersByTime(200);
+    present(10.1);
+
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledWith("frame", 200);
+  });
+
+  it("ends at once when there is no hold, and says so when the player drops one", () => {
+    const off = vi.fn();
+    mount(fakeVideo().video, false).around({ kind: "rate" }, () => {}, off);
+    expect(off).toHaveBeenCalledWith("none", null);
+
+    const dropped = vi.fn();
+    const hold = mount(fakeVideo().video);
+    hold.around({ kind: "rate" }, () => {}, dropped);
+    hold.release();
+    expect(dropped).toHaveBeenCalledWith("released", null);
   });
 
   it("only runs the change when the hold is off or the video can't report frames", () => {
@@ -171,6 +207,78 @@ describe("useFrameHold", () => {
       expect(canvas().hidden).toBe(true);
     }
     expect(drawImage).not.toHaveBeenCalled();
+  });
+
+  const seeking = (video: HTMLVideoElement, value: boolean) =>
+    Object.defineProperty(video, "seeking", { configurable: true, value });
+
+  it("keeps one hold through a drag of quick seeks and lets go once the last one is on screen", () => {
+    const { video, present } = fakeVideo();
+    const hold = mount(video);
+    const ends = Array.from({ length: 30 }, () => vi.fn());
+
+    hold.beginDrag();
+    ends.forEach((onEnd, step) => {
+      const target = 100 + step * 0.4;
+      hold.around({ kind: "seek", target }, () => {}, onEnd);
+      video.dispatchEvent(new Event("seeked"));
+      present(target);
+      expect(canvas().hidden).toBe(false);
+    });
+    seeking(video, false);
+    hold.endDrag();
+
+    expect(drawImage).toHaveBeenCalledTimes(1);
+    expect(canvas().hidden).toBe(true);
+    ends.slice(0, -1).forEach((onEnd) => expect(onEnd).not.toHaveBeenCalled());
+    expect(ends[ends.length - 1]).toHaveBeenCalledWith("frame", 0);
+  });
+
+  it("waits for the frame at the drag's last seek when the pointer lets go before it lands", () => {
+    const { video, present } = fakeVideo();
+    const hold = mount(video);
+
+    hold.beginDrag();
+    hold.around({ kind: "seek", target: 40 }, () => {});
+    seeking(video, true);
+    hold.endDrag();
+    present(12);
+    expect(canvas().hidden).toBe(false);
+
+    seeking(video, false);
+    video.dispatchEvent(new Event("seeked"));
+    present(40);
+    expect(canvas().hidden).toBe(true);
+  });
+
+  it("leaves a press without a move to its own seek's hold", () => {
+    const { video, present } = fakeVideo();
+    const hold = mount(video);
+
+    hold.around({ kind: "seek", target: 60 }, () => {});
+    hold.beginDrag();
+    hold.endDrag();
+    expect(canvas().hidden).toBe(false);
+    video.dispatchEvent(new Event("seeked"));
+    present(60);
+    expect(canvas().hidden).toBe(true);
+  });
+
+  it("holds nothing for seeks when seek holds are off, but still for a speed change", () => {
+    const { video } = fakeVideo();
+    const hold = mount(video, true, false);
+    const write = vi.fn();
+    const onEnd = vi.fn();
+
+    hold.beginDrag();
+    hold.around({ kind: "seek", target: 5 }, write, onEnd);
+    hold.endDrag();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledWith("none", null);
+    expect(drawImage).not.toHaveBeenCalled();
+
+    hold.around({ kind: "rate" }, () => {});
+    expect(drawImage).toHaveBeenCalledTimes(1);
   });
 
   it("drops a hold when told to, as on a new video", () => {

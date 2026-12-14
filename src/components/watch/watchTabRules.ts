@@ -1,5 +1,5 @@
-/** The sections of the watch page in the "Tabs beside the player" layout (#819), in tab order. */
-export const WATCH_TABS = ["info", "comments", "related", "chapters", "chat", "queue"] as const;
+/** The sections of the watch page in the "Tabs beside the player" layout (#819), the playing session first (#884). */
+export const WATCH_TABS = ["queue", "info", "chapters", "chat", "comments", "related"] as const;
 
 export type WatchTabKey = (typeof WATCH_TABS)[number];
 

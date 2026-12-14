@@ -5,6 +5,7 @@ import {
   getStoredPlaylistById,
   isProtectedPlaylistId,
   normalizePlaylist,
+  PLAYLIST_LIBRARY_UPDATED_EVENT,
   resolvePlaylistTitle,
   updateStoredPlaylistTracks,
   type StoredPlaylist,
@@ -291,6 +292,37 @@ export function usePlaylistDetails(playlistId: string | undefined) {
   useEffect(() => {
     if (playlistId && storedPlaylist?.id === playlistId) enrichTracks(playlistId, videos);
   }, [videos, playlistId, storedPlaylist?.id, enrichTracks]);
+
+  // Watch Later and your own playlists are only what's stored, so adds and removals made elsewhere (a card's
+  // Watch Later tile, a sync) show here too. Membership only, so an older read can't undo a reorder made here.
+  const followsLibrary = storedPlaylist?.id === playlistId
+    && (storedPlaylist?.isProtected || storedPlaylist?.source === "Owned");
+  useEffect(() => {
+    if (!playlistId || !followsLibrary) return;
+    let active = true;
+    const follow = () => {
+      getStoredPlaylistById(playlistId)
+        .then((stored) => {
+          if (!active || !stored) return;
+          const updated = normalizePlaylist(stored);
+          const held = new Set(latestVideos.current.map((video) => video.id));
+          if (updated.tracks.length === held.size && updated.tracks.every((track) => held.has(track.id))) return;
+          setVideos(updated.tracks);
+          setStoredPlaylist(updated);
+          setMeta((current) => current && {
+            ...current,
+            videoCount: updated.tracks.length,
+            videoCountText: formatVideoCountText(updated.tracks.length),
+          });
+        })
+        .catch((followError) => console.warn("Failed to follow a playlist change", followError));
+    };
+    window.addEventListener(PLAYLIST_LIBRARY_UPDATED_EVENT, follow);
+    return () => {
+      active = false;
+      window.removeEventListener(PLAYLIST_LIBRARY_UPDATED_EVENT, follow);
+    };
+  }, [playlistId, followsLibrary]);
 
   return {
     loading,

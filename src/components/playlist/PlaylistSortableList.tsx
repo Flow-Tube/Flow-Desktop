@@ -1,5 +1,5 @@
 import { getString } from "../../lib/i18n/index";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { ListChecks, Search, X } from "lucide-react";
 import {
   DndContext,
@@ -12,12 +12,14 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { resolveDragMove, sortableRowStyle, useListDragSensors } from "../../lib/sortableList";
+import { LIST_SCROLL_SCOPE, usePageScrollMemory } from "../../lib/tabs/usePageScrollMemory";
 import { SelectableRow } from "../common/SelectableRow";
 import { VideoCard } from "../video/VideoCard";
 import { IconButton } from "../ui/IconButton";
 import { SearchInput } from "../ui/SearchInput";
 import { Select } from "../ui/Select";
 import { playlistSortLabel, showsDateAdded, type PlaylistSortOrder } from "../../lib/playlistSort";
+import type { SavedItem } from "../../lib/saveToast";
 import type { VideoSummary } from "../../types/video";
 
 interface PlaylistSortableListProps {
@@ -32,6 +34,8 @@ interface PlaylistSortableListProps {
   onReorder: (videos: VideoSummary[]) => void;
   onPlay: (video: VideoSummary) => void;
   onAddToQueue?: (video: VideoSummary) => void;
+  /** Takes a video out of the playlist from its menu; left out when the playlist isn't yours to change. */
+  removeFromPlaylist?: PlaylistRowRemoval;
   /** Shown after the last row, such as the next-page loader. */
   footer?: ReactNode;
   selecting: boolean;
@@ -42,11 +46,14 @@ interface PlaylistSortableListProps {
   selectionBar?: ReactNode;
 }
 
+type PlaylistRowRemoval = { label: string; onRemove: (video: VideoSummary, item: SavedItem) => void };
+
 interface SortablePlaylistRowProps {
   video: VideoSummary;
   sortEnabled: boolean;
   onPlay: (video: VideoSummary) => void;
   onAddToQueue?: (video: VideoSummary) => void;
+  removeFromPlaylist?: PlaylistRowRemoval;
 }
 
 function SortablePlaylistRow({
@@ -54,6 +61,7 @@ function SortablePlaylistRow({
   sortEnabled,
   onPlay,
   onAddToQueue,
+  removeFromPlaylist,
 }: SortablePlaylistRowProps) {
   const {
     attributes,
@@ -77,6 +85,7 @@ function SortablePlaylistRow({
         video={video}
         onPlay={onPlay}
         onAddToQueue={onAddToQueue}
+        removeFromPlaylist={removeFromPlaylist}
         showDragHandle={sortEnabled}
         isDragActive={isDragging}
         dragHandleProps={{
@@ -99,6 +108,7 @@ function PlaylistVideoRows({
   onToggleSelected,
   onPlay,
   onAddToQueue,
+  removeFromPlaylist,
 }: {
   displayVideos: VideoSummary[];
   sortEnabled: boolean;
@@ -109,6 +119,7 @@ function PlaylistVideoRows({
   onToggleSelected: (videoId: string) => void;
   onPlay: (video: VideoSummary) => void;
   onAddToQueue?: (video: VideoSummary) => void;
+  removeFromPlaylist?: PlaylistRowRemoval;
 }) {
   if (displayVideos.length === 0) {
     return (
@@ -132,6 +143,7 @@ function PlaylistVideoRows({
             sortEnabled={sortEnabled}
             onPlay={onPlay}
             onAddToQueue={onAddToQueue}
+            removeFromPlaylist={removeFromPlaylist}
           />
         ))}
       </div>
@@ -152,6 +164,7 @@ function PlaylistVideoRows({
             video={video}
             onPlay={onPlay}
             onAddToQueue={onAddToQueue}
+            removeFromPlaylist={removeFromPlaylist}
             showDragHandle={false}
             showAddedDate={showAddedDate}
           />
@@ -172,6 +185,7 @@ export function PlaylistSortableList({
   onReorder,
   onPlay,
   onAddToQueue,
+  removeFromPlaylist,
   footer,
   selecting,
   selectedIds,
@@ -180,6 +194,8 @@ export function PlaylistSortableList({
   selectionBar,
 }: PlaylistSortableListProps) {
   const [searchOpen, setSearchOpen] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  usePageScrollMemory(scrollRef, LIST_SCROLL_SCOPE);
   const sortEnabled = sortOrder === "manual" && !searchOpen && !selecting;
 
   const closeSearch = () => {
@@ -216,6 +232,7 @@ export function PlaylistSortableList({
       onToggleSelected={onToggleSelected}
       onPlay={onPlay}
       onAddToQueue={onAddToQueue}
+      removeFromPlaylist={removeFromPlaylist}
     />
   );
 
@@ -264,7 +281,7 @@ export function PlaylistSortableList({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto pt-4 pb-app-chrome">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pt-4 pb-app-chrome">
         {sortEnabled ? (
           <DndContext
             sensors={sensors}

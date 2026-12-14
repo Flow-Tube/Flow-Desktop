@@ -1,5 +1,5 @@
 import { builtInPreset, FLAT_PRESET_ID, isBuiltInPreset } from "./builtInPresets";
-import { autoPreampDb, isBypassed, REFERENCE_SAMPLE_RATE } from "./filterMath";
+import { asPlayed, autoPreampDb, isBypassed, REFERENCE_SAMPLE_RATE } from "./filterMath";
 import { GraphicEq, sanitizeCurve } from "./limits";
 import {
   band,
@@ -280,7 +280,7 @@ export function processingSpec(state: EqState, bypass: boolean, preview?: EqCurv
   if (state.bassBoost > 0) {
     bands.push(band(EqLimits.BASS_BOOST_FREQUENCY, state.bassBoost, EqLimits.DEFAULT_SHELF_Q, "LOW_SHELF"));
   }
-  const preampDb = state.autoPreamp ? autoPreampDb(bands) : curve.preamp;
+  const preampDb = state.autoPreamp ? autoPreampDb(asPlayed(bands)) : curve.preamp;
   return { enabled: true, preampDb, bands };
 }
 

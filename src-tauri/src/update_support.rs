@@ -25,6 +25,9 @@ pub enum UpdateBlock {
     /// The portable Windows zip: the updater only installs the setup program, which would land
     /// in Program Files next to a folder the user keeps elsewhere.
     Portable,
+    /// An RPM install whose channel has Flow's dnf repository enabled (#963): `dnf upgrade`
+    /// brings the updates, and the updater installing the same package too would race it.
+    DnfRepository,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -41,9 +44,12 @@ impl UpdateSupport {
     /// with an absolute path that breaks when an upgrade renames the binary.
     pub fn registers_link_handler(self, bundle: Option<&BundleType>) -> bool {
         match self.reason {
-            Some(UpdateBlock::Flatpak | UpdateBlock::PackageManager | UpdateBlock::Portable) => {
-                false
-            }
+            Some(
+                UpdateBlock::Flatpak
+                | UpdateBlock::PackageManager
+                | UpdateBlock::Portable
+                | UpdateBlock::DnfRepository,
+            ) => false,
             Some(UpdateBlock::Unbundled) => true,
             Some(UpdateBlock::ReadOnlyLocation) | None => {
                 matches!(bundle, Some(BundleType::AppImage))
@@ -119,7 +125,118 @@ fn runs_from_read_only_location() -> bool {
     false
 }
 
-pub fn detect(resource_dir: Option<&Path>) -> UpdateSupport {
+/// What an update needs from the user on this install: for an RPM, its manifest key, and whether
+/// rpm would refuse the package so the user installs it with their package manager (#942).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageCheck {
+    pub rpm_platform: Option<String>,
+    pub manual: bool,
+}
+
+/// The key Flow's RPMs are signed with, also in `packaging/rpm/flow-rpm.asc`.
+const RPM_KEY_FINGERPRINT: &str = "6311e784fd338770619a2cd3536a6f6fae4d23e6";
+
+/// Whether one of the keys `rpm -q gpg-pubkey --qf '%{VERSION}\n'` lists is Flow's. rpm 6 names a
+/// key by its whole fingerprint, rpm 4 by the last 8 hex digits of it.
+fn rpm_trusts_flow_key(versions: &str) -> bool {
+    versions
+        .lines()
+        .map(|version| version.trim().to_ascii_lowercase())
+        .any(|version| version.len() >= 8 && RPM_KEY_FINGERPRINT.ends_with(&version))
+}
+
+fn rpm_output(args: &[&str]) -> Option<String> {
+    std::process::Command::new("rpm")
+        .args(args)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+/// rpm's `%_pkgverify_level` values that refuse a package without a trusted signature. rpm 6 on
+/// Fedora 45 defaults to `all`. An rpm without the macro echoes its name, which installs as before.
+fn rpm_requires_signature(level: &str) -> bool {
+    matches!(level.trim(), "all" | "signature")
+}
+
+/// Asks rpm whether it would take the update, on an RPM install: it does when it doesn't check
+/// signatures or already trusts Flow's key. Runs `rpm`, so it is called off the async runtime.
+pub fn check_package() -> PackageCheck {
+    if !matches!(tauri::utils::platform::bundle_type(), Some(BundleType::Rpm)) {
+        return PackageCheck::default();
+    }
+    let level = rpm_output(&["--eval", "%_pkgverify_level"]);
+    let checks = level.as_deref().is_some_and(rpm_requires_signature);
+    let trusted = checks
+        && rpm_output(&["-q", "gpg-pubkey", "--qf", "%{VERSION}\\n"])
+            .is_some_and(|versions| rpm_trusts_flow_key(&versions));
+    let manual = checks && !trusted;
+    tracing::info!(target: "flow::updater", level = level.as_deref().unwrap_or("unknown"), trusted, manual, "rpm update check");
+    PackageCheck {
+        rpm_platform: Some(format!("linux-{}-rpm", std::env::consts::ARCH)),
+        manual,
+    }
+}
+
+/// Where dnf reads its repositories from.
+const DNF_REPOS_DIR: &str = "/etc/yum.repos.d";
+
+/// The id of the dnf repository that serves this channel's package, as in
+/// `packaging/rpm/flow-desktop-*.repo`: the package's own name.
+fn dnf_repository_id(identifier: &str) -> Option<String> {
+    let channel = identifier.strip_prefix("io.github.aedev.flow.desktop")?;
+    match channel {
+        "" => Some("flow-desktop".to_owned()),
+        _ => channel
+            .strip_prefix('.')
+            .filter(|name| !name.is_empty() && !name.contains('.'))
+            .map(|name| format!("flow-desktop-{name}")),
+    }
+}
+
+/// Whether a `.repo` file has the section `id` without `enabled=0`, which dnf reads as enabled.
+fn repo_section_enabled(text: &str, id: &str) -> bool {
+    let mut in_section = false;
+    let mut found = false;
+    let mut enabled = true;
+    for line in text.lines().map(str::trim) {
+        if let Some(name) = line
+            .strip_prefix('[')
+            .and_then(|rest| rest.strip_suffix(']'))
+        {
+            if found {
+                break;
+            }
+            in_section = name.trim() == id;
+            found = in_section;
+        } else if in_section
+            && let Some((key, value)) = line.split_once('=')
+            && key.trim() == "enabled"
+        {
+            enabled = !matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "0" | "false" | "no" | "off"
+            );
+        }
+    }
+    found && enabled
+}
+
+fn dnf_repository_enabled(repos_dir: &Path, id: &str) -> bool {
+    let Ok(entries) = std::fs::read_dir(repos_dir) else {
+        return false;
+    };
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "repo"))
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .any(|text| repo_section_enabled(&text, id))
+}
+
+pub fn detect(resource_dir: Option<&Path>, identifier: &str) -> UpdateSupport {
     if crate::portable::folder().is_some() {
         return UpdateSupport {
             supported: false,
@@ -127,12 +244,24 @@ pub fn detect(resource_dir: Option<&Path>) -> UpdateSupport {
         };
     }
     let flatpak = std::env::var_os("FLATPAK_ID").is_some() || Path::new("/.flatpak-info").exists();
-    decide(
+    let bundle = tauri::utils::platform::bundle_type();
+    let support = decide(
         flatpak,
         has_marker(resource_dir),
-        tauri::utils::platform::bundle_type().as_ref(),
+        bundle.as_ref(),
         runs_from_read_only_location(),
-    )
+    );
+    if support.supported
+        && matches!(bundle, Some(BundleType::Rpm))
+        && dnf_repository_id(identifier)
+            .is_some_and(|id| dnf_repository_enabled(Path::new(DNF_REPOS_DIR), &id))
+    {
+        return UpdateSupport {
+            supported: false,
+            reason: Some(UpdateBlock::DnfRepository),
+        };
+    }
+    support
 }
 
 #[cfg(test)]
@@ -154,6 +283,95 @@ mod tests {
                 "{bundle:?}"
             );
         }
+    }
+
+    #[test]
+    fn flow_key_is_found_under_rpm_4_and_rpm_6_names() {
+        assert!(rpm_trusts_flow_key(
+            "4f50a6114cd5c6976a7f1179655a4b02f577861e\n6311e784fd338770619a2cd3536a6f6fae4d23e6\n"
+        ));
+        assert!(rpm_trusts_flow_key("ae4d23e6"));
+        assert!(rpm_trusts_flow_key("AE4D23E6\n"));
+        assert!(!rpm_trusts_flow_key(
+            "4f50a6114cd5c6976a7f1179655a4b02f577861e"
+        ));
+        assert!(!rpm_trusts_flow_key("23e6"));
+        assert!(!rpm_trusts_flow_key(""));
+    }
+
+    #[test]
+    fn rpm_refuses_unsigned_updates_only_when_it_checks_signatures() {
+        assert!(rpm_requires_signature("all\n"));
+        assert!(rpm_requires_signature("signature"));
+        for level in ["digest", "none", "", "%_pkgverify_level"] {
+            assert!(!rpm_requires_signature(level), "{level}");
+        }
+    }
+
+    #[test]
+    fn each_channel_has_its_own_dnf_repository() {
+        assert_eq!(
+            dnf_repository_id("io.github.aedev.flow.desktop").as_deref(),
+            Some("flow-desktop")
+        );
+        assert_eq!(
+            dnf_repository_id("io.github.aedev.flow.desktop.beta").as_deref(),
+            Some("flow-desktop-beta")
+        );
+        assert_eq!(
+            dnf_repository_id("io.github.aedev.flow.desktop.nightly").as_deref(),
+            Some("flow-desktop-nightly")
+        );
+        assert_eq!(
+            dnf_repository_id("io.github.aedev.flow.desktop.agenttest.x"),
+            None
+        );
+        assert_eq!(dnf_repository_id("org.example.flow"), None);
+    }
+
+    #[test]
+    fn a_repo_section_counts_unless_it_is_turned_off() {
+        let published = include_str!("../../packaging/rpm/flow-desktop-beta.repo");
+        assert!(repo_section_enabled(published, "flow-desktop-beta"));
+        assert!(!repo_section_enabled(published, "flow-desktop-nightly"));
+        assert!(repo_section_enabled(
+            "[flow-desktop-beta]\nname=Flow Beta\n",
+            "flow-desktop-beta"
+        ));
+        assert!(!repo_section_enabled(
+            "[flow-desktop-beta]\nenabled = 0\n",
+            "flow-desktop-beta"
+        ));
+        assert!(!repo_section_enabled(
+            "[flow-desktop-beta]\nenabled=False\n",
+            "flow-desktop-beta"
+        ));
+        // Another section's switch is not this one's.
+        assert!(repo_section_enabled(
+            "[flow-desktop-beta]\nenabled=1\n[fedora]\nenabled=0\n",
+            "flow-desktop-beta"
+        ));
+        assert!(!repo_section_enabled(
+            "[fedora]\nenabled=1\n",
+            "flow-desktop-beta"
+        ));
+    }
+
+    #[test]
+    fn an_enabled_repository_file_in_the_folder_is_found() {
+        let dir = std::env::temp_dir().join(format!("flow-dnf-repos-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("fedora.repo"), "[fedora]\nenabled=1\n").unwrap();
+        assert!(!dnf_repository_enabled(&dir, "flow-desktop-nightly"));
+        std::fs::write(
+            dir.join("flow-desktop-nightly.repo"),
+            include_str!("../../packaging/rpm/flow-desktop-nightly.repo"),
+        )
+        .unwrap();
+        assert!(dnf_repository_enabled(&dir, "flow-desktop-nightly"));
+        assert!(!dnf_repository_enabled(&dir, "flow-desktop-beta"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!dnf_repository_enabled(&dir, "flow-desktop-nightly"));
     }
 
     #[test]

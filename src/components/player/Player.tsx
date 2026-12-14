@@ -53,16 +53,21 @@ import { useCodecHealthStore } from "../../store/useCodecHealthStore";
 import { sponsorBlockCategoryLabel } from "../../lib/sponsorBlockCategories";
 import { usePersistedPlayerVolume } from "../../lib/usePersistedPlayerVolume";
 import { recordPlayerEvent } from "../../lib/playerDiagnostics";
+import { isUnaskedStart } from "../../lib/player/unaskedStart";
 import { shouldPublishPlaybackTime } from "../../lib/playerProgress";
 import { SponsorBlockTracker } from "../../lib/sponsorBlockPolicy";
 import { useManualSponsorSegment } from "../../lib/useManualSponsorSegment";
 import { useVolumeFeedback } from "../../lib/useVolumeFeedback";
+import { useSpeedFeedback } from "../../lib/useSpeedFeedback";
 import { useSeekFeedback } from "../../lib/useSeekFeedback";
 import type { SponsorBlockSegment } from "../../lib/api/foss";
 import { recapSponsorSkip } from "../../lib/recap/recapQueue";
 import { longPressRate } from "../../lib/pointerGesture";
+import { useHoldToSpeed } from "../../lib/useHoldToSpeed";
+import { useKeyHoldSpeed } from "../../lib/useKeyHoldSpeed";
 import { isPopOutWindow } from "../../lib/api/pip";
 import { PlayerGestureOverlay } from "./gesture/overlay";
+import { StartPausedCover } from "./StartPausedCover";
 import { PlayerSubtitles } from "./PlayerSubtitles";
 import { webkitGtkBufferSettings } from "../../lib/dashSetup";
 import { dashErrorDetails } from "../../lib/dashErrorDetails";
@@ -77,6 +82,7 @@ import { useVolumeLevel } from "../../lib/audio/volumeBoost";
 import { adaptivePlayerAspect, useReportVideoAspect } from "../../lib/adaptivePlayer";
 import { IS_LINUX_RUNTIME } from "../../lib/platform";
 import { keyBelongsToTarget } from "../../lib/shortcuts/target";
+import { useSubtitlesByDefault } from "../../lib/settings/useSubtitlesByDefault";
 import { videoPlayerKeyAction } from "../../lib/videoPlayerKeys";
 import { IS_MAIN_WINDOW } from "../../lib/appWindow";
 import { useAmbientSettings } from "../../lib/ambient/useAmbientSettings";
@@ -135,14 +141,15 @@ import {
   hasMediaPlaybackProgressed,
   BUFFERING_SPINNER_DELAY_MS,
   hasSourceSwitchTimedOut,
+  isTimeBuffered,
   shouldEnterMediaBuffering,
 } from "../../lib/mediaBuffering";
+import { resumeHasLanded } from "../../lib/resumePolicy";
 import { useFrameHold } from "../../lib/player/useFrameHold";
-import {
-  canAutoHidePlayerChrome,
-  PLAYER_CHROME_HIDE_DELAY_MS,
-  shouldPinPlayerChrome,
-} from "../../lib/playerChrome";
+import { useSeekFrameLog } from "../../lib/player/seekFrameLog";
+import { playerWindowFullscreen } from "../../lib/windowFullscreenKey";
+import { canAutoHidePlayerChrome, shouldPinPlayerChrome } from "../../lib/playerChrome";
+import { useControlsHideDelayRef } from "../../lib/player/useControlsHideDelay";
 
 type PlayerProps = {
   src?: string | null;
@@ -382,6 +389,8 @@ export const Player: React.FC<PlayerProps> = ({
   const lastMediaIdentityRef = useRef<string>(src || dashManifestUrl || hlsManifestUrl || "");
   const desiredPlayingRef = useRef(false);
   const pendingResumeTimeRef = useRef(0);
+  // The saved place this source opens at, followed until the element gets there, for the log.
+  const resumeRef = useRef<{ target: number; issuedAt: number | null } | null>(null);
   const sourceSwitchingRef = useRef(false);
   const dashPlayerRef = useRef<DashPlayerController | null>(null);
   const dashReadyRef = useRef(false);
@@ -406,6 +415,8 @@ export const Player: React.FC<PlayerProps> = ({
   // External-audio clock bookkeeping (see AUDIO_DRIFT_TOLERANCE_SECONDS).
   const lastAudioResyncAtRef = useRef(0);
   const audioHoldRef = useRef(false);
+  // The separate audio waits out WebKitGTK's flush after a speed change, so it starts with the picture (#889).
+  const audioWaitsForRateRef = useRef(false);
   // A source swap stamps lastAudioResyncAtRef several times (seek, attach,
   // loadedmetadata hard-sync), which used to rate-limit away the one realign
   // that matters when the new source finally reaches canplay.
@@ -487,7 +498,7 @@ export const Player: React.FC<PlayerProps> = ({
   const doubleClickSeek = useAppSettingsStore((state) => state.values[SETTINGS.DOUBLE_CLICK_SEEK_ENABLED] !== "false");
   const wheelAction = useAppSettingsStore((state) => playerWheelAction(state.values[SETTINGS.PLAYER_WHEEL_ACTION]));
   const trackpadGestures = useTrackpadGesturesEnabled();
-  const subtitlesEnabled = useAppSettingsStore((state) => state.values[SETTINGS.SUBTITLES_ENABLED] === "true");
+  const subtitlesEnabled = useSubtitlesByDefault("video");
   const preferredAudioLanguage = useAppSettingsStore((state) => state.values[SETTINGS.PREFERRED_AUDIO_LANGUAGE]);
   const preferredSubtitleLanguage = useAppSettingsStore((state) => state.values[SETTINGS.PREFERRED_SUBTITLE_LANGUAGE] ?? "en");
   // Silences this player while it warms up behind a handoff the other window is
@@ -551,6 +562,8 @@ export const Player: React.FC<PlayerProps> = ({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [cursorHidden, setCursorHidden] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [quickMenuOpen, setQuickMenuOpen] = useState(false);
+  const anyMenuOpen = settingsOpen || quickMenuOpen;
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const ambient = useAmbientSettings();
   const { sponsorBlockEnabled, sponsorBlockActions, incrementStats, loadSettings } = useSettingsStore(
@@ -569,7 +582,8 @@ export const Player: React.FC<PlayerProps> = ({
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const bufferingTimerRef = useRef<number | null>(null);
-  const frameHold = useFrameHold(videoRef);
+  const holdsSeekFrames = useAppSettingsStore((state) => state.values[SETTINGS.SEEK_FRAME_HOLD_ENABLED] !== "false");
+  const frameHold = useFrameHold(videoRef, IS_LINUX_RUNTIME, holdsSeekFrames);
 
   // Every exit from buffering has to drop both the flag and the clock reading
   // it started from; leaving one behind is what strands the spinner.
@@ -588,7 +602,17 @@ export const Player: React.FC<PlayerProps> = ({
   const [hasStartedPlayback, setHasStartedPlayback] = useState(false);
   const [isSourceSwitching, setIsSourceSwitching] = useState(false);
   const { feedback: seekFeedback, show: showSeekFeedback } = useSeekFeedback();
-  const { feedback: volumeFeedback, show: showVolumeFeedback } = useVolumeFeedback();
+  const { feedback: volumeFeedback, show: showVolumeReading, clear: clearVolumeFeedback } = useVolumeFeedback();
+  const { feedback: speedFeedback, show: showSpeedReading, clear: clearSpeedFeedback } = useSpeedFeedback();
+  // Both readings sit in one spot over the video, so the newest replaces the other.
+  const showVolumeFeedback = useCallback((level: number, isMuted: boolean) => {
+    clearSpeedFeedback();
+    showVolumeReading(level, isMuted);
+  }, [clearSpeedFeedback, showVolumeReading]);
+  const showSpeedFeedback = useCallback((rate: number) => {
+    clearVolumeFeedback();
+    showSpeedReading(rate);
+  }, [clearVolumeFeedback, showSpeedReading]);
   const [videoCodecUnsupported, setVideoCodecUnsupported] = useState(false);
   const [pendingQualitySwitch, setPendingQualitySwitch] = useState<PendingQualitySwitch | null>(null);
   const [dashRestartCount, setDashRestartCount] = useState(0);
@@ -724,7 +748,7 @@ export const Player: React.FC<PlayerProps> = ({
     [isPipMode, showsSpherical, currentVideoId],
   );
   const isTheaterSurface = isTheaterMode && !isPipMode;
-  const shouldShowControls = controlsVisible || !isPlaying || settingsOpen || isScrubbing;
+  const shouldShowControls = controlsVisible || !isPlaying || anyMenuOpen || isScrubbing;
   const setIsPlayerChromeShown = usePlayerStore((state) => state.setIsPlayerChromeShown);
   useEffect(() => {
     setIsPlayerChromeShown(shouldShowControls);
@@ -743,6 +767,10 @@ export const Player: React.FC<PlayerProps> = ({
     setIsAmbientSpreadShown(ambientSpreadShown);
     return () => setIsAmbientSpreadShown(false);
   }, [ambientSpreadShown, setIsAmbientSpreadShown]);
+  // Opened with Start videos paused: the thumbnail and a Play button cover it until play is pressed.
+  const startsPaused = usePlayerStore(
+    (state) => state.startPausedVideoId !== null && state.startPausedVideoId === state.currentVideo?.id,
+  );
   const effectivePoster = hasStartedPlayback || resumeTime > 0 || isSourceSwitching ? undefined : poster || undefined;
   const logPlayerEvent = useCallback((event: string, payload: Record<string, unknown> = {}) => {
     const entry = formatPlayerLogPayload({
@@ -965,7 +993,7 @@ export const Player: React.FC<PlayerProps> = ({
     const family =
       reason === "no-picture"
         ? codecToLeaveWhenNoPicture(codec, supportedQualitiesRef.current, useCodecHealthStore.getState().failures, videoId)
-        : codecToLeaveAfterDecodeError(codec, supportedQualitiesRef.current);
+        : codecToLeaveAfterDecodeError(codec, supportedQualitiesRef.current, useCodecHealthStore.getState().failures, videoId);
     if (!family) return false;
 
     const directStart = dashStartFamilyRef.current === null || dashStartFamilyRef.current === family;
@@ -1279,7 +1307,7 @@ export const Player: React.FC<PlayerProps> = ({
 
   const canAutoHideChrome = canAutoHidePlayerChrome({
     isPlaying,
-    settingsOpen,
+    settingsOpen: anyMenuOpen,
     isScrubbing,
     isLoading,
     hasError: Boolean(error || errorInfo),
@@ -1289,6 +1317,7 @@ export const Player: React.FC<PlayerProps> = ({
   // every playback-state flip would re-subscribe that listener and defeat
   // memoisation on the children holding it.
   const canAutoHideChromeRef = useRef(canAutoHideChrome);
+  const hideDelayRef = useControlsHideDelayRef();
 
   const clearHideTimer = useCallback(() => {
     if (!hideTimerRef.current) return;
@@ -1305,8 +1334,8 @@ export const Player: React.FC<PlayerProps> = ({
       hideTimerRef.current = null;
       setControlsVisible(false);
       if (pointerInsideRef.current) setCursorHidden(true);
-    }, PLAYER_CHROME_HIDE_DELAY_MS);
-  }, [clearHideTimer]);
+    }, hideDelayRef.current);
+  }, [clearHideTimer, hideDelayRef]);
 
   useEffect(() => {
     canAutoHideChromeRef.current = canAutoHideChrome;
@@ -1360,6 +1389,8 @@ export const Player: React.FC<PlayerProps> = ({
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video) return;
+    // A seek of the viewer's own replaces the saved place.
+    resumeRef.current = null;
     let nextTime: number;
     if (isLive && video.seekable.length) {
       const { start, end } = liveWindow(video);
@@ -1370,9 +1401,20 @@ export const Player: React.FC<PlayerProps> = ({
       nextTime = dur > 0 ? Math.min(Math.max(time, 0), dur) : Math.max(time, 0);
       nextTime = sponsorSkipTarget(nextTime) ?? nextTime;
     }
-    frameHold.around({ kind: "seek", target: nextTime }, () => {
-      video.currentTime = nextTime;
-    });
+    const buffered = isTimeBuffered(video.buffered, nextTime);
+    const dragging = isScrubbing;
+    frameHold.around(
+      { kind: "seek", target: nextTime },
+      () => {
+        video.currentTime = nextTime;
+      },
+      (end, gapMs) => {
+        // How long a Linux seek showed no new frame, and what kind of seek it was (#949).
+        if (gapMs !== null) {
+          logPlayerEventRef.current("seek-gap", { to: nextTime, end, gapMs, buffered, drag: dragging, height: video.videoHeight });
+        }
+      },
+    );
     if (audio) {
       audioHoldRef.current = false;
       lastAudioResyncAtRef.current = performance.now();
@@ -1382,7 +1424,13 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
     setCurrentTime(nextTime);
-  }, [duration, frameHold, isLive, setCurrentTime, sponsorSkipTarget]);
+  }, [duration, frameHold, isLive, isScrubbing, setCurrentTime, sponsorSkipTarget]);
+
+  // A drag on the seek bar seeks on every move; its seeks share one held frame (#949).
+  useEffect(() => {
+    if (isScrubbing) frameHold.beginDrag();
+    else frameHold.endDrag();
+  }, [isScrubbing, frameHold]);
 
   // Letting go of the seek bar inside such a segment skips it too.
   const wasScrubbingRef = useRef(false);
@@ -1430,7 +1478,7 @@ export const Player: React.FC<PlayerProps> = ({
         desiredPlayingRef.current = false;
         setIsPlaying(false);
       });
-      if (usesExternalAudio && audio) {
+      if (usesExternalAudio && audio && !audioWaitsForRateRef.current) {
         void audio.play().catch(() => {});
       }
     } else {
@@ -1439,11 +1487,35 @@ export const Player: React.FC<PlayerProps> = ({
     }
   }, [error, isDashPlayback, setIsPlaying, src, usesExternalAudio]);
 
+  // Something other than Flow started the video or its audio while paused, such as WebKit on wake.
+  const pauseUnaskedStart = (element: "video" | "audio"): boolean => {
+    const unasked = isUnaskedStart({
+      wanted: desiredPlayingRef.current,
+      storePlaying: usePlayerStore.getState().isPlaying,
+      switchingSource: sourceSwitchingRef.current || qualitySwitchSnapshotRef.current !== null,
+    });
+    if (!unasked) return false;
+    logPlayerEvent("media-started-by-itself", { element, window: document.visibilityState });
+    videoRef.current?.pause();
+    audioRef.current?.pause();
+    return true;
+  };
+
   const togglePlay = useCallback(() => {
     const video = videoRef.current;
     setPlaybackDesired(video ? video.paused : !isPlaying);
     revealControls();
   }, [isPlaying, revealControls, setPlaybackDesired]);
+
+  // A press on the video and the play/pause key share one hold, so neither strands the other's speed.
+  const holdToSpeed = useHoldToSpeed(longPressPlaybackRate, setPlaybackRate);
+  const isPlayPauseKey = useCallback((event: KeyboardEvent) => videoPlayerKeyAction(event)?.kind === "toggle-play", []);
+  const playPauseKeyHold = useKeyHoldSpeed({
+    boost: holdToSpeed,
+    rate: playbackRate,
+    onTap: togglePlay,
+    isHoldKey: isPlayPauseKey,
+  });
 
   const toggleCaptions = useCallback(() => {
     setSelectedCaptionId((current) =>
@@ -1473,8 +1545,10 @@ export const Player: React.FC<PlayerProps> = ({
     const nextRate = direction === 1
       ? configuredSpeedOptions.find((rate) => rate > playbackRate)
       : [...configuredSpeedOptions].reverse().find((rate) => rate < playbackRate);
-    if (nextRate !== undefined) selectPlaybackRate(nextRate);
-  }, [configuredSpeedOptions, playbackRate, selectPlaybackRate]);
+    if (nextRate === undefined) return;
+    selectPlaybackRate(nextRate);
+    showSpeedFeedback(normalizePlaybackRate(nextRate));
+  }, [configuredSpeedOptions, playbackRate, selectPlaybackRate, showSpeedFeedback]);
 
   const jumpChapter = useCallback((direction: 1 | -1) => {
     if (chapters.length === 0) return;
@@ -1495,7 +1569,8 @@ export const Player: React.FC<PlayerProps> = ({
   }
 
   const syncNativeFullscreen = useCallback((active: boolean) => {
-    return windowFullscreenControllerRef.current?.sync(active) ?? Promise.resolve(false);
+    // A window the user made fullscreen with F11 stays fullscreen when the video leaves it (#931).
+    return windowFullscreenControllerRef.current?.sync(playerWindowFullscreen(active)) ?? Promise.resolve(false);
   }, []);
 
   useEffect(() => {
@@ -1606,7 +1681,7 @@ export const Player: React.FC<PlayerProps> = ({
   const syncExternalAudio = useCallback((hard = false) => {
     const video = videoRef.current;
     const audio = audioRef.current;
-    if (!video || !audio || !usesExternalAudio) return;
+    if (!video || !audio || !usesExternalAudio || audioWaitsForRateRef.current) return;
 
     // WebKitGTK flushes the GStreamer audio pipeline on every playbackRate
     // assignment, so each write is an audible glitch there. Never write a
@@ -2132,7 +2207,7 @@ export const Player: React.FC<PlayerProps> = ({
       waitingSinceRef.current = null;
       if (playbackStartAtRef.current === null) playbackStartAtRef.current = Date.now();
       const audio = audioRef.current;
-      if (!usesExternalAudio || !audio) {
+      if (!usesExternalAudio || !audio || audioWaitsForRateRef.current) {
         logPlayerEvent(eventName, {
           readyState: video.readyState,
           networkState: video.networkState,
@@ -2230,6 +2305,10 @@ export const Player: React.FC<PlayerProps> = ({
     const targetTime = Math.max(0, resumeTime || 0);
 
     pendingResumeTimeRef.current = targetTime;
+    resumeRef.current = targetTime > 0 ? { target: targetTime, issuedAt: null } : null;
+    if (targetTime > 0) {
+      logPlayerEventRef.current("resume-start", { sourceMode: sourceModeRef.current, target: targetTime });
+    }
     sbTrackerRef.current.reset();
     undoSkippedSegmentsRef.current.clear();
     lastMediaIdentityRef.current = mediaIdentity;
@@ -2265,6 +2344,29 @@ export const Player: React.FC<PlayerProps> = ({
     }
   }, [clearMediaBuffering, frameHold, mediaIdentity, resumeTime]);
 
+  useSeekFrameLog(videoRef, logPlayerEventRef, mediaIdentity);
+
+  // A resume is followed until it lands, so a report shows where the start position got lost (#935).
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    const followResume = () => {
+      const resume = resumeRef.current;
+      if (!resume || !resumeHasLanded(resume.target, video.currentTime, video.seeking)) return;
+      resumeRef.current = null;
+      logPlayerEventRef.current("resume-landed", {
+        target: resume.target,
+        waitedMs: resume.issuedAt === null ? null : Math.round(performance.now() - resume.issuedAt),
+      });
+    };
+    video.addEventListener("seeked", followResume);
+    video.addEventListener("timeupdate", followResume);
+    return () => {
+      video.removeEventListener("seeked", followResume);
+      video.removeEventListener("timeupdate", followResume);
+    };
+  }, [mediaIdentity]);
+
   useEffect(() => {
     if (!isSourceSwitching) return;
     const startedAt = Date.now();
@@ -2292,7 +2394,7 @@ export const Player: React.FC<PlayerProps> = ({
         desiredPlayingRef.current = false;
         setIsPlaying(false);
       });
-      if (usesExternalAudio && audio) {
+      if (usesExternalAudio && audio && !audioWaitsForRateRef.current) {
         void audio.play().catch(() => {});
       }
     } else {
@@ -2329,7 +2431,7 @@ export const Player: React.FC<PlayerProps> = ({
       }
     }
 
-    if (isPlaying && !error) {
+    if (isPlaying && !error && !audioWaitsForRateRef.current) {
       void audio.play().catch(() => {});
     }
   }, [
@@ -2366,9 +2468,29 @@ export const Player: React.FC<PlayerProps> = ({
         video.defaultPlaybackRate = playbackRate;
       }
       if (Math.abs(video.playbackRate - playbackRate) > 0.001) {
+        const from = video.playbackRate;
+        // Only the hold knows when the flush is over, so the audio waits only where there is one.
+        const audioWaits = frameHold.enabled && usesExternalAudio && !!audio && !audio.paused && !video.paused;
+        if (audioWaits) {
+          audioWaitsForRateRef.current = true;
+          audio.pause();
+        }
         frameHold.around({ kind: "rate" }, () => {
           video.playbackRate = playbackRate;
           video.preservesPitch = true;
+        }, (end, gapMs) => {
+          if (gapMs !== null) logPlayerEvent("rate-change-gap", { from, to: playbackRate, gapMs, end });
+          if (!audioWaits) return;
+          audioWaitsForRateRef.current = false;
+          // A new video sets its own audio up.
+          if (end === "released") return;
+          const liveVideo = videoRef.current;
+          const liveAudio = audioRef.current;
+          if (!liveVideo || !liveAudio) return;
+          videoProgressSampleRef.current = null;
+          audioHoldRef.current = false;
+          realignExternalAudioClock(liveAudio, liveVideo, true);
+          resumeExternalAudioPlayback(liveAudio, liveVideo);
         });
       }
     }
@@ -2381,7 +2503,14 @@ export const Player: React.FC<PlayerProps> = ({
         audio.preservesPitch = true;
       }
     }
-  }, [frameHold, playbackRate]);
+  }, [
+    frameHold,
+    logPlayerEvent,
+    playbackRate,
+    realignExternalAudioClock,
+    resumeExternalAudioPlayback,
+    usesExternalAudio,
+  ]);
 
   useEffect(() => () => {
     const controller = windowFullscreenControllerRef.current;
@@ -2419,7 +2548,10 @@ export const Player: React.FC<PlayerProps> = ({
       if (action && action.kind !== "exit-fullscreen") event.preventDefault();
       switch (action?.kind) {
         case "toggle-play":
-          togglePlay();
+          // While a video plays, the key is held to speed up and a tap pauses on release.
+          if (playPauseKeyHold.isHolding()) break;
+          if (longPressPlaybackRate !== null && videoRef.current && !videoRef.current.paused) playPauseKeyHold.press();
+          else togglePlay();
           break;
         case "next":
           playNext(true);
@@ -2535,7 +2667,8 @@ export const Player: React.FC<PlayerProps> = ({
           toggleStats();
           break;
         case "normal-speed":
-          setPlaybackRate(1);
+          selectPlaybackRate(1);
+          showSpeedFeedback(1);
           break;
         case "toggle-chapters": {
           const { isChaptersPanelOpen, setIsChaptersPanelOpen } = usePlayerStore.getState();
@@ -2599,7 +2732,10 @@ export const Player: React.FC<PlayerProps> = ({
     toggleLoop,
     title,
     toggleStats,
-    setPlaybackRate,
+    selectPlaybackRate,
+    showSpeedFeedback,
+    longPressPlaybackRate,
+    playPauseKeyHold,
   ]);
 
   const handleLoadedMetadata = () => {
@@ -2609,6 +2745,7 @@ export const Player: React.FC<PlayerProps> = ({
     const nextDuration = video.duration || duration || 0;
     setDuration(nextDuration);
     const pendingResumeTime = Math.max(resumeTime, pendingResumeTimeRef.current);
+    if (resumeRef.current && resumeRef.current.issuedAt === null) resumeRef.current.issuedAt = performance.now();
     if (pendingResumeTime > 0 && Math.abs(video.currentTime - pendingResumeTime) > 0.25) {
       const restoredTime = Math.min(pendingResumeTime, Math.max(0, nextDuration - 0.25));
       video.currentTime = restoredTime;
@@ -2814,6 +2951,7 @@ export const Player: React.FC<PlayerProps> = ({
           if (activeVideoId) usePlayerStore.getState().markPlaybackStarted(activeVideoId);
         }}
         onPlay={() => {
+          if (pauseUnaskedStart("video")) return;
           desiredPlayingRef.current = true;
           setHasStartedPlayback(true);
           setIsPlaying(true);
@@ -2847,7 +2985,7 @@ export const Player: React.FC<PlayerProps> = ({
           setIsPlaying(false);
         }}
         onEnded={() => {
-          if (sleepTimerTakesEnd()) {
+          if (sleepTimerTakesEnd("video")) {
             setPlaybackDesired(false);
             return;
           }
@@ -2893,10 +3031,13 @@ export const Player: React.FC<PlayerProps> = ({
           src={selectedAudioTrack.localUrl}
           preload="auto"
           onLoadedMetadata={handleAudioLoadedMetadata}
+          onPlay={() => pauseUnaskedStart("audio")}
           onError={handleAudioError}
           className="hidden"
         />
       )}
+
+      {startsPaused && <StartPausedCover poster={poster} compact={isPipMode} onPlay={togglePlay} />}
 
       <PlayerGestureOverlay
         videoRef={videoRef}
@@ -2906,6 +3047,7 @@ export const Player: React.FC<PlayerProps> = ({
         playbackRate={playbackRate}
         seekFeedback={seekFeedback}
         volumeFeedback={volumeFeedback}
+        speedFeedback={speedFeedback}
         qualityLabel={selectedQualityId === "auto" ? activeQualityLabel : selectedQuality?.qualityLabel}
         mimeType={selectedQuality?.mimeType}
         bitrate={selectedQuality?.bitrate}
@@ -2913,6 +3055,7 @@ export const Player: React.FC<PlayerProps> = ({
         seekIntervalSeconds={seekIntervalSeconds}
         doubleClickSeek={doubleClickSeek}
         longPressPlaybackRate={longPressPlaybackRate}
+        boost={holdToSpeed}
         loopEnabled={loopEnabled}
         setPlaybackRate={setPlaybackRate}
         onToggleLoop={toggleLoop}
@@ -3106,6 +3249,7 @@ export const Player: React.FC<PlayerProps> = ({
         loop={loopMenu}
         settingsOpen={settingsOpen}
         setSettingsOpen={setSettingsOpen}
+        onQuickMenuChange={setQuickMenuOpen}
         isScrubbing={isScrubbing}
         setIsScrubbing={setIsScrubbing}
         chapters={chapters}

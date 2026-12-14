@@ -577,3 +577,29 @@ fn a_refused_sign_in_or_a_lost_group_is_not_a_refused_write() {
     assert!(!refused(503, "unclaimed").refused_write());
     assert!(!StoreError::SignInRefused.refused_write());
 }
+
+/// A run while the server is down carries on from what is held, so it reaches nobody and must not
+/// count as a sync (#936). With the server up, it does.
+#[tokio::test]
+async fn a_run_while_the_server_is_down_is_marked_as_not_reaching_it() {
+    let g = group().await;
+    let pool = device_pool(&g).await;
+    let outage: Outage = Arc::default();
+    let mut up = Session::open(&pool, hybrid(&g.store, &outage, &pool, &g.a).await, &g.a)
+        .await
+        .unwrap();
+    let pulled = up.pull(&pool).await.unwrap();
+    up.finish(&pool, pulled).await.unwrap();
+    assert!(!up.store().stood_in());
+
+    *outage.lock().unwrap() = Some("unavailable");
+    let mut down = Session::open(&pool, hybrid(&g.store, &outage, &pool, &g.a).await, &g.a)
+        .await
+        .unwrap();
+    down.push(&pool, exported(&pool, "app-a").await)
+        .await
+        .unwrap();
+    let pulled = down.pull(&pool).await.unwrap();
+    down.finish(&pool, pulled).await.unwrap();
+    assert!(down.store().stood_in(), "the run succeeds on what is held");
+}

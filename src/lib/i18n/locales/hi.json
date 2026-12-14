@@ -1199,6 +1199,8 @@
   "settings_show_shorts_content_desc": "Shorts को हर जगह छिपाएँ। सहेजे गए Shorts और इतिहास रखा गया है।",
   "settings_speed_per_channel": "प्रति चैनल गति याद रखें",
   "settings_speed_per_channel_desc": "प्रत्येक चैनल आपके द्वारा पिछली बार चुनी गई गति से शुरू होता है",
+  "settings_start_paused": "प्रारंभ वीडियो रोके गए",
+  "settings_start_paused_desc": "किसी वीडियो को बिना चलाए तब तक खोलें जब तक आप प्ले बटन नहीं दबाते",
   "settings_subs_checked_count": "वीडियो संख्या की जाँच की गई",
   "settings_subs_checked_count_desc": "दिखाएँ कि ताज़ा करने पर कितने वीडियो जाँचे गए",
   "settings_subs_collaborations": "सहयोग",

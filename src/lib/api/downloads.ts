@@ -153,6 +153,42 @@ export function revealDownload(videoId: string, mediaKind: DownloadMediaKind): P
   return invokeBackend<void>("reveal_download", { videoId, mediaKind });
 }
 
+export type ThumbnailSize = "maxres" | "wide" | "standard" | "high" | "medium" | "default";
+export type ThumbnailFormat = "jpg" | "webp";
+
+/** One image YouTube keeps for a video, with its exact size. */
+export interface ThumbnailOption {
+  size: ThumbnailSize;
+  format: ThumbnailFormat;
+  width: number;
+  height: number;
+  bytes: number;
+}
+
+export interface SavedThumbnail {
+  /** Names the file to `revealSavedThumbnail`. */
+  token: string;
+  fileName: string;
+}
+
+export function getThumbnailOptions(videoId: string): Promise<ThumbnailOption[]> {
+  return invokeBackend<ThumbnailOption[]>("get_thumbnail_options", { videoId });
+}
+
+export function saveThumbnail(request: {
+  videoId: string;
+  size: ThumbnailSize;
+  format: ThumbnailFormat;
+  directory?: string;
+  fileName: string;
+}): Promise<SavedThumbnail> {
+  return invokeBackend<SavedThumbnail>("save_thumbnail", request);
+}
+
+export function revealSavedThumbnail(token: string): Promise<void> {
+  return invokeBackend<void>("reveal_saved_thumbnail", { token });
+}
+
 export function showDownloadNotification(title: string, body: string): Promise<void> {
   return invokeBackend<void>("show_download_notification", { title, body });
 }

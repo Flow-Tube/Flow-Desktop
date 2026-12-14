@@ -74,3 +74,11 @@ export const SOURCE_SWITCH_TIMEOUT_MS = 30_000;
 export function hasSourceSwitchTimedOut(startedAt: number, now: number, readyState: number): boolean {
   return readyState < HAVE_METADATA && now - startedAt >= SOURCE_SWITCH_TIMEOUT_MS;
 }
+
+/** Whether `time` lies inside one of the element's buffered ranges. */
+export function isTimeBuffered(ranges: Pick<TimeRanges, "length" | "start" | "end">, time: number): boolean {
+  for (let index = 0; index < ranges.length; index += 1) {
+    if (time >= ranges.start(index) && time <= ranges.end(index)) return true;
+  }
+  return false;
+}

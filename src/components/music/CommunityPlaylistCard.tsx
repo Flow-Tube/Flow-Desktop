@@ -30,7 +30,7 @@ export function CommunityPlaylistCard({ playlist, preview, onOpen, onPlay, onPla
             )}
         </div>
         <div className="min-w-0">
-          <p dir="auto" className="line-clamp-2 text-base font-medium text-chrome-neutral-100 group-hover:underline">{playlist.title}</p>
+          <p dir="auto" title={playlist.title} className="line-clamp-2 text-base font-medium text-chrome-neutral-100 group-hover:underline">{playlist.title}</p>
           {byline && <p dir="auto" className="truncate text-sm text-chrome-neutral-400">{byline}</p>}
         </div>
       </button>

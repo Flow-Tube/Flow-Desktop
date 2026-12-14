@@ -8,7 +8,7 @@ import {
   startSpeedOverride,
   usePlaybackStartSpeed,
 } from "./playbackStartSpeed";
-import { usePlayerStore } from "../store/usePlayerStore";
+import { usePlayerStore, type PlaybackRate } from "../store/usePlayerStore";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import { SETTINGS } from "./settings/schema";
 
@@ -40,12 +40,12 @@ describe("startSpeedOverride", () => {
 describe("usePlaybackStartSpeed", () => {
   let root: Root;
   let pick: (rate: number) => void;
-  function Probe({ id, category }: { id: string; category?: string }) {
-    pick = usePlaybackStartSpeed(id, 1.25, category);
+  function Probe({ id, category, defaultRate = 1.25 }: { id: string; category?: string; defaultRate?: PlaybackRate }) {
+    pick = usePlaybackStartSpeed(id, defaultRate, category);
     return null;
   }
   const settings = (values: Record<string, string>) =>
-    useAppSettingsStore.setState((s) => ({ values: { ...s.values, ...values } }));
+    useAppSettingsStore.setState((s) => ({ values: { ...s.values, ...values }, loaded: true }));
   const video = (channelId?: string) =>
     usePlayerStore.setState({ currentVideo: { id: "v", title: "t", channelName: "c", channelId } });
 
@@ -67,6 +67,41 @@ describe("usePlaybackStartSpeed", () => {
     video("other");
     act(() => root.render(createElement(Probe, { id: "b" })));
     expect(usePlayerStore.getState().playbackRate).toBe(1.25);
+  });
+
+  it("waits for the settings before choosing the start speed", () => {
+    useAppSettingsStore.setState({ loaded: false });
+    video("other");
+    act(() => root.render(createElement(Probe, { id: "a", defaultRate: 1 })));
+    expect(usePlayerStore.getState().playbackRate).toBe(1);
+    // The player reads the default from the same store update that marks the settings loaded.
+    act(() => {
+      settings({ [SETTINGS.PLAYBACK_SPEED]: "1.5" });
+      root.render(createElement(Probe, { id: "a", defaultRate: 1.5 }));
+    });
+    expect(usePlayerStore.getState().playbackRate).toBe(1.5);
+  });
+
+  it("leaves the playing video alone when the default changes later", () => {
+    video("other");
+    act(() => root.render(createElement(Probe, { id: "a" })));
+    act(() => root.render(createElement(Probe, { id: "a", defaultRate: 1.5 })));
+    expect(usePlayerStore.getState().playbackRate).toBe(1.25);
+  });
+
+  it("keeps a speed picked before the settings loaded", () => {
+    useAppSettingsStore.setState({ loaded: false });
+    video("other");
+    act(() => root.render(createElement(Probe, { id: "a", defaultRate: 1 })));
+    act(() => {
+      usePlayerStore.setState({ playbackRate: 2 });
+      pick(2);
+    });
+    act(() => {
+      settings({ [SETTINGS.PLAYBACK_SPEED]: "1.5" });
+      root.render(createElement(Probe, { id: "a", defaultRate: 1.5 }));
+    });
+    expect(usePlayerStore.getState().playbackRate).toBe(2);
   });
 
   it("applies a channel or category that arrives after the start", () => {

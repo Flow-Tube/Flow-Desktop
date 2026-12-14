@@ -1162,6 +1162,8 @@
   "settings_show_shorts_content_desc": "Pokazuj Shorts w aplikacji. Wyłączenie funkcji nie wpływa na zapisane Shorts i historię.",
   "settings_speed_per_channel": "Pamiętaj o prędkości na kanał",
   "settings_speed_per_channel_desc": "Każdy kanał rozpoczyna się z ostatnio wybraną prędkością",
+  "settings_start_paused": "Rozpocznij wstrzymanie filmów",
+  "settings_start_paused_desc": "Otwórz film bez odtwarzania, dopóki nie naciśniesz przycisku odtwarzania",
   "settings_subs_checked_count": "Liczba sprawdzonych filmów",
   "settings_subs_checked_count_desc": "Wyświetl liczbę sprawdzonych filmów obok czasu ostatniego odświeżenia",
   "settings_subs_collaborations": "Współpraca",

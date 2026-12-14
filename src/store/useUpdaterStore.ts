@@ -4,10 +4,12 @@ import {
   checkForAppUpdate,
   downloadAndInstallUpdate,
   getUpdateSupport,
+  manualUpdatePackage,
   relaunchApp,
   type Update,
 } from "../lib/api/updater";
 import type { UpdateSupport } from "../lib/updateSupport";
+import type { ManualPackage } from "../lib/updatePackage";
 import { updateNotesFor, type UpdateNotes } from "../lib/updateNotes";
 
 const UPDATER_PREFS_KEY = "updater_preferences";
@@ -18,6 +20,8 @@ export type UpdaterPhase =
   | "available"
   | "downloading"
   | "installed"
+  /** The user installs the package themselves, since rpm would refuse it here. */
+  | "manual"
   | "error";
 
 interface UpdaterPreferences {
@@ -45,6 +49,8 @@ interface UpdaterState {
   /** Download progress as a 0..1 fraction, or `null` when indeterminate. */
   progress: number | null;
   errorMessage: string | null;
+  /** What to download and run in the "manual" phase. */
+  manualPackage: ManualPackage | null;
 
   autoCheck: boolean;
   skippedVersion: string | null;
@@ -77,6 +83,7 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
   releaseDate: null,
   progress: null,
   errorMessage: null,
+  manualPackage: null,
 
   autoCheck: true,
   skippedVersion: null,
@@ -137,9 +144,10 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
         return "available";
       }
 
-      const notes = await updateNotesFor(update);
+      const [notes, manual] = await Promise.all([updateNotesFor(update), manualUpdatePackage(update)]);
       set({
-        phase: "available",
+        phase: manual ? "manual" : "available",
+        manualPackage: manual,
         dialogOpen: true,
         latestVersion: update.version,
         currentVersion: update.currentVersion,
@@ -169,7 +177,10 @@ export const useUpdaterStore = create<UpdaterState>((set, get) => ({
       await relaunchApp();
     } catch (error) {
       console.error("Update install failed", error);
-      set({ phase: "error", errorMessage: String(error) });
+      // A failed RPM install is rpm refusing the package more often than not: offer it instead of
+      // a retry that asks for the password again.
+      const manual = pendingUpdate ? await manualUpdatePackage(pendingUpdate, true) : null;
+      set({ phase: manual ? "manual" : "error", manualPackage: manual, errorMessage: String(error) });
     }
   },
 

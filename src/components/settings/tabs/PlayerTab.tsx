@@ -18,6 +18,7 @@ import { audioLanguageOptions } from '../../../lib/audioLanguages';
 import { NO_PREFERRED_LANGUAGE } from '../../../lib/settings/playerRuntime';
 import { APP_LOCALE } from '../../../lib/i18n/index';
 import { useCanPinWindows } from '../../../lib/graphicsReport';
+import { IS_LINUX_RUNTIME } from '../../../lib/platform';
 
 const AUTOPLAY_DELAY_OPTIONS = [0, 3, 5, 10, 15, 20, 30];
 
@@ -38,6 +39,7 @@ function PlayerButtonSwitch({ row }: { row: PlayerButtonRow }) {
 export function PlayerTab() {
   const [autoplay, setAutoplay] = useBoolPref(SETTINGS.AUTOPLAY_ENABLED, true);
   const [queueAutoplay, setQueueAutoplay] = useBoolPref(SETTINGS.QUEUE_AUTOPLAY_ENABLED, true);
+  const [startPaused, setStartPaused] = useBoolPref(SETTINGS.START_VIDEOS_PAUSED);
   const [autoplayDelay, setAutoplayDelay] = useNumberPref(SETTINGS.AUTOPLAY_COUNTDOWN_SECONDS, 0);
   const [loop, setLoop] = useBoolPref(SETTINGS.VIDEO_LOOP_ENABLED, false);
   const [stableVolume, setStableVolume] = useBoolPref(SETTINGS.STABLE_VOLUME_ENABLED, false);
@@ -54,10 +56,16 @@ export function PlayerTab() {
 
   const [doubleTapSeek, setDoubleTapSeek] = useNumberPref(SETTINGS.DOUBLE_TAP_SEEK_SECONDS, 10);
   const [doubleClickSeek, setDoubleClickSeek] = useBoolPref(SETTINGS.DOUBLE_CLICK_SEEK_ENABLED, true);
+  const [seekFrameHold, setSeekFrameHold] = useBoolPref(SETTINGS.SEEK_FRAME_HOLD_ENABLED, true);
   const [wheelAction, setWheelAction] = usePreference(SETTINGS.PLAYER_WHEEL_ACTION, 'scroll');
   const [controlsShade, setControlsShade] = usePreference(SETTINGS.PLAYER_CONTROLS_SHADE, 'standard');
+  const [feedbackAnimations, setFeedbackAnimations] = useBoolPref(SETTINGS.PLAYER_FEEDBACK_ANIMATIONS, true);
+  const [qualityNames, setQualityNames] = useBoolPref(SETTINGS.PLAYER_QUALITY_NAMES, true);
+  const [hideDelay, setHideDelay] = usePreference(SETTINGS.PLAYER_CONTROLS_HIDE_DELAY, 'standard');
 
   const [subtitles, setSubtitles] = useBoolPref(SETTINGS.SUBTITLES_ENABLED, false);
+  const [subtitlesVideos, setSubtitlesVideos] = useBoolPref(SETTINGS.SUBTITLES_VIDEOS_ENABLED, true);
+  const [subtitlesShorts, setSubtitlesShorts] = useBoolPref(SETTINGS.SUBTITLES_SHORTS_ENABLED, true);
   const [subtitleLang, setSubtitleLang] = usePreference(SETTINGS.PREFERRED_SUBTITLE_LANGUAGE, 'en');
   const [subtitleScale, setSubtitleScale] = usePreference(SETTINGS.SUBTITLE_FONT_SCALE, '100');
   const [subtitleBold, setSubtitleBold] = useBoolPref(SETTINGS.SUBTITLE_BOLD, true);
@@ -107,6 +115,9 @@ export function PlayerTab() {
           <Select value={String(autoplayDelay)} onChange={(v) => setAutoplayDelay(Number(v))} options={AUTOPLAY_DELAY_OPTIONS.map((seconds) => (
             { value: String(seconds), label: seconds === 0 ? getString('settings_autoplay_delay_none') : getPlural('settings_autoplay_delay_seconds', seconds) }
           ))} />
+        </SettingItem>
+        <SettingItem title={getString('settings_start_paused')} description={getString('settings_start_paused_desc')}>
+          <ToggleSwitch checked={startPaused} onChange={setStartPaused} />
         </SettingItem>
         <SettingItem title={getString('settings_loop_every_video')} description={getString('settings_loop_every_video_desc')}>
           <ToggleSwitch checked={loop} onChange={setLoop} />
@@ -176,11 +187,22 @@ export function PlayerTab() {
             { value: 'zoom', label: getString('settings_player_wheel_zoom') },
           ]} />
         </SettingItem>
+        {IS_LINUX_RUNTIME && (
+          <SettingItem title={getString('settings_seek_frame_hold')} description={getString('settings_seek_frame_hold_desc')}>
+            <ToggleSwitch checked={seekFrameHold} onChange={setSeekFrameHold} />
+          </SettingItem>
+        )}
       </SettingsGroup>
 
       <SettingsGroup title={getString('settings_group_subtitles')}>
         <SettingItem title={getString('settings_closed_captions')} description={getString('settings_closed_captions_desc')}>
           <ToggleSwitch checked={subtitles} onChange={setSubtitles} />
+        </SettingItem>
+        <SettingItem title={getString('settings_subtitles_videos')} description={getString('settings_subtitles_videos_desc')} disabled={!subtitles}>
+          <ToggleSwitch checked={subtitlesVideos} onChange={setSubtitlesVideos} disabled={!subtitles} />
+        </SettingItem>
+        <SettingItem title={getString('settings_subtitles_shorts')} description={getString('settings_subtitles_shorts_desc')} disabled={!subtitles}>
+          <ToggleSwitch checked={subtitlesShorts} onChange={setSubtitlesShorts} disabled={!subtitles} />
         </SettingItem>
         <SettingItem title={getString('settings_preferred_language')}>
           <Select value={subtitleLang} onChange={setSubtitleLang} options={subtitleLanguageOptions} />
@@ -247,6 +269,19 @@ export function PlayerTab() {
             { value: 'standard', label: getString('settings_controls_shade_standard') },
             { value: 'light', label: getString('settings_controls_shade_light') },
             { value: 'off', label: getString('settings_controls_shade_off') },
+          ]} />
+        </SettingItem>
+        <SettingItem title={getString('settings_feedback_animations')} description={getString('settings_feedback_animations_desc')}>
+          <ToggleSwitch checked={feedbackAnimations} onChange={setFeedbackAnimations} />
+        </SettingItem>
+        <SettingItem title={getString('settings_quality_names')} description={getString('settings_quality_names_desc')}>
+          <ToggleSwitch checked={qualityNames} onChange={setQualityNames} />
+        </SettingItem>
+        <SettingItem title={getString('settings_controls_hide_delay')} description={getString('settings_controls_hide_delay_desc')}>
+          <Select value={hideDelay} onChange={setHideDelay} options={[
+            { value: 'quick', label: getString('settings_controls_hide_quick') },
+            { value: 'standard', label: getString('settings_controls_hide_standard') },
+            { value: 'relaxed', label: getString('settings_controls_hide_relaxed') },
           ]} />
         </SettingItem>
         <SettingItem title={getString('settings_ambient_mode')} description={getString('settings_ambient_mode_desc')}>

@@ -138,6 +138,15 @@ describe("VideoCard title", () => {
     expect(host.textContent).not.toContain(LISTED);
   });
 
+  it("puts the title it shows in the hover tooltip", async () => {
+    render(freshId());
+    await flush();
+    expect(host.querySelector("h3")?.getAttribute("title")).toBe(LISTED);
+    await comesNearScreen();
+    await comesNearScreen();
+    expect(host.querySelector("h3")?.getAttribute("title")).toBe(ORIGINAL);
+  });
+
   it("keeps the listed title when there is no original to be had", async () => {
     getOriginalTitle.mockResolvedValue(null);
     render(freshId());

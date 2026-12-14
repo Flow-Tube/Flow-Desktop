@@ -423,7 +423,7 @@ function SquareCard({
         show={menu.showMenu}
       />
       <div className="flex flex-col gap-0.5">
-        <span dir="auto" className="line-clamp-1 font-medium text-chrome-neutral-100">{title}</span>
+        <span dir="auto" title={title} className="line-clamp-1 font-medium text-chrome-neutral-100">{title}</span>
         {subtitle && <span dir="auto" className="line-clamp-1 text-sm text-chrome-neutral-400">{subtitle}</span>}
       </div>
     </div>
@@ -489,7 +489,7 @@ function VideoCard16x9({
         </button>
       </div>
       <div className="flex flex-col gap-0.5">
-        <span dir="auto" className="line-clamp-2 font-medium text-chrome-neutral-100">{title}</span>
+        <span dir="auto" title={title} className="line-clamp-2 font-medium text-chrome-neutral-100">{title}</span>
         {subtitle && <span dir="auto" className="line-clamp-1 text-sm text-chrome-neutral-400">{subtitle}</span>}
       </div>
     </div>
@@ -540,7 +540,7 @@ function CircleCard({
           drawnPx={fill ? undefined : 160}
         />
       </div>
-      <span dir="auto" className="line-clamp-2 text-center font-medium text-chrome-neutral-100">{title}</span>
+      <span dir="auto" title={title} className="line-clamp-2 text-center font-medium text-chrome-neutral-100">{title}</span>
     </div>
   );
 }
@@ -656,7 +656,7 @@ function ListRow({
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <span dir="auto" className={cx('line-clamp-1 font-medium', isPlayingTrack ? 'text-chrome-neutral-50' : 'text-chrome-neutral-100')}>
+        <span dir="auto" title={title} className={cx('line-clamp-1 font-medium', isPlayingTrack ? 'text-chrome-neutral-50' : 'text-chrome-neutral-100')}>
           {title}
         </span>
         <span className="flex min-w-0 items-center gap-1.5">

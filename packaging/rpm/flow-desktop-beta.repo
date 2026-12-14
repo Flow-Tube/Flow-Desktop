@@ -1,0 +1,10 @@
+# Flow Beta for Fedora and other dnf systems. Packages come from GitHub Releases;
+# the metadata and Flow's signing key come from GitHub Pages.
+[flow-desktop-beta]
+name=Flow Beta
+baseurl=https://flow-tube.github.io/Flow-Desktop/rpm/beta/$basearch
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://flow-tube.github.io/Flow-Desktop/rpm/flow-rpm.asc
+metadata_expire=6h

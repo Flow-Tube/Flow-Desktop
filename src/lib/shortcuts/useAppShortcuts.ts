@@ -8,6 +8,7 @@ import { currentInterfaceZoom, setInterfaceZoom, stepInterfaceZoom } from "../in
 import { refreshPage } from "../pageRefresh";
 import { IS_MACOS_RUNTIME } from "../platform";
 import { FOCUS_SEARCH_EVENT } from "../windowEvents";
+import { toggleWindowFullscreen } from "../windowFullscreenKey";
 import { APP_COMMANDS, appShortcut } from "./appCommands";
 import { awaitingSequence } from "./command";
 import { shortcutKey } from "./eventKey";
@@ -74,6 +75,9 @@ export function useAppShortcuts(): void {
           break;
         case "side-rail":
           useUiStore.getState().toggleSidebar();
+          break;
+        case "window-fullscreen":
+          void toggleWindowFullscreen();
           break;
         case "settings":
           if (modalOpen()) return;

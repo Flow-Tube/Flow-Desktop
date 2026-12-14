@@ -11,6 +11,7 @@ import {
   withDecodeFailure,
   withoutRuledOutCodecs,
   type DecodeFailures,
+  type VideoCodecFamily,
 } from "./codecHealth";
 import type { StreamVariant } from "../types/video";
 
@@ -118,28 +119,43 @@ describe("codecToLeaveAfterDecodeError", () => {
   const vp9 = variant('video/webm; codecs="vp09.00.10.08"');
   const av1 = variant(AV1);
 
+  const all = (_family: VideoCodecFamily) => true;
+  const leave = (codec: string | null | undefined, qualities: StreamVariant[], failures: DecodeFailures = {}, supports = all) =>
+    codecToLeaveAfterDecodeError(codec, qualities, failures, "v", supports, 1000);
+
   it("leaves AV1 when another codec is on offer", () => {
-    expect(codecToLeaveAfterDecodeError(AV1, [av1, h264])).toBe("av1");
+    expect(leave(AV1, [av1, h264])).toBe("av1");
   });
 
   it("leaves VP9 too", () => {
-    expect(codecToLeaveAfterDecodeError(vp9.mimeType, [vp9, h264])).toBe("vp9");
+    expect(leave(vp9.mimeType, [vp9, h264])).toBe("vp9");
   });
 
-  it("hands H.264 failures to the source fallback, as there's nothing better to try", () => {
-    expect(codecToLeaveAfterDecodeError(h264.mimeType, [av1, h264])).toBeNull();
+  it("leaves H.264 for a codec this device decodes (#935)", () => {
+    expect(leave(h264.mimeType, [vp9, h264])).toBe("h264");
+  });
+
+  it("hands H.264 to the source fallback when the alternative can't be decoded here", () => {
+    expect(leave(h264.mimeType, [av1, h264], {}, (family) => family !== "av1")).toBeNull();
+  });
+
+  it("stops hopping once every other codec has failed for this video", () => {
+    const vp9Failed = withDecodeFailure({}, "vp9", "v", false, 1000);
+    expect(leave(h264.mimeType, [vp9, h264], vp9Failed)).toBeNull();
+    const bothFailed = withDecodeFailure(vp9Failed, "h264", "v", true, 1000);
+    expect(leave(vp9.mimeType, [vp9, h264], bothFailed)).toBeNull();
   });
 
   it("hands it over when the video has only that codec", () => {
-    expect(codecToLeaveAfterDecodeError(AV1, [av1])).toBeNull();
+    expect(leave(AV1, [av1])).toBeNull();
   });
 
   it("doesn't count a muxed format as an alternative, since DASH can't play it", () => {
-    expect(codecToLeaveAfterDecodeError(AV1, [av1, variant('video/mp4; codecs="avc1.42001E"', false)])).toBeNull();
+    expect(leave(AV1, [av1, variant('video/mp4; codecs="avc1.42001E"', false)])).toBeNull();
   });
 
   it("hands it over when the current codec is unknown", () => {
-    expect(codecToLeaveAfterDecodeError(undefined, [av1, h264])).toBeNull();
+    expect(leave(undefined, [av1, h264])).toBeNull();
   });
 });
 
@@ -182,10 +198,6 @@ describe("codecToLeaveWhenNoPicture", () => {
 
   it("leaves H.264 when another codec is on offer", () => {
     expect(codecToLeaveWhenNoPicture(h264.mimeType, [h264, vp9], {}, "v")).toBe("h264");
-  });
-
-  it("while a decode error still never leaves H.264", () => {
-    expect(codecToLeaveAfterDecodeError(h264.mimeType, [h264, vp9])).toBeNull();
   });
 
   it("stays when every other codec already failed for this video", () => {

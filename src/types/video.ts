@@ -694,7 +694,16 @@ export interface CommentsResponse {
 }
 
 /** Explore's destinations, as Flow for Android lists them. */
-export type ExploreDestinationId = "live" | "gaming" | "music" | "news" | "sports" | "learning" | "fashion";
+export type ExploreDestinationId =
+  | "live"
+  | "gaming"
+  | "music"
+  | "news"
+  | "sports"
+  | "learning"
+  | "fashion"
+  | "podcasts"
+  | "shopping";
 
 /** A page to browse: a destination, one of its tabs, or a shelf's full grid. */
 export interface ExploreTarget {
@@ -705,8 +714,19 @@ export interface ExploreTarget {
 export interface ExploreShelf {
   title: string;
   videos: VideoSummary[];
+  /** Playlist and mix cards, on shelves that hold them instead of videos. */
+  playlists?: PlaylistSummary[];
+  shorts?: Omit<ShortVideoSummary, "type">[];
+  /** Gaming's "Top live games". */
+  games?: ExploreGame[];
   /** The grid "See all" opens. */
   more?: ExploreTarget | null;
+}
+
+export interface ExploreGame {
+  title: string;
+  boxArtUrl?: string | null;
+  channelId: string;
 }
 
 export interface ExploreTab {

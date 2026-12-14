@@ -36,6 +36,7 @@ import { upgradeMusicImageUrl } from "../../../lib/thumbnails";
 import { useProxiedImageUrl } from "../../../lib/useProxiedImageUrl";
 import { contentOpacity, contentRise, sheetOpacity, sheetProgress } from "../../../lib/musicSheet";
 import { usePlayerDrag } from "../../../lib/useSheetDrag";
+import { useMacTrafficLightsRoom } from "../../../lib/windowButtons";
 
 const rgbCss = ({ r, g, b }: { r: number; g: number; b: number }) => `rgb(${r} ${g} ${b})`;
 
@@ -49,6 +50,7 @@ const WIDE_QUERY = "(min-width: 1100px)";
 export function FullLayer({ offsetX, offsetY }: { offsetX: MotionValue<number>; offsetY: MotionValue<number> }) {
   const currentTrack = useMusicPlayerStore((s) => s.currentTrack);
   const viewState = useMusicPlayerStore((s) => s.viewState);
+  const trafficLightsRoom = useMacTrafficLightsRoom();
   const eqEnabled = useEqActive();
   const volume = useMusicPlayerStore((s) => s.volume);
   const isMuted = useMusicPlayerStore((s) => s.isMuted);
@@ -203,7 +205,14 @@ export function FullLayer({ offsetX, offsetY }: { offsetX: MotionValue<number>; 
         />
 
         {/* TOP BAR */}
-        <div className="absolute top-0 z-40 grid w-full grid-cols-[1fr_auto_1fr] items-center gap-4 p-6">
+        {/* The corner around the traffic lights moves the window; the rest of the row drags the sheet. */}
+        {trafficLightsRoom > 0 && (
+          <div data-tauri-drag-region style={{ width: trafficLightsRoom }} className="absolute left-0 top-0 z-50 h-14" />
+        )}
+        <div
+          style={trafficLightsRoom ? { paddingLeft: trafficLightsRoom } : undefined}
+          className="absolute top-0 z-40 grid w-full grid-cols-[1fr_auto_1fr] items-center gap-4 p-6"
+        >
           <PlayerButtonGroup className="justify-self-start">
             <GroupItem id="collapse">
               <HapticButton onClick={closeOverlay} aria-label={getString("music_collapse")} whileTap={NO_TAP_SCALE} className={GROUP_BUTTON}>

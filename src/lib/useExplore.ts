@@ -4,6 +4,7 @@ import { useBoolPref, usePreference } from './usePreference';
 import { videosWithShorts } from './useShortsContent';
 import { SETTINGS } from './settings/schema';
 import { normalizeBackendError } from './api/errors';
+import { useScrollPageToTop } from './useScrollContainer';
 import type { StringKey } from './i18n/index';
 import type {
   ExploreDestinationId,
@@ -19,7 +20,8 @@ export function exploreDestinationFrom(value: string | null): ExploreDestination
   return EXPLORE_DESTINATIONS.find((destination) => destination.id === value)?.id;
 }
 
-export const EXPLORE_DESTINATIONS: { id: ExploreDestinationId; labelKey: StringKey }[] = [
+/** `regional`: YouTube offers the page only in some countries and sends it back empty elsewhere (#968). */
+export const EXPLORE_DESTINATIONS: { id: ExploreDestinationId; labelKey: StringKey; regional?: boolean }[] = [
   { id: 'live', labelKey: 'explore_category_live' },
   { id: 'gaming', labelKey: 'explore_category_gaming' },
   { id: 'music', labelKey: 'explore_category_music' },
@@ -27,7 +29,16 @@ export const EXPLORE_DESTINATIONS: { id: ExploreDestinationId; labelKey: StringK
   { id: 'sports', labelKey: 'explore_category_sports' },
   { id: 'learning', labelKey: 'explore_category_learning' },
   { id: 'fashion', labelKey: 'explore_category_fashion' },
+  { id: 'podcasts', labelKey: 'explore_category_podcasts', regional: true },
+  { id: 'shopping', labelKey: 'explore_category_shopping', regional: true },
 ];
+
+/** What an empty page says: a regional page that came back empty is not offered here, so retrying won't help. */
+export function exploreEmptyKey(destination: ExploreDestinationId): StringKey {
+  return EXPLORE_DESTINATIONS.find((entry) => entry.id === destination)?.regional
+    ? 'explore_unavailable_here'
+    : 'explore_empty_category';
+}
 
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -35,8 +46,14 @@ const CACHE_TTL_MS = 10 * 60 * 1000;
 export function shelvesWithShorts(shelves: ExploreShelf[], shortsEnabled: boolean): ExploreShelf[] {
   if (shortsEnabled) return shelves;
   return shelves
-    .map((shelf) => ({ ...shelf, videos: videosWithShorts(shelf.videos, false) }))
-    .filter((shelf) => shelf.videos.length > 0);
+    .map((shelf) => ({ ...shelf, videos: videosWithShorts(shelf.videos, false), shorts: [] }))
+    .filter((shelf) => shelf.videos.length > 0 || (shelf.playlists?.length ?? 0) > 0 || (shelf.games?.length ?? 0) > 0);
+}
+
+/** The playlist a shelf's "See all" names (`VL` + its id), which opens as a playlist, not a grid. */
+export function seeAllPlaylistId(shelf: ExploreShelf): string | null {
+  const browseId = shelf.more?.browseId;
+  return browseId?.startsWith('VL') ? browseId.slice(2) : null;
 }
 
 /** What a failed Explore load says: being limited is nothing a refresh can fix, so it reads apart. */
@@ -70,6 +87,9 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
   const [region, setRegion] = usePreference(SETTINGS.TRENDING_REGION, 'US');
   const [showRegionPicker] = useBoolPref(SETTINGS.SHOW_REGION_PICKER_IN_EXPLORE, true);
   const requestRef = useRef(0);
+  // The category bar stays pinned (#962), so a new page would otherwise open wherever the old one
+  // was scrolled to.
+  const scrollPageToTop = useScrollPageToTop();
 
   const key = `${destination}:${tab?.target.params ?? ''}:${region}`;
 
@@ -77,7 +97,7 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
     const cached = pageCache.get(key);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
       setPage(cached.page);
-      setError(cached.page.shelves.length === 0 ? 'explore_empty_category' : null);
+      setError(cached.page.shelves.length === 0 ? exploreEmptyKey(destination) : null);
       setLoading(false);
       return;
     }
@@ -89,7 +109,7 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
         if (request !== requestRef.current) return;
         pageCache.set(key, { page: next, at: Date.now() });
         setPage(next);
-        setError(next.shelves.length === 0 ? 'explore_empty_category' : null);
+        setError(next.shelves.length === 0 ? exploreEmptyKey(destination) : null);
       })
       .catch((err) => {
         if (request !== requestRef.current) return;
@@ -131,9 +151,15 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
       if (!shelf.more) return;
       setSeeAll({ title: shelf.title, target: shelf.more, videos: shelf.videos, continuation: null, loading: true });
       loadGrid(shelf.more, null);
+      scrollPageToTop();
     },
-    [loadGrid],
+    [loadGrid, scrollPageToTop],
   );
+
+  const closeSeeAll = useCallback(() => {
+    setSeeAll(null);
+    scrollPageToTop();
+  }, [scrollPageToTop]);
 
   const loadMoreSeeAll = useCallback(() => {
     if (seeAll && seeAll.continuation && !seeAll.loading) loadGrid(seeAll.target, seeAll.continuation);
@@ -143,12 +169,14 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
     setDestination(id);
     setTab(null);
     setSeeAll(null);
-  }, []);
+    scrollPageToTop();
+  }, [scrollPageToTop]);
 
   const selectTab = useCallback((next: ExploreTab) => {
     setTab(next.selected ? null : next);
     setSeeAll(null);
-  }, []);
+    scrollPageToTop();
+  }, [scrollPageToTop]);
 
   // A tab and a See all grid were read out of the old country's page, so a new country starts at
   // the destination itself.
@@ -157,8 +185,9 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
       setTab(null);
       setSeeAll(null);
       setRegion(next);
+      scrollPageToTop();
     },
-    [setRegion],
+    [setRegion, scrollPageToTop],
   );
 
   const refresh = useCallback(() => {
@@ -179,7 +208,7 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
     error,
     seeAll,
     openSeeAll,
-    closeSeeAll: () => setSeeAll(null),
+    closeSeeAll,
     loadMoreSeeAll,
     refresh,
   };

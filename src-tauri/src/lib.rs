@@ -53,6 +53,7 @@ mod update_support;
 mod web_process;
 #[cfg(any(windows, test))]
 mod webview2;
+mod window_chrome;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -77,16 +78,17 @@ use commands::diagnostics::{
     get_page_painting, graphics_report, graphics_trial_shown, keep_graphics_trial,
     linux_codec_source, log_frontend_event, logs_dir_path, read_logs, reset_visitor_identity,
     reveal_logs_folder, revert_graphics_trial, set_graphics_mode, set_page_painting,
-    start_graphics_trial, startup_render_ok, updates_supported,
+    start_graphics_trial, startup_render_ok, update_package_check, updates_supported,
 };
 use commands::discord::{clear_discord_presence, set_discord_presence};
 use commands::downloads::{
     DownloadManager, cancel_download, clear_downloads, create_download_collection,
     delete_download_collections, delete_downloads, discard_download, find_earlier_downloads,
     get_download_formats, get_download_logs, get_downloaded_video_ids, get_offline_stream,
-    list_download_collections, list_downloads, pause_download, restore_downloads, resume_download,
-    retag_older_downloads, retry_download, reveal_download, set_download_concurrency,
-    show_download_notification, start_download,
+    get_thumbnail_options, list_download_collections, list_downloads, pause_download,
+    restore_downloads, resume_download, retag_older_downloads, retry_download, reveal_download,
+    reveal_saved_thumbnail, save_thumbnail, set_download_concurrency, show_download_notification,
+    start_download,
 };
 use commands::external::open_external;
 use commands::files::{
@@ -186,9 +188,9 @@ use commands::tray::{
 };
 use commands::window::{PlayerFullscreenState, set_player_fullscreen};
 use commands::youtube::{
-    fetch_subtitles, get_channel_about, get_channel_details, get_channel_page, get_channel_tab,
-    get_comments, get_dearrow_override, get_explore_destination, get_explore_grid,
-    get_explore_page, get_live_chat, get_mix_playlist, get_more_related_videos,
+    detect_content_country, fetch_subtitles, get_channel_about, get_channel_details,
+    get_channel_page, get_channel_tab, get_comments, get_dearrow_override, get_explore_destination,
+    get_explore_grid, get_explore_page, get_live_chat, get_mix_playlist, get_more_related_videos,
     get_non_music_segments, get_original_title, get_paid_promotion, get_playlist_details,
     get_post_comments, get_related_videos, get_return_youtube_dislike, get_sabr_debug_state,
     get_search_suggestions, get_short_comments, get_sponsorblock_segments, get_stream_info,
@@ -314,6 +316,11 @@ pub fn run() {
         }
         portable::apply(context.config_mut());
     }
+    // The main window is built from this config, so its frame is chosen before it exists.
+    let window_buttons = profiles::app_data_dir(context.config().identifier.as_str())
+        .map(|dir| window_chrome::read(&dir))
+        .unwrap_or_default();
+    window_chrome::apply_to_config(context.config_mut(), window_buttons);
     relaunch::capture_launch_env();
     let crash_folder = profiles::app_data_dir(context.config().identifier.as_str())
         .map(|dir| services::crash_report::folder(&dir));
@@ -366,6 +373,7 @@ pub fn run() {
         tauri::utils::platform::resource_dir(context.package_info(), &tauri::Env::default())
             .ok()
             .as_deref(),
+        context.config().identifier.as_str(),
     );
 
     let mut builder = tauri::Builder::default();
@@ -440,7 +448,7 @@ pub fn run() {
     builder
         .plugin(profiles::webview_plugin(
             &active_profile,
-            pending_reset.as_ref().map(|pending| pending.token.as_str()),
+            pending_reset.as_ref(),
         ))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
@@ -545,8 +553,11 @@ pub fn run() {
             // Each profile has its own YouTube visitor identity; a new one is fetched on first open.
             let profile_root = active_profile.root(&app_data_dir);
             std::fs::create_dir_all(&profile_root)?;
-            if pending_reset.is_some() {
+            if let Some(pending) = &pending_reset {
                 profiles::reset::forget_visitor_identity(&profile_root);
+                if pending.scope == profiles::reset::ResetScope::App {
+                    profiles::reset::forget_app_folders(&app_data_dir);
+                }
             }
             extractor.keep_identity_in(profile_root.join("visitor_identity.json"));
             let youtube_service = YoutubeService::new(extractor.clone());
@@ -570,12 +581,21 @@ pub fn run() {
             .map_err(|error| Box::new(std::io::Error::new(std::io::ErrorKind::Other, error)))?;
 
             // Before anything reads the profile: the brains below load from these rows.
-            let reset_outcome = pending_reset.as_ref().map(|_| {
-                let wiped = tauri::async_runtime::block_on(profiles::reset::wipe(&pool));
+            let reset_outcome = pending_reset.as_ref().map(|pending| {
+                let wiped = tauri::async_runtime::block_on(async {
+                    if pending.delete_downloads {
+                        profiles::reset::remove_downloaded_files(&pool).await?;
+                    }
+                    profiles::reset::wipe(&pool, pending.scope, pending.delete_downloads).await
+                });
                 profiles::reset::finish(&app_data_dir);
                 match wiped {
                     Ok(()) => {
-                        tracing::info!(profile = %active_profile.id, "profile reset");
+                        tracing::info!(
+                            profile = %active_profile.id,
+                            scope = pending.scope.as_str(),
+                            "profile reset"
+                        );
                         "done"
                     }
                     Err(error) => {
@@ -703,6 +723,7 @@ pub fn run() {
                 db::device::pool(&pool).clone(),
             );
             app.manage(PlayerFullscreenState::default());
+            app.manage(window_chrome::WindowChrome::new(window_buttons));
             app.manage(PipState::default());
             app.manage(AppWindowState::default());
             app.manage(commands::theme::ThemeFileWatch::default());
@@ -826,6 +847,7 @@ pub fn run() {
             get_short_comments,
             get_post_comments,
             get_live_chat,
+            detect_content_country,
             get_explore_destination,
             get_explore_page,
             get_explore_grid,
@@ -898,6 +920,9 @@ pub fn run() {
             get_download_logs,
             set_download_concurrency,
             reveal_download,
+            get_thumbnail_options,
+            save_thumbnail,
+            reveal_saved_thumbnail,
             show_download_notification,
             list_downloads,
             find_earlier_downloads,
@@ -1155,8 +1180,11 @@ pub fn run() {
             revert_graphics_trial,
             linux_codec_source,
             graphics_report,
+            update_package_check,
             updates_supported,
             set_player_fullscreen,
+            window_chrome::set_window_buttons,
+            window_chrome::window_buttons_at_launch,
             commands::window::set_window_background,
             commands::gestures::haptic_tick,
             commands::app_font::save_custom_font,

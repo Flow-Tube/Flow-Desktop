@@ -1157,6 +1157,8 @@
   "settings_show_shorts_content_desc": "Az Shorts elrejtése mindenhol. A mentett Shorts és az előzmények megőrződnek.",
   "settings_speed_per_channel": "Ne feledje a csatornánkénti sebességet",
   "settings_speed_per_channel_desc": "Minden csatorna az utoljára kiválasztott sebességgel indul",
+  "settings_start_paused": "A videók indítása szünetel",
+  "settings_start_paused_desc": "Nyisson meg egy videót lejátszás nélkül, amíg meg nem nyomja a lejátszás gombot",
   "settings_subs_checked_count": "Ellenőrzött videók száma",
   "settings_subs_checked_count_desc": "Mutassa meg, hány videót ellenőriztek a frissítés során",
   "settings_subs_collaborations": "Együttműködések",

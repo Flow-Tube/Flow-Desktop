@@ -25,6 +25,7 @@ const LEFT_TO_RIGHT_FILES: Record<string, string> = {
   "components/player/gesture/SeekFeedback.tsx": "double-tap sides are physical, as on Android",
   "components/player/SponsorBlockSkipButton.tsx": "inside the video frame",
   "components/player/UpNextCard.tsx": "inside the video frame",
+  "components/player/SpeedButton.tsx": "inside the video frame",
   "components/player/AutoplaySwitch.tsx": "inside the video frame",
   "components/watch/FlowPlayerCore.tsx": "its badge renders inside the video frame",
   "components/watch/GlobalVideoPlayer.tsx": "the floating video frame is dir=ltr",
@@ -51,6 +52,10 @@ const ALLOWED_IN_FILE: Record<string, { tokens: string[]; reason: string }> = {
   "components/titles/player/TitleSettingsMenu.tsx": {
     tokens: ["right-3", "sm:right-5", "origin-bottom-right"],
     reason: "opens over the gear in the left-to-right Movies & TV player, like the YouTube player's menu",
+  },
+  "components/music/sheet/FullLayer.tsx": {
+    tokens: ["left-0"],
+    reason: "the drag corner around the macOS window buttons, which stay at the left in every language",
   },
 };
 

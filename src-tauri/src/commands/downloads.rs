@@ -35,10 +35,12 @@ mod sidecars;
 mod source;
 mod subtitles;
 pub mod tags;
+mod thumbnail;
 mod transfer;
 
 use job::DownloadJob;
 use progress::{DownloadProgress, DownloadStatus, ProgressEmitter};
+pub use thumbnail::{get_thumbnail_options, reveal_saved_thumbnail, save_thumbnail};
 
 const MAX_ACTIVE_DOWNLOADS: usize = 3;
 /// Logs of this many recent downloads stay readable in the details view.
@@ -1190,7 +1192,7 @@ pub async fn embed_download_lyrics(media_path: &Path, lyrics: String) -> Result<
 }
 
 /// Removes a downloaded media file, its companion files and Flow's cover copy.
-async fn remove_download_files(record: &DownloadRecord) {
+pub(crate) async fn remove_download_files(record: &DownloadRecord) {
     let media_path = Path::new(&record.file_path);
     let _ = tokio::fs::remove_file(media_path).await;
     for extension in ["jpg", "png", "webp", "sponsorblock.json", "lrc"] {

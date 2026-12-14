@@ -118,6 +118,7 @@ pub async fn profiles_prepare_switch(
 /// data, marks the reset, and relaunches. The wipe itself runs at the next start.
 #[tauri::command]
 pub async fn profiles_reset(
+    delete_downloads: bool,
     app: AppHandle,
     service: State<'_, ProfileService>,
     sync: State<'_, Arc<SyncManager>>,
@@ -128,10 +129,16 @@ pub async fn profiles_reset(
             .await
             .map_err(|e| crate::commands::linked::err(&e))?;
     }
-    service
-        .request_reset(sync_busy)
+    let scope = service
+        .request_reset(sync_busy, delete_downloads)
         .await
         .map_err(ErrorResponse::from)?;
+    // A fresh install has no sync keys: the next link pairs this device as a new one.
+    if scope == crate::profiles::reset::ResetScope::App
+        && let Err(error) = crate::sync2::actions::forget_keys().await
+    {
+        tracing::warn!(%error, "could not forget the sync keys for the app reset");
+    }
     crate::relaunch::request();
     app.exit(0);
     Ok(())

@@ -20,16 +20,21 @@ export const DEFAULT_SEARCH_FILTER_STATE: SearchFilterState = {
   filters: DEFAULT_ADVANCED_FILTERS,
 };
 
-export function isDefaultFilterState(state: SearchFilterState): boolean {
-  const { filters } = state;
+/** Whether two states narrow a search the same way; features match in any order. */
+export function sameFilterState(a: SearchFilterState, b: SearchFilterState): boolean {
   return (
-    state.category === "all" &&
-    state.sortBy === "relevance" &&
-    filters.uploadDate === "any" &&
-    filters.duration === "any" &&
-    filters.features.length === 0 &&
-    filters.watchState === "any"
+    a.category === b.category &&
+    a.sortBy === b.sortBy &&
+    a.filters.uploadDate === b.filters.uploadDate &&
+    a.filters.duration === b.filters.duration &&
+    a.filters.watchState === b.filters.watchState &&
+    a.filters.features.length === b.filters.features.length &&
+    a.filters.features.every((feature) => b.filters.features.includes(feature))
   );
+}
+
+export function isDefaultFilterState(state: SearchFilterState): boolean {
+  return sameFilterState(state, DEFAULT_SEARCH_FILTER_STATE);
 }
 
 /** A stored entry from an older or newer build: what is missing takes its default. */
@@ -48,6 +53,18 @@ export function sanitizeFilterState(raw: unknown): SearchFilterState | undefined
       features: Array.isArray(filters.features) ? filters.features : [],
     },
   };
+}
+
+/** The filters kept in a search page's history entry: a past search run again, or ones picked there. */
+export function filtersInState(state: unknown): SearchFilterState | undefined {
+  if (typeof state !== "object" || state === null) return undefined;
+  return sanitizeFilterState((state as { searchFilters?: unknown }).searchFilters);
+}
+
+/** `state` with `filters` kept in it, so Back to the page brings them back (#912). */
+export function withFilters(state: unknown, filters: SearchFilterState): Record<string, unknown> {
+  const rest = typeof state === "object" && state !== null ? (state as Record<string, unknown>) : {};
+  return { ...rest, searchFilters: filters };
 }
 
 /** Categories only YouTube Music answers. Playlists also has YouTube's playlists. */

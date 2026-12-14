@@ -14,6 +14,15 @@ import { autoCodec } from '../../../lib/downloadOptions';
 import { useDownloadRecovery } from '../../../lib/useDownloadRecovery';
 import { Button } from '../../ui/Button';
 import { IS_MACOS_RUNTIME } from '../../../lib/platform';
+import { qualityTier } from '../../../lib/qualityTier';
+
+const DOWNLOAD_QUALITY_OPTIONS = [
+  { value: 'Auto', label: getString('quality_auto') },
+  ...[2160, 1440, 1080, 720, 480, 360].map((height) => {
+    const tier = qualityTier(height);
+    return { value: `${height}p`, label: tier ? `${height}p (${tier})` : `${height}p` };
+  }),
+];
 
 /** Subtitle languages offered for downloads that skip the dialog. */
 const SUBTITLE_LANGUAGES = ['en', 'es', 'fr', 'de', 'pt', 'it', 'nl', 'ru', 'ar', 'hi', 'ja', 'ko', 'zh-Hans', 'tr'];
@@ -37,6 +46,7 @@ export function DownloadsTab() {
   const [threads, setThreads] = useNumberPref(SETTINGS.DOWNLOAD_THREADS, 3);
   const [downloadPath, setDownloadPath] = usePreference(SETTINGS.DOWNLOAD_LOCATION, '');
   const [musicPath, setMusicPath] = usePreference(SETTINGS.MUSIC_DOWNLOAD_LOCATION, '');
+  const [thumbnailPath, setThumbnailPath] = usePreference(SETTINGS.THUMBNAIL_DOWNLOAD_LOCATION, '');
   const [posterSidecar, setPosterSidecar] = useBoolPref(SETTINGS.DOWNLOAD_POSTER_SIDECAR, false);
   const [lyricsFile, setLyricsFile] = useBoolPref(SETTINGS.DOWNLOAD_LYRICS_FILE, true);
   const [autoOpened, setAutoOpened] = useBoolPref(SETTINGS.AUTO_DOWNLOAD_OPENED_VIDEOS, false);
@@ -56,15 +66,16 @@ export function DownloadsTab() {
     if (path) setMusicPath(path);
   };
 
+  const browseThumbnailFolder = async () => {
+    const path = await pickFolder(getString('settings_thumbnail_download_folder'));
+    if (path) setThumbnailPath(path);
+  };
+
   return (
     <div className="space-y-6 pb-8">
       <SettingsGroup title={getString('settings_group_download_quality')}>
         <SettingItem title={getString('settings_download_quality')} description={getString('settings_download_quality_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.DEFAULT_DOWNLOAD_QUALITY)}>
-          <Select value={downloadQuality} onChange={setDownloadQuality} disabled={isSettingDisabledUntilWired(SETTINGS.DEFAULT_DOWNLOAD_QUALITY)} options={[
-            { value: 'Auto', label: getString('quality_auto') }, { value: '2160p', label: '2160p (4K)' },
-            { value: '1440p', label: '1440p' }, { value: '1080p', label: '1080p' },
-            { value: '720p', label: '720p' }, { value: '480p', label: '480p' }, { value: '360p', label: '360p' },
-          ]} />
+          <Select value={downloadQuality} onChange={setDownloadQuality} disabled={isSettingDisabledUntilWired(SETTINGS.DEFAULT_DOWNLOAD_QUALITY)} options={DOWNLOAD_QUALITY_OPTIONS} />
         </SettingItem>
         <SettingItem title={getString('settings_download_codec')} description={getString('settings_download_codec_desc')}>
           <Select value={videoCodec} onChange={setVideoCodec} options={[
@@ -144,6 +155,12 @@ export function DownloadsTab() {
         </SettingItem>
         <SettingItem title={getString('settings_music_download_folder')} description={musicPath || getString('settings_system_default_music')} disabled={musicDownloadLocationDisabled}>
           <Button type="button" variant="secondary" size="sm" onClick={browseMusicFolder} disabled={musicDownloadLocationDisabled}>
+            <FolderOpen size={14} />
+            {getString('settings_browse')}
+          </Button>
+        </SettingItem>
+        <SettingItem title={getString('settings_thumbnail_download_folder')} description={thumbnailPath || getString('settings_system_default_pictures')}>
+          <Button type="button" variant="secondary" size="sm" onClick={browseThumbnailFolder}>
             <FolderOpen size={14} />
             {getString('settings_browse')}
           </Button>

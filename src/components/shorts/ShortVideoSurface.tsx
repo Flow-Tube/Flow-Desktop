@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as dashjs from "dashjs";
 import { createProxiedDashPlayer } from "../../lib/dashSetup";
 import {
@@ -21,6 +21,7 @@ import {
 import type { PlaybackRate } from "../../store/usePlayerStore";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { SETTINGS } from "../../lib/settings/schema";
+import { useSubtitlesByDefault } from "../../lib/settings/useSubtitlesByDefault";
 import { youtubeShortsUrl, youtubeWatchUrl } from "../../lib/youtubeUrl";
 import { copyText } from "../../lib/clipboard";
 import { getString } from "../../lib/i18n/index";
@@ -45,6 +46,8 @@ import { useVideoEq } from "../../lib/audio/useVideoEq";
 import { useVideoEqAvailable } from "../../lib/audio/useVideoEqAvailable";
 import { useEqActive } from "../../lib/audio/eq/useEqualizer";
 import { useEqStore } from "../../store/useEqStore";
+import { QualityTierMark } from "../ui/QualityTierMark";
+import { qualityTier, variantHeight } from "../../lib/qualityTier";
 
 interface ShortVideoSurfaceProps {
   videoId: string;
@@ -165,7 +168,7 @@ export function ShortVideoSurface({
   const customSpeedPresets = useAppSettingsStore((state) => state.values[SETTINGS.CUSTOM_SPEED_PRESETS] ?? "");
   const longPressSpeedSetting = useAppSettingsStore((state) => state.values[SETTINGS.LONG_PRESS_PLAYBACK_SPEED] ?? "2.0");
   const speedSliderEnabled = useAppSettingsStore((state) => state.values[SETTINGS.SPEED_SLIDER_ENABLED] === "true");
-  const subtitlesEnabled = useAppSettingsStore((state) => state.values[SETTINGS.SUBTITLES_ENABLED] === "true");
+  const subtitlesEnabled = useSubtitlesByDefault("shorts");
   const preferredSubtitleLanguage = useAppSettingsStore((state) => state.values[SETTINGS.PREFERRED_SUBTITLE_LANGUAGE] ?? "en");
 
   useSubtitleSettingsSync();
@@ -654,6 +657,7 @@ export function ShortVideoSurface({
   );
 
   const seekIntervalSeconds = useAppSettingsStore((state) => Number(state.values[SETTINGS.DOUBLE_TAP_SEEK_SECONDS] ?? 10));
+  const qualityNames = useAppSettingsStore((state) => state.values[SETTINGS.PLAYER_QUALITY_NAMES] !== "false");
   useEffect(() => {
     if (!active) return;
     return listenForShortsKeys((action) => {
@@ -885,6 +889,7 @@ export function ShortVideoSurface({
                     selectedQualityId === quality.qualityLabel
                   }
                   label={quality.qualityLabel}
+                  mark={qualityNames ? <QualityTierMark tier={qualityTier(variantHeight(quality))} /> : null}
                   detail={quality.isVideoOnly ? "video" : undefined}
                   onClick={() => {
                     onSelectQuality(quality);
@@ -1074,11 +1079,13 @@ function SettingsRow({
 function MenuChoice({
   checked,
   label,
+  mark = null,
   detail,
   onClick,
 }: {
   checked: boolean;
   label: string;
+  mark?: ReactNode;
   detail?: string;
   onClick: () => void;
 }) {
@@ -1090,6 +1097,7 @@ function MenuChoice({
     >
       <span className="min-w-0 truncate text-start">
         {label}
+        {mark}
         {detail && <span className="ms-1 text-xs text-chrome-zinc-400">{detail}</span>}
       </span>
       {checked && <Check size={17} />}

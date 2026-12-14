@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { builtInPreset, BUILT_IN_EQ_PRESETS } from "./builtInPresets";
-import { autoPreampDb, frequencyAt, magnitudeDb } from "./filterMath";
+import { asPlayed, autoPreampDb, frequencyAt, magnitudeDb } from "./filterMath";
 import { GraphicEq } from "./limits";
 import { band, EQ_PROCESSING_OFF, EqLimits, type EqCurve, type EqPreset, type EqState } from "./models";
 import { decodeEqState, encodeEqState } from "./stateJson";
@@ -128,8 +128,15 @@ describe("EqStateOps", () => {
     const boost = spec.bands[spec.bands.length - 1]!;
     expect(boost.type).toBe("LOW_SHELF");
     expect(boost.gain).toBe(6);
-    expect(spec.preampDb).toBeCloseTo(autoPreampDb(spec.bands), 2);
+    expect(spec.preampDb).toBeCloseTo(autoPreampDb(asPlayed(spec.bands)), 2);
     expect(spec.preampDb).toBeLessThan(0);
+  });
+
+  it("an imported shelf's own Q doesn't deepen the auto preamp, since it plays at WebAudio's slope", () => {
+    const steep = processingSpec(importPreset(state(), "user:s", "Steep", { preamp: 0, bands: [band(60, 9, 1.5, "LOW_SHELF")] }), false);
+    const standard = processingSpec(importPreset(state(), "user:t", "Standard", { preamp: 0, bands: [band(60, 9, 0.707, "LOW_SHELF")] }), false);
+    expect(steep.bands[0]!.q).toBe(1.5);
+    expect(steep.preampDb).toBeCloseTo(standard.preampDb, 1);
   });
 
   it("manual preamp is used when auto preamp is off", () => {

@@ -2972,7 +2972,7 @@ export const Player: React.FC<PlayerProps> = ({
           setIsPlaying(false);
         }}
         onEnded={() => {
-          if (sleepTimerTakesEnd()) {
+          if (sleepTimerTakesEnd("video")) {
             setPlaybackDesired(false);
             return;
           }

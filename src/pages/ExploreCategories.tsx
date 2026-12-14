@@ -127,16 +127,25 @@ export default function ExploreCategories({ onPlay, onAddToQueue }: ExploreCateg
           <VideoGrid loading skeletonCount={12} onPlay={onPlay} onAddToQueue={onAddToQueue} />
         ) : error ? (
           <div className="flex min-h-[360px] flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-chrome-neutral-800 bg-surface-container-low p-8 text-center">
-            <div>
-              <h2 className="text-base font-medium text-chrome-neutral-200">{getString(error)}</h2>
-              {error !== 'explore_rate_limited' && (
-                <p className="mt-1 text-sm text-chrome-neutral-400">{getString('explore_error_subtitle')}</p>
-              )}
-            </div>
-            <Button type="button" onClick={explore.refresh}>
-              <RotateCcw className="h-4 w-4" />
-              {getString('retry')}
-            </Button>
+            {error === 'explore_unavailable_here' ? (
+              <div>
+                <h2 className="text-base font-medium text-chrome-neutral-200">{getString(error, activeLabel)}</h2>
+                <p className="mt-1 text-sm text-chrome-neutral-400">{getString('explore_unavailable_subtitle')}</p>
+              </div>
+            ) : (
+              <>
+                <div>
+                  <h2 className="text-base font-medium text-chrome-neutral-200">{getString(error)}</h2>
+                  {error !== 'explore_rate_limited' && (
+                    <p className="mt-1 text-sm text-chrome-neutral-400">{getString('explore_error_subtitle')}</p>
+                  )}
+                </div>
+                <Button type="button" onClick={explore.refresh}>
+                  <RotateCcw className="h-4 w-4" />
+                  {getString('retry')}
+                </Button>
+              </>
+            )}
           </div>
         ) : (
           <div className="flex flex-col gap-10 pb-12">

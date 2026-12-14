@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { autoPreampDb, fractionOf, frequencyAt, isBypassed, magnitudeDb, peakDb, responseCurve } from "./filterMath";
+import { asPlayed, autoPreampDb, fractionOf, frequencyAt, isBypassed, magnitudeDb, peakDb, responseCurve } from "./filterMath";
 import { band, type EqBand } from "./models";
 
 const db = (b: EqBand, frequency: number) => magnitudeDb([b], frequency);
@@ -54,6 +54,14 @@ describe("EqFilterMath", () => {
     for (const frequency of [20, 63, 1_000, 12_345, 20_000]) {
       expect(Math.abs(frequencyAt(fractionOf(frequency)) - frequency)).toBeLessThan(0.01);
     }
+  });
+
+  it("plays shelves at WebAudio's one slope, so their Q doesn't move the preamp, while peaks keep theirs", () => {
+    const steep = [band(60, 9, 1.5, "LOW_SHELF"), band(200, 3, 0.7, "PEAK")];
+    const standard = [band(60, 9, 0.707, "LOW_SHELF"), band(200, 3, 0.7, "PEAK")];
+    expect(peakDb(steep)).toBeGreaterThan(peakDb(standard) + 2);
+    expect(autoPreampDb(asPlayed(steep))).toBeCloseTo(autoPreampDb(standard), 1);
+    expect(asPlayed(steep)[1]!.q).toBe(0.7);
   });
 
   it("responseCurve matches magnitudeDb at each sampled point", () => {

@@ -19,6 +19,17 @@ export interface BiquadCoefficients {
   a2: number;
 }
 
+/** WebAudio's shelving filters have one fixed slope, the cookbook's shelf at Q 1/√2, whatever Q they are given. */
+const WEBAUDIO_SHELF_Q = Math.SQRT1_2;
+
+/**
+ * `bands` as Flow Desktop plays them. Their own Q stays in the curve for EqualizerAPO files and
+ * Flow for Android, but WebAudio shelves ignore it, so the graph and the auto preamp read this.
+ */
+export function asPlayed(bands: readonly EqBand[]): EqBand[] {
+  return bands.map((b) => (b.type === "LOW_SHELF" || b.type === "HIGH_SHELF" ? { ...b, q: WEBAUDIO_SHELF_Q } : b));
+}
+
 /** A band that would not change the signal, or that sits above what `sampleRate` can carry. */
 export function isBypassed(band: EqBand, sampleRate: number): boolean {
   return (

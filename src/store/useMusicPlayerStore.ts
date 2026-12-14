@@ -8,6 +8,7 @@ import { getOfflineStream } from "../lib/api/downloads";
 import {
   invalidateMusicStream,
   isResolveTimeout,
+  lastMusicStreamSource,
   prefetchMusicStream,
   resolveMusicStream,
 } from "../lib/musicStreamResolution";
@@ -1107,7 +1108,19 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
       return;
     }
     const failure = classifyMediaFailure(code, navigator.onLine);
-    recordPlayerEvent(`music playback error (media element ${code ?? "stall"}, ${failure})`);
+    const source = lastMusicStreamSource(videoId);
+    const reason = musicAudioEngine.getErrorMessage();
+    const from = source ? ` from ${source.usedClient}, itag ${source.itag}, ${source.mimeType}` : "";
+    recordPlayerEvent(`music playback error (media element ${code ?? "stall"}, ${failure})${from}${reason ? `: ${reason}` : ""}`);
+    void logToBackend("warn", "music playback error", {
+      videoId,
+      code,
+      failure,
+      client: source?.usedClient ?? null,
+      itag: source?.itag ?? null,
+      mimeType: source?.mimeType ?? null,
+      reason,
+    });
     // The element rejected the URL it was given, so drop it rather than let any
     // later attempt be served the same dead one from cache.
     invalidateMusicStream(videoId);

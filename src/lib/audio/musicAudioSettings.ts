@@ -4,7 +4,7 @@ import { bindEqPersistence, useEqStore } from "../../store/useEqStore";
 import { useCrossfadePauseStore } from "../../store/useCrossfadePauseStore";
 import { crossfadeSettings } from "./crossfadeSettings";
 import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
-import { useSleepTimerStore } from "../../store/useSleepTimerStore";
+import { stopsAtEndOfSong, useSleepTimerStore } from "../../store/useSleepTimerStore";
 import { crossfadeStart } from "./crossfade";
 import type { CrossfadeCurve } from "./crossfadeRamp";
 import { REFERENCE_SAMPLE_RATE } from "./eq/filterMath";
@@ -31,7 +31,8 @@ export function crossfadeTick(position: number): void {
   const state = useMusicPlayerStore.getState();
   const settings = crossfadeSettings();
   const speed = musicAudioEngine.getSpeed();
-  const pausesAtEnd = useSleepTimerStore.getState().mode === "endOfSong";
+  const sleep = useSleepTimerStore.getState();
+  const pausesAtEnd = stopsAtEndOfSong(sleep);
   const start = crossfadeStart(state, settings, position, speed, pausesAtEnd);
   if (!start) {
     if (tickTimer === null && crossfadeStart(state, settings, position + TICK_SECONDS * speed, speed, pausesAtEnd)) {
@@ -46,6 +47,9 @@ export function crossfadeTick(position: number): void {
   const next = state.queue[start.index];
   if (next && musicAudioEngine.canPlayPreloaded(next.videoId ?? next.id)) {
     musicAudioEngine.armCrossfade(start.seconds);
+    // The next song takes over the active element before this one ends, so this song's `ended`
+    // never reaches the sleep timer: it counts here instead.
+    if (sleep.mode === "songs") sleep.consumeSong();
     void state._loadIndex(start.index, { resumeAt: 0 });
   } else {
     musicAudioEngine.fadeThrough(start.seconds);

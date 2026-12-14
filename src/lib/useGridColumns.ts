@@ -14,9 +14,12 @@ const DENSE_COLUMN_OFFSET = 2;
 
 export type GridDensity = 'video' | 'dense';
 
-/** Below this a card's title/avatar row stops being legible, so a column is dropped instead. */
+/**
+ * Below this a column is dropped instead. A video card narrower than about 240 px cuts most titles
+ * short even on two lines, so a window around 1300 px wide shows three per row, not four.
+ */
 const CARD_MIN_REM: Record<GridDensity, number> = {
-  video: 13,
+  video: 15,
   dense: 8,
 };
 

@@ -1814,7 +1814,7 @@
     auto-fill,
     minmax(
       max(
-        var(--flow-grid-card-min, 13rem),
+        var(--flow-grid-card-min, 15rem),
         calc(100% / var(--flow-grid-columns, 4) - var(--flow-grid-gap, 1rem))
       ),
       1fr

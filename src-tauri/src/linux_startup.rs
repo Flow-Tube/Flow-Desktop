@@ -278,6 +278,8 @@ struct StartupState {
 /// What this machine and this launch ask for, read once before GTK starts.
 #[derive(Clone, Copy, Debug, Default)]
 struct LaunchFacts {
+    /// The NVIDIA proprietary driver is loaded.
+    nvidia: bool,
     nvidia_wayland: bool,
     user_set_dmabuf: bool,
     safe_graphics: bool,
@@ -719,30 +721,24 @@ const TRANSPORT_VARS: [&str; 3] = [
 /// What this launch sets. Where the user set one of [`TRANSPORT_VARS`], Flow sets none of
 /// them: its `FORCE_SHM=1` beside the user's `DISABLE_DMABUF_RENDERER=0` kept shared memory
 /// on and made the user's value do nothing.
+///
+/// On NVIDIA's shared-memory path the GStreamer GL video sink flickers and shows wrong colours
+/// after seeks below 720p, and turning only that sink off cured it on a reporter's machine
+/// (#949), where turning off the DMABUF sink did not.
 fn launch_vars(
     tier: u8,
     x11_available: bool,
     shm_transport: bool,
     user_set_transport: bool,
+    nvidia: bool,
 ) -> Vec<(&'static str, &'static str)> {
     let mut vars = tier_vars(tier, x11_available, shm_transport);
     if user_set_transport {
         vars.retain(|(key, _)| !TRANSPORT_VARS.contains(key));
+    } else if nvidia && shm_transport && tier >= 1 {
+        vars.push(("WEBKIT_GST_DISABLE_GL_SINK", "1"));
     }
     vars
-}
-
-/// Disables WebKitGTK's GStreamer GL video sink on NVIDIA when Flow selects the shared-memory
-/// transport (`WEBKIT_DMABUF_RENDERER_FORCE_SHM=1`), avoiding seek flicker/color glitches on
-/// lower-resolution streams (#949) while keeping GPU UI compositing.
-fn nvidia_gst_gl_sink_fix(
-    tier: u8,
-    shm_transport: bool,
-    user_set_transport: bool,
-    nvidia: bool,
-) -> Option<(&'static str, &'static str)> {
-    (nvidia && tier >= 1 && shm_transport && !user_set_transport)
-        .then_some(("WEBKIT_GST_DISABLE_GL_SINK", "1"))
 }
 
 /// An unknown WebKitGTK is treated as an older one, which keeps the whole ladder.
@@ -797,15 +793,10 @@ fn drops_im_module(gdk_backend: Option<&str>, im_module: Option<&str>) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-fn has_nvidia_driver() -> bool {
-    Path::new("/proc/driver/nvidia/version").exists()
-        || Path::new("/sys/module/nvidia_drm").exists()
-}
-
-#[cfg(target_os = "linux")]
 impl LaunchFacts {
     fn read() -> Self {
-        let nvidia = has_nvidia_driver();
+        let nvidia = Path::new("/proc/driver/nvidia/version").exists()
+            || Path::new("/sys/module/nvidia_drm").exists();
         let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some()
             && std::env::var("GDK_BACKEND").map_or(true, |backend| backend.contains("wayland"));
         let user_set_dmabuf = TRANSPORT_VARS
@@ -814,6 +805,7 @@ impl LaunchFacts {
         let safe_graphics = std::env::args_os().any(|arg| arg == SAFE_GRAPHICS_ARG)
             || std::env::var_os("FLOW_SAFE_GRAPHICS").is_some_and(|value| value == "1");
         Self {
+            nvidia,
             nvidia_wayland: nvidia && wayland,
             user_set_dmabuf,
             safe_graphics,
@@ -823,14 +815,17 @@ impl LaunchFacts {
 }
 
 #[cfg(target_os = "linux")]
-fn apply_tier(tier: u8, shm_transport: bool, user_set_transport: bool) {
+fn apply_tier(tier: u8, shm_transport: bool, facts: LaunchFacts) {
     // SAFETY (every env write below): called at the very start of `run()`,
     // before the Tauri builder spawns any threads or initializes GTK/WebKitGTK.
     let x11 = x11_available(std::env::var_os("DISPLAY").as_deref());
-    let vars = launch_vars(tier, x11, shm_transport, user_set_transport);
-    let gl_fix =
-        nvidia_gst_gl_sink_fix(tier, shm_transport, user_set_transport, has_nvidia_driver());
-    for (key, value) in vars.into_iter().chain(gl_fix) {
+    for (key, value) in launch_vars(
+        tier,
+        x11,
+        shm_transport,
+        facts.user_set_dmabuf,
+        facts.nvidia,
+    ) {
         if std::env::var_os(key).is_none() {
             unsafe { std::env::set_var(key, value) };
         }
@@ -945,7 +940,7 @@ pub fn begin(identifier: &str, version: &str) -> BootReport {
     } else {
         state.peek_launch(version, facts)
     };
-    apply_tier(plan.tier, shm_transport, facts.user_set_dmabuf);
+    apply_tier(plan.tier, shm_transport, facts);
     if plan.trial {
         *trial_clock() = Some(TrialClock::Launching {
             gives_up: std::time::Instant::now() + std::time::Duration::from_secs(TRIAL_MOUNT_SECS),
@@ -1419,18 +1414,6 @@ mod tests {
     }
 
     #[test]
-    fn nvidia_shm_disables_gst_gl_sink() {
-        assert_eq!(
-            nvidia_gst_gl_sink_fix(1, true, false, true),
-            Some(("WEBKIT_GST_DISABLE_GL_SINK", "1")),
-        );
-        assert_eq!(nvidia_gst_gl_sink_fix(0, true, false, true), None);
-        assert_eq!(nvidia_gst_gl_sink_fix(1, false, false, true), None);
-        assert_eq!(nvidia_gst_gl_sink_fix(1, true, true, true), None);
-        assert_eq!(nvidia_gst_gl_sink_fix(1, true, false, false), None);
-    }
-
-    #[test]
     fn only_the_first_instance_holds_the_launch_lock() {
         let dir = std::env::temp_dir().join(format!("flow-launch-lock-{}", std::process::id()));
         let LaunchLock::Held(first) = try_launch_lock(&dir) else {
@@ -1840,9 +1823,21 @@ mod tests {
     }
 
     #[test]
+    fn nvidia_on_shared_memory_turns_the_gl_video_sink_off() {
+        const GL_SINK: (&str, &str) = ("WEBKIT_GST_DISABLE_GL_SINK", "1");
+        for tier in 1..=MAX_TIER {
+            assert!(launch_vars(tier, true, true, false, true).contains(&GL_SINK));
+        }
+        assert!(!launch_vars(0, true, true, false, true).contains(&GL_SINK));
+        assert!(!launch_vars(1, true, false, false, true).contains(&GL_SINK));
+        assert!(!launch_vars(1, true, true, true, true).contains(&GL_SINK));
+        assert!(!launch_vars(1, true, true, false, false).contains(&GL_SINK));
+    }
+
+    #[test]
     fn flow_sets_no_transport_variable_beside_one_the_user_set() {
         let keys = |tier, user_set| -> Vec<&str> {
-            launch_vars(tier, true, true, user_set)
+            launch_vars(tier, true, true, user_set, false)
                 .into_iter()
                 .map(|(key, _)| key)
                 .collect()
@@ -1858,16 +1853,16 @@ mod tests {
         );
         for tier in 0..=MAX_TIER {
             assert_eq!(
-                launch_vars(tier, true, true, false),
+                launch_vars(tier, true, true, false, false),
                 tier_vars(tier, true, true)
             );
             assert_eq!(
-                launch_vars(tier, true, false, false),
+                launch_vars(tier, true, false, false, false),
                 tier_vars(tier, true, false)
             );
         }
         assert_eq!(
-            launch_vars(1, true, false, true),
+            launch_vars(1, true, false, true, false),
             [("__NV_DISABLE_EXPLICIT_SYNC", "1")]
         );
     }
@@ -2050,18 +2045,6 @@ mod tests {
         save_state(&dir, &state);
         assert_eq!(load_state(&dir), state);
         std::fs::remove_dir_all(&dir).unwrap();
-    }
-
-    #[test]
-    fn nvidia_shm_disables_gst_gl_sink() {
-        assert_eq!(
-            nvidia_gst_gl_sink_fix(1, true, false, true),
-            Some(("WEBKIT_GST_DISABLE_GL_SINK", "1")),
-        );
-        assert_eq!(nvidia_gst_gl_sink_fix(0, true, false, true), None);
-        assert_eq!(nvidia_gst_gl_sink_fix(1, false, false, true), None);
-        assert_eq!(nvidia_gst_gl_sink_fix(1, true, true, true), None);
-        assert_eq!(nvidia_gst_gl_sink_fix(1, true, false, false), None);
     }
 
     impl StartupState {

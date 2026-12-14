@@ -518,6 +518,8 @@ pub fn run() {
                 open_files_before = open_file_limit.map(|limit| limit.before),
                 open_files_after = open_file_limit.map(|limit| limit.after),
                 processor_painting,
+                gl_video_sink_off = std::env::var("WEBKIT_GST_DISABLE_GL_SINK")
+                    .is_ok_and(|value| value.trim() == "1"),
                 render_gpus = linux_system::render_gpus().join(","),
                 "linux_startup_workarounds_applied"
             );

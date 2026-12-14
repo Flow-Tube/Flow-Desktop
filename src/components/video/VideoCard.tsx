@@ -34,6 +34,7 @@ import { VideoDetailsDialog } from './VideoDetailsDialog';
 import { useUiStore } from '../../store/useUiStore';
 import { showSaveToast, type SavedItem } from '../../lib/saveToast';
 import { toggleWatchLaterWithToast } from '../../lib/watchLaterToggle';
+import { useFeedbackToasts } from './useFeedbackToasts';
 import { usePlaylistModalStore } from '../../store/usePlaylistModalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { useDownloadStore } from '../../store/useDownloadStore';
@@ -164,12 +165,9 @@ function VideoCardComponent({
   const navigate = useNavigate();
   const subscribe = useSubscriptionStore((s) => s.subscribe);
   const unsubscribe = useSubscriptionStore((s) => s.unsubscribe);
-  const notInterested = useFeedActionsStore((s) => s.notInterested);
-  const blockChannelAction = useFeedActionsStore((s) => s.blockChannel);
-  const markWatched = useFeedActionsStore((s) => s.markWatched);
   const markUnwatched = useFeedActionsStore((s) => s.markUnwatched);
   const isMarkedWatched = useFeedActionsStore((s) => s.watchedVideoIds.has(video.id));
-  const moreLikeThis = useFeedActionsStore((s) => s.moreLikeThis);
+  const feedback = useFeedbackToasts();
   const showToast = useUiStore((s) => s.showToast);
   const openAddToPlaylist = usePlaylistModalStore((s) => s.openAddToPlaylist);
   const openVideoDownload = useDownloadStore((s) => s.openVideo);
@@ -572,13 +570,16 @@ function VideoCardComponent({
       group: "go",
       onSelect: () => handleChannelNavigate(),
     },
-    {
-      id: "more-like-this",
-      label: getString("menu_more_like_this"),
-      icon: <ThumbsUp size={16} />,
-      group: "feed",
-      onSelect: () => moreLikeThis(video),
-    },
+    // The video engine never learns from music, so the row would do nothing there.
+    ...(isMusicVideo(video)
+      ? []
+      : [{
+        id: "more-like-this",
+        label: getString("menu_more_like_this"),
+        icon: <ThumbsUp size={16} />,
+        group: "feed" as const,
+        onSelect: () => feedback.moreLikeThis(video),
+      }]),
     isWatched
       ? {
         id: "mark-unwatched",
@@ -592,7 +593,7 @@ function VideoCardComponent({
         label: getString("menu_mark_watched"),
         icon: <Eye size={16} />,
         group: "feed" as const,
-        onSelect: () => markWatched(video),
+        onSelect: () => feedback.markWatched(video),
       },
     {
       id: "details",
@@ -607,7 +608,7 @@ function VideoCardComponent({
       icon: <Ban size={16} />,
       group: "feed",
       danger: true,
-      onSelect: () => notInterested(video).catch(feedActionFailed),
+      onSelect: () => feedback.notInterested(video),
     },
     ...(video.channelId
       ? [{
@@ -616,7 +617,7 @@ function VideoCardComponent({
         icon: <EyeOff size={16} />,
         group: "feed" as const,
         danger: true,
-        onSelect: () => blockChannelAction(video).catch(feedActionFailed),
+        onSelect: () => feedback.blockChannel(video),
       }]
       : []),
     ...aiReportActions,

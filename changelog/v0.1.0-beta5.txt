@@ -59,6 +59,7 @@ CARDS
 - Thumbnails, channel pictures and music artwork load at the size they are drawn, and as WebP where YouTube has it, so pages load less.
 - Playlist and mix cards have a new stack tinted with the cover's colour, as on Flow for Android, old playlists no longer show a broken cover, and square covers show whole (#929).
 - Post cards are the same size everywhere, and clicking one opens the post with its comments.
+- Video titles show up to two lines by default, and windows narrower than about 1300 px show three videos per row instead of four, so titles get cut off less. A number you already picked in Settings > Content stays (#983).
 - See all buttons are rounded, shelves no longer show how many items they hold, and Continue Watching has View all.
 - Dates and video counts on cards follow the app's language.
 - Hover a title on a video, Shorts, music or playlist card to read all of it when the card cuts it off (#901).

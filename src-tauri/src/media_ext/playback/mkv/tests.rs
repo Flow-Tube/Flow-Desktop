@@ -38,6 +38,11 @@ fn track(number: u64, kind: u64, codec: &str, private: &[u8], extra: Vec<Vec<u8>
 /// An MKV with 24 fps H.264 (B-frames: decode order I P B) and AAC, one cluster a second, a seek
 /// point at every cluster.
 fn file(seconds: u64, audio_codec: &str) -> Vec<u8> {
+    file_with_tick(seconds, audio_codec, 1_000_000)
+}
+
+/// [`file`] with its own nanoseconds per timestamp tick (Matroska's `TimestampScale`).
+fn file_with_tick(seconds: u64, audio_codec: &str, tick_ns: u64) -> Vec<u8> {
     let clusters: Vec<Vec<u8>> = (0..seconds)
         .map(|s| {
             let base = s * 1000;
@@ -66,7 +71,7 @@ fn file(seconds: u64, audio_codec: &str) -> Vec<u8> {
     let info = master(
         0x1549_A966,
         &[
-            uint(0x2A_D7B1, 1_000_000),
+            uint(0x2A_D7B1, tick_ns),
             element(0x4489, &((seconds * 1000) as f64).to_be_bytes()),
         ],
     );
@@ -236,7 +241,7 @@ mod hostile {
     use proptest::prelude::*;
 
     use super::super::{blocks, codecs, ebml, layout};
-    use super::{Memory, file, wants};
+    use super::{Memory, file, file_with_tick, wants};
     use crate::media_ext::fuzz_support::finishes;
     use crate::media_ext::playback::mkv::{Remuxer, probe, segments};
 
@@ -281,6 +286,13 @@ mod hostile {
             }
             played
         })
+    }
+
+    #[test]
+    fn times_past_the_end_of_u64_saturate_instead_of_overflowing() {
+        // Frame times multiply out past u64::MAX, and the reorder delay is added on top.
+        let bytes = file_with_tick(3, "A_AAC", u64::MAX / 2);
+        finishes(move || play_through(bytes));
     }
 
     #[test]

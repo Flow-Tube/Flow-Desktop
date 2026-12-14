@@ -921,7 +921,7 @@ export const SETTING_DEFINITIONS = [
   bool(SETTINGS.LYRICS_KEEP_SCREEN_ON, "player", false, "wired"),
   bool(SETTINGS.LYRICS_BLUR_OTHER_LINES, "player", true, "wired"),
 
-  num(SETTINGS.VIDEO_TITLE_MAX_LINES, "content", 1, "wired", 0, 3),
+  num(SETTINGS.VIDEO_TITLE_MAX_LINES, "content", 2, "wired", 0, 3),
   str(SETTINGS.VIDEO_HOVER_PREVIEW_MODE, "content", "off", "wired", ["off", "frames", "video"]),
   num(SETTINGS.GRID_COLUMNS, "content", 4, "wired", 2, 8),
   bool(SETTINGS.HIGHLIGHT_NEW_SETTINGS, "appearance", false, "wired"),

@@ -17,6 +17,7 @@ import { thumbnailColorSample } from '../../lib/thumbnailTiers';
 import { IS_LINUX_RUNTIME, hoverMotion } from '../../lib/platform';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
 import { SETTINGS } from '../../lib/settings/schema';
+import { getSettingDefinition } from '../../lib/settings/values';
 import type { MenuAnchor } from '../ui/AnchoredPortalMenu';
 import { MediaMenu, type MediaMenuAction } from '../ui/MediaMenu';
 import { useAiReportAction } from './useAiReportAction';
@@ -122,7 +123,7 @@ function LiveBadge({ className }: { className?: string }) {
 }
 
 function getTitleClampStyle(maxLines: string | undefined): React.CSSProperties | undefined {
-  const lines = Number(maxLines ?? '1');
+  const lines = Number(maxLines ?? getSettingDefinition(SETTINGS.VIDEO_TITLE_MAX_LINES).defaultValue);
   if (!Number.isFinite(lines) || lines <= 0) return undefined;
   return {
     display: '-webkit-box',

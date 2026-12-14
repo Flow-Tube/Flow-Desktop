@@ -351,7 +351,7 @@ mod tests {
         let listening = listen_on(vec!["127.0.0.1".to_owned()]).await.unwrap();
         let port = listening.port();
         let token = [7u8; 16];
-        let accept_task = tokio::spawn(listening.accept(&token));
+        let accept_task = tokio::spawn(async move { listening.accept(&token).await });
 
         let mut silent = Vec::new();
         for _ in 0..WAITING {
@@ -367,7 +367,7 @@ mod tests {
         let key = [9u8; KEY_SIZE];
         let proof = pairing_proof(&token, &key);
         let msg = [&key[..], &proof[..]].concat();
-        pipe.send(&msg).await.unwrap();
+        pipe.send(msg).await.unwrap();
 
         let (_accepted, got_key) = accept_task.await.unwrap().unwrap();
         assert_eq!(got_key, key);

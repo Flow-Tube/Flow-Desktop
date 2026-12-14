@@ -354,10 +354,23 @@ fn pick_targeted_quality(
         })
 }
 
+/// Surround (EC-3, AC-3, DTS:X), IAMF and xHE-AAC: the webviews Flow runs in can't decode them,
+/// and Auto would rank a 384 kbps EC-3 track above every stereo one.
+fn is_unsupported_browser_codec(mime: &str) -> bool {
+    let lower = mime.to_ascii_lowercase();
+    lower.contains("ec-3")
+        || lower.contains("ac-3")
+        || lower.contains("dtse")
+        || lower.contains("iamf")
+        || lower.contains("mp4a.40.42")
+}
+
 fn is_aac(format: &Value) -> bool {
-    format["mimeType"]
-        .as_str()
-        .is_some_and(|mime| mime.starts_with("audio/mp4"))
+    format["mimeType"].as_str().is_some_and(|mime| {
+        mime.starts_with("audio/mp4")
+            && !is_unsupported_browser_codec(mime)
+            && !mime.to_ascii_lowercase().contains("opus")
+    })
 }
 
 /// Choose a directly-playable audio-only format. Returns `(format, url)`.
@@ -397,6 +410,14 @@ fn pick_audio_format(
         .any(|candidate| !candidate.is_fallback_copy)
     {
         candidates.retain(|candidate| !candidate.is_fallback_copy);
+    }
+    let decodable = |candidate: &AudioCandidate| {
+        candidate.format["mimeType"]
+            .as_str()
+            .is_some_and(|mime| !is_unsupported_browser_codec(mime))
+    };
+    if candidates.iter().any(decodable) {
+        candidates.retain(decodable);
     }
     if prefer_aac && candidates.iter().any(|candidate| is_aac(&candidate.format)) {
         candidates.retain(|candidate| is_aac(&candidate.format));
@@ -542,5 +563,21 @@ mod tests {
         let opus_only = json!({ "adaptiveFormats": [streaming["adaptiveFormats"][0].clone()] });
         let (fallback, _) = pick_audio_format(&opus_only, MusicAudioQuality::Auto, true).unwrap();
         assert_eq!(fallback["itag"], 251);
+    }
+
+    #[test]
+    fn audio_picker_skips_surround_and_xhe_aac_when_standard_codecs_exist() {
+        let streaming = json!({
+            "adaptiveFormats": [
+                { "itag": 328, "mimeType": "audio/mp4; codecs=\"ec-3\"", "bitrate": 384_000,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=328" },
+                { "itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 128_000,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=140" },
+                { "itag": 774, "mimeType": "audio/mp4; codecs=\"opus\"", "bitrate": 256_000,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=774" },
+            ],
+        });
+        let (picked, _) = pick_audio_format(&streaming, MusicAudioQuality::Auto, true).unwrap();
+        assert_eq!(picked["itag"], 140);
     }
 }

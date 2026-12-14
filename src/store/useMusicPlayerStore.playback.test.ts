@@ -32,6 +32,7 @@ const { engine, resolveMusicStream, getMusicWatchQueue } = vi.hoisted(() => ({
     getContextState: vi.fn(() => "running"),
     getBufferedEnd: vi.fn(() => 10),
     getErrorCode: vi.fn((): number | null => null),
+    getErrorMessage: vi.fn((): string | null => null),
     wantsAac: vi.fn(() => false),
     getCurrentTime: vi.fn(() => 0),
     getSpeed: vi.fn(() => 1),
@@ -50,6 +51,7 @@ vi.mock("../lib/musicStreamResolution", () => ({
   resolveMusicStream,
   prefetchMusicStream: vi.fn(),
   invalidateMusicStream: vi.fn(),
+  lastMusicStreamSource: vi.fn(() => null),
   isResolveTimeout: (error: { timedOut?: boolean }) => error?.timedOut === true,
 }));
 vi.mock("../lib/musicPreload", () => ({ preloadTrack: vi.fn() }));

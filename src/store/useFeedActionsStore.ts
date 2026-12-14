@@ -265,6 +265,7 @@ export const useFeedActionsStore = create<FeedActionsState>((set, get) => {
     },
 
     markWatched: async (video) => {
+      const previous = get().watchedVideoIds;
       set((s) => ({ watchedVideoIds: addCapped(s.watchedVideoIds, video.id, WATCHED_CAP) }));
       persist();
       const m = meta(video);
@@ -299,6 +300,9 @@ export const useFeedActionsStore = create<FeedActionsState>((set, get) => {
         }
       } catch (e) {
         console.warn("Failed to mark watched", e);
+        set({ watchedVideoIds: previous });
+        persist();
+        throw e;
       }
     },
 
@@ -320,6 +324,7 @@ export const useFeedActionsStore = create<FeedActionsState>((set, get) => {
         );
       } catch (e) {
         console.warn("Failed to record more like this", e);
+        throw e;
       }
     },
 

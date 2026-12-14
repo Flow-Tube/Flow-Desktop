@@ -17,6 +17,8 @@ export interface GraphicsReport {
   webkitgtk: string;
   decoders: string | null;
   processorPainting: boolean;
+  /** Video frames skip the GStreamer GL sink, which Flow sets on NVIDIA's shared-memory path. */
+  glVideoSinkOff: boolean;
   /** The graphics vendors that can draw, such as ["amd", "nvidia"] on a hybrid laptop. */
   gpus: string[];
 }
@@ -53,6 +55,7 @@ export function formatGraphics(report: GraphicsReport): string {
     `Tier ${report.tier} (${reason})`,
     RENDER_PATHS[report.renderPath] ?? report.renderPath,
     ...(report.processorPainting ? ["page painted on the processor"] : []),
+    ...(report.glVideoSinkOff ? ["video without the GL sink"] : []),
     `${MODES[report.mode] ?? report.mode} mode`,
     drawnThrough,
     report.packaging,

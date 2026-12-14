@@ -7,11 +7,12 @@ const api = vi.hoisted(() => ({
   logInteraction: vi.fn(),
 }));
 vi.mock("../lib/api/recommendation", () => api);
-vi.mock("../lib/api/db", () => ({
+const db = vi.hoisted(() => ({
   getSetting: vi.fn(async () => null),
   setSetting: vi.fn(async () => undefined),
   addWatchRecord: vi.fn(async () => undefined),
 }));
+vi.mock("../lib/api/db", () => db);
 
 import { matchBlockedKeyword, normalizeKeyword, useFeedActionsStore } from "./useFeedActionsStore";
 import type { VideoSummary } from "../types/video";
@@ -61,7 +62,10 @@ describe("feed actions", () => {
       dismissedVideoIds: new Set(),
       blockedChannelIds: new Set(),
       suppressedChannelIds: new Map(),
+      watchedVideoIds: new Set(),
     });
+    api.logInteraction.mockReset().mockResolvedValue(undefined);
+    db.addWatchRecord.mockReset().mockResolvedValue(undefined);
     api.markNotInterested.mockReset().mockResolvedValue(undefined);
     api.blockChannel.mockReset().mockResolvedValue(undefined);
     api.unblockChannel.mockReset().mockResolvedValue(undefined);
@@ -112,5 +116,21 @@ describe("feed actions", () => {
     api.blockChannel.mockRejectedValue(new Error("db"));
     await expect(useFeedActionsStore.getState().blockChannel(card("a"))).rejects.toThrow("db");
     expect(useFeedActionsStore.getState().blockedChannelIds.size).toBe(0);
+  });
+
+  it("marks a video watched", async () => {
+    await useFeedActionsStore.getState().markWatched(card("a"));
+    expect(useFeedActionsStore.getState().watchedVideoIds.has("a")).toBe(true);
+  });
+
+  it("takes the watched mark back and reports it when saving fails", async () => {
+    db.addWatchRecord.mockRejectedValue(new Error("db"));
+    await expect(useFeedActionsStore.getState().markWatched(card("a"))).rejects.toThrow("db");
+    expect(useFeedActionsStore.getState().watchedVideoIds.has("a")).toBe(false);
+  });
+
+  it("reports a More like this the brain could not record", async () => {
+    api.logInteraction.mockRejectedValue(new Error("brain"));
+    await expect(useFeedActionsStore.getState().moreLikeThis(card("a"))).rejects.toThrow("brain");
   });
 });

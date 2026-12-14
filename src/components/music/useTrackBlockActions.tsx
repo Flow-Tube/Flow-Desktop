@@ -1,6 +1,5 @@
 import { Ban, EyeOff } from 'lucide-react';
 
-import { dontRecommendLabel } from '../../lib/dontRecommendLabel';
 import { getString } from '../../lib/i18n/index';
 import { useMusicActionsStore } from '../../store/useMusicActionsStore';
 import { useUiStore } from '../../store/useUiStore';
@@ -18,6 +17,15 @@ export function useTrackBlockActions(track: SongItem | null): MusicMenuAction[] 
   const showToast = useUiStore((s) => s.showToast);
 
   if (!track) return [];
+  const saveThenToast = async (action: () => Promise<unknown>, message: string) => {
+    try {
+      await action();
+    } catch {
+      showToast({ variant: 'error', message: getString('feed_action_failed') });
+      return;
+    }
+    showToast({ variant: 'success', message });
+  };
   const primary = track.artists?.[0] ?? null;
   const artistName = primary?.name ?? '';
 
@@ -28,27 +36,24 @@ export function useTrackBlockActions(track: SongItem | null): MusicMenuAction[] 
       icon: <EyeOff size={16} />,
       group: 'feed',
       danger: true,
-      onSelect: async () => {
-        await notInterested(track);
-        showToast({ variant: 'success', message: getString('music_not_interested_toast') });
-      },
+      onSelect: () =>
+        saveThenToast(() => notInterested(track), getString('music_not_interested_toast')),
     },
   ];
 
   if (artistName) {
     actions.push({
       id: 'block-artist',
-      label: dontRecommendLabel(artistName),
+      label: getString('music_dont_recommend_this_artist'),
       icon: <Ban size={16} />,
       group: 'feed',
       danger: true,
-      onSelect: async () => {
-        await blockArtist({ id: primary?.id ?? null, name: artistName });
-        showToast({
-          variant: 'success',
-          message: getString('music_artist_blocked_toast').replace('{artist}', artistName),
-        });
-      },
+      onSelect: () =>
+        saveThenToast(
+          () => blockArtist({ id: primary?.id ?? null, name: artistName }),
+          // A function, so a name holding `$&` or `$'` is not read as a replacement pattern.
+          getString('music_artist_blocked_toast').replace('{artist}', () => artistName),
+        ),
     });
   }
 

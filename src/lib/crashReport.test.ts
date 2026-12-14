@@ -64,6 +64,7 @@ describe("bugReportUrl", () => {
         webkitgtk: "2.50.1",
         decoders: "system: H.264 absent, VP9 present",
         processorPainting: false,
+        glVideoSinkOff: false,
         gpus: ["amd", "nvidia"],
       }),
     );

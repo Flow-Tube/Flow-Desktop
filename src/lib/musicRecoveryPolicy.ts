@@ -85,9 +85,11 @@ export class RecoveryLedger {
     return this.tracks.get(videoId)?.preferAac ?? false;
   }
 
-  /** The user asked for a retry: start the count again. */
+  /**
+   * The user asked for a retry: start again from the first format. Keeping `preferAac`
+   * after AAC failed made the next decode error give up at once, so Retry did nothing.
+   */
   forgive(videoId: string): void {
-    const record = this.tracks.get(videoId);
-    if (record) record.attempts = 0;
+    this.tracks.delete(videoId);
   }
 }

@@ -5,7 +5,7 @@ import type { MusicStreamInfo } from "../types/music";
 const { getMusicStream } = vi.hoisted(() => ({ getMusicStream: vi.fn() }));
 vi.mock("./api/music", () => ({ getMusicStream }));
 
-import { invalidateMusicStream, isResolveTimeout, resolveMusicStream } from "./musicStreamResolution";
+import { invalidateMusicStream, isResolveTimeout, lastMusicStreamSource, resolveMusicStream } from "./musicStreamResolution";
 
 const info = (url: string) => ({ videoId: "v", audioUrl: url }) as MusicStreamInfo;
 
@@ -15,6 +15,16 @@ afterEach(() => {
 });
 
 describe("music stream resolution", () => {
+  it("remembers where the last link for a song came from, through an invalidate", async () => {
+    getMusicStream.mockResolvedValueOnce({ videoId: "src", audioUrl: "http://a", usedClient: "VISIONOS", itag: 251, mimeType: "audio/webm" });
+    await resolveMusicStream("src", "Auto");
+    getMusicStream.mockResolvedValueOnce({ videoId: "src", audioUrl: "http://b", usedClient: "ANDROID_VR", itag: 140, mimeType: "audio/mp4" });
+    await resolveMusicStream("src", "Auto", { preferAac: true });
+    invalidateMusicStream("src");
+    expect(lastMusicStreamSource("src")).toEqual({ usedClient: "ANDROID_VR", itag: 140, mimeType: "audio/mp4" });
+    expect(lastMusicStreamSource("other")).toBeNull();
+  });
+
   it("gives up on a lookup that never answers", async () => {
     vi.useFakeTimers();
     getMusicStream.mockReturnValue(new Promise(() => {}));

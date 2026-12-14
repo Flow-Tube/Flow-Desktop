@@ -290,7 +290,7 @@ describe("VideoCard on other libraries", () => {
     expect(host.querySelector(".aspect-video [data-testid=overlay]")?.textContent).toBe("42%");
   });
 
-  it("marks Not interested and Don't recommend as dangerous and names the channel", () => {
+  it("marks Not interested and Don't recommend as dangerous, without the channel name", () => {
     render({ video: { id: freshId(), title: "A video", channelName: "Some Channel", channelId: "UCsome" } });
     act(() => {
       host.querySelector(".video-card")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1, clientY: 1 }));
@@ -298,7 +298,23 @@ describe("VideoCard on other libraries", () => {
     const row = (label: string) =>
       [...document.body.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === label);
     expect(row("Not interested")?.className).toContain("text-chrome-red-400");
-    expect(row("Don't recommend Some Channel")?.className).toContain("text-chrome-red-400");
+    expect(row("Don't recommend this channel")?.className).toContain("text-chrome-red-400");
+  });
+
+  it("offers More like this on videos but not on songs, which never teach the video engine", () => {
+    const rows = (channelName: string) => {
+      render({ video: { id: freshId(), title: "A video", channelName, channelId: "UCsome" } });
+      act(() => {
+        host.querySelector(".video-card")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1, clientY: 1 }));
+      });
+      const labels = [...document.body.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
+      act(() => (document.activeElement as HTMLElement | null)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+      return labels;
+    };
+    expect(rows("Some Channel")).toContain("More like this");
+    const songRows = rows("Some Artist - Topic");
+    expect(songRows).toContain("Not interested");
+    expect(songRows).not.toContain("More like this");
   });
 
   it("uses the menu it is given in place of its own", () => {

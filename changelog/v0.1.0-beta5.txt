@@ -25,6 +25,7 @@ HOME AND RECOMMENDATIONS
 - When the connection comes back, Home offers Refresh instead of swapping the cards while you read.
 - Home loads more videos and hides one without redrawing every card.
 - Coming back to Home after a long video keeps the feed you were scrolling through, for up to eight hours, instead of loading a new one (#912).
+- More like this, Mark as watched, Not interested and Don't recommend on video cards now show a toast, as on Shorts and music. Don't recommend and Mark as watched can be undone from it, and a failed save says so instead of hiding the video or song anyway. The Shorts player offers Don't recommend for every Short whose channel it knows (#989).
 
 SEARCH
 - Channels and Artists are separate tabs (#842).
@@ -62,6 +63,7 @@ CARDS
 - See all buttons are rounded, shelves no longer show how many items they hold, and Continue Watching has View all.
 - Dates and video counts on cards follow the app's language.
 - Hover a title on a video, Shorts, music or playlist card to read all of it when the card cuts it off (#901).
+- Don't recommend in card menus says "this channel" or "this artist" instead of the name, so long names no longer get cut off (#986).
 
 PLAYER
 - The description is laid out like Flow for Android's, with tiles, link chips, Chapters and Transcript rows and an optional tint from the thumbnail. Show YouTube's AI summaries, off by default, adds YouTube's summary marked as AI-written (#779).
@@ -175,14 +177,17 @@ FIXES
 - Scrolling a feed no longer rewrites your recommendation profile to disk every few seconds.
 - Fixed a possible freeze after hours of use when Flow was started by a launcher.
 - Extension settings such as Discord, SponsorBlock and DeArrow start with their saved values (#763).
+- Retry on a song that couldn't be decoded tries it again instead of failing at once, and music never picks a surround track the app can't play (#972).
 - Changing the content country builds Home again in the new country (#786), and Explore reloads with it. Changing the proxy starts a new visitor identity.
 - Reporting an AI channel works for one- and two-character handles.
 - The chapters and transcript panel is readable in light themes: the open tab, the loop and share buttons and the playing chapter no longer show in white.
 - Opening comments or the description on a Short keeps the video at full height instead of shrinking it to the bottom of the window (#856). The channel name and title line up with the avatar.
+- Sharing a lyric card no longer crashes when the next song starts while you pick a style.
 - Subtitles open on the creator's track when the video has one, instead of YouTube's auto-generated one, also when the creator's track is tagged with a region like en-GB (#933).
 - A video that fails to decode after you seek or continue it switches to another codec, and on Linux to HLS, instead of showing a black picture for up to a minute while the sound plays (#935).
 - Leaving the watch page during the Up next countdown stops it, so the next video no longer starts in the mini player. Opening the mini player with its button keeps the countdown.
 - Deep Flow's description in Settings says learning is on while Deep Flow is off (#988).
+- A long queue name in the full music player's "Playing from" pill ends with an ellipsis instead of showing part of a second line (#804).
 
 UNDER THE HOOD
 - While Google blocks your network, Flow pauses the requests you didn't ask for and waits 15 minutes, then 30, then an hour before trying again (#770).

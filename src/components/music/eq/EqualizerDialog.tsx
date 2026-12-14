@@ -86,7 +86,6 @@ function EqualizerEditor({ onClose }: { onClose: () => void }) {
   };
   const commitDrag = () => {
     const curve = useEqStore.getState().preview;
-    setPreview(null);
     if (curve) update((s) => withActiveCurve(s, curve));
   };
   const add = (next: EqBand) => {
@@ -95,7 +94,6 @@ function EqualizerEditor({ onClose }: { onClose: () => void }) {
   };
   const setMode = (mode: EqMode) => {
     setSelected(null);
-    setPreview(null);
     update((s) => ({ ...s, mode }));
   };
 

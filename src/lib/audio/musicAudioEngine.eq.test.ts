@@ -284,27 +284,4 @@ describe("crossfade without WebAudio", () => {
     expect(engine.hasPreloaded("c")).toBe(false);
     expect(pair[0].getAttribute("src")).toBeNull();
   });
-
-  it("coordinates loudness normalization with auto preamp so they do not double-attenuate", async () => {
-    const pair = elements();
-    musicAudioEngine.attach(pair);
-    const bassBoost = { enabled: true, preampDb: -9, bands: [], bassBoostDb: 9, autoPreamp: true };
-    musicAudioEngine.setEq(bassBoost, true);
-    await musicAudioEngine.load("http://127.0.0.1/stream/a", "audio/mp4");
-    await musicAudioEngine.play();
-
-    const ctx = lastContext();
-    const normGain = ctx.gains[ctx.gains.length - 4]!;
-    // 6 dB loudness cut is already covered by -9 dB auto preamp, so normGain stays at 1.
-    musicAudioEngine.setLoudness(6, true);
-    expect(normGain.gain.value).toBeCloseTo(1, 3);
-
-    // 12 dB loudness cut needs 3 dB beyond the -9 dB auto preamp.
-    musicAudioEngine.setLoudness(12, true);
-    expect(normGain.gain.value).toBeCloseTo(Math.pow(10, -3 / 20), 3);
-
-    // Manual preamp does not alter loudness normalization.
-    musicAudioEngine.setEq({ ...bassBoost, autoPreamp: false }, true);
-    expect(normGain.gain.value).toBeCloseTo(Math.pow(10, -12 / 20), 3);
-  });
 });

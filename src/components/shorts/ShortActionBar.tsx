@@ -26,7 +26,6 @@ import {
   removeShortFromLibrary,
   saveShortToLibrary,
 } from "../../lib/savedShortsLibrary";
-import { dontRecommendLabel } from "../../lib/dontRecommendLabel";
 import { getString } from "../../lib/i18n/index";
 import { formatCount, isMusicVideo } from "../../lib/utils";
 import { youtubeShortsUrl } from "../../lib/youtubeUrl";
@@ -296,7 +295,7 @@ export function ShortActionBar({
               <MenuItem icon={Ban} danger onClick={notInterested}>{getString("shorts_menu_not_interested")}</MenuItem>
               {short.channelId && (
                 <MenuItem icon={EyeOff} danger onClick={dontRecommendChannel}>
-                  {dontRecommendLabel(short.channelName)}
+                  {getString("shorts_menu_dont_recommend_channel")}
                 </MenuItem>
               )}
               <MenuItem icon={Copy} onClick={copyLink}>{getString("shorts_menu_copy_link")}</MenuItem>

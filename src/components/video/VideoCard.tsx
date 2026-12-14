@@ -9,7 +9,6 @@ import type { VideoSummary } from '../../types/video';
 import { Button } from '../ui/Button';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useCardArt } from './useCardArt';
-import { dontRecommendLabel } from '../../lib/dontRecommendLabel';
 import { getVideoDetails } from '../../lib/api/youtube';
 import { useAppSettingsStore } from '../../store/useAppSettingsStore';
 import { useChannelAvatar } from '../../lib/useChannelAvatar';
@@ -613,7 +612,7 @@ function VideoCardComponent({
     ...(video.channelId
       ? [{
         id: "block-channel",
-        label: dontRecommendLabel(video.channelName),
+        label: getString('shorts_menu_dont_recommend_channel'),
         icon: <EyeOff size={16} />,
         group: "feed" as const,
         danger: true,

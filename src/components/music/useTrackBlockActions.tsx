@@ -1,6 +1,5 @@
 import { Ban, EyeOff } from 'lucide-react';
 
-import { dontRecommendLabel } from '../../lib/dontRecommendLabel';
 import { getString } from '../../lib/i18n/index';
 import { useMusicActionsStore } from '../../store/useMusicActionsStore';
 import { useUiStore } from '../../store/useUiStore';
@@ -38,7 +37,7 @@ export function useTrackBlockActions(track: SongItem | null): MusicMenuAction[] 
   if (artistName) {
     actions.push({
       id: 'block-artist',
-      label: dontRecommendLabel(artistName),
+      label: getString('music_dont_recommend_this_artist'),
       icon: <Ban size={16} />,
       group: 'feed',
       danger: true,

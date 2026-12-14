@@ -23,7 +23,6 @@ import {
   removeShortFromLibrary,
   saveShortToLibrary,
 } from "../../lib/savedShortsLibrary";
-import { dontRecommendLabel } from "../../lib/dontRecommendLabel";
 import { getString } from "../../lib/i18n/index";
 import { youtubeShortsUrl } from "../../lib/youtubeUrl";
 import { copyText } from "../../lib/clipboard";
@@ -281,7 +280,7 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
             ...(short.channelId
               ? [{
                 id: "block-channel",
-                label: dontRecommendLabel(short.channelName),
+                label: getString("shorts_menu_dont_recommend_channel"),
                 icon: <EyeOff size={16} />,
                 group: "feed" as const,
                 danger: true,

@@ -178,6 +178,7 @@ FIXES
 - Reporting an AI channel works for one- and two-character handles.
 - The chapters and transcript panel is readable in light themes: the open tab, the loop and share buttons and the playing chapter no longer show in white.
 - Opening comments or the description on a Short keeps the video at full height instead of shrinking it to the bottom of the window (#856). The channel name and title line up with the avatar.
+- Sharing a lyric card no longer crashes when the next song starts while you pick a style.
 - Subtitles open on the creator's track when the video has one, instead of YouTube's auto-generated one, also when the creator's track is tagged with a region like en-GB (#933).
 - A video that fails to decode after you seek or continue it switches to another codec, and on Linux to HLS, instead of showing a black picture for up to a minute while the sound plays (#935).
 - Leaving the watch page during the Up next countdown stops it, so the next video no longer starts in the mini player. Opening the mini player with its button keeps the countdown.

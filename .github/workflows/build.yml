@@ -724,15 +724,23 @@ jobs:
             fi
           done
 
-  # Points the dnf repository at the packages just published.
+  # Points the dnf repository at the packages just published. It starts the
+  # workflow as a run of its own: called from here, its job got none of the
+  # nightly-signing environment's secrets and couldn't sign the metadata.
   nightly-rpm-repository:
     name: Nightly (RPM repository)
     needs: nightly-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
-      contents: read
-      pages: write
-      id-token: write
-    uses: ./.github/workflows/rpm-repo.yml
+      actions: write
+
+    steps:
+      - name: Start the RPM repository workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run rpm-repo.yml --ref main
 
   # The Flatpak builds offline inside flatpak-builder, so its Cargo and pnpm
   # sources are generated on the host first and handed to the build job.

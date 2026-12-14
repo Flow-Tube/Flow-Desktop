@@ -1,7 +1,9 @@
 //! Explore, rebuilt on the destinations that still answer anonymously (Flow for
 //! Android's `ExploreDestination`). `FEtrending` and `FEexplore` answer 400 on
 //! every client since 2026-09-18, and charts.youtube.com 429 since 2026-10-08,
-//! so there is no anonymous "Trending" or "Movies" left. Music reads the music
+//! so there is no anonymous "Trending" left. Movies still answers, but signed out every
+//! title on it asks for payment, so Explore leaves it out (#968). Podcasts and Shopping
+//! answer only in some countries and come back empty elsewhere. Music reads the music
 //! channel's page, which answers again, below the region's chart. Only the browse ids live
 //! here: every shelf and tab token is read back out of the page that carries it,
 //! so a token rotation cannot strand a destination.
@@ -36,6 +38,9 @@ fn destination(id: &str) -> Option<(&'static str, Option<&'static str>)> {
         "sports" => ("UCEgdi0XIXXZ-qJOFPf4JSKw", None),
         "learning" => ("UCtFRv9O2AHqOZjjynzrv-xg", None),
         "fashion" => ("UCrpQ4p1Ql_hG8rKXIKM1MOQ", None),
+        // Without these params the podcasts page answers 400; they ask for its popular episodes.
+        "podcasts" => ("FEpodcasts_destination", Some("qgcCCAM%3D")),
+        "shopping" => ("UCkYQyvc_i9hXEo4xic9Hh2g", None),
         _ => return None,
     })
 }
@@ -311,7 +316,7 @@ impl InnertubeClient {
     }
 
     /// One of Explore's destinations: `live`, `gaming`, `music`, `news`,
-    /// `sports`, `learning` or `fashion`.
+    /// `sports`, `learning`, `fashion`, `podcasts` or `shopping`.
     pub async fn get_explore_destination(
         &self,
         id: &str,
@@ -637,6 +642,70 @@ mod tests {
             Err(AppError::RateLimited("429".into())),
         );
         assert!(matches!(neither, Err(AppError::RateLimited(_))));
+    }
+
+    #[test]
+    fn podcasts_read_as_one_shelf_under_the_page_title() {
+        let page = json!({
+            "header": { "pageHeaderRenderer": { "pageTitle": "Podcasts" } },
+            "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
+                { "tabRenderer": { "selected": true, "content": { "richGridRenderer": { "contents": [
+                    video("aaaaaaaaaaa"), video("bbbbbbbbbbb")
+                ] } } } }
+            ] } }
+        });
+        let parsed = parse_explore_page(&page);
+        assert_eq!(parsed.shelves.len(), 1);
+        assert_eq!(parsed.shelves[0].title, "Podcasts");
+        assert_eq!(parsed.shelves[0].videos.len(), 2);
+    }
+
+    #[test]
+    fn shopping_reads_its_picks_and_shorts() {
+        let short = json!({ "shortsLockupViewModel": {
+            "onTap": { "innertubeCommand": { "reelWatchEndpoint": { "videoId": "sssssssssss" } } },
+            "overlayMetadata": { "primaryText": { "content": "A Short" } }
+        } });
+        let page = json!({ "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
+            { "tabRenderer": { "selected": true, "content": { "sectionListRenderer": { "contents": [
+                { "itemSectionRenderer": { "contents": [{ "shelfRenderer": {
+                    "title": { "runs": [{ "text": "Top picks" }] },
+                    "content": { "verticalListRenderer": { "items": [
+                        { "videoRenderer": { "videoId": "ppppppppppp", "title": { "runs": [{ "text": "P" }] } } }
+                    ] } }
+                } }] } },
+                { "itemSectionRenderer": { "contents": [{ "reelShelfRenderer": {
+                    "title": { "runs": [{ "text": "Shorts" }] }, "items": [short]
+                } }] } }
+            ] } } } }
+        ] } } });
+        let parsed = parse_explore_page(&page);
+        assert_eq!(parsed.shelves.len(), 2);
+        assert_eq!(parsed.shelves[0].title, "Top picks");
+        assert_eq!(parsed.shelves[0].videos[0].id, "ppppppppppp");
+        assert_eq!(parsed.shelves[1].shorts.len(), 1);
+    }
+
+    #[test]
+    fn a_country_without_the_page_gets_no_shelves() {
+        // Where YouTube does not offer Podcasts or Shopping it answers 200 with no contents.
+        let parsed = parse_explore_page(&json!({ "responseContext": {}, "trackingParams": "x" }));
+        assert!(parsed.shelves.is_empty());
+        assert!(parsed.tabs.is_empty());
+        assert!(parsed.title.is_none());
+    }
+
+    #[test]
+    fn regional_destinations_are_known() {
+        assert_eq!(
+            destination("podcasts"),
+            Some(("FEpodcasts_destination", Some("qgcCCAM%3D")))
+        );
+        assert_eq!(
+            destination("shopping").map(|(id, _)| id),
+            Some("UCkYQyvc_i9hXEo4xic9Hh2g")
+        );
+        assert_eq!(destination("movies"), None);
     }
 
     #[test]

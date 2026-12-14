@@ -2487,7 +2487,7 @@
   "music_mix": "Mix",
   "music_not_interested": "Not interested",
   "music_not_interested_toast": "We'll show less like this",
-  "music_dont_recommend_artist": "Don't recommend {artist}",
+  "music_dont_recommend_this_artist": "Don't recommend this artist",
   "music_artist_blocked_toast": "Won't recommend {artist} anymore",
   "music_blocked_artists": "Blocked Artists",
   "music_blocked_artists_desc": "Artists you've blocked are never recommended in music.",

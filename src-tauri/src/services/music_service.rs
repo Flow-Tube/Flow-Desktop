@@ -475,6 +475,18 @@ impl MusicService {
             .resolve_music_stream(video_id, audio_quality, prefer_aac)
             .await
     }
+
+    pub async fn resolve_stream_excluding(
+        &self,
+        video_id: &str,
+        audio_quality: MusicAudioQuality,
+        prefer_aac: bool,
+        exclude_clients: &[String],
+    ) -> AppResult<MusicStreamInfo> {
+        self.client
+            .resolve_music_stream_excluding(video_id, audio_quality, prefer_aac, exclude_clients)
+            .await
+    }
 }
 
 #[cfg(test)]

@@ -400,6 +400,7 @@ pub async fn get_music_stream(
     video_id: String,
     audio_quality: Option<String>,
     prefer_aac: Option<bool>,
+    exclude_clients: Option<Vec<String>>,
     music: State<'_, MusicService>,
     streaming_manager: State<'_, StreamingManager>,
 ) -> CmdResult<MusicStreamInfo> {
@@ -411,8 +412,14 @@ pub async fn get_music_stream(
         .map_err(|message| ErrorResponse::from(AppError::Validation(message)))?
         .unwrap_or_default();
 
+    let exclude = exclude_clients.unwrap_or_default();
     let mut info = music
-        .resolve_stream(&video_id, audio_quality, prefer_aac.unwrap_or(false))
+        .resolve_stream_excluding(
+            &video_id,
+            audio_quality,
+            prefer_aac.unwrap_or(false),
+            &exclude,
+        )
         .await
         .map_err(ErrorResponse::from)?;
 

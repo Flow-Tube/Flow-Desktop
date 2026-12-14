@@ -70,4 +70,22 @@ describe("RecoveryLedger", () => {
     ledger.forgive("a");
     expect(ledger.decide("a", "link", 1)).toBe("retry");
   });
+
+  it("tracks failed clients across decode retries and resets everything on forgive", () => {
+    const ledger = new RecoveryLedger();
+    ledger.noteClient("a", "VISIONOS");
+    ledger.noteFailedClient("a");
+    expect(ledger.decide("a", "decode", 0, true)).toBe("retry");
+    expect(ledger.excludedClients("a")).toEqual(["VISIONOS"]);
+
+    ledger.noteClient("a", "ANDROID_VR_1_65_10");
+    ledger.noteFailedClient("a");
+    expect(ledger.decide("a", "decode", 1, true)).toBe("retry");
+    expect(ledger.excludedClients("a")).toEqual(["VISIONOS", "ANDROID_VR_1_65_10"]);
+
+    ledger.forgive("a");
+    expect(ledger.excludedClients("a")).toEqual([]);
+    expect(ledger.prefersAac("a")).toBe(false);
+    expect(ledger.decide("a", "decode", 2, true)).toBe("retry");
+  });
 });

@@ -48,20 +48,56 @@ interface TrackRecord {
   preferAac: boolean;
   /** Audio has played since the switch to AAC, so AAC decodes here. */
   aacPlayed: boolean;
+  activeClient?: string;
+  failedClients: string[];
 }
 
 export class RecoveryLedger {
   private readonly tracks = new Map<string, TrackRecord>();
 
+  private entry(videoId: string, now: number): TrackRecord {
+    return (
+      this.tracks.get(videoId) ?? {
+        attempts: 0,
+        lastFailureAt: now,
+        preferAac: false,
+        aacPlayed: false,
+        failedClients: [],
+      }
+    );
+  }
+
+  /** Records which Innertube client supplied the current stream for `videoId`. */
+  noteClient(videoId: string, client: string | undefined): void {
+    if (!client) return;
+    const record = this.entry(videoId, Date.now());
+    record.activeClient = client;
+    this.tracks.set(videoId, record);
+  }
+
+  /** Marks the active client for `videoId` as failed so the next resolve skips it. */
+  noteFailedClient(videoId: string): void {
+    const record = this.tracks.get(videoId);
+    if (!record?.activeClient) return;
+    if (!record.failedClients.includes(record.activeClient)) {
+      record.failedClients.push(record.activeClient);
+    }
+    record.activeClient = undefined;
+  }
+
+  /** Clients that already produced a broken/undecodable stream for `videoId`. */
+  excludedClients(videoId: string): string[] {
+    return this.tracks.get(videoId)?.failedClients ?? [];
+  }
+
   /** Decides what to do about `failure` on `videoId`, counting the attempt it allows. */
-  decide(videoId: string, failure: MediaFailure, now: number): RecoveryDecision {
+  decide(videoId: string, failure: MediaFailure, now: number, allowClientFallback = false): RecoveryDecision {
     // A lost connection is not the link's fault, so waiting for it costs no attempt.
     if (failure === "offline") return "waitForNetwork";
-    const record = this.tracks.get(videoId) ?? { attempts: 0, lastFailureAt: now, preferAac: false, aacPlayed: false };
+    const record = this.entry(videoId, now);
     if (failure === "decode" && record.preferAac) {
-      // AAC never played either, so no format left would. One that did play
-      // and fails later has a dead link, which a fresh one fixes.
-      if (!record.aacPlayed) return "giveUp";
+      // AAC never played either; only keep retrying if the caller can fall back to another client.
+      if (!record.aacPlayed && !allowClientFallback) return "giveUp";
     } else if (failure === "decode") {
       record.preferAac = true;
     }
@@ -85,9 +121,15 @@ export class RecoveryLedger {
     return this.tracks.get(videoId)?.preferAac ?? false;
   }
 
-  /** The user asked for a retry: start the count again. */
+  /** The user asked for a retry: start the count and client/codec exclusions again. */
   forgive(videoId: string): void {
     const record = this.tracks.get(videoId);
-    if (record) record.attempts = 0;
+    if (record) {
+      record.attempts = 0;
+      record.preferAac = false;
+      record.aacPlayed = false;
+      record.failedClients = [];
+      record.activeClient = undefined;
+    }
   }
 }

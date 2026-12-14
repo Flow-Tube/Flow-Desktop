@@ -31,6 +31,8 @@ const MAX_CACHED_TRACKS = 8;
 export interface MusicStreamOptions {
   /** Ask for AAC over Opus: after the element could not decode the first answer, or for WebAudio. */
   preferAac?: boolean;
+  /** Skip clients whose stream the media element already rejected for this track. */
+  excludeClients?: string[];
 }
 
 type CacheKey = string;
@@ -40,8 +42,10 @@ const cache = new Map<CacheKey, CacheEntry>();
 /** Backend walks still running, which may outlive the wait that started them. */
 const walks = new Map<CacheKey, Promise<MusicStreamInfo>>();
 
-const keyFor = (videoId: string, quality: MusicAudioQuality, options?: MusicStreamOptions): CacheKey =>
-  `${videoId}::${quality}${options?.preferAac ? "::aac" : ""}`;
+const keyFor = (videoId: string, quality: MusicAudioQuality, options?: MusicStreamOptions): CacheKey => {
+  const excluded = options?.excludeClients?.length ? `::skip=${[...options.excludeClients].sort().join(",")}` : "";
+  return `${videoId}::${quality}${options?.preferAac ? "::aac" : ""}${excluded}`;
+};
 
 /** The rejection a wait gives when the backend has not answered in time. */
 interface ResolveTimeout {
@@ -67,7 +71,11 @@ function readCache(key: CacheKey): MusicStreamInfo | null {
 function walk(key: CacheKey, videoId: string, quality: MusicAudioQuality, options?: MusicStreamOptions) {
   const existing = walks.get(key);
   if (existing) return existing;
-  const tracked: Promise<MusicStreamInfo> = getMusicStream(videoId, quality, options?.preferAac ?? false)
+  const tracked: Promise<MusicStreamInfo> = (
+    options?.excludeClients?.length
+      ? getMusicStream(videoId, quality, options?.preferAac ?? false, options.excludeClients)
+      : getMusicStream(videoId, quality, options?.preferAac ?? false)
+  )
     .then((info) => {
       // An invalidate while this was in flight means the caller no longer trusts
       // the answer; caching it would hand the dead link straight back.

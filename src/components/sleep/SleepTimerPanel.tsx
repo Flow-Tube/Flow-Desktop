@@ -6,6 +6,7 @@ import { SLEEP_TIMER_PRESETS, parseCustomMinutes, parseCustomSongs } from "../..
 import { useSleepTimerStatus } from "../../lib/useSleepTimerStatus";
 import { prefersQuitOnExpiry, setPrefersQuitOnExpiry, useSleepTimerStore } from "../../store/useSleepTimerStore";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
+import { SleepTimerNumberForm } from "./SleepTimerNumberForm";
 
 /** The video player's settings menu, or the music player's menu. */
 export type SleepTimerTone = "video" | "music";
@@ -28,7 +29,7 @@ interface SleepTimerPanelProps {
   onDone: () => void;
 }
 
-/** Presets, a custom time, End of song and Quit Flow, for the shared sleep timer. */
+/** Presets, a custom time, End of song, a song count on music and Quit Flow, for the shared sleep timer. */
 export function SleepTimerPanel({ tone, onDone }: SleepTimerPanelProps) {
   const status = useSleepTimerStatus();
   const activeQuit = useSleepTimerStore((s) => s.quitOnExpiry);
@@ -38,32 +39,10 @@ export function SleepTimerPanel({ tone, onDone }: SleepTimerPanelProps) {
   const cancel = useSleepTimerStore((s) => s.cancel);
   const setQuitOnExpiry = useSleepTimerStore((s) => s.setQuitOnExpiry);
   const [quit, setQuit] = useState(() => (status.mode === "off" ? prefersQuitOnExpiry() : activeQuit));
-  const [custom, setCustom] = useState("");
-  const [customInvalid, setCustomInvalid] = useState(false);
-  const [songsInput, setSongsInput] = useState("");
-  const [songsInvalid, setSongsInvalid] = useState(false);
 
   const choose = (action: () => void) => {
     action();
     onDone();
-  };
-
-  const startCustom = () => {
-    const minutes = parseCustomMinutes(custom);
-    if (minutes === null) {
-      setCustomInvalid(true);
-      return;
-    }
-    choose(() => start(minutes, quit));
-  };
-
-  const startCustomSongs = () => {
-    const songs = parseCustomSongs(songsInput);
-    if (songs === null) {
-      setSongsInvalid(true);
-      return;
-    }
-    choose(() => startSongs(songs, quit));
   };
 
   const toggleQuit = (next: boolean) => {
@@ -90,66 +69,22 @@ export function SleepTimerPanel({ tone, onDone }: SleepTimerPanelProps) {
         {status.mode === "endOfSong" && <Check size={17} />}
       </button>
 
-      <form
-        className="flex items-center gap-2 px-3 py-1"
-        onSubmit={(event) => {
-          event.preventDefault();
-          startCustom();
-        }}
-      >
-        <input
-          type="text"
-          inputMode="numeric"
-          value={custom}
-          onChange={(event) => {
-            setCustom(event.target.value);
-            setCustomInvalid(false);
-          }}
-          placeholder={getString("sleep_timer_custom")}
-          aria-label={getString("sleep_timer_custom")}
-          aria-invalid={customInvalid}
-          className="h-9 min-w-0 flex-1 rounded-md border border-chrome-neutral-700 bg-transparent px-2 text-sm text-chrome-neutral-100 outline-none placeholder:text-chrome-neutral-500 focus:border-chrome-neutral-500"
-        />
-        <button
-          type="submit"
-          className="h-9 shrink-0 rounded-full bg-[var(--color-primary)] px-3 text-sm font-medium text-[var(--color-on-primary)]"
-        >
-          {getString("sleep_timer_start")}
-        </button>
-      </form>
-      {customInvalid && <p className="px-3 text-xs text-chrome-red-400">{getString("sleep_timer_custom_invalid")}</p>}
+      <SleepTimerNumberForm
+        placeholder={getString("sleep_timer_custom")}
+        invalidText={getString("sleep_timer_custom_invalid")}
+        parse={parseCustomMinutes}
+        onStart={(minutes) => choose(() => start(minutes, quit))}
+      />
 
       {tone === "music" && (
         <div className="border-t border-outline-soft/60 pt-1">
           <p className={`px-3 pt-1 text-xs font-medium ${MUTED[tone]}`}>{getString("sleep_timer_by_songs")}</p>
-          <form
-            className="flex items-center gap-2 px-3 py-1"
-            onSubmit={(event) => {
-              event.preventDefault();
-              startCustomSongs();
-            }}
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              value={songsInput}
-              onChange={(event) => {
-                setSongsInput(event.target.value);
-                setSongsInvalid(false);
-              }}
-              placeholder={getString("sleep_timer_songs_placeholder")}
-              aria-label={getString("sleep_timer_songs_placeholder")}
-              aria-invalid={songsInvalid}
-              className="h-9 min-w-0 flex-1 rounded-md border border-chrome-neutral-700 bg-transparent px-2 text-sm text-chrome-neutral-100 outline-none placeholder:text-chrome-neutral-500 focus:border-chrome-neutral-500"
-            />
-            <button
-              type="submit"
-              className="h-9 shrink-0 rounded-full bg-[var(--color-primary)] px-3 text-sm font-medium text-[var(--color-on-primary)]"
-            >
-              {getString("sleep_timer_start")}
-            </button>
-          </form>
-          {songsInvalid && <p className="px-3 text-xs text-chrome-red-400">{getString("sleep_timer_songs_invalid")}</p>}
+          <SleepTimerNumberForm
+            placeholder={getString("sleep_timer_songs_placeholder")}
+            invalidText={getString("sleep_timer_songs_invalid")}
+            parse={parseCustomSongs}
+            onStart={(songs) => choose(() => startSongs(songs, quit))}
+          />
         </div>
       )}
 

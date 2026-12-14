@@ -213,14 +213,8 @@ export function getMusicStream(
   videoId: string,
   audioQuality: MusicAudioQuality = "Auto",
   preferAac = false,
-  excludeClients?: string[],
 ): Promise<MusicStreamInfo> {
-  return invokeBackend<MusicStreamInfo>("get_music_stream", {
-    videoId,
-    audioQuality,
-    preferAac,
-    ...(excludeClients && excludeClients.length > 0 ? { excludeClients } : {}),
-  });
+  return invokeBackend<MusicStreamInfo>("get_music_stream", { videoId, audioQuality, preferAac });
 }
 
 // --- Music brain (dedicated, entity-based; separate from the video engine) -----

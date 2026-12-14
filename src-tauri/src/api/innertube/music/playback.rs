@@ -52,23 +52,11 @@ impl InnertubeClient {
     ///
     /// `prefer_aac` asks for AAC over Opus where a client offers both: the
     /// player's retry after the media element could not decode the first one.
-    /// `exclude_clients` skips clients whose stream just failed in the media element.
     pub(crate) async fn resolve_music_stream(
         &self,
         video_id: &str,
         audio_quality: MusicAudioQuality,
         prefer_aac: bool,
-    ) -> AppResult<MusicStreamInfo> {
-        self.resolve_music_stream_excluding(video_id, audio_quality, prefer_aac, &[])
-            .await
-    }
-
-    pub(crate) async fn resolve_music_stream_excluding(
-        &self,
-        video_id: &str,
-        audio_quality: MusicAudioQuality,
-        prefer_aac: bool,
-        exclude_clients: &[String],
     ) -> AppResult<MusicStreamInfo> {
         let video_id = video_id.trim();
         if video_id.is_empty() {
@@ -81,19 +69,7 @@ impl InnertubeClient {
         let mut identity_refreshed = false;
         let mut reported: Option<Refusal> = None;
 
-        let ordered = gated_last(clients::DIRECT_AUDIO_CLIENTS, |client| client.name);
-        let filtered: Vec<_> = ordered
-            .iter()
-            .copied()
-            .filter(|client| !exclude_clients.iter().any(|skip| skip == client.name))
-            .collect();
-        let ladder = if filtered.is_empty() {
-            ordered
-        } else {
-            filtered
-        };
-
-        for client in ladder {
+        for client in gated_last(clients::DIRECT_AUDIO_CLIENTS, |client| client.name) {
             let mut answer = self
                 .ask_music_client(
                     client,
@@ -378,6 +354,8 @@ fn pick_targeted_quality(
         })
 }
 
+/// Surround (EC-3, AC-3, DTS:X), IAMF and xHE-AAC: the webviews Flow runs in can't decode them,
+/// and Auto would rank a 384 kbps EC-3 track above every stereo one.
 fn is_unsupported_browser_codec(mime: &str) -> bool {
     let lower = mime.to_ascii_lowercase();
     lower.contains("ec-3")
@@ -389,10 +367,9 @@ fn is_unsupported_browser_codec(mime: &str) -> bool {
 
 fn is_aac(format: &Value) -> bool {
     format["mimeType"].as_str().is_some_and(|mime| {
-        let lower = mime.to_ascii_lowercase();
-        lower.starts_with("audio/mp4")
-            && !is_unsupported_browser_codec(&lower)
-            && !lower.contains("opus")
+        mime.starts_with("audio/mp4")
+            && !is_unsupported_browser_codec(mime)
+            && !mime.to_ascii_lowercase().contains("opus")
     })
 }
 
@@ -434,16 +411,13 @@ fn pick_audio_format(
     {
         candidates.retain(|candidate| !candidate.is_fallback_copy);
     }
-    if candidates.iter().any(|candidate| {
+    let decodable = |candidate: &AudioCandidate| {
         candidate.format["mimeType"]
             .as_str()
             .is_some_and(|mime| !is_unsupported_browser_codec(mime))
-    }) {
-        candidates.retain(|candidate| {
-            candidate.format["mimeType"]
-                .as_str()
-                .is_some_and(|mime| !is_unsupported_browser_codec(mime))
-        });
+    };
+    if candidates.iter().any(decodable) {
+        candidates.retain(decodable);
     }
     if prefer_aac && candidates.iter().any(|candidate| is_aac(&candidate.format)) {
         candidates.retain(|candidate| is_aac(&candidate.format));

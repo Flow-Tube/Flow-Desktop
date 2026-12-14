@@ -537,13 +537,10 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
     if (options?.skipFade) musicAudioEngine.holdForSkip(options.skipFade);
 
     const audioQuality = getMusicAudioQualitySetting();
-    const lookup = () => {
-      const excludeClients = recovery.excludedClients(videoId);
-      return resolveMusicStream(videoId, audioQuality, {
+    const lookup = () =>
+      resolveMusicStream(videoId, audioQuality, {
         preferAac: recovery.prefersAac(videoId) || musicAudioEngine.wantsAac(),
-        ...(excludeClients.length > 0 ? { excludeClients } : {}),
       });
-    };
 
     try {
       if (isLocalMediaId(videoId)) {
@@ -623,7 +620,6 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
         info = await lookup();
       }
       if (get().loadingStreamId !== videoId) return;
-      recovery.noteClient(videoId, info.usedClient);
 
       set({ loudnessDb: info.loudnessDb, loadingStreamId: null });
       if (loadStartedAt?.videoId === videoId) {
@@ -1122,8 +1118,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
       if (!entry || s.queue[s.currentIndex] !== entry) return;
       void s._loadIndex(s.currentIndex, { resumeAt: progress, autoplay: !userPaused });
     };
-    recovery.noteFailedClient(videoId);
-    const decision = recovery.decide(videoId, failure, Date.now(), true);
+    const decision = recovery.decide(videoId, failure, Date.now());
     const shown = {
       isPlaying: false,
       isBuffering: false,

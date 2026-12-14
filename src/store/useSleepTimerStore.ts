@@ -31,6 +31,10 @@ export const prefersQuitOnExpiry = (): boolean =>
 export const setPrefersQuitOnExpiry = (quit: boolean): Promise<boolean> =>
   setSettingValue(SETTINGS.SLEEP_TIMER_CLOSE_APP_ON_EXPIRY, String(quit));
 
+/** Whether the timer stops playback when the song now playing ends. */
+export const stopsAtEndOfSong = (s: { mode: SleepTimerMode; remainingSongs: number | null }): boolean =>
+  s.mode === "endOfSong" || (s.mode === "songs" && s.remainingSongs === 1);
+
 /** One sleep timer for the music and video players alike; `useSleepTimerDriver` runs it. */
 export const useSleepTimerStore = create<SleepTimerState>((set, get) => ({
   mode: "off",

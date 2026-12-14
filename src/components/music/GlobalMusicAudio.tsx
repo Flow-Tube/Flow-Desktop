@@ -50,7 +50,7 @@ export function GlobalMusicAudio() {
   const store = () => useMusicPlayerStore.getState();
   const finishTrack = () => {
     musicListens.finish(Date.now());
-    if (sleepTimerTakesEnd()) return;
+    if (sleepTimerTakesEnd("music")) return;
     store().handleEnded();
   };
   // The engine corrects a length WebKit reports wrong, so the player reads it there.

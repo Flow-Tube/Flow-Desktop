@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
 import { pauseOtherPlayback } from "./pauseOtherPlayback";
-import { useSleepTimerStore } from "../store/useSleepTimerStore";
+import { stopsAtEndOfSong, useSleepTimerStore } from "../store/useSleepTimerStore";
 import { musicAudioEngine } from "./audio/musicAudioEngine";
 import { quitApp } from "./api/process";
 import { SLEEP_FADE_SECONDS, fadeLevel } from "./sleepTimer";
@@ -31,9 +31,9 @@ function expire(): void {
 
 /** Seconds until the timer stops playback, or null when that is not known yet. */
 function remainingSeconds(): number | null {
-  const { mode, endsAt, remainingSongs } = useSleepTimerStore.getState();
-  if (mode === "timer" && endsAt !== null) return (endsAt - Date.now()) / 1000;
-  if (mode === "endOfSong" || (mode === "songs" && remainingSongs === 1)) {
+  const state = useSleepTimerStore.getState();
+  if (state.mode === "timer" && state.endsAt !== null) return (state.endsAt - Date.now()) / 1000;
+  if (stopsAtEndOfSong(state)) {
     const duration = musicAudioEngine.getDuration() || useMusicPlayerStore.getState().duration;
     if (duration > 0 && useMusicPlayerStore.getState().isPlaying) return duration - musicAudioEngine.getCurrentTime();
   }
@@ -64,20 +64,15 @@ export function tickSleepTimer(): void {
 }
 
 /**
- * Called when a song or video plays to its end. Returns true when "End of song"
- * or the final song of a song-count timer was waiting for it, so the player stops instead of moving on.
+ * Called when a song or video plays to its end. Returns true when "End of song", or the last
+ * song of a song count, was waiting for it, so the player stops instead of moving on. Only
+ * songs count toward a song count.
  */
-export function sleepTimerTakesEnd(): boolean {
+export function sleepTimerTakesEnd(surface: "music" | "video"): boolean {
   const store = useSleepTimerStore.getState();
-  if (store.mode === "endOfSong") {
-    expire();
-    return true;
-  }
-  if (store.mode === "songs" && store.consumeSong()) {
-    expire();
-    return true;
-  }
-  return false;
+  const ends = store.mode === "endOfSong" || (surface === "music" && store.mode === "songs" && store.consumeSong());
+  if (ends) expire();
+  return ends;
 }
 
 /** Runs the shared sleep timer while one is set. */

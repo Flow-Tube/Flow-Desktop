@@ -13,7 +13,7 @@ import {
 import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { MediaMenu } from "../ui/MediaMenu";
 import { useDownloadStore } from "../../store/useDownloadStore";
-import { useFeedActionsStore } from "../../store/useFeedActionsStore";
+import { useFeedbackToasts } from "../video/useFeedbackToasts";
 import { useUiStore } from "../../store/useUiStore";
 import { showSaveFailedToast, showSaveToast } from "../../lib/saveToast";
 import { buildShortQueue, shortSummaryToItem } from "../../lib/shortsQueue";
@@ -46,8 +46,7 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
   const navigate = useNavigate();
   const toSrc = useProxyImageSrc();
   const showToast = useUiStore((s) => s.showToast);
-  const notInterestedAction = useFeedActionsStore((s) => s.notInterested);
-  const blockChannelAction = useFeedActionsStore((s) => s.blockChannel);
+  const feedback = useFeedbackToasts();
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
   const [savedToLibrary, setSavedToLibrary] = useState(false);
   const disableShortsPlayer = useShortsPlayerDisabled();
@@ -163,15 +162,13 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
 
   const notInterested = () => {
     setMenuAnchor(null);
-    void notInterestedAction(video).catch(() => showToast({ variant: "error", message: getString("feed_action_failed") }));
-    showToast({ variant: "success", message: getString("shorts_not_interested") });
+    void feedback.notInterested(video);
   };
 
   const dontRecommendChannel = () => {
     setMenuAnchor(null);
     if (!short.channelId) return;
-    void blockChannelAction(video).catch(() => showToast({ variant: "error", message: getString("feed_action_failed") }));
-    showToast({ variant: "success", message: getString("shorts_channel_not_recommended") });
+    void feedback.blockChannel(video);
   };
 
   const downloadShort = () => {

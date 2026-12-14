@@ -25,7 +25,7 @@ HOME AND RECOMMENDATIONS
 - When the connection comes back, Home offers Refresh instead of swapping the cards while you read.
 - Home loads more videos and hides one without redrawing every card.
 - Coming back to Home after a long video keeps the feed you were scrolling through, for up to eight hours, instead of loading a new one (#912).
-- More like this, Mark as watched, Not interested and Don't recommend on video cards now show a toast, as on Shorts and music. Don't recommend and Mark as watched can be undone from it, and a failed save says so instead of hiding the video anyway (#989).
+- More like this, Mark as watched, Not interested and Don't recommend on video cards now show a toast, as on Shorts and music. Don't recommend and Mark as watched can be undone from it, and a failed save says so instead of hiding the video or song anyway. The Shorts player offers Don't recommend for every Short whose channel it knows (#989).
 
 SEARCH
 - Channels and Artists are separate tabs (#842).

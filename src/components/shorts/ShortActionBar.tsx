@@ -20,7 +20,7 @@ import { useExitGhost } from "../../lib/useExitGhost";
 import { useUiStore } from "../../store/useUiStore";
 import { showSaveFailedToast, showSaveToast } from "../../lib/saveToast";
 import { useDownloadStore } from "../../store/useDownloadStore";
-import { useFeedActionsStore } from "../../store/useFeedActionsStore";
+import { useFeedbackToasts } from "../video/useFeedbackToasts";
 import {
   isShortSaved,
   removeShortFromLibrary,
@@ -62,8 +62,7 @@ export function ShortActionBar({
   likeFromSurfaceRef,
 }: ShortActionBarProps) {
   const showToast = useUiStore((s) => s.showToast);
-  const notInterestedAction = useFeedActionsStore((s) => s.notInterested);
-  const blockChannelAction = useFeedActionsStore((s) => s.blockChannel);
+  const feedback = useFeedbackToasts();
   const [menuOpen, setMenuOpen] = useState(false);
   const [savedToLibrary, setSavedToLibrary] = useState(false);
   const likeCountText = rydData
@@ -189,16 +188,14 @@ export function ShortActionBar({
 
   const notInterested = () => {
     setMenuOpen(false);
-    void notInterestedAction(video).catch(() => showToast({ variant: "error", message: getString("feed_action_failed") }));
-    showToast({ variant: "success", message: getString("shorts_not_interested") });
+    void feedback.notInterested(video);
     onRequestAdvance?.();
   };
 
   const dontRecommendChannel = () => {
     setMenuOpen(false);
     if (!short.channelId) return;
-    void blockChannelAction(video).catch(() => showToast({ variant: "error", message: getString("feed_action_failed") }));
-    showToast({ variant: "success", message: getString("shorts_channel_not_recommended") });
+    void feedback.blockChannel(video);
     onRequestAdvance?.();
   };
 

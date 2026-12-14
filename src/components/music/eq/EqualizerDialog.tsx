@@ -87,6 +87,8 @@ function EqualizerEditor({ onClose }: { onClose: () => void }) {
   const commitDrag = () => {
     const curve = useEqStore.getState().preview;
     if (curve) update((s) => withActiveCurve(s, curve));
+    // A drag that ends where it began saves nothing, and only a saved change clears the preview.
+    setPreview(null);
   };
   const add = (next: EqBand) => {
     update((s) => addBand(s, next));

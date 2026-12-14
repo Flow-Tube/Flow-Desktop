@@ -19,6 +19,17 @@ export interface BiquadCoefficients {
   a2: number;
 }
 
+/** WebAudio's shelving filters have one fixed slope, the cookbook's shelf at Q 1/√2, whatever Q they are given. */
+const WEBAUDIO_SHELF_Q = Math.SQRT1_2;
+
+/**
+ * `bands` as Flow Desktop plays them. Their own Q stays in the curve for EqualizerAPO files and
+ * Flow for Android, but WebAudio shelves ignore it, so the graph and the auto preamp read this.
+ */
+export function asPlayed(bands: readonly EqBand[]): EqBand[] {
+  return bands.map((b) => (b.type === "LOW_SHELF" || b.type === "HIGH_SHELF" ? { ...b, q: WEBAUDIO_SHELF_Q } : b));
+}
+
 /** A band that would not change the signal, or that sits above what `sampleRate` can carry. */
 export function isBypassed(band: EqBand, sampleRate: number): boolean {
   return (
@@ -89,21 +100,20 @@ export function design(band: EqBand, sampleRate: number): BiquadCoefficients {
   return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
 }
 
-/** The level, in dB, the active bands of `bands` apply at `frequency`, without preamp. */
-export function magnitudeDb(
-  bands: readonly EqBand[],
+/** The level, in dB, `compiled` filters apply at `frequency`, without preamp. */
+export function magnitudeAt(
+  compiled: readonly BiquadCoefficients[],
   frequency: number,
   sampleRate: number = REFERENCE_SAMPLE_RATE,
 ): number {
+  if (compiled.length === 0) return 0;
   const w = (2 * Math.PI * frequency) / sampleRate;
   const c1 = Math.cos(w);
   const s1 = Math.sin(w);
   const c2 = Math.cos(2 * w);
   const s2 = Math.sin(2 * w);
   let total = 0;
-  for (const band of bands) {
-    if (isBypassed(band, sampleRate)) continue;
-    const c = design(band, sampleRate);
+  for (const c of compiled) {
     const nr = c.b0 + c.b1 * c1 + c.b2 * c2;
     const ni = -(c.b1 * s1 + c.b2 * s2);
     const dr = 1 + c.a1 * c1 + c.a2 * c2;
@@ -111,6 +121,41 @@ export function magnitudeDb(
     total += 10 * Math.log10((nr * nr + ni * ni) / (dr * dr + di * di));
   }
   return total;
+}
+
+/** Precomputes biquad coefficients for all active bands once per curve evaluation. */
+export function compileBands(
+  bands: readonly EqBand[],
+  sampleRate: number = REFERENCE_SAMPLE_RATE,
+): BiquadCoefficients[] {
+  const compiled: BiquadCoefficients[] = [];
+  for (const band of bands) {
+    if (!isBypassed(band, sampleRate)) compiled.push(design(band, sampleRate));
+  }
+  return compiled;
+}
+
+/** The level, in dB, the active bands of `bands` apply at `frequency`, without preamp. */
+export function magnitudeDb(
+  bands: readonly EqBand[],
+  frequency: number,
+  sampleRate: number = REFERENCE_SAMPLE_RATE,
+): number {
+  return magnitudeAt(compileBands(bands, sampleRate), frequency, sampleRate);
+}
+
+/** Samples the frequency response curve at `points + 1` log-spaced points from 20 Hz to 20 kHz. */
+export function responseCurve(
+  bands: readonly EqBand[],
+  points: number,
+  sampleRate: number = REFERENCE_SAMPLE_RATE,
+): number[] {
+  const compiled = compileBands(bands, sampleRate);
+  const values = new Array<number>(points + 1);
+  for (let i = 0; i <= points; i++) {
+    values[i] = magnitudeAt(compiled, frequencyAt(i / points), sampleRate);
+  }
+  return values;
 }
 
 /** Position 0..1 on a log axis from 20 Hz to 20 kHz. */
@@ -126,10 +171,11 @@ export function fractionOf(frequency: number): number {
 
 /** The highest level the curve reaches between 20 Hz and 20 kHz, without preamp. */
 export function peakDb(bands: readonly EqBand[]): number {
-  if (bands.every((b) => isBypassed(b, REFERENCE_SAMPLE_RATE))) return 0;
+  const compiled = compileBands(bands, REFERENCE_SAMPLE_RATE);
+  if (compiled.length === 0) return 0;
   let peak = Number.NEGATIVE_INFINITY;
   for (let i = 0; i <= RESPONSE_POINTS; i++) {
-    peak = Math.max(peak, magnitudeDb(bands, frequencyAt(i / RESPONSE_POINTS)));
+    peak = Math.max(peak, magnitudeAt(compiled, frequencyAt(i / RESPONSE_POINTS)));
   }
   return peak;
 }

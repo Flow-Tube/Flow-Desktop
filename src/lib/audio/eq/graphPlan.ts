@@ -11,7 +11,6 @@ export interface EqGraphSpec {
   preampDb: number;
   bands: EqBand[];
   bassBoostDb: number;
-  autoPreamp?: boolean;
 }
 
 export const EQ_GRAPH_OFF: EqGraphSpec = { enabled: false, preampDb: 0, bands: [], bassBoostDb: 0 };
@@ -29,7 +28,6 @@ export function graphSpec(state: EqState, bypass: boolean, preview?: EqCurve | n
     preampDb: spec.preampDb,
     bands: boosted ? spec.bands.slice(0, -1) : spec.bands,
     bassBoostDb: boosted ? state.bassBoost : 0,
-    autoPreamp: state.autoPreamp,
   };
 }
 

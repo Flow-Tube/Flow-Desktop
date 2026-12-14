@@ -583,6 +583,11 @@ class MusicAudioEngine {
     return this.active.el?.error?.code ?? null;
   }
 
+  /** The reason the playing element's engine gave for its error, such as WebKitGTK's GStreamer message. */
+  getErrorMessage(): string | null {
+    return this.active.el?.error?.message || null;
+  }
+
   getDuration(): number {
     return playableLength(this.active.el?.duration ?? Number.NaN, this.active.listed);
   }

@@ -49,6 +49,7 @@ SUBSCRIPTIONS AND CHANNELS
 - Right-click a channel in the side rail for Notifications, Unsubscribe with Undo, Sort channels and Pin to top (#795).
 - Artists you follow on YouTube Music open their artist page from the side rail and Manage, marked with a music note (#796).
 - Subscriptions opens on its first 120 videos and adds more as you scroll, and its Shorts and channel rows draw only what is near instead of every Short and channel at once, which froze the page with a few hundred subscriptions (#660). Coming back returns to where you were, with the channel, search and Posts view you had picked (#912).
+- An optional Ungrouped chip beside your groups lists the channels that are in no group, as on Flow for Android. Turn it on in Settings > Subscriptions.
 - Posts that share a playlist show it as a card you can open.
 - Going back to a channel opens the tab and search you were on (#912).
 

@@ -2,12 +2,14 @@ import type { ReactNode } from 'react';
 
 export interface SettingsGroupProps {
   title?: string;
+  /** Lets a link open the page scrolled to this group. */
+  anchor?: string;
   children: ReactNode;
 }
 
-export function SettingsGroup({ title, children }: SettingsGroupProps) {
+export function SettingsGroup({ title, anchor, children }: SettingsGroupProps) {
   return (
-    <div className="space-y-2">
+    <div data-setting-group={anchor} className="scroll-mt-6 space-y-2">
       {title && (
         <h3 className="text-sm font-semibold text-primary px-1">
           {title}

@@ -24,7 +24,7 @@ import { confirmAction } from "../lib/dialogs";
 import { getString } from "../lib/i18n/index";
 import { isSettingDisabledUntilWired } from "../lib/settings/values";
 import { useBoolPref } from "../lib/usePreference";
-import { highlightSettingRow, type SettingRowRouteState } from "../lib/settings/highlightSettingRow";
+import { highlightSettingRow, scrollToSettingGroup, type SettingRowRouteState } from "../lib/settings/highlightSettingRow";
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -35,8 +35,10 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 }
 
 export const ExtensionsPage: React.FC = () => {
-  // A Settings search result opens this page on one of its rows.
-  const settingTitle = (useLocation().state as SettingRowRouteState | null)?.settingTitle;
+  // A Settings search result opens this page on one of its rows, a Movies & TV error on its sources.
+  const routeState = useLocation().state as SettingRowRouteState | null;
+  const settingTitle = routeState?.settingTitle;
+  const settingGroup = routeState?.settingGroup;
   const pageRef = useRef<HTMLDivElement>(null);
   const [dearrowRandomFrame, setDearrowRandomFrame] = useBoolPref(SETTINGS.DEARROW_RANDOM_FRAME);
   const [dearrowThumbnailsOnly, setDearrowThumbnailsOnly] = useBoolPref(SETTINGS.DEARROW_THUMBNAILS_ONLY);
@@ -112,6 +114,9 @@ export const ExtensionsPage: React.FC = () => {
   };
 
   useEffect(() => (settingTitle ? highlightSettingRow(pageRef.current, settingTitle) : undefined), [settingTitle]);
+  useEffect(() => {
+    if (settingGroup) scrollToSettingGroup(pageRef.current, settingGroup);
+  }, [settingGroup]);
 
   return (
     <div ref={pageRef} className="mx-auto w-full max-w-[1600px] px-6 py-8 md:px-8">

@@ -41,6 +41,7 @@ fn destination(id: &str) -> Option<(&'static str, Option<&'static str>)> {
         // Without these params the podcasts page answers 400; they ask for its popular episodes.
         "podcasts" => ("FEpodcasts_destination", Some("qgcCCAM%3D")),
         "shopping" => ("UCkYQyvc_i9hXEo4xic9Hh2g", None),
+        "originals" => ("UCqVDpXKLmKeBU_yyt_QkItQ", None),
         _ => return None,
     })
 }
@@ -83,12 +84,14 @@ fn selected_container(page: &Value) -> Option<&Value> {
         .or_else(|| content.get("sectionListRenderer"))
 }
 
+/// A card as a section list lays it out, or as a rich grid wraps it.
+fn unwrapped(item: &Value) -> &Value {
+    item.get("richItemRenderer")
+        .map_or(item, |rich| &rich["content"])
+}
+
 fn lockup_of(item: &Value) -> Option<crate::models::video::RelatedContentItem> {
-    lockup_item(
-        item.get("richItemRenderer")
-            .map_or(item, |rich| &rich["content"])
-            .get("lockupViewModel")?,
-    )
+    lockup_item(unwrapped(item).get("lockupViewModel")?)
 }
 
 fn video_of(item: &Value) -> Option<VideoSummary> {
@@ -122,14 +125,19 @@ fn shelf_of(shelf: &Value) -> Option<ExploreShelf> {
         .or_else(|| content["expandedShelfContentsRenderer"]["items"].as_array())?;
     let videos: Vec<VideoSummary> = items.iter().filter_map(video_of).collect();
     let playlists: Vec<PlaylistSummary> = items.iter().filter_map(playlist_of).collect();
-    if videos.is_empty() && playlists.is_empty() {
+    // A channel's shelf can mix Shorts in with its videos (YouTube Originals).
+    let shorts: Vec<_> = items
+        .iter()
+        .filter_map(|item| short_video_summary_from_item(unwrapped(item)))
+        .collect();
+    if videos.is_empty() && playlists.is_empty() && shorts.is_empty() {
         return None;
     }
     Some(ExploreShelf {
         title: text_of(&shelf["title"]).unwrap_or_default(),
         videos,
         playlists,
-        shorts: Vec::new(),
+        shorts,
         games: Vec::new(),
         more: target_of(&shelf["endpoint"]),
     })
@@ -316,7 +324,7 @@ impl InnertubeClient {
     }
 
     /// One of Explore's destinations: `live`, `gaming`, `music`, `news`,
-    /// `sports`, `learning`, `fashion`, `podcasts` or `shopping`.
+    /// `sports`, `learning`, `fashion`, `podcasts`, `shopping` or `originals`.
     pub async fn get_explore_destination(
         &self,
         id: &str,
@@ -687,6 +695,37 @@ mod tests {
     }
 
     #[test]
+    fn a_channel_shelf_keeps_its_shorts_beside_its_videos() {
+        let short = json!({ "shortsLockupViewModel": {
+            "onTap": { "innertubeCommand": { "reelWatchEndpoint": { "videoId": "sssssssssss" } } },
+            "overlayMetadata": { "primaryText": { "content": "A Short" } }
+        } });
+        let page = json!({ "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
+            { "tabRenderer": { "selected": true, "content": { "sectionListRenderer": { "contents": [
+                { "itemSectionRenderer": { "contents": [{ "shelfRenderer": {
+                    "title": { "runs": [{ "text": "Life Out Loud" }] },
+                    "content": { "horizontalListRenderer": { "items": [
+                        { "videoRenderer": { "videoId": "vvvvvvvvvvv", "title": { "runs": [{ "text": "V" }] } } },
+                        short
+                    ] } }
+                } }] } },
+                { "itemSectionRenderer": { "contents": [{ "shelfRenderer": {
+                    "title": { "runs": [{ "text": "Originals Shorts" }] },
+                    "content": { "horizontalListRenderer": { "items": [short] } }
+                } }] } }
+            ] } } } }
+        ] } } });
+        let parsed = parse_explore_page(&page);
+        assert_eq!(parsed.shelves.len(), 2);
+        assert_eq!(parsed.shelves[0].videos.len(), 1);
+        assert_eq!(parsed.shelves[0].shorts[0].id, "sssssssssss");
+        // A shelf of Shorts alone is still a shelf.
+        assert_eq!(parsed.shelves[1].title, "Originals Shorts");
+        assert!(parsed.shelves[1].videos.is_empty());
+        assert_eq!(parsed.shelves[1].shorts.len(), 1);
+    }
+
+    #[test]
     fn a_country_without_the_page_gets_no_shelves() {
         // Where YouTube does not offer Podcasts or Shopping it answers 200 with no contents.
         let parsed = parse_explore_page(&json!({ "responseContext": {}, "trackingParams": "x" }));
@@ -704,6 +743,10 @@ mod tests {
         assert_eq!(
             destination("shopping").map(|(id, _)| id),
             Some("UCkYQyvc_i9hXEo4xic9Hh2g")
+        );
+        assert_eq!(
+            destination("originals"),
+            Some(("UCqVDpXKLmKeBU_yyt_QkItQ", None))
         );
         assert_eq!(destination("movies"), None);
     }

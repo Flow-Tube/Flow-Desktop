@@ -1,6 +1,6 @@
 import { useState, type ComponentType } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Clock, Gamepad2, GraduationCap, Music2, Newspaper, Podcast, Radio, Shirt, ShoppingBag, Trophy, X } from 'lucide-react';
+import { Clapperboard, Clock, Gamepad2, GraduationCap, Music2, Newspaper, Podcast, Radio, Shirt, ShoppingBag, Trophy, X } from 'lucide-react';
 import { Chip } from '../ui/Chip';
 import { ShelfActionButton } from '../ui/ShelfActionButton';
 import { clearSearchHistoryAfterAsking } from '../../lib/clearSearchHistory';
@@ -26,6 +26,7 @@ const DESTINATION_ICONS: Record<ExploreDestinationId, ComponentType<{ className?
   fashion: Shirt,
   podcasts: Podcast,
   shopping: ShoppingBag,
+  originals: Clapperboard,
 };
 
 const MAX_MOODS = 14;

@@ -12,6 +12,7 @@ import type {
   ExploreShelf,
   ExploreTab,
   ExploreTarget,
+  PlaylistSummary,
   VideoSummary,
 } from '../types/video';
 
@@ -32,6 +33,7 @@ export const EXPLORE_DESTINATIONS: { id: ExploreDestinationId; labelKey: StringK
   { id: 'podcasts', labelKey: 'explore_category_podcasts', regional: true },
   { id: 'shopping', labelKey: 'explore_category_shopping', regional: true },
   { id: 'originals', labelKey: 'explore_category_originals' },
+  { id: 'courses', labelKey: 'explore_category_courses', regional: true },
 ];
 
 /** What an empty page says: a regional page that came back empty is not offered here, so retrying won't help. */
@@ -67,6 +69,7 @@ export interface ExploreSeeAll {
   title: string;
   target: ExploreTarget;
   videos: VideoSummary[];
+  playlists: PlaylistSummary[];
   continuation: string | null;
   loading: boolean;
 }
@@ -133,6 +136,7 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
               ? {
                   ...current,
                   videos: continuation ? [...current.videos, ...grid.videos] : grid.videos,
+                  playlists: continuation ? [...current.playlists, ...(grid.playlists ?? [])] : (grid.playlists ?? []),
                   continuation: grid.continuation ?? null,
                   loading: false,
                 }
@@ -150,7 +154,14 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
   const openSeeAll = useCallback(
     (shelf: ExploreShelf) => {
       if (!shelf.more) return;
-      setSeeAll({ title: shelf.title, target: shelf.more, videos: shelf.videos, continuation: null, loading: true });
+      setSeeAll({
+        title: shelf.title,
+        target: shelf.more,
+        videos: shelf.videos,
+        playlists: shelf.playlists ?? [],
+        continuation: null,
+        loading: true,
+      });
       loadGrid(shelf.more, null);
       scrollPageToTop();
     },

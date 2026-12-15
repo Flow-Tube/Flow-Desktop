@@ -7,6 +7,7 @@ import { IconButton } from '../components/ui/IconButton';
 import { Select } from '../components/ui/Select';
 import { VideoGrid } from '../components/video/VideoGrid';
 import { ExploreShelfSection } from '../components/explore/ExploreShelfSection';
+import { ChannelPlaylistsGrid } from '../components/channel/ChannelGrids';
 import { getString } from '../lib/i18n/index';
 import { EXPLORE_DESTINATIONS, exploreDestinationFrom, shelvesWithShorts, useExplore } from '../lib/useExplore';
 import { useSearchParams } from 'react-router-dom';
@@ -115,7 +116,8 @@ export default function ExploreCategories({ onPlay, onAddToQueue }: ExploreCateg
               </IconButton>
               <h2 dir="auto" className="text-xl font-bold tracking-tight text-chrome-neutral-100">{seeAll.title}</h2>
             </div>
-            <VideoGrid videos={seeAllVideos} onPlay={onPlay} onAddToQueue={onAddToQueue} />
+            {seeAllVideos.length > 0 && <VideoGrid videos={seeAllVideos} onPlay={onPlay} onAddToQueue={onAddToQueue} />}
+            <ChannelPlaylistsGrid playlists={seeAll.playlists} />
             <div ref={sentinelRef} className="h-10" />
             {seeAll.loading && (
               <div className="flex justify-center py-6 text-chrome-neutral-500">

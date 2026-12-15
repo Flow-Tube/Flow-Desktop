@@ -704,7 +704,8 @@ export type ExploreDestinationId =
   | "fashion"
   | "podcasts"
   | "shopping"
-  | "originals";
+  | "originals"
+  | "courses";
 
 /** A page to browse: a destination, one of its tabs, or a shelf's full grid. */
 export interface ExploreTarget {
@@ -744,5 +745,7 @@ export interface ExplorePage {
 
 export interface ExploreGrid {
   videos: VideoSummary[];
+  /** Shows and playlists, as Popular podcasts lists them. */
+  playlists?: PlaylistSummary[];
   continuation?: string | null;
 }

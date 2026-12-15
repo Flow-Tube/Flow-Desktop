@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ChevronDown } from 'lucide-react';
 import { VideoCard } from '../../video/VideoCard';
 import { VideoGrid } from '../../video/VideoGrid';
 import { ShortsShelf } from '../../shelf/ShortsShelf';
@@ -8,6 +7,7 @@ import { getString } from '../../../lib/i18n/index';
 import { placeAmongVideos, type PlacedPostShelf, type PlacedShelf, type PlacedShortsShelf } from '../../../lib/searchResults';
 import type { VideoSummary } from '../../../types/video';
 import { ShelfHeader } from './ResultParts';
+import { ShowMoreButton } from '../../ui/ShowMoreButton';
 
 export type SearchLayout = 'list' | 'grid';
 
@@ -50,15 +50,11 @@ function VideoShelf({ shelf, ...run }: { shelf: PlacedShelf } & Pick<VideoResult
       <ShelfHeader title={shelf.title} />
       <VideoRun videos={videos} {...run} />
       {folds && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((open) => !open)}
-          className="mt-2 inline-flex items-center gap-1 self-start rounded-full px-3 py-1.5 text-sm font-medium text-chrome-neutral-300 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          {getString(expanded ? 'search_shelf_show_less' : 'search_shelf_show_more')}
-          <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
-        </button>
+        <ShowMoreButton
+          expanded={expanded}
+          label={getString(expanded ? 'search_shelf_show_less' : 'search_shelf_show_more')}
+          onToggle={() => setExpanded((open) => !open)}
+        />
       )}
     </section>
   );

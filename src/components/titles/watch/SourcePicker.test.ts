@@ -10,7 +10,8 @@ import { SourcePicker } from "./SourcePicker";
 
 const calls: string[] = [];
 vi.mock("react-router-dom", () => ({
-  useNavigate: () => (to: string) => calls.push(`navigate ${to}`),
+  useNavigate: () => (to: string, options?: { state?: unknown }) =>
+    calls.push(`navigate ${to}${options?.state ? ` ${JSON.stringify(options.state)}` : ""}`),
 }));
 vi.mock("../../../lib/titles/useExternalPlayers", () => ({ useExternalPlayers: () => [] }));
 
@@ -41,7 +42,7 @@ describe("SourcePicker", () => {
     calls.length = 0;
   });
 
-  it("closes before Open Extensions takes the viewer to the Extensions page", () => {
+  it("closes before Open Extensions takes the viewer to the Extensions page's sources", () => {
     act(() => {
       root.render(
         createElement(SourcePicker, {
@@ -59,6 +60,6 @@ describe("SourcePicker", () => {
     });
     const open = Array.from(host.querySelectorAll("button")).find((button) => button.textContent === getString("titles_open_extensions"));
     act(() => open?.click());
-    expect(calls).toEqual(["close", "navigate /sponsorblock"]);
+    expect(calls).toEqual(["close", 'navigate /sponsorblock {"settingGroup":"media-sources"}']);
   });
 });

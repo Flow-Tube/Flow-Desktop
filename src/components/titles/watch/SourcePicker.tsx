@@ -78,9 +78,9 @@ export function SourcePicker({ title, detail, update, error, opening, autoplayPe
 
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
           {error ? (
-            <TitlesError error={error} onRetry={onRetry} />
+            <TitlesError error={error} onRetry={onRetry} onLeave={onClose} />
           ) : finishedEmpty ? (
-            <TitlesError error={new BackendApiError("", update.errorKind ?? "noSourcesFound", null)} onRetry={onRetry} />
+            <TitlesError error={new BackendApiError("", update.errorKind ?? "noSourcesFound", null)} onRetry={onRetry} onLeave={onClose} />
           ) : (
             <ul className="flex flex-col gap-1">
               {streams.map((stream, index) => (

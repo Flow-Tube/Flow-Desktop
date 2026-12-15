@@ -4711,7 +4711,6 @@
   "titles_error_source_failed_title": "Mənbə işləməyi dayandırdı",
   "titles_error_source_failed_body": "Başqa mənbə sınayın və ya Tənzimləmələrdə mənbələrinizi yeniləyin.",
   "titles_error_no_sources_title": "Heç bir mənbənizdə bu yoxdur",
-  "titles_error_no_sources_body": "Tənzimləmələrdə daha çox mənbə əlavə edin və ya açın, sonra yenidən cəhd edin.",
   "titles_error_repo_untrusted_title": "Mənbə siyahısı imzalama açarını dəyişdi",
   "titles_error_repo_untrusted_body": "Flow ona etibar etməyi dayandırdı. Siyahını silin və yalnız yeni açarına etibar edirsinizsə yenidən əlavə edin.",
   "titles_error_incompatible_title": "Bu mənbəyə daha yeni Flow lazımdır",

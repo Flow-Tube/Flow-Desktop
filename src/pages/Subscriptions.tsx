@@ -25,6 +25,7 @@ import { ChannelAvatarImage, getAvatarUrl } from "../components/subscriptions/Ch
 import { LastRefreshedLine } from "../components/subscriptions/LastRefreshedLine";
 import { SubscriptionsManage } from "../components/subscriptions/SubscriptionsManage";
 import { channelCountLabel } from "../lib/channelGroupLabels";
+import { selectedSubscriptionGroup, ungroupedChannelIds, UNGROUPED_GROUP_KEY } from "../lib/subscriptionGroupSelection";
 import { useSubscriptionChannelDetails, useSubscriptionFeed } from "../lib/useSubscriptionFeed";
 import { useBoolPref, usePreference } from "../lib/usePreference";
 import { useShortsEnabled } from "../lib/useShortsContent";
@@ -209,10 +210,17 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
     });
   }, [channelDetails, subscriptions]);
 
-  const selectedGroup = useMemo(() => {
-    if (!selectedGroupName) return null;
-    return subscriptionGroups.find((group) => group.name === selectedGroupName) || null;
-  }, [selectedGroupName, subscriptionGroups]);
+  const [ungroupedEnabled] = useBoolPref(SETTINGS.SUBS_UNGROUPED_ENABLED);
+  const ungroupedIds = useMemo(
+    () => ungroupedChannelIds(subscriptions.map((channel) => channel.id), subscriptionGroups),
+    [subscriptionGroups, subscriptions],
+  );
+  // As on Android, the chip needs a group to stand beside and a channel to show.
+  const showUngroupedChip = ungroupedEnabled && subscriptionGroups.length > 0 && ungroupedIds.length > 0;
+  const selectedGroup = useMemo(
+    () => selectedSubscriptionGroup(selectedGroupName, subscriptionGroups, showUngroupedChip ? ungroupedIds : null),
+    [selectedGroupName, showUngroupedChip, subscriptionGroups, ungroupedIds],
+  );
   usePageRefresh(() => {
     if (scanProgress != null || feedLoading) return;
     if (selectedGroup) void refreshChannels(selectedGroup.channelIds);
@@ -220,11 +228,14 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   });
 
   useEffect(() => {
-    // Before the groups load, every saved name looks unknown.
-    if (subscriptionGroupsLoaded && selectedGroupName && !selectedGroup) {
+    // Before the groups load, every saved name looks unknown, and before the channels load
+    // none of them looks ungrouped.
+    const stillLoading = !subscriptionGroupsLoaded
+      || (selectedGroupName === UNGROUPED_GROUP_KEY && ungroupedEnabled && subscriptions.length === 0);
+    if (!stillLoading && selectedGroupName && !selectedGroup) {
       setSelectedGroupName(null);
     }
-  }, [selectedGroup, selectedGroupName, setSelectedGroupName, subscriptionGroupsLoaded]);
+  }, [selectedGroup, selectedGroupName, setSelectedGroupName, subscriptionGroupsLoaded, subscriptions.length, ungroupedEnabled]);
 
   const visibleChannels = useMemo(() => {
     if (!query) return enrichedChannels;
@@ -414,6 +425,19 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
                     ]}
                     activeCategory={selectedGroupName || getString("subscriptions_group_all")}
                     onCategoryChange={handleGroupChange}
+                    trailing={
+                      showUngroupedChip ? (
+                        <Chip
+                          active={selectedGroupName === UNGROUPED_GROUP_KEY}
+                          onClick={() => {
+                            setSelectedGroupName(UNGROUPED_GROUP_KEY);
+                            setSelectedChannelId(null);
+                          }}
+                        >
+                          {getString("subscriptions_group_ungrouped")}
+                        </Chip>
+                      ) : null
+                    }
                     sticky={false}
                     className="min-w-0 flex-1"
                   />

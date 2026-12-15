@@ -53,6 +53,7 @@ import { alignToEnd, growFromPoint } from "../../lib/direction";
 import { VideoHoverPreview } from './VideoHoverPreview';
 import { continueFromPreview } from '../../lib/inlinePreviewHandoff';
 import { highlightTerms } from '../../lib/highlightTerms';
+import { useNearViewport } from '../../lib/nearViewport';
 
 export interface VideoCardProps {
   video: VideoSummary;
@@ -189,6 +190,10 @@ function VideoCardComponent({
   // The hover wash samples its colour once the pointer first reaches the card, not for every card in a feed.
   const [washPrimed, setWashPrimed] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
+  // A lazy image waits until its card is on screen, and one inside a card `content-visibility`
+  // skips never gets a head start, so a row scrolled in sat empty while its pictures were fetched.
+  // Once the card nears the screen they load at once, two rows ahead of the reader.
+  const imageLoading = useNearViewport(cardRef, true) ? "eager" : "lazy";
   const thumbnailRef = useRef<HTMLImageElement>(null);
 
   const isChannel = video.id.startsWith("channel:");
@@ -662,7 +667,7 @@ function VideoCardComponent({
               src={channelCardAvatarUrl}
               alt={video.title}
               className="w-full h-full object-cover"
-              loading="lazy"
+              loading={imageLoading}
             />
           ) : (
             <div className="w-full h-full bg-chrome-zinc-800 flex items-center justify-center text-xl font-bold text-chrome-zinc-400">
@@ -714,7 +719,7 @@ function VideoCardComponent({
               src={displayThumbnail}
               alt={displayTitle}
               className="h-full w-full object-cover"
-              loading="lazy"
+              loading={imageLoading}
               decoding="async"
               onLoad={handleThumbnailLoad}
               onError={handleThumbnailError}
@@ -819,7 +824,7 @@ function VideoCardComponent({
               src={displayThumbnail}
               alt={displayTitle}
               className="h-full w-full object-cover"
-              loading="lazy"
+              loading={imageLoading}
               decoding="async"
               onLoad={handleThumbnailLoad}
               onError={handleThumbnailError}
@@ -862,7 +867,7 @@ function VideoCardComponent({
                 <span className="-m-1.5 shrink-0 scale-[0.67]"><CollabAvatars collaborators={collaborators} /></span>
               ) : (
                 <span className="h-6 w-6 shrink-0 overflow-hidden rounded-full bg-chrome-zinc-800">
-                  {resolvedAvatarUrl && <img src={resolvedAvatarUrl} alt="" className="h-full w-full object-cover" loading="lazy" />}
+                  {resolvedAvatarUrl && <img src={resolvedAvatarUrl} alt="" className="h-full w-full object-cover" loading={imageLoading} />}
                 </span>
               )}
               <ChannelLabel name={byline} verified={video.isVerified} />
@@ -949,7 +954,7 @@ function VideoCardComponent({
             src={displayThumbnail}
             alt={displayTitle}
             className={`w-full h-full object-cover ${hoverMotion("transition-transform duration-300 group-hover:scale-[1.03]")}`}
-            loading="lazy"
+            loading={imageLoading}
             decoding="async"
             onLoad={handleThumbnailLoad}
             onError={handleThumbnailError}
@@ -1006,7 +1011,7 @@ function VideoCardComponent({
                 src={resolvedAvatarUrl}
                 alt={video.channelName}
                 className="h-full w-full object-cover"
-                loading="lazy"
+                loading={imageLoading}
                 decoding="async"
               />
             ) : (

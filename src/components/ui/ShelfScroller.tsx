@@ -13,14 +13,23 @@ export interface ShelfScrollerProps {
   className?: string;
   /** Where the arrows sit, centred on this line; the middle of the shelf by default. */
   navTopClassName?: string;
+  /** Called while less than a shelf width is left to scroll, for a shelf that renders more as it goes. */
+  onNearEnd?: () => void;
+}
+
+/** Whether less than one shelf width is left before the end. A shelf that does not fill its width is always there. */
+export function shelfNearEnd(fromStart: number, travel: number, clientWidth: number): boolean {
+  return travel - fromStart <= clientWidth;
 }
 
 /**
  * Horizontal shelf with the scroll-position-aware arrows, so every shelf in the
  * app navigates the same way instead of each one re-deriving the limits.
  */
-export function ShelfScroller({ children, className = '', navTopClassName = 'top-1/2' }: ShelfScrollerProps) {
+export function ShelfScroller({ children, className = '', navTopClassName = 'top-1/2', onNearEnd }: ShelfScrollerProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const onNearEndRef = useRef(onNearEnd);
+  onNearEndRef.current = onNearEnd;
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
@@ -34,6 +43,7 @@ export function ShelfScroller({ children, className = '', navTopClassName = 'top
     setCanScrollLeft(fromLeft > 2);
     // 2px of slack so sub-pixel rounding cannot strand the right-hand arrow.
     setCanScrollRight(fromLeft < travel - 2);
+    if (clientWidth > 0 && shelfNearEnd(fromLeft, travel, clientWidth)) onNearEndRef.current?.();
   }, []);
 
   /*

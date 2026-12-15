@@ -7,7 +7,8 @@ import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { SETTINGS } from "../../lib/settings/schema";
 
 vi.mock("../shorts/ShortCard", () => ({
-  ShortCard: ({ short }: { short: { id: string } }) => createElement("article", null, short.id),
+  ShortCard: ({ short, queue }: { short: { id: string }; queue: unknown[] }) =>
+    createElement("article", { "data-queue": queue.length }, short.id),
 }));
 const getWatchHistory = vi.hoisted(() => vi.fn());
 vi.mock("../../lib/api/db", async (original) => ({ ...(await original<object>()), getWatchHistory }));
@@ -25,6 +26,23 @@ describe("ShortsShelf", () => {
     const shorts = [{ type: "short", id: "done", title: "done", channelName: "c" }] as never;
     await act(async () => root.render(createElement(ShortsShelf, { title: "Shorts", shorts, onPlay: () => {} })));
     expect(host.querySelectorAll("article")).toHaveLength(1);
+    await act(async () => root.unmount());
+  });
+
+  it("renders the first cards of a long shelf, and still hands the player every Short", async () => {
+    getWatchHistory.mockResolvedValue([]);
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const shorts = Array.from({ length: 604 }, (_, index) => ({
+      type: "short",
+      id: `short-${index}`,
+      title: `Short ${index}`,
+      channelName: "c",
+    })) as never;
+    await act(async () => root.render(createElement(ShortsShelf, { title: "Shorts", shorts, onPlay: () => {} })));
+    const cards = host.querySelectorAll("article");
+    expect(cards).toHaveLength(24);
+    expect(cards[0]!.getAttribute("data-queue")).toBe("604");
     await act(async () => root.unmount());
   });
 });

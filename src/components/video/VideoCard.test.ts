@@ -114,7 +114,22 @@ describe("VideoCard title", () => {
 
     expect(host.textContent).toContain(LISTED);
     expect(getOriginalTitle).not.toHaveBeenCalled();
-    expect(FakeObserver.instances.some((instance) => instance.targets.size > 0)).toBe(false);
+    expect(getDeArrowOverride).not.toHaveBeenCalled();
+    // The card is still watched, for its pictures, and coming near asks for nothing.
+    await comesNearScreen();
+    expect(getOriginalTitle).not.toHaveBeenCalled();
+    expect(getDeArrowOverride).not.toHaveBeenCalled();
+  });
+
+  it("leaves its pictures lazy while far off, and loads them at once when it nears the screen", async () => {
+    useSettingsStore.setState({ dearrowEnabled: false });
+    render(freshId());
+    await flush();
+    const thumbnail = () => host.querySelector<HTMLImageElement>(".aspect-video img")!;
+    expect(thumbnail().getAttribute("loading")).toBe("lazy");
+
+    await comesNearScreen();
+    expect(thumbnail().getAttribute("loading")).toBe("eager");
   });
 
   it("keeps the listed title and asks for nothing while off screen", async () => {

@@ -2,8 +2,8 @@
 //! Android's `ExploreDestination`). `FEtrending` and `FEexplore` answer 400 on
 //! every client since 2026-09-18, and charts.youtube.com 429 since 2026-10-08,
 //! so there is no anonymous "Trending" left. Movies still answers, but signed out every
-//! title on it asks for payment, so Explore leaves it out (#968). Podcasts and Shopping
-//! answer only in some countries and come back empty elsewhere. Music reads the music
+//! title on it asks for payment, so Explore leaves it out (#968). Podcasts, Shopping and
+//! Courses answer only in some countries and come back empty elsewhere. Music reads the music
 //! channel's page, which answers again, below the region's chart. Only the browse ids live
 //! here: every shelf and tab token is read back out of the page that carries it,
 //! so a token rotation cannot strand a destination.
@@ -43,6 +43,9 @@ fn destination(id: &str) -> Option<(&'static str, Option<&'static str>)> {
         "podcasts" => ("FEpodcasts_destination", Some("qgcCCAE%3D")),
         "shopping" => ("UCkYQyvc_i9hXEo4xic9Hh2g", None),
         "originals" => ("UCqVDpXKLmKeBU_yyt_QkItQ", None),
+        // youtube.com/courses outside the countries that have Courses serves the
+        // Learning page instead, which Explore already has.
+        "courses" => ("FEcourses_destination", None),
         _ => return None,
     })
 }
@@ -340,7 +343,7 @@ impl InnertubeClient {
     }
 
     /// One of Explore's destinations: `live`, `gaming`, `music`, `news`,
-    /// `sports`, `learning`, `fashion`, `podcasts`, `shopping` or `originals`.
+    /// `sports`, `learning`, `fashion`, `podcasts`, `shopping`, `originals` or `courses`.
     pub async fn get_explore_destination(
         &self,
         id: &str,
@@ -755,6 +758,21 @@ mod tests {
     }
 
     #[test]
+    fn courses_read_as_a_shelf_of_courses() {
+        let page = rich_grid_page(
+            "Courses",
+            vec![section(
+                "This Month's Course Highlights",
+                vec![show("LOCKUP_CONTENT_TYPE_COURSE", "PLphysics")],
+                None,
+            )],
+        );
+        let parsed = parse_explore_page(&page);
+        assert_eq!(parsed.shelves.len(), 1);
+        assert_eq!(parsed.shelves[0].playlists[0].id, "PLphysics");
+    }
+
+    #[test]
     fn loose_videos_read_as_one_shelf_under_the_page_title() {
         let page = json!({
             "header": { "pageHeaderRenderer": { "pageTitle": "Podcasts" } },
@@ -829,7 +847,7 @@ mod tests {
 
     #[test]
     fn a_country_without_the_page_gets_no_shelves() {
-        // Where YouTube does not offer Podcasts or Shopping it answers 200 with no contents.
+        // Where YouTube does not offer Podcasts, Shopping or Courses it answers 200 with no contents.
         let parsed = parse_explore_page(&json!({ "responseContext": {}, "trackingParams": "x" }));
         assert!(parsed.shelves.is_empty());
         assert!(parsed.tabs.is_empty());
@@ -841,6 +859,10 @@ mod tests {
         assert_eq!(
             destination("podcasts"),
             Some(("FEpodcasts_destination", Some("qgcCCAE%3D")))
+        );
+        assert_eq!(
+            destination("courses"),
+            Some(("FEcourses_destination", None))
         );
         assert_eq!(
             destination("shopping").map(|(id, _)| id),

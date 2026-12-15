@@ -53,6 +53,7 @@ describe("ExploreCategories when YouTube sends nothing", () => {
   it.each([
     ["podcasts", "Podcasts"],
     ["shopping", "Shopping"],
+    ["courses", "Courses"],
   ])("says %s is not offered in the country, with nothing to retry", async (destination, label) => {
     await open(destination);
     expect(container.querySelector("h2")?.textContent).toBe(`${label} isn't available in your country`);
@@ -66,9 +67,9 @@ describe("ExploreCategories when YouTube sends nothing", () => {
     expect(retryButton()).toBeDefined();
   });
 
-  it("lists Podcasts, Shopping and Originals among the categories", async () => {
+  it("lists Podcasts, Shopping, Originals and Courses among the categories", async () => {
     await open("live");
     const labels = [...container.querySelectorAll(".sticky button")].map((button) => button.textContent?.trim());
-    expect(labels).toEqual(expect.arrayContaining(["Podcasts", "Shopping", "Originals"]));
+    expect(labels).toEqual(expect.arrayContaining(["Podcasts", "Shopping", "Originals", "Courses"]));
   });
 });

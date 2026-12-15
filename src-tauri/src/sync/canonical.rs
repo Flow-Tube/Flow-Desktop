@@ -27,6 +27,8 @@ pub enum Collection {
     Subscriptions,
     SubscribedChannels,
     Notes,
+    /// Each device's daily watch time. Linked sync only: never in [`Collection::ALL`].
+    WatchTime,
 }
 
 impl Collection {
@@ -43,6 +45,21 @@ impl Collection {
         Collection::Notes,
     ];
 
+    /// Every collection linked sync carries: [`Collection::ALL`] and `watch_time`, which goes
+    /// beyond FLOW-SYNC/1 (spec/protocol.md, change batches).
+    pub const LINKED: [Collection; 10] = [
+        Collection::WatchHistory,
+        Collection::Playlists,
+        Collection::Likes,
+        Collection::Settings,
+        Collection::FlowNeuroBrain,
+        Collection::MusicBrain,
+        Collection::Subscriptions,
+        Collection::SubscribedChannels,
+        Collection::Notes,
+        Collection::WatchTime,
+    ];
+
     /// The stable wire key (matches the `snake_case` serde form), e.g. `"watch_history"`.
     pub fn key(self) -> &'static str {
         match self {
@@ -55,6 +72,7 @@ impl Collection {
             Collection::Subscriptions => "subscriptions",
             Collection::SubscribedChannels => "subscribed_channels",
             Collection::Notes => "notes",
+            Collection::WatchTime => "watch_time",
         }
     }
 }
@@ -719,4 +737,19 @@ pub struct Note {
     pub channel_avatar_url: Option<String>,
     pub channel_handle: Option<String>,
     pub subscriber_count_text: Option<String>,
+}
+
+/// One day of one device's recap ledger, the `watch_time` record. `id` is `ledger:date`; `date` is
+/// the device's local date. A receiver keeps the larger `video_ms` and `music_ms`, and `device`
+/// from the higher `hlc`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchTimeRecord {
+    pub id: String,
+    pub ledger: String,
+    pub date: String,
+    pub device: String,
+    pub video_ms: i64,
+    pub music_ms: i64,
+    pub hlc: String,
 }

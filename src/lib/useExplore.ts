@@ -31,6 +31,7 @@ export const EXPLORE_DESTINATIONS: { id: ExploreDestinationId; labelKey: StringK
   { id: 'fashion', labelKey: 'explore_category_fashion' },
   { id: 'podcasts', labelKey: 'explore_category_podcasts', regional: true },
   { id: 'shopping', labelKey: 'explore_category_shopping', regional: true },
+  { id: 'originals', labelKey: 'explore_category_originals' },
 ];
 
 /** What an empty page says: a regional page that came back empty is not offered here, so retrying won't help. */

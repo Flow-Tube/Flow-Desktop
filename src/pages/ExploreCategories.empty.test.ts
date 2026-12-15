@@ -60,15 +60,15 @@ describe("ExploreCategories when YouTube sends nothing", () => {
     expect(retryButton()).toBeUndefined();
   });
 
-  it("keeps the plain empty state and Retry for the other categories", async () => {
-    await open("live");
+  it.each(["live", "originals"])("keeps the plain empty state and Retry for %s", async (destination) => {
+    await open(destination);
     expect(container.querySelector("h2")?.textContent).toBe("No videos found for this category.");
     expect(retryButton()).toBeDefined();
   });
 
-  it("lists Podcasts and Shopping among the categories", async () => {
+  it("lists Podcasts, Shopping and Originals among the categories", async () => {
     await open("live");
     const labels = [...container.querySelectorAll(".sticky button")].map((button) => button.textContent?.trim());
-    expect(labels).toEqual(expect.arrayContaining(["Podcasts", "Shopping"]));
+    expect(labels).toEqual(expect.arrayContaining(["Podcasts", "Shopping", "Originals"]));
   });
 });

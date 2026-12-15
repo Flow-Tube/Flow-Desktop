@@ -121,6 +121,29 @@ describe("VideoCard title", () => {
     expect(getDeArrowOverride).not.toHaveBeenCalled();
   });
 
+  it("decodes its thumbnail in the background the first time, then with the frame that shows it", async () => {
+    useSettingsStore.setState({ dearrowEnabled: false });
+    let finishDecode!: () => void;
+    const decode = vi.fn(() => new Promise<void>((resolve) => { finishDecode = resolve; }));
+    const original = HTMLImageElement.prototype.decode;
+    HTMLImageElement.prototype.decode = decode;
+    try {
+      render(freshId());
+      await flush();
+      const thumbnail = () => host.querySelector<HTMLImageElement>(".aspect-video img")!;
+      expect(thumbnail().getAttribute("decoding")).toBe("async");
+
+      act(() => { thumbnail().dispatchEvent(new Event("load")); });
+      expect(decode).toHaveBeenCalledOnce();
+      expect(thumbnail().getAttribute("decoding")).toBe("async");
+
+      await act(async () => { finishDecode(); await Promise.resolve(); });
+      expect(thumbnail().getAttribute("decoding")).toBe("sync");
+    } finally {
+      HTMLImageElement.prototype.decode = original;
+    }
+  });
+
   it("leaves its pictures lazy while far off, and loads them at once when it nears the screen", async () => {
     useSettingsStore.setState({ dearrowEnabled: false });
     render(freshId());

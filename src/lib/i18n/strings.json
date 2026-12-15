@@ -4764,7 +4764,7 @@
   "titles_error_source_failed_title": "A source stopped working",
   "titles_error_source_failed_body": "Try another source, or update your sources in Settings.",
   "titles_error_no_sources_title": "None of your sources has this",
-  "titles_error_no_sources_body": "Add or turn on more sources in Settings, then try again.",
+  "titles_error_no_sources_body": "Add or turn on more sources on the Extensions page, then try again.",
   "titles_error_repo_untrusted_title": "A source list changed its signing key",
   "titles_error_repo_untrusted_body": "Flow stopped trusting it. Remove the list and add it again only if you trust its new key.",
   "titles_error_incompatible_title": "This source needs a newer Flow",

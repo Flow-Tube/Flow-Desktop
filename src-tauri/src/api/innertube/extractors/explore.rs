@@ -38,8 +38,9 @@ fn destination(id: &str) -> Option<(&'static str, Option<&'static str>)> {
         "sports" => ("UCEgdi0XIXXZ-qJOFPf4JSKw", None),
         "learning" => ("UCtFRv9O2AHqOZjjynzrv-xg", None),
         "fashion" => ("UCrpQ4p1Ql_hG8rKXIKM1MOQ", None),
-        // Without these params the podcasts page answers 400; they ask for its popular episodes.
-        "podcasts" => ("FEpodcasts_destination", Some("qgcCCAM%3D")),
+        // The landing with every section, as the web guide's Podcasts link asks for it.
+        // Without params the browse answers 400.
+        "podcasts" => ("FEpodcasts_destination", Some("qgcCCAE%3D")),
         "shopping" => ("UCkYQyvc_i9hXEo4xic9Hh2g", None),
         "originals" => ("UCqVDpXKLmKeBU_yyt_QkItQ", None),
         _ => return None,
@@ -195,11 +196,14 @@ fn reel_shelf_of(shelf: &Value) -> Option<ExploreShelf> {
     })
 }
 
-fn collect_shelves(
-    items: &[Value],
-    shelves: &mut Vec<ExploreShelf>,
-    loose: &mut Vec<VideoSummary>,
-) {
+/// Cards laid straight into a page's grid, outside any shelf.
+#[derive(Default)]
+struct Loose {
+    videos: Vec<VideoSummary>,
+    playlists: Vec<PlaylistSummary>,
+}
+
+fn collect_shelves(items: &[Value], shelves: &mut Vec<ExploreShelf>, loose: &mut Loose) {
     for item in items {
         if let Some(inner) = item["itemSectionRenderer"]["contents"].as_array() {
             collect_shelves(inner, shelves, loose);
@@ -213,7 +217,10 @@ fn collect_shelves(
         } else if let Some(reels) = item.get("reelShelfRenderer") {
             shelves.extend(reel_shelf_of(reels));
         } else if let Some(video) = video_of(item) {
-            loose.push(video);
+            loose.videos.push(video);
+        } else if let Some(playlist) = playlist_of(item) {
+            // Popular podcasts' grid is all shows.
+            loose.playlists.push(playlist);
         }
     }
 }
@@ -222,24 +229,24 @@ fn collect_shelves(
 #[must_use]
 pub fn parse_explore_page(page: &Value) -> ExplorePage {
     let mut shelves = Vec::new();
-    let mut loose = Vec::new();
+    let mut loose = Loose::default();
     if let Some(items) =
         selected_container(page).and_then(|container| container["contents"].as_array())
     {
         collect_shelves(items, &mut shelves, &mut loose);
     }
-    // Videos laid straight into the grid read as one shelf under the page's title.
+    // Cards laid straight into the grid read as one shelf under the page's title.
     let title = page["header"]["pageHeaderRenderer"]["pageTitle"]
         .as_str()
         .filter(|title| !title.is_empty())
         .map(ToOwned::to_owned);
-    if !loose.is_empty() {
+    if !loose.videos.is_empty() || !loose.playlists.is_empty() {
         shelves.insert(
             0,
             ExploreShelf {
                 title: title.clone().unwrap_or_default(),
-                videos: loose,
-                playlists: Vec::new(),
+                videos: loose.videos,
+                playlists: loose.playlists,
                 shorts: Vec::new(),
                 games: Vec::new(),
                 more: None,
@@ -276,15 +283,24 @@ pub fn parse_explore_grid(page: &Value) -> ExploreGrid {
         .chain(continuation_item_lists(page))
         .collect();
     let mut shelves = Vec::new();
-    let mut videos = Vec::new();
+    let mut loose = Loose::default();
     for list in &lists {
-        collect_shelves(list, &mut shelves, &mut videos);
+        collect_shelves(list, &mut shelves, &mut loose);
     }
-    videos.extend(shelves.into_iter().flat_map(|shelf| shelf.videos));
+    let Loose {
+        mut videos,
+        mut playlists,
+    } = loose;
+    for shelf in shelves {
+        videos.extend(shelf.videos);
+        playlists.extend(shelf.playlists);
+    }
     let mut seen = std::collections::HashSet::new();
     videos.retain(|video| seen.insert(video.id.clone()));
+    playlists.retain(|playlist| seen.insert(playlist.id.clone()));
     ExploreGrid {
         videos,
+        playlists,
         continuation: lists.last().and_then(|list| last_continuation_token(list)),
     }
 }
@@ -652,8 +668,94 @@ mod tests {
         assert!(matches!(neither, Err(AppError::RateLimited(_))));
     }
 
+    /// A podcast show or a course as YouTube lays it out: a playlist lockup
+    /// whose tap plays its first episode within the list.
+    fn show(kind: &str, id: &str) -> Value {
+        lockup(
+            kind,
+            id,
+            &json!({ "watchEndpoint": { "videoId": "eeeeeeeeeee", "playlistId": id } }),
+        )
+    }
+
+    fn section(title: &str, items: Vec<Value>, more: Option<Value>) -> Value {
+        let mut shelf = json!({ "title": { "runs": [{ "text": title }] }, "contents": items });
+        if let Some(more) = more {
+            shelf["endpoint"] = more;
+        }
+        json!({ "richSectionRenderer": { "content": { "richShelfRenderer": shelf } } })
+    }
+
+    fn rich_grid_page(title: &str, contents: Vec<Value>) -> Value {
+        json!({
+            "header": { "pageHeaderRenderer": { "pageTitle": title } },
+            "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
+                { "tabRenderer": { "selected": true, "content": { "richGridRenderer": { "contents": contents } } } }
+            ] } }
+        })
+    }
+
     #[test]
-    fn podcasts_read_as_one_shelf_under_the_page_title() {
+    fn the_podcasts_landing_keeps_every_section_in_order() {
+        let podcast = "LOCKUP_CONTENT_TYPE_PODCAST";
+        let page = rich_grid_page(
+            "Podcasts",
+            vec![
+                section(
+                    "New shows",
+                    vec![show(podcast, "PLnew1"), show(podcast, "PLnew2")],
+                    None,
+                ),
+                section(
+                    "Popular podcasts",
+                    vec![show(podcast, "PLpop1")],
+                    Some(json!({ "browseEndpoint": {
+                        "browseId": "FEpodcasts_destination", "params": "qgcCCAI%3D"
+                    } })),
+                ),
+                section("Live now", vec![video("lllllllllll")], None),
+                section("True crime", vec![show(podcast, "PLcrime")], None),
+            ],
+        );
+        let parsed = parse_explore_page(&page);
+        let titles: Vec<&str> = parsed
+            .shelves
+            .iter()
+            .map(|shelf| shelf.title.as_str())
+            .collect();
+        assert_eq!(
+            titles,
+            ["New shows", "Popular podcasts", "Live now", "True crime"]
+        );
+        assert_eq!(parsed.shelves[0].playlists[1].id, "PLnew2");
+        assert!(parsed.shelves[0].more.is_none());
+        let more = parsed.shelves[1].more.as_ref().unwrap();
+        assert_eq!(more.params.as_deref(), Some("qgcCCAI%3D"));
+        assert_eq!(parsed.shelves[2].videos[0].id, "lllllllllll");
+    }
+
+    #[test]
+    fn a_grid_of_shows_reads_as_playlists() {
+        let podcast = "LOCKUP_CONTENT_TYPE_PODCAST";
+        let grid = parse_explore_grid(&rich_grid_page(
+            "Podcasts",
+            vec![
+                show(podcast, "PLone"),
+                show(podcast, "PLtwo"),
+                show(podcast, "PLone"),
+            ],
+        ));
+        assert!(grid.videos.is_empty());
+        let ids: Vec<&str> = grid
+            .playlists
+            .iter()
+            .map(|playlist| playlist.id.as_str())
+            .collect();
+        assert_eq!(ids, ["PLone", "PLtwo"]);
+    }
+
+    #[test]
+    fn loose_videos_read_as_one_shelf_under_the_page_title() {
         let page = json!({
             "header": { "pageHeaderRenderer": { "pageTitle": "Podcasts" } },
             "contents": { "twoColumnBrowseResultsRenderer": { "tabs": [
@@ -738,7 +840,7 @@ mod tests {
     fn regional_destinations_are_known() {
         assert_eq!(
             destination("podcasts"),
-            Some(("FEpodcasts_destination", Some("qgcCCAM%3D")))
+            Some(("FEpodcasts_destination", Some("qgcCCAE%3D")))
         );
         assert_eq!(
             destination("shopping").map(|(id, _)| id),

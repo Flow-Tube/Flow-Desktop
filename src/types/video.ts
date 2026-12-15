@@ -744,5 +744,7 @@ export interface ExplorePage {
 
 export interface ExploreGrid {
   videos: VideoSummary[];
+  /** Shows and playlists, as Popular podcasts lists them. */
+  playlists?: PlaylistSummary[];
   continuation?: string | null;
 }

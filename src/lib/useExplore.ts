@@ -12,6 +12,7 @@ import type {
   ExploreShelf,
   ExploreTab,
   ExploreTarget,
+  PlaylistSummary,
   VideoSummary,
 } from '../types/video';
 
@@ -67,6 +68,7 @@ export interface ExploreSeeAll {
   title: string;
   target: ExploreTarget;
   videos: VideoSummary[];
+  playlists: PlaylistSummary[];
   continuation: string | null;
   loading: boolean;
 }
@@ -133,6 +135,7 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
               ? {
                   ...current,
                   videos: continuation ? [...current.videos, ...grid.videos] : grid.videos,
+                  playlists: continuation ? [...current.playlists, ...(grid.playlists ?? [])] : (grid.playlists ?? []),
                   continuation: grid.continuation ?? null,
                   loading: false,
                 }
@@ -150,7 +153,14 @@ export function useExplore(initialDestination: ExploreDestinationId = 'live') {
   const openSeeAll = useCallback(
     (shelf: ExploreShelf) => {
       if (!shelf.more) return;
-      setSeeAll({ title: shelf.title, target: shelf.more, videos: shelf.videos, continuation: null, loading: true });
+      setSeeAll({
+        title: shelf.title,
+        target: shelf.more,
+        videos: shelf.videos,
+        playlists: shelf.playlists ?? [],
+        continuation: null,
+        loading: true,
+      });
       loadGrid(shelf.more, null);
       scrollPageToTop();
     },

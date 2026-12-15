@@ -15,7 +15,13 @@ export function highlightSettingRow(container: ParentNode | null | undefined, ti
   return () => window.clearTimeout(timer);
 }
 
-/** The route state a search result passes to the Extensions page, naming the row to open. */
+/** Scrolls the group marked `group` inside `container` to the top of the view. */
+export function scrollToSettingGroup(container: ParentNode | null | undefined, group: string): void {
+  container?.querySelector<HTMLElement>(`[data-setting-group="${CSS.escape(group)}"]`)?.scrollIntoView({ block: "start" });
+}
+
+/** The route state that opens the Extensions page on one of its rows or groups. */
 export interface SettingRowRouteState {
   settingTitle?: string;
+  settingGroup?: string;
 }

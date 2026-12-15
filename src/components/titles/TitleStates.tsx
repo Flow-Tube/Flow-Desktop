@@ -3,9 +3,11 @@ import { Bug, CloudOff, Film, KeyRound, PackageX, SearchX, ShieldAlert, ShieldX,
 
 import type { BackendApiError } from "../../lib/api/errors";
 import { getString, type StringKey } from "../../lib/i18n/index";
+import type { SettingRowRouteState } from "../../lib/settings/highlightSettingRow";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
 import { SkeletonLoader } from "../ui/SkeletonLoader";
+import { MEDIA_SOURCES_GROUP } from "./sources/MediaSourcesSettings";
 
 export function TitlesLoading({ rows = 2 }: { rows?: number }) {
   return (
@@ -74,7 +76,7 @@ export function TitlesError({ error, onRetry, onLeave }: TitlesErrorProps) {
   const copy = copyFor(error.kind);
   const openFix = () => {
     onLeave?.();
-    if (copy.settings === "extensions") navigate("/sponsorblock");
+    if (copy.settings === "extensions") navigate("/sponsorblock", { state: { settingGroup: MEDIA_SOURCES_GROUP } satisfies SettingRowRouteState });
     else navigate("/settings", { state: { settingsCategory: "content" } });
   };
   return (

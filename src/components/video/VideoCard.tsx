@@ -54,6 +54,7 @@ import { VideoHoverPreview } from './VideoHoverPreview';
 import { continueFromPreview } from '../../lib/inlinePreviewHandoff';
 import { highlightTerms } from '../../lib/highlightTerms';
 import { useNearViewport } from '../../lib/nearViewport';
+import { useSettledDecoding } from '../../lib/useSettledDecoding';
 
 export interface VideoCardProps {
   video: VideoSummary;
@@ -295,6 +296,8 @@ function VideoCardComponent({
     setIsHovered(false);
   }, []);
 
+  const { decoding: thumbnailDecoding, settle: settleThumbnailDecoding } = useSettledDecoding(displayThumbnail);
+
   const handleThumbnailLoad = useCallback((event: React.SyntheticEvent<HTMLImageElement>) => {
     const img = event.currentTarget;
     if (
@@ -305,7 +308,8 @@ function VideoCardComponent({
       return;
     }
     rememberThumbnailLoad();
-  }, [handleThumbnailError, isLastThumbnail, rememberThumbnailLoad]);
+    settleThumbnailDecoding(img);
+  }, [handleThumbnailError, isLastThumbnail, rememberThumbnailLoad, settleThumbnailDecoding]);
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     if (isChannel) return;
@@ -720,7 +724,7 @@ function VideoCardComponent({
               alt={displayTitle}
               className="h-full w-full object-cover"
               loading={imageLoading}
-              decoding="async"
+              decoding={thumbnailDecoding}
               onLoad={handleThumbnailLoad}
               onError={handleThumbnailError}
             />
@@ -825,7 +829,7 @@ function VideoCardComponent({
               alt={displayTitle}
               className="h-full w-full object-cover"
               loading={imageLoading}
-              decoding="async"
+              decoding={thumbnailDecoding}
               onLoad={handleThumbnailLoad}
               onError={handleThumbnailError}
             />
@@ -955,7 +959,7 @@ function VideoCardComponent({
             alt={displayTitle}
             className={`w-full h-full object-cover ${hoverMotion("transition-transform duration-300 group-hover:scale-[1.03]")}`}
             loading={imageLoading}
-            decoding="async"
+            decoding={thumbnailDecoding}
             onLoad={handleThumbnailLoad}
             onError={handleThumbnailError}
           />

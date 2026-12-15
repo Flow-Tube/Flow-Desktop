@@ -703,7 +703,8 @@ export type ExploreDestinationId =
   | "learning"
   | "fashion"
   | "podcasts"
-  | "shopping";
+  | "shopping"
+  | "originals";
 
 /** A page to browse: a destination, one of its tabs, or a shelf's full grid. */
 export interface ExploreTarget {

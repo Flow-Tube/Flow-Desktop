@@ -41,6 +41,7 @@ fn destination(id: &str) -> Option<(&'static str, Option<&'static str>)> {
         // Without these params the podcasts page answers 400; they ask for its popular episodes.
         "podcasts" => ("FEpodcasts_destination", Some("qgcCCAM%3D")),
         "shopping" => ("UCkYQyvc_i9hXEo4xic9Hh2g", None),
+        "originals" => ("UCqVDpXKLmKeBU_yyt_QkItQ", None),
         _ => return None,
     })
 }
@@ -323,7 +324,7 @@ impl InnertubeClient {
     }
 
     /// One of Explore's destinations: `live`, `gaming`, `music`, `news`,
-    /// `sports`, `learning`, `fashion`, `podcasts` or `shopping`.
+    /// `sports`, `learning`, `fashion`, `podcasts`, `shopping` or `originals`.
     pub async fn get_explore_destination(
         &self,
         id: &str,
@@ -742,6 +743,10 @@ mod tests {
         assert_eq!(
             destination("shopping").map(|(id, _)| id),
             Some("UCkYQyvc_i9hXEo4xic9Hh2g")
+        );
+        assert_eq!(
+            destination("originals"),
+            Some(("UCqVDpXKLmKeBU_yyt_QkItQ", None))
         );
         assert_eq!(destination("movies"), None);
     }

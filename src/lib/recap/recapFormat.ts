@@ -131,7 +131,13 @@ function recentMonths(activity: ActivityPattern): string[] {
 }
 
 export function isEmptySummary(summary: RecapSummary): boolean {
-  return summary.video.views === 0 && summary.video.activity.totalMs === 0 && summary.music.plays === 0 && summary.music.activity.totalMs === 0;
+  return (
+    summary.video.views === 0 &&
+    summary.video.activity.totalMs === 0 &&
+    summary.music.plays === 0 &&
+    summary.music.activity.totalMs === 0 &&
+    summary.otherDevicesMs === 0
+  );
 }
 
 const MIN_ACTIVITY = 20;

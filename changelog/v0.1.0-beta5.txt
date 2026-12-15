@@ -137,6 +137,7 @@ SYNC
 - When a sync server or WebDAV folder can't be reached, Flow says why.
 - Linked devices shows when this computer last really synced, not when it last tried, and says when no device or server answered (#936).
 - DeArrow's Use a video frame switch syncs with Flow for Android.
+- Time watched on your linked devices now counts in Recap and in Digital wellbeing, the same way Flow for Android counts it. Recap adds it to your time in Flow and says how much came from other devices. The week chart in Digital wellbeing splits each day by device, with a legend that gives each device's time on the day you pick. It syncs with Watch history.
 
 DESKTOP
 - A portable Windows zip runs Flow from any folder, such as a USB drive, and keeps its data and downloads in that folder (#326). Settings > About can remove the keys and notification entry it leaves on a computer.

@@ -22,7 +22,7 @@ use crate::services::recommendation_service::RecommendationService;
 use crate::sync::apply;
 use crate::sync::canonical::{
     Collection, FlowNeuroBrainSnapshot, Like, MusicBrainSnapshot, Note, Playlist, SettingEntry,
-    SubscribedChannel, SubscriptionGroup, WatchHistoryRecord,
+    SubscribedChannel, SubscriptionGroup, WatchHistoryRecord, WatchTimeRecord,
 };
 use crate::sync::codec;
 use crate::sync::error::SyncError;
@@ -135,6 +135,7 @@ fn filter_parseable(collection: Collection, values: &[Value]) -> (Vec<Value>, u6
         Collection::Subscriptions => ok::<SubscriptionGroup>(v, |g| !g.name.is_empty()),
         Collection::SubscribedChannels => ok::<SubscribedChannel>(v, |c| !c.channel_id.is_empty()),
         Collection::Notes => ok::<Note>(v, |n| !n.id.is_empty()),
+        Collection::WatchTime => ok::<WatchTimeRecord>(v, |d| !d.ledger.is_empty()),
     };
     let kept: Vec<Value> = values.iter().filter(|v| parses(v)).cloned().collect();
     let dropped = (values.len() - kept.len()) as u64;

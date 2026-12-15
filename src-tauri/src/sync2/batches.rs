@@ -14,7 +14,7 @@ use crate::sync::canonical::{Collection, to_canonical_json};
 use crate::sync::codec::sha256_hex;
 use crate::sync::error::SyncError;
 use crate::sync::export::export_collections;
-use crate::sync::frames::collection_from_key;
+use crate::sync::frames::linked_collection_from_key;
 use crate::sync::protocol::{OutgoingCollection, StagedCollection};
 
 /// FLOW-SYNC/1's chunk size; it keeps every batch well under the 4 MiB object limit.
@@ -57,7 +57,7 @@ fn record_key(collection: Collection, record: &Value) -> Option<String> {
         Collection::Settings => field("key"),
         Collection::Subscriptions => field("name"),
         Collection::SubscribedChannels => field("channelId"),
-        Collection::Notes => field("id"),
+        Collection::Notes | Collection::WatchTime => field("id"),
         Collection::FlowNeuroBrain | Collection::MusicBrain => Some(String::new()),
     }
 }
@@ -69,10 +69,11 @@ fn is_brain(collection: Collection) -> bool {
     )
 }
 
-/// A brain record carries the time it was exported, which says nothing about its content.
+/// A brain or watch time record carries the time it was exported, which says nothing about its
+/// content.
 fn record_hash(collection: Collection, record: &Value, line: &[u8]) -> String {
     match record {
-        Value::Object(fields) if is_brain(collection) => {
+        Value::Object(fields) if is_brain(collection) || collection == Collection::WatchTime => {
             let content: serde_json::Map<String, Value> = fields
                 .iter()
                 .filter(|(name, _)| *name != "hlc")
@@ -206,7 +207,7 @@ impl IncomingBatch {
     /// A batch this device kept for a profile that wasn't running, read back.
     pub(super) fn kept(collection: &str, link: String, head: String, records: Vec<u8>) -> Self {
         Self {
-            collection: collection_from_key(collection),
+            collection: linked_collection_from_key(collection),
             link: Some(link),
             head,
             size: records.len(),
@@ -228,7 +229,7 @@ pub fn parse_batch(content: &[u8]) -> Result<IncomingBatch, Error> {
     );
     let header: BatchHeader = serde_json::from_slice(header).map_err(|_| Error::Payload)?;
     Ok(IncomingBatch {
-        collection: collection_from_key(&header.collection),
+        collection: linked_collection_from_key(&header.collection),
         link: header.link,
         head: header.head,
         size: content.len(),

@@ -36,7 +36,7 @@ impl SyncChoice {
     #[must_use]
     pub fn collections(self) -> &'static [Collection] {
         match self {
-            Self::WatchHistory => &[Collection::WatchHistory],
+            Self::WatchHistory => &[Collection::WatchHistory, Collection::WatchTime],
             Self::Playlists => &[Collection::Playlists],
             Self::Likes => &[Collection::Likes],
             Self::Subscriptions => &[Collection::SubscribedChannels, Collection::Subscriptions],
@@ -56,10 +56,10 @@ pub fn collections_of(choices: &BTreeSet<SyncChoice>) -> Vec<Collection> {
         .collect()
 }
 
-/// The collections this device sends, of every one there is.
+/// The collections this device sends, of every one linked sync carries.
 #[must_use]
 pub fn sent_collections(held_back: &[Collection]) -> Vec<Collection> {
-    Collection::ALL
+    Collection::LINKED
         .into_iter()
         .filter(|collection| !held_back.contains(collection))
         .collect()
@@ -155,8 +155,8 @@ mod tests {
             SyncChoice::Recommendations,
             SyncChoice::Settings,
         ]));
-        assert_eq!(all.len(), Collection::ALL.len());
-        for collection in Collection::ALL {
+        assert_eq!(all.len(), Collection::LINKED.len());
+        for collection in Collection::LINKED {
             assert_eq!(
                 all.iter().filter(|c| **c == collection).count(),
                 1,
@@ -183,10 +183,17 @@ mod tests {
 
     #[test]
     fn sends_everything_but_what_is_held_back() {
-        assert_eq!(sent_collections(&[]), Collection::ALL.to_vec());
+        assert_eq!(sent_collections(&[]), Collection::LINKED.to_vec());
         let sent = sent_collections(&[Collection::Likes, Collection::Notes]);
         assert!(!sent.contains(&Collection::Likes) && !sent.contains(&Collection::Notes));
-        assert_eq!(sent.len(), Collection::ALL.len() - 2);
+        assert_eq!(sent.len(), Collection::LINKED.len() - 2);
+    }
+
+    #[test]
+    fn watch_time_stays_home_with_watch_history() {
+        let held_back = collections_of(&set(&[SyncChoice::WatchHistory]));
+        assert_eq!(held_back, [Collection::WatchHistory, Collection::WatchTime]);
+        assert!(!sent_collections(&held_back).contains(&Collection::WatchTime));
     }
 
     #[test]

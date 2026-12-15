@@ -395,6 +395,7 @@ pub async fn export(pool: &SqlitePool) -> AppResult<RecapBackup> {
     }
     backup.video.seed_channels = sorted(read_known(pool, VIDEO).await?);
     backup.music.seed_artists = sorted(read_known(pool, MUSIC).await?);
+    backup.ledger = Some(super::linked::ledger_id(pool).await?);
     Ok(backup)
 }
 
@@ -459,6 +460,9 @@ pub async fn restore(pool: &SqlitePool, backup: &RecapBackup, now_ms: i64) -> Ap
         write_known(&mut tx, MUSIC, artist).await?;
     }
     tx.commit().await?;
+    if let Some(ledger) = &backup.ledger {
+        super::linked::restore_ledger(pool, ledger).await?;
+    }
     Ok((video.len() + music.len()) as u64)
 }
 

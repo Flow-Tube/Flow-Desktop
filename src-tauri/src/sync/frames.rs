@@ -14,9 +14,14 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::sync::canonical::Collection;
 
-/// The collection with this wire name, if this build knows it.
+/// The FLOW-SYNC/1 collection with this wire name, if this build knows it.
 pub fn collection_from_key(name: &str) -> Option<Collection> {
     Collection::ALL.into_iter().find(|c| c.key() == name)
+}
+
+/// The linked sync collection with this wire name, if this build knows it.
+pub fn linked_collection_from_key(name: &str) -> Option<Collection> {
+    Collection::LINKED.into_iter().find(|c| c.key() == name)
 }
 
 /// Decode a list of collection names, dropping any this build doesn't know. A newer peer adds

@@ -258,7 +258,7 @@ async fn exchange(
         && kept_count(pool, link).await? == 0
         && !links_to_read(pool).await?.contains(link)
     {
-        let exported = export_collections(data, &local.meta.app, &Collection::ALL).await?;
+        let exported = export_collections(data, &local.meta.app, &Collection::LINKED).await?;
         note_refused(session.write_snapshot(pool, exported).await, refused)?;
     }
     if snapshot_due(pool, PROFILES_KEY).await? {

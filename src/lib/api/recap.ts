@@ -122,6 +122,8 @@ export interface RecapSummary {
   previousTotalMs: number | null;
   insights: RecapInsight[];
   estimated: boolean;
+  /** How much of `combined`'s time linked devices sent. */
+  otherDevicesMs: number;
 }
 
 export interface RecapIndex {
@@ -142,9 +144,16 @@ export function getRecapSummary(period: string, source: RecapSource): Promise<Re
 }
 
 export interface RecapWeek {
-  /** The seven local days ending today, oldest first: date and time spent. */
+  /** The seven local days ending today, oldest first: date and time spent on this device. */
   days: [string, number][];
   startedAt: number;
+  /** Linked devices with time in the week, the busiest first, each with its time on `days`. */
+  others: WeekDevice[];
+}
+
+export interface WeekDevice {
+  name: string;
+  days: number[];
 }
 
 export function getRecapWeek(): Promise<RecapWeek> {

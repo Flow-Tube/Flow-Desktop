@@ -27,7 +27,7 @@ use crate::sync::brainmap;
 use crate::sync::canonical::{
     Collection, FlowNeuroBrainSnapshot, GroupMember, Hlc, Like, LikeState, MusicBrainSnapshot,
     Note, Playlist, PlaylistItem, SettingEntry, SubscribedChannel, SubscriptionGroup,
-    WatchHistoryRecord,
+    WatchHistoryRecord, WatchTimeRecord,
 };
 use crate::sync::changes::{self, Change};
 use crate::sync::clock;
@@ -169,6 +169,7 @@ async fn apply(
                 notes::apply_notes(&mut tx, parse_ndjson(&sc.ndjson)?).await?,
                 true,
             ),
+            Collection::WatchTime => (apply_watch_time(&mut tx, &sc.ndjson).await?, true),
 
             #[allow(unreachable_patterns)]
             _ => (
@@ -992,8 +993,8 @@ async fn backup_snapshot(
                 let notes = crate::db::notes::all(pool).await?;
                 obj.insert("notes".to_string(), serde_json::to_value(notes)?);
             }
-            #[allow(unreachable_patterns)]
-            _ => {}
+            // Merging keeps the larger time, so a failed apply leaves nothing to put back.
+            Collection::WatchTime => {}
         }
     }
     Ok(serde_json::Value::Object(obj).to_string())
@@ -1023,7 +1024,24 @@ pub fn readable_record(collection: Collection, line: &[u8]) -> bool {
         Collection::Subscriptions => reads::<SubscriptionGroup>(line),
         Collection::SubscribedChannels => reads::<SubscribedChannel>(line),
         Collection::Notes => reads::<Note>(line),
+        Collection::WatchTime => reads::<WatchTimeRecord>(line),
     }
+}
+
+/// Other devices' days. A restore needs no undo: merging keeps the larger time, so applying again
+/// changes nothing.
+async fn apply_watch_time(
+    tx: &mut Transaction<'static, Sqlite>,
+    ndjson: &[u8],
+) -> Result<ApplyStats, SyncError> {
+    let records: Vec<WatchTimeRecord> = parse_ndjson(ndjson)?;
+    let changed = crate::recap::linked::receive(tx, &records).await?;
+    Ok(ApplyStats {
+        collection_key: Collection::WatchTime.key().to_string(),
+        updated: changed,
+        skipped: records.len() as u64 - changed,
+        ..Default::default()
+    })
 }
 
 fn parse_ndjson<T: serde::de::DeserializeOwned>(ndjson: &[u8]) -> Result<Vec<T>, SyncError> {

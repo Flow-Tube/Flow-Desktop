@@ -52,6 +52,7 @@ SUBSCRIPTIONS AND CHANNELS
 - An optional Ungrouped chip beside your groups lists the channels that are in no group, as on Flow for Android. Turn it on in Settings > Subscriptions.
 - Posts that share a playlist show it as a card you can open.
 - Going back to a channel opens the tab and search you were on (#912).
+- Live streams from your subscriptions stay at the top of Subscriptions while they are on air, with a LIVE badge, as on Flow for Android. Upcoming streams and premieres follow, the soonest first.
 
 CARDS
 - DeArrow thumbnails show again, and DeArrow picks titles and thumbnails the way its own extension does (#817). When its video frame isn't ready, cards show YouTube's own frame from the middle of the video.

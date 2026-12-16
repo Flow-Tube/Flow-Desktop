@@ -1359,11 +1359,12 @@ pub(crate) async fn populate_video_durations(
             let pool = pool.clone();
             async move {
                 // 1. Try cache first
+                // A stream on air has no length yet, so a cached zero must be asked again.
                 if let Ok(Some(cached)) =
                     crate::db::cache::get_cached_video_summary(&pool, &video_id).await
                 {
-                    if cached.duration_seconds.is_some() {
-                        return (video_id, cached.duration_seconds, None);
+                    if cached.duration_seconds.is_some_and(|seconds| seconds > 0) {
+                        return (video_id, cached.duration_seconds, None, false);
                     }
                 }
 
@@ -1382,11 +1383,19 @@ pub(crate) async fn populate_video_durations(
                         is_live: false,
                         ..Default::default()
                     };
-                    // Cache it for 7 days
-                    let _ = crate::db::cache::cache_video_summary(&pool, &summary, 604800).await;
-                    (video_id, details.duration_seconds, details.is_short)
+                    if !details.is_live {
+                        // Cache it for 7 days
+                        let _ =
+                            crate::db::cache::cache_video_summary(&pool, &summary, 604800).await;
+                    }
+                    (
+                        video_id,
+                        details.duration_seconds,
+                        details.is_short,
+                        details.is_live,
+                    )
                 } else {
-                    (video_id, None, None)
+                    (video_id, None, None, false)
                 }
             }
         },
@@ -1394,7 +1403,11 @@ pub(crate) async fn populate_video_durations(
     .await;
     let mut durations = std::collections::HashMap::new();
     let mut kinds = Vec::new();
-    for (id, dur, is_short) in results {
+    let mut live = std::collections::HashSet::new();
+    for (id, dur, is_short, is_live) in results {
+        if is_live {
+            live.insert(id.clone());
+        }
         if let Some(is_short) = is_short {
             kinds.push((id.clone(), is_short));
         }
@@ -1409,6 +1422,7 @@ pub(crate) async fn populate_video_durations(
                 video.duration_seconds = Some(*dur);
             }
         }
+        video.is_live |= live.contains(&video.id);
     }
     let shorts: std::collections::HashSet<&str> = kinds
         .iter()

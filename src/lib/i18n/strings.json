@@ -623,6 +623,7 @@
   "player_resize_fit": "Fit",
   "player_resize_fill": "Fill",
   "player_resize_zoom": "Zoom",
+  "player_resize_fills_frame": "This video already fills the player, so Fit, Fill and Zoom look the same. They change videos of other shapes, and full screen on wider screens.",
   "player_up_next": "Up next",
   "player_up_next_in_one": "Up next in %d second",
   "player_up_next_in_other": "Up next in %d seconds",

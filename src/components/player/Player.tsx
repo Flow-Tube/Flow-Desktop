@@ -1122,6 +1122,13 @@ export const Player: React.FC<PlayerProps> = ({
     () => (isLive ? null : { on: loopEnabled, onToggle: toggleLoop }),
     [isLive, loopEnabled, toggleLoop],
   );
+  const resizeMenu = useMemo(
+    () =>
+      isPipMode
+        ? null
+        : { fillsFrame: zoom.fillsFrame, onZoomIn: zoom.enabled ? () => zoom.zoomBy(ZOOM_STEP) : null },
+    [isPipMode, zoom],
+  );
 
   useSubtitleSettingsSync();
   useSubtitleFileDrop(containerRef, currentVideoId);
@@ -3234,6 +3241,7 @@ export const Player: React.FC<PlayerProps> = ({
         onSelectPlaybackRate={selectPlaybackRate}
         spherical={sphericalMenu}
         loop={loopMenu}
+        resize={resizeMenu}
         settingsOpen={settingsOpen}
         setSettingsOpen={setSettingsOpen}
         onQuickMenuChange={setQuickMenuOpen}

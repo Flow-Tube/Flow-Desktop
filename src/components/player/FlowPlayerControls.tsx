@@ -38,7 +38,7 @@ import { useImageProxyStore } from "../../store/useImageProxyStore";
 import { AutoplaySwitch } from "./AutoplaySwitch";
 import { SpeedButton } from "./SpeedButton";
 import { NextButton } from "./NextButton";
-import { PlayerSettingsMenu, qualityLabel, type SettingsPane } from "./PlayerSettingsMenu";
+import { PlayerSettingsMenu, qualityLabel, type ResizeMenu, type SettingsPane } from "./PlayerSettingsMenu";
 import { PlayOnButton } from "../playon/PlayOnButton";
 import { PLAYER_MENU_OWNER_ATTR } from "../../lib/playerMenuDismiss";
 import { SponsorBlockSubmitDialog } from "./SponsorBlockSubmitDialog";
@@ -119,6 +119,8 @@ export interface FlowPlayerControlsProps {
   spherical?: { shown: boolean; onToggle: (shown: boolean) => void } | null;
   /** The player's session loop; null where a video can't loop (live streams). */
   loop?: { on: boolean; onToggle: () => void } | null;
+  /** What the Resize pane needs from the frame; null in the mini player, which always fits. */
+  resize?: ResizeMenu | null;
 
   settingsOpen: boolean;
   setSettingsOpen: React.Dispatch<React.SetStateAction<boolean>>;
@@ -192,6 +194,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   speedSliderEnabled = false,
   onSelectPlaybackRate,
   spherical = null,
+  resize = null,
   loop = null,
   settingsOpen,
   setSettingsOpen,
@@ -1109,6 +1112,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
         onSelectPlaybackRate={selectPlaybackRate}
         spherical={spherical}
         loop={loop}
+        resize={resize}
       />
 
       {submitDialogOpen && currentVideo && (

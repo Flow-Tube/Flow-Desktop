@@ -1439,6 +1439,23 @@ fn is_on_air(response: &Value) -> bool {
             .unwrap_or(false)
 }
 
+/// A broadcast on air reports how long it has run so far as its length, which
+/// would make it a finished upload; it has no length until it ends.
+fn basics_from_player(response: &Value) -> VideoBasics {
+    let details = &response["videoDetails"];
+    let is_live = is_on_air(response);
+    let duration_seconds = details["lengthSeconds"]
+        .as_str()
+        .and_then(|seconds| seconds.parse().ok())
+        .filter(|_| !is_live);
+    VideoBasics {
+        channel_id: details["channelId"].as_str().map(ToOwned::to_owned),
+        duration_seconds,
+        is_short: is_short_by_frame(&response["streamingData"], duration_seconds),
+        is_live,
+    }
+}
+
 /// A response to play as live: on air, or just ended and still served as live.
 fn is_live_response(response: &Value) -> bool {
     is_on_air(response)
@@ -1920,15 +1937,7 @@ impl InnertubeClient {
         .map_err(|_| AppError::Extractor(format!("Basics lookup timed out for {video_id}")))??;
 
         check_playability_status(&response["playabilityStatus"])?;
-        let details = &response["videoDetails"];
-        let duration_seconds = details["lengthSeconds"]
-            .as_str()
-            .and_then(|seconds| seconds.parse().ok());
-        Ok(VideoBasics {
-            channel_id: details["channelId"].as_str().map(ToOwned::to_owned),
-            duration_seconds,
-            is_short: is_short_by_frame(&response["streamingData"], duration_seconds),
-        })
+        Ok(basics_from_player(&response))
     }
 
     pub async fn get_video_details(&self, video_id: &str) -> AppResult<VideoDetails> {
@@ -2800,6 +2809,18 @@ mod ladder_decisions {
         let streamability = json!({ "playabilityStatus": { "liveStreamability": {} } });
         assert!(is_live_response(&streamability));
         assert!(!is_on_air(&streamability));
+    }
+
+    #[test]
+    fn a_stream_on_air_has_no_length_and_an_upload_keeps_its_own() {
+        let on_air = basics_from_player(&json!({
+            "videoDetails": { "isLive": true, "lengthSeconds": "121601512", "channelId": "UC1" }
+        }));
+        assert!(on_air.is_live);
+        assert_eq!(on_air.duration_seconds, None);
+        let upload = basics_from_player(&json!({ "videoDetails": { "lengthSeconds": "213" } }));
+        assert!(!upload.is_live);
+        assert_eq!(upload.duration_seconds, Some(213));
     }
 
     #[test]

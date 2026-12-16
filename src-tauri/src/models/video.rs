@@ -235,6 +235,7 @@ pub struct VideoBasics {
     pub duration_seconds: Option<u64>,
     /// Whether it is a Short, told by its frame; `None` when no format says.
     pub is_short: Option<bool>,
+    pub is_live: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

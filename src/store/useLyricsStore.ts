@@ -13,9 +13,12 @@ import {
   getOfflineLyrics,
   OFFLINE_LYRICS_PROVIDER,
   onOfflineLyrics,
+  OWN_LYRICS_PROVIDER,
   parseOfflineLyrics,
   type OfflineLyrics,
 } from "../lib/lyrics/offline";
+import { deleteOwnLyrics, ownLyricsText, saveOwnLyrics } from "../lib/lyrics/ownLyrics";
+import { useUiStore } from "./useUiStore";
 import { getLyricsSourceChoice, setLyricsSourceChoice } from "../lib/lyrics/sourceChoice";
 import { clearSyncOffset, saveSyncOffset, savedSyncOffset } from "../lib/lyrics/syncOffsets";
 import { isAbortError } from "../lib/lyrics/inFlight";
@@ -66,7 +69,10 @@ interface LyricsStore extends LyricsView {
   openSources: () => void;
   closeSources: () => void;
   applyCandidate: (candidate: LyricsCandidate) => void;
+  /** Saves the text as the song's own lyrics, shown ahead of every source. */
   applyEdited: (text: string) => void;
+  /** Deletes the song's own lyrics; if they were showing, the sources are asked again. */
+  deleteOwn: () => void;
 }
 
 export const EMPTY_LYRICS: LyricsView = {
@@ -158,7 +164,11 @@ export const useLyricsStore = create<LyricsStore>((set, get) => {
         return;
       }
       // Lyrics saved with a download stay unless the providers found something better.
-      if (shown.providerName === OFFLINE_PROVIDER && lyricsQuality(result?.entries ?? []) <= lyricsQuality(shown.entries)) {
+      if (
+        shown.providerName === OFFLINE_PROVIDER &&
+        result?.provider !== OWN_LYRICS_PROVIDER &&
+        lyricsQuality(result?.entries ?? []) <= lyricsQuality(shown.entries)
+      ) {
         return;
       }
       // The file's offset belonged to the saved lyrics, not to the ones replacing them.
@@ -248,6 +258,15 @@ export const useLyricsStore = create<LyricsStore>((set, get) => {
           ? [{ providerName: OFFLINE_PROVIDER, entries: saved.entries, synced: entriesAreSynced(saved.entries) }]
           : [],
       });
+      // The user's own lyrics go ahead of both.
+      void ownLyricsText(request.videoId).then((text) => {
+        const entries = text ? parseOfflineLyrics(text) : [];
+        // The sources can all answer first, so only a newer browse or a cancel stops this one.
+        if (controller.signal.aborted || get().videoId !== request.videoId || entries.length === 0) return;
+        set((s) => ({
+          candidates: [{ providerName: OWN_LYRICS_PROVIDER, entries, synced: entriesAreSynced(entries) }, ...s.candidates],
+        }));
+      });
       void getAllLyrics(
         request,
         (candidate) => {
@@ -278,9 +297,16 @@ export const useLyricsStore = create<LyricsStore>((set, get) => {
       set({ sourcesOpen: false });
     },
     applyCandidate: (candidate) => {
-      const { videoId } = get();
+      const { videoId, candidates, providerName } = get();
       if (!videoId) return;
       const saved = getOfflineLyrics(videoId);
+      if (candidate.providerName === OWN_LYRICS_PROVIDER) {
+        lookup?.abort();
+        lookup = null;
+        setLyricsSourceChoice(videoId, null);
+        set(viewOf({ entries: candidate.entries, provider: OWN_LYRICS_PROVIDER }));
+        return;
+      }
       if (candidate.providerName === OFFLINE_PROVIDER) {
         if (!saved) return;
         lookup?.abort();
@@ -289,13 +315,48 @@ export const useLyricsStore = create<LyricsStore>((set, get) => {
         set((s) => ({ ...offlineView(videoId, saved, s), loading: false }));
         return;
       }
-      if (saved) setLyricsSourceChoice(videoId, "online");
+      // The song's own lyrics stay saved, and in this list, for the user to switch back to.
+      const hasOwn = providerName === OWN_LYRICS_PROVIDER || candidates.some((c) => c.providerName === OWN_LYRICS_PROVIDER);
+      if (saved || hasOwn) setLyricsSourceChoice(videoId, "online");
       showManual(candidate.entries, candidate.providerName);
     },
     applyEdited: (text) => {
       const { videoId } = get();
-      if (videoId && getOfflineLyrics(videoId)) setLyricsSourceChoice(videoId, "online");
-      showManual(parseOfflineLyrics(text), getString("lyrics_source_edited"));
+      const entries = parseOfflineLyrics(text);
+      if (!videoId || entries.length === 0) return;
+      // A library file's lyrics come from its own file, so an edit holds for this session only.
+      if (isLocalMediaId(videoId)) {
+        set(viewOf({ entries, provider: OWN_LYRICS_PROVIDER }));
+        return;
+      }
+      lookup?.abort();
+      lookup = null;
+      const before = get();
+      set(viewOf({ entries, provider: OWN_LYRICS_PROVIDER }));
+      saveOwnLyrics(videoId, text).catch(() => {
+        if (get().videoId === videoId && get().providerName === OWN_LYRICS_PROVIDER) {
+          set({
+            entries: before.entries,
+            plain: before.plain,
+            isSynced: before.isSynced,
+            providerName: before.providerName,
+            source: before.source,
+          });
+        }
+        useUiStore.getState().showToast({ variant: "error", message: getString("lyrics_own_save_failed") });
+      });
+    },
+    deleteOwn: () => {
+      const { videoId, providerName } = get();
+      if (!videoId) return;
+      deleteOwnLyrics(videoId).then(
+        () => {
+          if (get().videoId !== videoId) return;
+          set((s) => ({ candidates: s.candidates.filter((c) => c.providerName !== OWN_LYRICS_PROVIDER) }));
+          if (providerName === OWN_LYRICS_PROVIDER) get().refresh();
+        },
+        () => useUiStore.getState().showToast({ variant: "error", message: getString("lyrics_own_delete_failed") }),
+      );
     },
   };
 });
@@ -316,6 +377,7 @@ onOfflineLyrics((videoId, lyrics) => {
   }
   // With the providers chosen, the saved copy only fills in when they found nothing.
   if (choice === "online" && (state.loading || state.entries.length > 0)) return;
+  if (state.providerName === OWN_LYRICS_PROVIDER) return;
   if (lyricsQuality(lyrics.entries) <= lyricsQuality(state.entries)) return;
   useLyricsStore.setState(offlineView(videoId, lyrics, state));
 });

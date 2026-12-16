@@ -35,6 +35,7 @@ import { useCaptionsWithLocal } from "../../lib/localSubtitles";
 import { useSkipUnplayable } from "../../lib/useSkipUnplayable";
 import { usePaidPromotion } from "../../lib/usePaidPromotion";
 import { useAutoplayCountdown } from "../../lib/useAutoplayCountdown";
+import { usePlayerPoster } from "../../lib/usePlayerPoster";
 import { UpNextCard } from "../player/UpNextCard";
 import { isLocalMediaId } from "../../lib/localMediaId";
 import { isTitleTrailer, teachesYoutube } from "../../lib/titles/trailerOrigin";
@@ -310,8 +311,11 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
   }, [cancelCountdown, playNext]);
 
   const title = (dearrowData?.title || currentVideo?.title) ?? "";
-  const poster =
-    dearrowData?.thumbnailUrl || currentVideo?.thumbnailUrl || videoDetails?.thumbnailUrl;
+  const poster = usePlayerPoster(
+    currentVideo?.id,
+    currentVideo?.thumbnailUrl || videoDetails?.thumbnailUrl,
+    dearrowData?.thumbnailUrl,
+  );
 
   const errorInfo = useMemo(
     () =>

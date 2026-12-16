@@ -53,7 +53,7 @@ export function MusicSleepTimerButton({ className, activeClassName, always = fal
         <AnchoredPortalMenu
           anchor={anchor}
           onClose={() => setAnchor(null)}
-          className="z-[70] w-80 rounded-2xl border border-outline-soft bg-surface-container-high p-3 shadow-xl"
+          className="z-[70] w-80 overflow-hidden rounded-2xl border border-outline-soft bg-surface-container-high p-3 shadow-xl"
         >
           <SleepTimerPanel tone="music" onDone={() => setAnchor(null)} />
         </AnchoredPortalMenu>

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { motion } from "framer-motion";
 import { Check, Clock, Moon, Music2, Power } from "lucide-react";
 
 import { getString } from "../../lib/i18n/index";
@@ -70,7 +71,7 @@ export function SleepTimerPanel({ tone, onDone }: SleepTimerPanelProps) {
   const showSongsTab = tone === "music" && tab === "songs";
 
   return (
-    <div className="space-y-3">
+    <div className="w-full min-w-0 space-y-3">
       {status.mode !== "off" && (
         <div className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 ${ui.banner}`}>
           <div className="flex min-w-0 items-center gap-2.5">
@@ -120,14 +121,20 @@ export function SleepTimerPanel({ tone, onDone }: SleepTimerPanelProps) {
       )}
 
       {!showSongsTab ? (
-        <div className="space-y-2.5">
+        <motion.div
+          key="time"
+          initial={{ opacity: 0, y: 3 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.15, ease: "easeOut" }}
+          className="space-y-2.5"
+        >
           <div className="grid grid-cols-3 gap-1.5">
             {SLEEP_TIMER_PRESETS.map((minutes) => (
               <button
                 key={minutes}
                 type="button"
                 onClick={() => choose(() => start(minutes, quit))}
-                className={`flex h-9 items-center justify-center rounded-xl text-xs font-semibold tabular-nums transition-colors ${ui.chip}`}
+                className={`flex h-9 min-w-0 items-center justify-center whitespace-nowrap rounded-xl px-2 text-xs font-semibold tabular-nums transition-colors ${ui.chip}`}
               >
                 {getString("sleep_timer_minutes", minutes)}
               </button>
@@ -153,16 +160,22 @@ export function SleepTimerPanel({ tone, onDone }: SleepTimerPanelProps) {
             parse={parseCustomMinutes}
             onStart={(minutes) => choose(() => start(minutes, quit))}
           />
-        </div>
+        </motion.div>
       ) : (
-        <div className="space-y-2.5">
+        <motion.div
+          key="songs"
+          initial={{ opacity: 0, y: 3 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.15, ease: "easeOut" }}
+          className="space-y-2.5"
+        >
           <div className="grid grid-cols-3 gap-1.5">
             {SONG_PRESETS.map((count) => (
               <button
                 key={count}
                 type="button"
                 onClick={() => choose(() => startSongs(count, quit))}
-                className={`flex h-9 items-center justify-center rounded-xl text-xs font-semibold tabular-nums transition-colors ${ui.chip}`}
+                className={`flex h-9 min-w-0 items-center justify-center whitespace-nowrap rounded-xl px-2 text-xs font-semibold tabular-nums transition-colors ${ui.chip}`}
               >
                 {count === 1 ? getString("sleep_timer_songs_one") : getString("sleep_timer_songs_count", count)}
               </button>
@@ -176,7 +189,7 @@ export function SleepTimerPanel({ tone, onDone }: SleepTimerPanelProps) {
             parse={parseCustomSongs}
             onStart={(songs) => choose(() => startSongs(songs, quit))}
           />
-        </div>
+        </motion.div>
       )}
 
       <div className={`flex items-center justify-between gap-3 border-t pt-2.5 ${ui.divider}`}>

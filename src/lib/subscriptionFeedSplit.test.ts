@@ -25,7 +25,7 @@ describe("splitSubscriptionFeed", () => {
   const feed = [video("s", { isShort: true }), video("v"), video("l", { isLive: true })];
 
   it("sorts Shorts, videos and live into their places", () => {
-    expect(ids(splitSubscriptionFeed(feed, sections))).toEqual({ shorts: ["s"], regular: ["v", "l"] });
+    expect(ids(splitSubscriptionFeed(feed, sections))).toEqual({ shorts: ["s"], regular: ["l", "v"] });
   });
 
   it("follows each section's switch", () => {
@@ -40,5 +40,21 @@ describe("splitSubscriptionFeed", () => {
   it("leaves nothing to show when every Short is finished, so the page shows its empty state", () => {
     const split = splitSubscriptionFeed([video("s", { isShort: true })], { ...sections, finishedShorts: new Set(["s"]) });
     expect(ids(split)).toEqual({ shorts: [], regular: [] });
+  });
+
+  it("puts live streams first, then upcoming ones soonest first, then uploads in feed order", () => {
+    const mixed = [
+      video("new"),
+      video("later", { isUpcoming: true, upcomingStartMs: 3_000 }),
+      video("old"),
+      video("on-air", { isLive: true }),
+      video("sooner", { isUpcoming: true, upcomingStartMs: 2_000 }),
+    ];
+    expect(ids(splitSubscriptionFeed(mixed, sections)).regular).toEqual(["on-air", "sooner", "later", "new", "old"]);
+  });
+
+  it("keeps a stream that already has a length in its upload place", () => {
+    const mixed = [video("new"), video("ended", { isLive: true, durationSeconds: 3_600 })];
+    expect(ids(splitSubscriptionFeed(mixed, sections)).regular).toEqual(["new", "ended"]);
   });
 });

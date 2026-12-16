@@ -3,6 +3,7 @@ import { activeTab, useTabsStore, type ParkedVideo } from "../../store/useTabsSt
 import { currentEntry, type TabHistory } from "./tabHistory";
 import { neighborTab } from "./tabList";
 import { watchVideoIdFromPath } from "../watchRouteSync";
+import { startsVideosPaused } from "../startPaused";
 
 /*
   A window has one player and any number of tabs. The tab that started the
@@ -28,7 +29,8 @@ export function playerSnapshot(player: Pick<PlayerState, "currentVideo" | "curre
 function resume(video: ParkedVideo): void {
   const player = usePlayerStore.getState();
   player.setQueue(video.queue, video.currentIndex, video.playlistContext);
-  player.setPipHandoff(video.videoId, video.positionSeconds, true);
+  // A tab coming back is one more way of reaching its video, so Start videos paused holds here too.
+  player.setPipHandoff(video.videoId, video.positionSeconds, !startsVideosPaused());
 }
 
 /** Switches tabs, handing the player to the target tab when it holds a parked video. */

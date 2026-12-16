@@ -1,8 +1,20 @@
 import type { WatchHistoryRecord } from "../types/db";
 
-export type WatchedThreshold = "PERCENT_90" | "PERCENT_95" | "PERCENT_99" | "ALMOST_FINISHED";
+export type WatchedThreshold =
+  | "PERCENT_70"
+  | "PERCENT_75"
+  | "PERCENT_80"
+  | "PERCENT_85"
+  | "PERCENT_90"
+  | "PERCENT_95"
+  | "PERCENT_99"
+  | "ALMOST_FINISHED";
 
 const RULES: Record<WatchedThreshold, { minShare: number; maxRemainingSeconds: number }> = {
+  PERCENT_70: { minShare: 0.7, maxRemainingSeconds: Infinity },
+  PERCENT_75: { minShare: 0.75, maxRemainingSeconds: Infinity },
+  PERCENT_80: { minShare: 0.8, maxRemainingSeconds: Infinity },
+  PERCENT_85: { minShare: 0.85, maxRemainingSeconds: Infinity },
   PERCENT_90: { minShare: 0.9, maxRemainingSeconds: Infinity },
   PERCENT_95: { minShare: 0.95, maxRemainingSeconds: Infinity },
   PERCENT_99: { minShare: 0.99, maxRemainingSeconds: Infinity },
@@ -15,7 +27,8 @@ const SHORT_COMPLETE_SHARE = 0.9;
 /** The only definition of watched: every filter of watched videos reads history through this. */
 export function isWatched(positionSeconds: number, durationSeconds: number, threshold: WatchedThreshold): boolean {
   if (positionSeconds <= 0 || durationSeconds <= 0) return false;
-  const rule = RULES[threshold];
+  // A step this build does not know, as a newer device can sync one, counts as the default.
+  const rule = RULES[threshold] ?? RULES.ALMOST_FINISHED;
   return (
     positionSeconds / durationSeconds >= rule.minShare && durationSeconds - positionSeconds <= rule.maxRemainingSeconds
   );

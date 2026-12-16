@@ -7,6 +7,7 @@ import { useLyrics } from "../../lib/lyrics/useLyrics";
 import { useVideoFittedLyrics } from "../../lib/lyrics/videoTiming";
 import type { LyricsEntry } from "../../lib/lyrics/types";
 import { useLyricsStore } from "../../store/useLyricsStore";
+import { isLocalMediaId } from "../../lib/localMediaId";
 import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
 import { useBoolPref, usePreference } from "../../lib/usePreference";
 import { useLyricsAnimation, useLyricsGlow } from "../../lib/lyrics/useLyricsLook";
@@ -67,7 +68,9 @@ export function MusicLyrics({ track, variant, accent, backdrop, active, classNam
   const seek = useMusicPlayerStore((s) => s.seek);
   const syncOffsetMs = useLyricsStore((s) => s.syncOffsetMs);
   const showSyncControls = useLyricsStore((s) => s.showSyncControls);
-  const { adjustSyncOffset, resetSyncOffset, setShowSyncControls } = useLyricsStore.getState();
+  const { adjustSyncOffset, resetSyncOffset, setShowSyncControls, openSources } = useLyricsStore.getState();
+  // A library file's own lyrics are all it gets, so there is nothing to search.
+  const canSearch = useLyricsStore((s) => !!s.request && !isLocalMediaId(s.request.videoId));
   const [alignPref] = usePreference(SETTINGS.LYRICS_TEXT_ALIGN);
   const [showTranslation] = useBoolPref(SETTINGS.LYRICS_SHOW_TRANSLATION);
   const [showRomanization] = useBoolPref(SETTINGS.LYRICS_SHOW_ROMANIZATION);
@@ -113,6 +116,7 @@ export function MusicLyrics({ track, variant, accent, backdrop, active, classNam
         isPlaying={isPlaying}
         onSeekTo={onSeekTo}
         resyncBottom={RESYNC_BOTTOM[variant]}
+        onSearch={canSearch ? openSources : undefined}
         className="h-full w-full"
       />
       {lyrics.source && !lyrics.isSynced && (

@@ -34,6 +34,7 @@ import { lyricsBackgroundOptions, useLyricsBackground, type LyricsBackground } f
 import { CAN_CHOOSE_GLOW, lyricsAnimationOptions, lyricsGlowOptions, useLyricsAnimation, useLyricsGlow } from "../../../lib/lyrics/useLyricsLook";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { LyricsSourcesDialog } from "./LyricsSourcesDialog";
+import { cleanTitle } from "../../../lib/lyrics/matching";
 import { LyricsEditDialog } from "./LyricsEditDialog";
 import { LyricsShareDialog } from "./LyricsShareDialog";
 
@@ -124,7 +125,6 @@ const seconds = (ms: number): string => `${ms > 0 ? "+" : ""}${(ms / 1000).toFix
  */
 export function LyricsActionsMenu({ track, className }: { track: SongItem | null; className: string }) {
   const [open, setOpen] = useState(false);
-  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [editText, setEditText] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -133,7 +133,9 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
   const syncOffsetMs = useLyricsStore((s) => s.syncOffsetMs);
   const candidates = useLyricsStore((s) => s.candidates);
   const isBrowsing = useLyricsStore((s) => s.isBrowsing);
-  const { refresh, browseCandidates, cancelBrowse, applyCandidate, applyEdited, setShowSyncControls } = useLyricsStore.getState();
+  const sourcesOpen = useLyricsStore((s) => s.sourcesOpen);
+  const request = useLyricsStore((s) => s.request);
+  const { refresh, browseCandidates, openSources, closeSources, applyCandidate, applyEdited, setShowSyncControls } = useLyricsStore.getState();
   const [align, setAlign] = usePreference(SETTINGS.LYRICS_TEXT_ALIGN);
   const [showTranslation, setShowTranslation] = useBoolPref(SETTINGS.LYRICS_SHOW_TRANSLATION);
   const [showRomanization, setShowRomanization] = useBoolPref(SETTINGS.LYRICS_SHOW_ROMANIZATION);
@@ -188,10 +190,7 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
         icon={<SearchCheck className="h-5 w-5" />}
         label={getString("lyrics_tile_source")}
         title={getString("lyrics_choose_source")}
-        onClick={run(() => {
-          setSourcesOpen(true);
-          browseCandidates();
-        })}
+        onClick={run(openSources)}
       />
     ),
     hasLyrics && <Tile key="edit" icon={<Pencil className="h-5 w-5" />} label={getString("lyrics_tile_edit")} title={getString("lyrics_edit")} onClick={run(() => setEditText(currentLyricsText()))} />,
@@ -317,19 +316,19 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
         )}
       </AnimatePresence>
 
-      {sourcesOpen && (
+      {sourcesOpen && request && (
         <LyricsSourcesDialog
           candidates={candidates}
           isBrowsing={isBrowsing}
           currentProviderName={providerName}
+          initialTitle={cleanTitle(request.title)}
+          initialArtist={request.artist}
+          onSearch={browseCandidates}
           onSelect={(candidate) => {
             applyCandidate(candidate);
-            setSourcesOpen(false);
+            closeSources();
           }}
-          onClose={() => {
-            cancelBrowse();
-            setSourcesOpen(false);
-          }}
+          onClose={closeSources}
         />
       )}
       {editText !== null && <LyricsEditDialog initialText={editText} onApply={applyEdited} onClose={() => setEditText(null)} />}

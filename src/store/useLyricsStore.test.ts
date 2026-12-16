@@ -3,11 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LyricsResult } from "../lib/lyrics/types";
 
 let answer: (onAnswer?: (result: LyricsResult) => void) => Promise<LyricsResult | null> = async () => null;
+const browsed: unknown[] = [];
 
 vi.mock("../lib/lyrics/lyricsHelper", () => ({
   getLyrics: (_request: unknown, _signal: unknown, onAnswer?: (result: LyricsResult) => void) => answer(onAnswer),
   forceRefresh: () => {},
-  getAllLyrics: async () => {},
+  getAllLyrics: async (request: unknown) => {
+    browsed.push(request);
+  },
   applyManualLyrics: () => {},
 }));
 
@@ -247,5 +250,41 @@ describe("a library song's lyrics", () => {
     expect(state.entries.map((entry) => entry.text)).toEqual(["Hello"]);
     expect(state.providerName).toBe(LOCAL_FILE_LYRICS_PROVIDER);
     expect(lyricsSourceLabel(state.providerName)).toBe("Lyrics file");
+  });
+});
+
+describe("choosing lyrics by hand", () => {
+  it("searches every source with the title and artist the user typed, keeping the song's length", () => {
+    const req = { ...request(), album: "Album" };
+    answer = () => new Promise(() => {});
+    useLyricsStore.getState().load(req);
+    browsed.length = 0;
+    useLyricsStore.getState().browseCandidates("  Real Title ", " Real Artist ");
+    expect(browsed).toEqual([{ ...req, title: "Real Title", artist: "Real Artist", album: null }]);
+  });
+
+  it("searches with the song's own names when nothing is typed", () => {
+    const req = request();
+    answer = () => new Promise(() => {});
+    useLyricsStore.getState().load(req);
+    browsed.length = 0;
+    useLyricsStore.getState().browseCandidates("   ", "Someone");
+    expect(browsed).toEqual([req]);
+  });
+
+  it("opens Choose lyrics source and closes it for the next song", () => {
+    answer = () => new Promise(() => {});
+    useLyricsStore.getState().load(request());
+    useLyricsStore.getState().openSources();
+    expect(useLyricsStore.getState().sourcesOpen).toBe(true);
+    expect(useLyricsStore.getState().isBrowsing).toBe(true);
+    useLyricsStore.getState().load(request());
+    expect(useLyricsStore.getState().sourcesOpen).toBe(false);
+  });
+
+  it("never opens the search for a library file", () => {
+    useLyricsStore.getState().load({ ...request(), videoId: "local_0123456789abcdef" });
+    useLyricsStore.getState().openSources();
+    expect(useLyricsStore.getState().sourcesOpen).toBe(false);
   });
 });

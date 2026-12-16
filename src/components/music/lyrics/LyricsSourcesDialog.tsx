@@ -1,9 +1,12 @@
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { CheckCircle2, Loader2, Search } from "lucide-react";
 
 import type { LyricsCandidate } from "../../../lib/lyrics/lyricsHelper";
 import { getString } from "../../../lib/i18n/index";
 import { lyricsSourceLabel, OFFLINE_LYRICS_PROVIDER } from "../../../lib/lyrics/offline";
 import { LyricsDialog } from "./LyricsDialog";
+import { Button } from "../../ui/Button";
+import { TextInput } from "../../ui/TextInput";
 import { joinIsolated } from "../../../lib/direction";
 
 const preview = (candidate: LyricsCandidate): string =>
@@ -15,22 +18,71 @@ const preview = (candidate: LyricsCandidate): string =>
     " · ",
   );
 
-/** Port of Android's LyricsSourcesSheet: every provider's result as it arrives, with a synced badge. */
+/** Searches every source for another title and artist, for a song whose own names find nothing or the wrong lyrics. */
+function LyricsSearchFields({
+  initialTitle,
+  initialArtist,
+  onSearch,
+}: {
+  initialTitle: string;
+  initialArtist: string;
+  onSearch: (title: string, artist: string) => void;
+}) {
+  const [title, setTitle] = useState(initialTitle);
+  const [artist, setArtist] = useState(initialArtist);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (title.trim()) onSearch(title.trim(), artist.trim());
+  };
+  return (
+    <form onSubmit={submit} className="mb-4 grid gap-2">
+      <label className="grid gap-1 text-xs text-chrome-neutral-400">
+        {getString("lyrics_search_title")}
+        <TextInput value={title} onChange={setTitle} dir="auto" className="h-10 text-sm" />
+      </label>
+      <label className="grid gap-1 text-xs text-chrome-neutral-400">
+        {getString("lyrics_search_artist")}
+        <TextInput value={artist} onChange={setArtist} dir="auto" className="h-10 text-sm" />
+      </label>
+      <Button
+        type="submit"
+        variant="tonal"
+        disabled={!title.trim()}
+        className="justify-self-end focus-visible:ring-2 focus-visible:ring-primary"
+      >
+        <Search size={16} />
+        {getString("search")}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * Port of Android's LyricsSourcesSheet: every provider's result as it arrives, with a synced badge,
+ * under fields to search them for another title and artist.
+ */
 export function LyricsSourcesDialog({
   candidates,
   isBrowsing,
   currentProviderName,
+  initialTitle,
+  initialArtist,
+  onSearch,
   onSelect,
   onClose,
 }: {
   candidates: LyricsCandidate[];
   isBrowsing: boolean;
   currentProviderName: string;
+  initialTitle: string;
+  initialArtist: string;
+  onSearch: (title: string, artist: string) => void;
   onSelect: (candidate: LyricsCandidate) => void;
   onClose: () => void;
 }) {
   return (
     <LyricsDialog title={getString("lyrics_choose_source")} titleId="lyrics-sources-title" onClose={onClose}>
+      <LyricsSearchFields initialTitle={initialTitle} initialArtist={initialArtist} onSearch={onSearch} />
       {candidates.length === 0 ? (
         <div className="flex items-center gap-3.5 px-2 py-7 text-sm text-chrome-neutral-400">
           {isBrowsing && <Loader2 className="h-6 w-6 animate-spin text-[var(--color-primary)]" />}

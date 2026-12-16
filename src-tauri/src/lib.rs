@@ -108,8 +108,8 @@ use commands::linked::{
 };
 use commands::live::{live_consents, live_now, live_send, live_set_consent, live_status};
 use commands::lyrics::{
-    clear_lyrics_cache, evict_cached_lyrics, get_cached_lyrics, lyrics_cache_size,
-    put_cached_lyrics, save_download_lyrics,
+    clear_lyrics_cache, delete_own_lyrics, evict_cached_lyrics, get_cached_lyrics, get_own_lyrics,
+    lyrics_cache_size, put_cached_lyrics, put_own_lyrics, save_download_lyrics,
 };
 use commands::media_keys::{
     global_media_keys_set, global_media_keys_supported, system_output_watch,
@@ -897,6 +897,9 @@ pub fn run() {
             evict_cached_lyrics,
             lyrics_cache_size,
             clear_lyrics_cache,
+            get_own_lyrics,
+            put_own_lyrics,
+            delete_own_lyrics,
             save_download_lyrics,
             export_backup_data,
             commands::cache::cache_usage,

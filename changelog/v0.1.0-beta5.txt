@@ -65,6 +65,7 @@ CARDS
 - Dates and video counts on cards follow the app's language.
 - Hover a title on a video, Shorts, music or playlist card to read all of it when the card cuts it off (#901).
 - Don't recommend in card menus says "this channel" or "this artist" instead of the name, so long names no longer get cut off (#986).
+- Mark as watched in Settings > Content can also be set to 85, 80, 75 or 70 percent. Lower steps hide videos you stopped near the end credits (#2745).
 
 PLAYER
 - The description is laid out like Flow for Android's, with tiles, link chips, Chapters and Transcript rows and an optional tint from the thumbnail. Show YouTube's AI summaries, off by default, adds YouTube's summary marked as AI-written (#779).

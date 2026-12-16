@@ -39,7 +39,7 @@ SEARCH
 - Search, channels, Explore, Home and the music pages load again by themselves when the connection comes back. The music pages say when you are offline, rate limited or stopped by a bot check.
 
 EXPLORE
-- Music and Gaming show the shelves YouTube shows for your country (#885). Music adds mixes and playlists below the Trending 20 chart, and Gaming adds featured videos, Shorts and top live games around its trending videos. A shelf whose See all is a playlist opens that playlist.
+- Music and Gaming show the shelves YouTube shows for your country (#885). Music has YouTube's mixes and playlists, and Gaming adds featured videos, Shorts and top live games around its trending videos. A shelf whose See all is a playlist opens that playlist.
 - The category bar stays at the top while you scroll Explore, and a new category, tab or See all opens at its top (#962).
 - Explore has Podcasts, Shopping, Courses and YouTube Originals categories. Podcasts shows every section YouTube has for your country, such as New shows and Popular podcasts, and a section without See all opens with Show more. YouTube offers Podcasts, Shopping and Courses only in some countries, and elsewhere Explore says so instead of showing an empty page (#968, #1009).
 

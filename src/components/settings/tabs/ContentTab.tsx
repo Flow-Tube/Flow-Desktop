@@ -148,6 +148,10 @@ export function ContentTab() {
         <SettingItem title={getString('settings_hide_watched_shorts')} description={getString('settings_hide_watched_shorts_desc')} disabled={!shortsContent}><ToggleSwitch checked={hideWatchedShorts} onChange={setHideWatchedShorts} disabled={!shortsContent} /></SettingItem>
         <SettingItem title={getString('settings_watched_threshold')} description={getString('settings_watched_threshold_desc')}>
           <Select value={watchedThreshold} onChange={setWatchedThreshold} options={[
+            { value: 'PERCENT_70', label: getString('settings_watched_threshold_70') },
+            { value: 'PERCENT_75', label: getString('settings_watched_threshold_75') },
+            { value: 'PERCENT_80', label: getString('settings_watched_threshold_80') },
+            { value: 'PERCENT_85', label: getString('settings_watched_threshold_85') },
             { value: 'PERCENT_90', label: getString('settings_watched_threshold_90') },
             { value: 'PERCENT_95', label: getString('settings_watched_threshold_95') },
             { value: 'PERCENT_99', label: getString('settings_watched_threshold_99') },

@@ -25,6 +25,21 @@ describe("isWatched", () => {
     expect(isWatched(54, 60, "ALMOST_FINISHED")).toBe(true);
   });
 
+  it("offers lower steps down to 70% (#2745)", () => {
+    expect(isWatched(70, 100, "PERCENT_70")).toBe(true);
+    expect(isWatched(69, 100, "PERCENT_70")).toBe(false);
+    expect(isWatched(75, 100, "PERCENT_75")).toBe(true);
+    expect(isWatched(84, 100, "PERCENT_85")).toBe(false);
+    expect(isWatched(85, 100, "PERCENT_85")).toBe(true);
+    expect(isWatched(80, 100, "PERCENT_80")).toBe(true);
+  });
+
+  it("treats a step it does not know as Almost finished", () => {
+    const unknown = "PERCENT_60" as never;
+    expect(isWatched(3500, 3600, unknown)).toBe(false);
+    expect(isWatched(3545, 3600, unknown)).toBe(true);
+  });
+
   it("never counts a video with no progress or length", () => {
     expect(isWatched(0, 100, "PERCENT_90")).toBe(false);
     expect(isWatched(50, 0, "PERCENT_90")).toBe(false);

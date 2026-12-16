@@ -981,6 +981,10 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.HIDE_WATCHED_SUBSCRIPTIONS, "content", "", "wired", ["", "true", "false"]),
   bool(SETTINGS.HIDE_WATCHED_SHORTS, "content", true, "wired"),
   str(SETTINGS.WATCHED_THRESHOLD, "content", "ALMOST_FINISHED", "wired", [
+    "PERCENT_70",
+    "PERCENT_75",
+    "PERCENT_80",
+    "PERCENT_85",
     "PERCENT_90",
     "PERCENT_95",
     "PERCENT_99",

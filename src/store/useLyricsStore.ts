@@ -50,6 +50,8 @@ interface LyricsStore extends LyricsView {
   covered: boolean;
   candidates: LyricsCandidate[];
   isBrowsing: boolean;
+  /** Choose lyrics source is open, from the lyrics menu or the empty lyrics' Search button. */
+  sourcesOpen: boolean;
   /** `onSettled` runs once this song's lookup has ended, unless another took its place. */
   load: (request: LyricsRequest, onSettled?: () => void) => void;
   refresh: () => void;
@@ -58,8 +60,11 @@ interface LyricsStore extends LyricsView {
   resetSyncOffset: () => void;
   setShowSyncControls: (show: boolean) => void;
   setCovered: (covered: boolean) => void;
-  browseCandidates: () => void;
+  /** Every source's lyrics for the song, or for a title and artist the user typed. */
+  browseCandidates: (title?: string, artist?: string) => void;
   cancelBrowse: () => void;
+  openSources: () => void;
+  closeSources: () => void;
   applyCandidate: (candidate: LyricsCandidate) => void;
   applyEdited: (text: string) => void;
 }
@@ -90,7 +95,7 @@ function viewOf(result: LyricsResult): LyricsView {
 let lookup: AbortController | null = null;
 let browse: AbortController | null = null;
 
-const SESSION_RESET = { syncOffsetMs: 0, fileOffsetMs: 0, showSyncControls: false, candidates: [], isBrowsing: false };
+const SESSION_RESET = { syncOffsetMs: 0, fileOffsetMs: 0, showSyncControls: false, candidates: [], isBrowsing: false, sourcesOpen: false };
 
 /** A new song starts from the offset the user saved for it, if any. */
 const sessionFor = (videoId: string) => ({ ...SESSION_RESET, syncOffsetMs: savedSyncOffset(videoId) ?? 0 });
@@ -225,9 +230,13 @@ export const useLyricsStore = create<LyricsStore>((set, get) => {
     },
     setShowSyncControls: (show) => set({ showSyncControls: show }),
     setCovered: (covered) => set({ covered }),
-    browseCandidates: () => {
-      const { request } = get();
-      if (!request || isLocalMediaId(request.videoId)) return;
+    browseCandidates: (title, artist) => {
+      const { request: song } = get();
+      if (!song || isLocalMediaId(song.videoId)) return;
+      // Typed names stand for another song than the one the album belongs to; the duration
+      // still keeps out lyrics of a different length.
+      const typedTitle = title?.trim();
+      const request = typedTitle ? { ...song, title: typedTitle, artist: artist?.trim() ?? "", album: null } : song;
       browse?.abort();
       const controller = new AbortController();
       browse = controller;
@@ -257,6 +266,16 @@ export const useLyricsStore = create<LyricsStore>((set, get) => {
       browse?.abort();
       browse = null;
       set({ isBrowsing: false });
+    },
+    openSources: () => {
+      const { request } = get();
+      if (!request || isLocalMediaId(request.videoId)) return;
+      set({ sourcesOpen: true });
+      get().browseCandidates();
+    },
+    closeSources: () => {
+      get().cancelBrowse();
+      set({ sourcesOpen: false });
     },
     applyCandidate: (candidate) => {
       const { videoId } = get();

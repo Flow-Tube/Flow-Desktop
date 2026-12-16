@@ -18,6 +18,7 @@ pub mod music_queue;
 pub mod neuro_stores;
 pub mod notes;
 pub mod notifications;
+pub mod own_lyrics;
 pub mod recommendations;
 pub mod seen_videos;
 pub mod settings;

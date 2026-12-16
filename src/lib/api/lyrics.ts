@@ -35,3 +35,16 @@ export function romanizeLyrics(lines: string[]): Promise<Array<string | null>> {
 export function getMusicCaptionsLrc(videoId: string): Promise<string | null> {
   return invokeBackend<string | null>("get_music_captions_lrc", { videoId });
 }
+
+/** The lyrics the user wrote or synced for a song, as LRC text, or null when there are none. */
+export function getOwnLyrics(videoId: string): Promise<string | null> {
+  return invokeBackend<string | null>("get_own_lyrics", { videoId });
+}
+
+export function putOwnLyrics(videoId: string, lrc: string): Promise<void> {
+  return invokeBackend<void>("put_own_lyrics", { videoId, lrc });
+}
+
+export function deleteOwnLyrics(videoId: string): Promise<void> {
+  return invokeBackend<void>("delete_own_lyrics", { videoId });
+}

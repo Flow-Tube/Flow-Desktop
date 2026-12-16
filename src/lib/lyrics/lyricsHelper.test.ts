@@ -12,7 +12,9 @@ vi.mock("./registry", () => ({
 vi.mock("../../store/useAppSettingsStore", () => ({ getSettingValue: () => "" }));
 
 const disk = vi.hoisted(() => new Map<string, string>());
+const own = vi.hoisted(() => new Map<string, string>());
 vi.mock("../api/lyrics", () => ({
+  getOwnLyrics: async (id: string) => own.get(id) ?? null,
   getCachedLyrics: async (id: string) => disk.get(id) ?? null,
   putCachedLyrics: async (id: string, entries: string) => {
     disk.set(id, entries);
@@ -25,6 +27,8 @@ vi.mock("../api/lyrics", () => ({
 const { applyManualLyrics, getLyrics, forceRefresh } = await import("./lyricsHelper");
 const { resetLookupMemory } = await import("./lookupMemory");
 const { seedOfflineLyrics } = await import("./offline");
+const { forgetOwnLyrics } = await import("./ownLyrics");
+const { setLyricsSourceChoice } = await import("./sourceChoice");
 
 const lineSynced: LyricsEntry[] = Array.from({ length: 6 }, (_, i) => ({ time: 1000 + i * 4000, text: `Line ${i}` }));
 const wordSynced: LyricsEntry[] = lineSynced.map((line) => ({
@@ -54,6 +58,8 @@ const request = () => ({ videoId: `video-${++id}`, title: "Song", artist: "Band"
 beforeEach(() => {
   providers.length = 0;
   disk.clear();
+  own.clear();
+  forgetOwnLyrics();
   localStorage.clear();
   resetLookupMemory();
 });
@@ -62,6 +68,25 @@ afterEach(() => {
 });
 
 describe("lyrics helper", () => {
+  it("shows the lyrics the user wrote ahead of every source", async () => {
+    const song = request();
+    own.set(song.videoId, "[00:01.00]Mine\n[00:05.00]Still mine");
+    const words = provider("Words", async () => wordSynced);
+    providers.push(words);
+    const result = await getLyrics(song);
+    expect(result?.provider).toBe("Own");
+    expect(result?.entries.map((entry) => entry.text)).toEqual(["Mine", "Still mine"]);
+    expect(words.calls).toBe(0);
+  });
+
+  it("asks the sources when the user picked one over their own lyrics", async () => {
+    const song = request();
+    own.set(song.videoId, "Mine");
+    setLyricsSourceChoice(song.videoId, "online");
+    providers.push(provider("Words", async () => wordSynced));
+    expect((await getLyrics(song))?.provider).toBe("Words");
+  });
+
   it("drops KuGou's instrumental notice saved in the disk cache", async () => {
     const song = request();
     disk.set(song.videoId, JSON.stringify([{ time: 1580, text: "纯音乐，请欣赏" }]));

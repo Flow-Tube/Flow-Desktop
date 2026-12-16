@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from "react";
-import { CheckCircle2, Loader2, Search } from "lucide-react";
+import { CheckCircle2, Loader2, Search, Trash2 } from "lucide-react";
 
 import type { LyricsCandidate } from "../../../lib/lyrics/lyricsHelper";
 import { getString } from "../../../lib/i18n/index";
-import { lyricsSourceLabel, OFFLINE_LYRICS_PROVIDER } from "../../../lib/lyrics/offline";
+import { lyricsSourceLabel, OFFLINE_LYRICS_PROVIDER, OWN_LYRICS_PROVIDER } from "../../../lib/lyrics/offline";
 import { LyricsDialog } from "./LyricsDialog";
 import { Button } from "../../ui/Button";
 import { TextInput } from "../../ui/TextInput";
@@ -68,6 +68,7 @@ export function LyricsSourcesDialog({
   initialTitle,
   initialArtist,
   onSearch,
+  onDeleteOwn,
   onSelect,
   onClose,
 }: {
@@ -77,6 +78,8 @@ export function LyricsSourcesDialog({
   initialTitle: string;
   initialArtist: string;
   onSearch: (title: string, artist: string) => void;
+  /** Deletes the lyrics the user wrote or synced for the song. */
+  onDeleteOwn: () => void;
   onSelect: (candidate: LyricsCandidate) => void;
   onClose: () => void;
 }) {
@@ -93,11 +96,11 @@ export function LyricsSourcesDialog({
           {candidates.map((candidate) => {
             const current = candidate.providerName === currentProviderName;
             return (
-              <li key={candidate.providerName}>
+              <li key={candidate.providerName} className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => onSelect(candidate)}
-                  className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-start transition-colors duration-200 ease-out ${
+                  className={`flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-4 py-3 text-start transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                     current ? "bg-surface-container-highest" : "bg-surface-container-high hover:bg-surface-container-highest"
                   }`}
                 >
@@ -126,6 +129,17 @@ export function LyricsSourcesDialog({
                     />
                   )}
                 </button>
+                {candidate.providerName === OWN_LYRICS_PROVIDER && (
+                  <button
+                    type="button"
+                    onClick={onDeleteOwn}
+                    aria-label={getString("lyrics_own_delete")}
+                    title={getString("lyrics_own_delete")}
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                )}
               </li>
             );
           })}

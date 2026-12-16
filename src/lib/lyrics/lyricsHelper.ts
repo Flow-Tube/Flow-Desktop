@@ -5,7 +5,8 @@ import { filterCreditLines, isInstrumentalNotice, normalizeEntries, stripWordTim
 import { cleanTitle } from "./matching";
 import { entriesAreSynced, hasWordSync, hasReasonableTimestamps } from "./sync";
 import * as cache from "./cache";
-import { getOfflineLyrics, OFFLINE_LYRICS_PROVIDER } from "./offline";
+import { getOfflineLyrics, OFFLINE_LYRICS_PROVIDER, OWN_LYRICS_PROVIDER } from "./offline";
+import { ownLyricsShown } from "./ownLyrics";
 import { InFlightRuns } from "./inFlight";
 import {
   clearManual,
@@ -185,6 +186,10 @@ async function askProvider(
 
 async function fetchLyrics(request: LyricsRequest, signal: AbortSignal): Promise<LyricsResult | null> {
   const { videoId, durationSec } = request;
+
+  // Lyrics the user wrote or synced come before every source, unless they picked another one.
+  const own = await ownLyricsShown(videoId);
+  if (own) return { entries: own, provider: OWN_LYRICS_PROVIDER };
 
   const mem = cache.getMemory(videoId);
   if (mem && mem.entries.length > 0) {

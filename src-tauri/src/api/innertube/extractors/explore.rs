@@ -4,7 +4,7 @@
 //! so there is no anonymous "Trending" left. Movies still answers, but signed out every
 //! title on it asks for payment, so Explore leaves it out (#968). Podcasts, Shopping and
 //! Courses answer only in some countries and come back empty elsewhere. Music reads the music
-//! channel's page, which answers again, below the region's chart. Only the browse ids live
+//! channel's page, the one youtube.com shows, and nothing else (#1024). Only the browse ids live
 //! here: every shelf and tab token is read back out of the page that carries it,
 //! so a token rotation cannot strand a destination.
 
@@ -23,10 +23,7 @@ use crate::models::channel::PlaylistSummary;
 use crate::models::explore::{
     ExploreGame, ExploreGrid, ExplorePage, ExploreShelf, ExploreTab, ExploreTarget,
 };
-use crate::models::music::YTItem;
 use crate::models::video::VideoSummary;
-
-const TRENDING_PLAYLIST_PREFIX: &str = "OLAK5uy_";
 
 /// A destination's browse id, and its params when it has any.
 fn destination(id: &str) -> Option<(&'static str, Option<&'static str>)> {
@@ -308,30 +305,6 @@ pub fn parse_explore_grid(page: &Value) -> ExploreGrid {
     }
 }
 
-/// The Music destination: the region's ranked chart, then the Music page's
-/// shelves. Either one is enough; when both fail the chart's error is the one
-/// shown, so being rate limited still reads as such.
-fn with_chart_first(
-    page: AppResult<ExplorePage>,
-    chart: AppResult<ExplorePage>,
-) -> AppResult<ExplorePage> {
-    match (page, chart) {
-        (Ok(mut page), Ok(chart)) => {
-            page.shelves.splice(0..0, chart.shelves);
-            Ok(page)
-        }
-        (Ok(page), Err(error)) => {
-            tracing::warn!(%error, "Explore music chart failed; showing the Music page alone");
-            Ok(page)
-        }
-        (Err(error), Ok(chart)) => {
-            tracing::warn!(%error, "Explore Music page failed; showing the chart alone");
-            Ok(chart)
-        }
-        (Err(_), Err(error)) => Err(error),
-    }
-}
-
 impl InnertubeClient {
     /// A browse request in `region`, under the visitor identity every other
     /// request carries: a see-all grid's continuation is refused without it.
@@ -351,18 +324,15 @@ impl InnertubeClient {
     ) -> AppResult<ExplorePage> {
         let (browse_id, params) = destination(id)
             .ok_or_else(|| AppError::Validation(format!("Unknown Explore destination {id}")))?;
+        let page = self.get_explore_page(browse_id, params, region).await?;
         if id == "music" {
-            let (page, chart) = tokio::join!(
-                self.get_explore_page(browse_id, params, region),
-                self.music_video_chart(region)
-            );
             // The Music channel's only other tab is its posts, which Explore does not show.
-            return with_chart_first(page, chart).map(|page| ExplorePage {
+            return Ok(ExplorePage {
                 tabs: Vec::new(),
                 ..page
             });
         }
-        self.get_explore_page(browse_id, params, region).await
+        Ok(page)
     }
 
     /// A destination page or one of its tabs, by the target a response named.
@@ -406,55 +376,6 @@ impl InnertubeClient {
         Ok(parse_explore_grid(
             &self.explore_browse(body, region).await?,
         ))
-    }
-
-    /// The region's trending music videos, ranked, from the music service's
-    /// charts: the auto-generated trending playlist when the region has one,
-    /// else its first video chart.
-    async fn music_video_chart(&self, region: Option<&str>) -> AppResult<ExplorePage> {
-        let region = sanitize_region(region);
-        let charts = self.music_charts_page(None, Some(&region)).await?;
-        let playlists: Vec<_> = charts
-            .sections
-            .iter()
-            .filter(|section| section.chart_type == "Playlists")
-            .flat_map(|section| &section.items)
-            .filter_map(|item| match item {
-                YTItem::Playlist(playlist) => Some(playlist),
-                _ => None,
-            })
-            .collect();
-        let chart = playlists
-            .iter()
-            .find(|playlist| {
-                playlist
-                    .id
-                    .trim_start_matches("VL")
-                    .starts_with(TRENDING_PLAYLIST_PREFIX)
-            })
-            .or_else(|| playlists.first())
-            .ok_or_else(|| {
-                AppError::ContentNotAvailable("No music chart for this region".into())
-            })?;
-        let playlist = self
-            .get_playlist_details(chart.id.trim_start_matches("VL"), None)
-            .await?;
-        let mut videos = playlist.videos;
-        for (index, video) in videos.iter_mut().enumerate() {
-            video.badges.insert(0, format!("#{}", index + 1));
-        }
-        Ok(ExplorePage {
-            title: Some(chart.title.clone()),
-            tabs: Vec::new(),
-            shelves: vec![ExploreShelf {
-                title: chart.title.clone(),
-                videos,
-                playlists: Vec::new(),
-                shorts: Vec::new(),
-                games: Vec::new(),
-                more: None,
-            }],
-        })
     }
 }
 
@@ -625,50 +546,6 @@ mod tests {
                 .is_some_and(|url| url.starts_with("https://yt3."))
         );
         assert!(games.more.is_none());
-    }
-
-    fn page_with(title: &str) -> ExplorePage {
-        ExplorePage {
-            title: None,
-            tabs: Vec::new(),
-            shelves: vec![ExploreShelf {
-                title: title.to_string(),
-                videos: Vec::new(),
-                playlists: Vec::new(),
-                shorts: Vec::new(),
-                games: Vec::new(),
-                more: None,
-            }],
-        }
-    }
-
-    #[test]
-    fn the_music_chart_leads_and_either_source_is_enough() {
-        let both = with_chart_first(Ok(page_with("Hits")), Ok(page_with("Trending 20"))).unwrap();
-        let titles: Vec<&str> = both
-            .shelves
-            .iter()
-            .map(|shelf| shelf.title.as_str())
-            .collect();
-        assert_eq!(titles, ["Trending 20", "Hits"]);
-
-        let page_only = with_chart_first(
-            Ok(page_with("Hits")),
-            Err(AppError::RateLimited("429".into())),
-        );
-        assert_eq!(page_only.unwrap().shelves[0].title, "Hits");
-
-        let chart_only = with_chart_first(
-            Err(AppError::Internal("400".into())),
-            Ok(page_with("Trending 20")),
-        );
-        assert_eq!(chart_only.unwrap().shelves[0].title, "Trending 20");
-
-        let neither = with_chart_first(
-            Err(AppError::Internal("400".into())),
-            Err(AppError::RateLimited("429".into())),
-        );
-        assert!(matches!(neither, Err(AppError::RateLimited(_))));
     }
 
     /// A podcast show or a course as YouTube lays it out: a playlist lockup

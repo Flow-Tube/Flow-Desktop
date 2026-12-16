@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useReducedMotion } from "framer-motion";
-import { Loader2 } from "lucide-react";
+import { Loader2, Search } from "lucide-react";
 
 import type { LyricsEntry } from "../../../lib/lyrics/types";
 import type { Rgb } from "../../../lib/useDominantColor";
@@ -31,6 +31,7 @@ import { FrameLoop, LyricsClock } from "../../../lib/lyrics/display/clock";
 import { IS_LINUX_RUNTIME } from "../../../lib/platform";
 import { usePageVisible } from "../../../lib/usePageVisible";
 import { getString } from "../../../lib/i18n/index";
+import { Button } from "../../ui/Button";
 import { useMusicPlayerStore } from "../../../store/useMusicPlayerStore";
 import { LyricsRowList, type DotsHandle } from "./LyricsRowList";
 import { stepDots } from "./indicatorDots";
@@ -79,6 +80,8 @@ export interface LyricsPanelProps {
   onSeekTo: (lineTimeMs: number) => void;
   /** How far up the resync button sits, clear of any controls the host draws over the lyrics. */
   resyncBottom: number;
+  /** Offered when no source had lyrics: opens the search for another title and artist. */
+  onSearch?: () => void;
   className?: string;
 }
 
@@ -93,7 +96,7 @@ const NO_ROMANIZATIONS: Array<string | null> = [];
  */
 export function LyricsPanel(props: LyricsPanelProps) {
   const { lyrics, syncedLyrics, isLoading, providerName, accent, backdrop, baseTextSize, maxRowWidth, textAlign } = props;
-  const { showTranslation, showRomanization, autoRomanize = false, romanizationOnly = false, blurOtherLines, animation, glow, syncOffsetMs, active, isPlaying, onSeekTo, resyncBottom, className = "" } = props;
+  const { showTranslation, showRomanization, autoRomanize = false, romanizationOnly = false, blurOtherLines, animation, glow, syncOffsetMs, active, isPlaying, onSeekTo, resyncBottom, onSearch, className = "" } = props;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [family, setFamily] = useState(DEFAULT_FAMILY);
@@ -461,8 +464,14 @@ export function LyricsPanel(props: LyricsPanelProps) {
   }
   if (lines.length === 0) {
     return (
-      <div className={`grid place-items-center ${className}`}>
+      <div className={`grid place-content-center justify-items-center gap-4 ${className}`}>
         <p className="text-base text-chrome-neutral-400">{getString("music_lyrics_unavailable")}</p>
+        {onSearch && (
+          <Button variant="tonal" onClick={onSearch} className="focus-visible:ring-2 focus-visible:ring-primary">
+            <Search size={16} />
+            {getString("lyrics_search_lyrics")}
+          </Button>
+        )}
       </div>
     );
   }

@@ -135,7 +135,7 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
   const isBrowsing = useLyricsStore((s) => s.isBrowsing);
   const sourcesOpen = useLyricsStore((s) => s.sourcesOpen);
   const request = useLyricsStore((s) => s.request);
-  const { refresh, browseCandidates, openSources, closeSources, applyCandidate, applyEdited, setShowSyncControls } = useLyricsStore.getState();
+  const { refresh, browseCandidates, openSources, closeSources, applyCandidate, applyEdited, deleteOwn, setShowSyncControls } = useLyricsStore.getState();
   const [align, setAlign] = usePreference(SETTINGS.LYRICS_TEXT_ALIGN);
   const [showTranslation, setShowTranslation] = useBoolPref(SETTINGS.LYRICS_SHOW_TRANSLATION);
   const [showRomanization, setShowRomanization] = useBoolPref(SETTINGS.LYRICS_SHOW_ROMANIZATION);
@@ -324,6 +324,7 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
           initialTitle={cleanTitle(request.title)}
           initialArtist={request.artist}
           onSearch={browseCandidates}
+          onDeleteOwn={deleteOwn}
           onSelect={(candidate) => {
             applyCandidate(candidate);
             closeSources();

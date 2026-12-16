@@ -194,6 +194,7 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
       />
     ),
     hasLyrics && <Tile key="edit" icon={<Pencil className="h-5 w-5" />} label={getString("lyrics_tile_edit")} title={getString("lyrics_edit")} onClick={run(() => setEditText(currentLyricsText()))} />,
+    !hasLyrics && canLookUp && <Tile key="write" icon={<Pencil className="h-5 w-5" />} label={getString("lyrics_tile_write")} title={getString("lyrics_write")} onClick={run(() => setEditText(""))} />,
     hasLyrics && <Tile key="copy" icon={<Copy className="h-5 w-5" />} label={getString("lyrics_tile_copy")} title={getString("lyrics_copy")} onClick={run(() => void copy())} />,
     hasLyrics && <Tile key="save" icon={<Save className="h-5 w-5" />} label={getString("save")} title={getString("lyrics_save_file")} onClick={run(() => void save())} />,
     hasLyrics && <Tile key="share" icon={<Share2 className="h-5 w-5" />} label={getString("lyrics_tile_share")} title={getString("lyrics_share_card")} onClick={run(() => setShareOpen(true))} />,

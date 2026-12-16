@@ -3,7 +3,10 @@ import { useState } from "react";
 import { getString } from "../../../lib/i18n/index";
 import { LyricsDialog } from "./LyricsDialog";
 
-/** Port of Android's LyricsEditDialog: the lyrics as LRC text, applied as the song's lyrics on save. */
+/**
+ * Port of Android's LyricsEditDialog: the lyrics as LRC text, saved as the song's own lyrics. With
+ * no lyrics to start from it is Write lyrics, for a song no source has.
+ */
 export function LyricsEditDialog({
   initialText,
   onApply,
@@ -14,9 +17,10 @@ export function LyricsEditDialog({
   onClose: () => void;
 }) {
   const [text, setText] = useState(initialText);
+  const title = getString(initialText.trim() ? "lyrics_edit" : "lyrics_write");
   return (
     <LyricsDialog
-      title={getString("lyrics_edit")}
+      title={title}
       titleId="lyrics-edit-title"
       onClose={onClose}
       footer={
@@ -42,11 +46,16 @@ export function LyricsEditDialog({
         </>
       }
     >
+      <p id="lyrics-edit-hint" className="mb-2 text-xs text-chrome-neutral-400">
+        {getString("lyrics_write_hint")}
+      </p>
       <textarea
         value={text}
         onChange={(event) => setText(event.target.value)}
         spellCheck={false}
-        aria-label={getString("lyrics_edit")}
+        dir="auto"
+        aria-label={title}
+        aria-describedby="lyrics-edit-hint"
         className="h-80 w-full resize-none rounded-lg border border-chrome-neutral-800 bg-surface-container-low p-3 font-mono text-xs leading-relaxed text-chrome-neutral-200 outline-none focus:border-chrome-neutral-600"
       />
     </LyricsDialog>

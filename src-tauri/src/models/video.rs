@@ -140,6 +140,25 @@ pub struct DescriptionExtras {
     pub disclosure: Option<Disclosure>,
     /// The site's own AI summary of the video, which only some videos have.
     pub summary: Option<AiSummary>,
+    /// The videos and links the creator points to from the video, listed under the description.
+    #[serde(default)]
+    pub mentions: Vec<DescriptionMention>,
+}
+
+/// A video or link the creator mentions: one of the video's info cards, listed without its timing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DescriptionMention {
+    pub title: String,
+    /// "by The Engineering Mindset", or a link's "Sign up".
+    pub subtitle: Option<String>,
+    /// "672K views · 4 years ago".
+    pub detail: Option<String>,
+    /// "10:44".
+    pub length_text: Option<String>,
+    /// The picture of a link; a video's thumbnail comes from its id.
+    pub image_url: Option<String>,
+    pub target: crate::models::rich_text::RichTarget,
 }
 
 /// The summary of a video the site writes with its AI, with the words it shows around it.

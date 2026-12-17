@@ -142,6 +142,21 @@ export interface DescriptionExtras {
   disclosure?: { title?: string | null; header?: string | null; body?: RichText | null } | null;
   /** YouTube's own AI summary of the video, which only some videos have. */
   summary?: AiSummary | null;
+  /** The videos and links the creator mentions: the video's info cards, without their timing. */
+  mentions?: DescriptionMention[];
+}
+
+export interface DescriptionMention {
+  title: string;
+  /** "by The Engineering Mindset", or a link's "Sign up". */
+  subtitle?: string | null;
+  /** "672K views · 4 years ago". */
+  detail?: string | null;
+  /** "10:44". */
+  lengthText?: string | null;
+  /** The picture of a link; a video's thumbnail comes from its id. */
+  imageUrl?: string | null;
+  target: RichTarget;
 }
 
 /** The summary of a video YouTube writes with its AI, with the words it shows around it. */

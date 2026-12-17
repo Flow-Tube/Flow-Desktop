@@ -1263,6 +1263,8 @@
   "settings_loop_every_video": "Loop every video",
   "settings_start_paused": "Start videos paused",
   "settings_start_paused_desc": "Open a video without playing it until you press play",
+  "settings_play_several_windows": "Play in more than one window",
+  "settings_play_several_windows_desc": "Videos in other Flow windows keep playing when you start one here",
   "settings_loop_every_video_desc": "Start every video again when it ends. Loop in the player repeats only until you turn it off or close the player",
   "settings_stable_volume": "Stable Volume",
   "settings_stable_volume_desc": "Evens out loud and quiet parts within a video, using YouTube's stable-volume audio where a video has it. Applies to videos you open next.",

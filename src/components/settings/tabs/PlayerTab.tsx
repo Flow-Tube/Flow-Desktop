@@ -46,6 +46,7 @@ export function PlayerTab() {
   const [loop, setLoop] = useBoolPref(SETTINGS.VIDEO_LOOP_ENABLED, false);
   const [stableVolume, setStableVolume] = useBoolPref(SETTINGS.STABLE_VOLUME_ENABLED, false);
   const [videoLoudness, setVideoLoudness] = useBoolPref(SETTINGS.VIDEO_LOUDNESS_NORMALIZATION, false);
+  const [severalWindows, setSeveralWindows] = useBoolPref(SETTINGS.PLAY_IN_SEVERAL_WINDOWS, false);
 
   const [rememberSpeed, setRememberSpeed] = useBoolPref(SETTINGS.REMEMBER_PLAYBACK_SPEED, false);
   const [speedPerChannel, setSpeedPerChannel] = useBoolPref(SETTINGS.SPEED_PER_CHANNEL);
@@ -133,6 +134,9 @@ export function PlayerTab() {
           <ToggleSwitch checked={videoLoudness} onChange={setVideoLoudness} />
         </SettingItem>
         <VolumeBoostSetting />
+        <SettingItem title={getString('settings_play_several_windows')} description={getString('settings_play_several_windows_desc')}>
+          <ToggleSwitch checked={severalWindows} onChange={setSeveralWindows} />
+        </SettingItem>
       </SettingsGroup>
 
       <SettingsGroup title={getString('settings_group_speed')}>

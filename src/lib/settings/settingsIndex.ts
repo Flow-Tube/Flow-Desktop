@@ -98,6 +98,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_stable_volume", summary: "settings_stable_volume_desc" },
     { title: "settings_video_loudness", summary: "settings_video_loudness_desc" },
     { title: "settings_volume_boost", summary: "settings_volume_boost_desc" },
+    { title: "settings_play_several_windows", summary: "settings_play_several_windows_desc", keywords: ["at once", "together", "simultaneous", "concurrent", "pause"] },
     { title: "settings_remember_speed", summary: "settings_remember_speed_desc" },
     { title: "settings_speed_per_channel", summary: "settings_speed_per_channel_desc" },
     { title: "settings_music_normal_speed", summary: "settings_music_normal_speed_desc" },

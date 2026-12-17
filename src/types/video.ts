@@ -129,6 +129,36 @@ export interface RichText {
   highlights?: RichHighlight[];
 }
 
+/** The cards a creator places over the last seconds of a video. */
+export interface EndScreen {
+  elements: EndScreenElement[];
+}
+
+export type EndScreenStyle = "video" | "playlist" | "channel" | "website";
+
+/** One end screen card, placed on the picture by fractions of its width and height. */
+export interface EndScreenElement {
+  style: EndScreenStyle;
+  left: number;
+  top: number;
+  width: number;
+  /** The card's own width over its height. */
+  aspectRatio: number;
+  startMs: number;
+  endMs: number;
+  title: string;
+  /** "1,589,846 views", "by 3Blue1Brown", a channel's blurb or a site's name. */
+  metadata?: string | null;
+  imageUrl?: string | null;
+  /** A video's "33:33". */
+  lengthText?: string | null;
+  /** A playlist's "16 videos". */
+  playlistLength?: string | null;
+  /** The channel card that asks the viewer to subscribe. */
+  isSubscribe: boolean;
+  target: RichTarget;
+}
+
 export interface DescriptionExtras {
   /** Headline numbers: "19M" "Likes". */
   factoids: { value: string; label: string }[];

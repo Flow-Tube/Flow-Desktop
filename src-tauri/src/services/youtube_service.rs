@@ -5,6 +5,7 @@ use crate::api::innertube::extractors::resolve::ResolvedEndpoint;
 use crate::errors::AppResult;
 use crate::models::channel::{ChannelAbout, ChannelDetails, ChannelPage, ChannelTabResponse};
 use crate::models::comment::{Comment, CommentsResponse};
+use crate::models::end_screen::EndScreen;
 use crate::models::explore::{ExploreGrid, ExplorePage, ExploreTarget};
 use crate::models::live_chat::LiveChatResponse;
 use crate::models::playlist::PlaylistDetailsResponse;
@@ -47,6 +48,10 @@ impl YoutubeService {
 
     pub async fn get_video_metadata(&self, video_id: &str) -> AppResult<VideoMetadata> {
         self.extractor.get_video_metadata(video_id).await
+    }
+
+    pub async fn get_video_end_screen(&self, video_id: &str) -> AppResult<Option<EndScreen>> {
+        self.extractor.get_video_end_screen(video_id).await
     }
 
     pub async fn get_paid_promotion(

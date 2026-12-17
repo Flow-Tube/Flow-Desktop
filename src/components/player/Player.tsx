@@ -13,6 +13,7 @@ import { useSettingsStore, type SponsorBlockCategory } from "../../store/useSett
 import type {
   AudioTrack,
   CaptionTrack,
+  EndScreen,
   HeatmapMarker,
   StoryboardLevel,
   StreamVariant,
@@ -68,6 +69,7 @@ import { useKeyHoldSpeed } from "../../lib/useKeyHoldSpeed";
 import { isPopOutWindow } from "../../lib/api/pip";
 import { PlayerGestureOverlay } from "./gesture/overlay";
 import { StartPausedCover } from "./StartPausedCover";
+import { EndScreenOverlay } from "./EndScreenOverlay";
 import { PlayerSubtitles } from "./PlayerSubtitles";
 import { webkitGtkBufferSettings } from "../../lib/dashSetup";
 import { dashErrorDetails } from "../../lib/dashErrorDetails";
@@ -178,6 +180,8 @@ type PlayerProps = {
   overlay?: React.ReactNode;
   /** A small label on the picture, left out of the mini player. */
   badge?: React.ReactNode;
+  /** The creator's end screen, drawn over the picture in its last seconds; null to show none. */
+  endScreen?: EndScreen | null;
   onRetrySource?: (reason: string) => void;
   sourceMode?: string;
   className?: string;
@@ -367,6 +371,7 @@ export const Player: React.FC<PlayerProps> = ({
   category,
   overlay,
   badge,
+  endScreen = null,
   onRetrySource,
   sourceMode,
   className,
@@ -3032,6 +3037,10 @@ export const Player: React.FC<PlayerProps> = ({
       )}
 
       {startsPaused && <StartPausedCover poster={poster} compact={isPipMode} onPlay={togglePlay} />}
+
+      {endScreen && !isPipMode && !showsSpherical && !startsPaused && !zoom.zoomed && !isLoading && !error && !errorInfo && (
+        <EndScreenOverlay endScreen={endScreen} videoRef={videoRef} frameRef={contentRef} fit={videoFit} />
+      )}
 
       <PlayerGestureOverlay
         videoRef={videoRef}

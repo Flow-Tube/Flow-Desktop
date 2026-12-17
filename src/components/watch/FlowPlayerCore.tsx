@@ -34,6 +34,7 @@ import { nextAutoAdvanceVideo } from "../../lib/autoAdvance";
 import { useCaptionsWithLocal } from "../../lib/localSubtitles";
 import { useSkipUnplayable } from "../../lib/useSkipUnplayable";
 import { usePaidPromotion } from "../../lib/usePaidPromotion";
+import { useEndScreen } from "../../lib/useEndScreen";
 import { useAutoplayCountdown } from "../../lib/useAutoplayCountdown";
 import { usePlayerPoster } from "../../lib/usePlayerPoster";
 import { UpNextCard } from "../player/UpNextCard";
@@ -111,6 +112,7 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
   }, [currentVideo?.id]);
 
   const resolvedChannelId = videoDetails?.channelId || currentVideo?.channelId || "";
+  const endScreen = useEndScreen(videoId, resolvedChannelId, stream.isLive);
   const playbackSettled = usePlaybackSettled(currentVideo?.id);
   const isLocalFile = isLocalMediaId(currentVideo?.id);
   const category = useVideoCategory(currentVideo?.id, videoDetails?.category, playbackSettled && !isLocalFile);
@@ -385,6 +387,7 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
       onTimeUpdate={handleTimeUpdate}
       onEnded={handleEnded}
       onRetry={stream.onHardRetry}
+      endScreen={endScreen}
       badge={
         paidPromotion && (
           <span className="pointer-events-none absolute left-3 top-3 z-30 rounded-full bg-chrome-black/70 px-3 py-1.5 text-xs font-medium text-chrome-white">

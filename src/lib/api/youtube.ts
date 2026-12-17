@@ -1,4 +1,5 @@
 import type {
+  EndScreen,
   SearchSuggestion,
   SearchVideosRequest,
   SearchVideosResponse,
@@ -147,6 +148,11 @@ export async function getVideoMetadata(videoId: string): Promise<VideoMetadata> 
 export interface PaidPromotionLabel {
   text: string | null;
   durationMs: number;
+}
+
+export async function getVideoEndScreen(videoId: string): Promise<EndScreen | null> {
+  if (!(await isTauriEnv())) return null;
+  return invokeBackend<EndScreen | null>("get_video_end_screen", { videoId });
 }
 
 export async function getPaidPromotion(videoId: string): Promise<PaidPromotionLabel | null> {

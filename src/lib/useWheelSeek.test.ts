@@ -45,4 +45,51 @@ describe("useWheelSeek", () => {
     expect(seekTo).toHaveBeenLastCalledWith(30);
     act(() => root.unmount());
   });
+
+  it("ignores wheel events right after the page scrolls so passing the bar doesn't skip", () => {
+    const seekTo = vi.fn();
+    const scroller = document.createElement("main");
+    const bar = document.createElement("div");
+    document.body.append(scroller, bar);
+    function Probe() {
+      const ref = useWheelSeek({ enabled: true, step: 10, duration: 300, seekTo });
+      useEffect(() => ref(bar), [ref]);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Probe)));
+
+    scroller.dispatchEvent(new Event("scroll"));
+    const midScroll = new WheelEvent("wheel", { deltaY: 100, cancelable: true, bubbles: true });
+    bar.dispatchEvent(midScroll);
+    expect(midScroll.defaultPrevented).toBe(false);
+    expect(seekTo).not.toHaveBeenCalled();
+
+    act(() => root.unmount());
+    scroller.remove();
+    bar.remove();
+  });
+
+  it("stops propagation when seeking so the page doesn't scroll underneath", () => {
+    const seekTo = vi.fn();
+    const parentWheel = vi.fn();
+    const parent = document.createElement("div");
+    const bar = document.createElement("div");
+    parent.append(bar);
+    parent.addEventListener("wheel", parentWheel);
+    function Probe() {
+      const ref = useWheelSeek({ enabled: true, step: 10, duration: 300, seekTo });
+      useEffect(() => ref(bar), [ref]);
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Probe)));
+
+    const ev = new WheelEvent("wheel", { deltaY: -100, cancelable: true, bubbles: true });
+    bar.dispatchEvent(ev);
+    expect(seekTo).toHaveBeenLastCalledWith(110);
+    expect(parentWheel).not.toHaveBeenCalled();
+
+    act(() => root.unmount());
+  });
 });

@@ -158,6 +158,9 @@ windows = { version = "0.62", features = [
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",
   "Win32_System_Diagnostics_ToolHelp",
+  # Crash report frames as module and offset (crash_frames.rs).
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_LibraryLoader",
   # The portable build's folder lock and startup message (portable.rs).
   "Win32_Security",
   "Win32_System_Threading",

@@ -196,6 +196,8 @@ oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_
 rust-ini = "=0.21.3"
 # The version wry uses, for the web-process-terminated signal (src/web_process.rs).
 webkit2gtk = { version = "=2.0.2", features = ["v2_20"] }
+# The version wry uses, for the web view's margin (src/linux_page_height.rs).
+gtk = "=0.18.2"
 # Probes for the AppIndicator library before building the tray (src/services/music_tray.rs).
 libloading = "0.9"
 # setrlimit, to lift the open-file limit the web process inherits (src/linux_open_files.rs).

@@ -1827,6 +1827,7 @@ dependencies = [
  "flate2",
  "futures-util",
  "gethostname",
+ "gtk",
  "hex",
  "hkdf 0.13.0",
  "hmac 0.13.0",

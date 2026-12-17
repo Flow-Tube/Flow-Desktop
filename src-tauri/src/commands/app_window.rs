@@ -128,7 +128,10 @@ pub fn open_app_window_with<R: Runtime>(
     })?;
 
     #[cfg(target_os = "linux")]
-    crate::web_process::watch(&window);
+    {
+        crate::web_process::watch(&window);
+        crate::linux_page_height::watch(&window);
+    }
     #[cfg(target_os = "macos")]
     crate::macos_window::allow_full_frame_rate(&window);
     crate::services::app_icon::apply_to_window(&window);

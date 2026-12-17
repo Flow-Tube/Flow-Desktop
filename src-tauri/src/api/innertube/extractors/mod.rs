@@ -1,6 +1,7 @@
 pub mod audio_preference;
 pub mod channel;
 pub mod comments;
+pub mod end_screen;
 pub mod explore;
 pub mod live_chat;
 pub mod mix;

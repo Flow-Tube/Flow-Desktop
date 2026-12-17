@@ -141,7 +141,9 @@ fn run_range(run: &Value) -> Option<(usize, usize)> {
     ))
 }
 
-fn target(command: &Value, own_video_id: Option<&str>) -> Option<RichTarget> {
+/// Where a tap command leads: a moment of `own_video_id`, another video, a playlist, a channel, a
+/// hashtag or an outside link, with the site's redirect taken off.
+pub fn target(command: &Value, own_video_id: Option<&str>) -> Option<RichTarget> {
     if let Some(watch) = command.get("watchEndpoint") {
         let video_id = watch["videoId"].as_str()?;
         let start_seconds = watch["startTimeSeconds"].as_u64();

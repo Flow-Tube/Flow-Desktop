@@ -34,6 +34,7 @@ import { lyricsBackgroundOptions, useLyricsBackground, type LyricsBackground } f
 import { CAN_CHOOSE_GLOW, lyricsAnimationOptions, lyricsGlowOptions, useLyricsAnimation, useLyricsGlow } from "../../../lib/lyrics/useLyricsLook";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { LyricsSourcesDialog } from "./LyricsSourcesDialog";
+import { LyricsSyncDialog } from "./LyricsSyncDialog";
 import { cleanTitle } from "../../../lib/lyrics/matching";
 import { LyricsEditDialog } from "./LyricsEditDialog";
 import { LyricsShareDialog } from "./LyricsShareDialog";
@@ -127,6 +128,7 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
   const [open, setOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [editText, setEditText] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<string[] | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const providerName = useLyricsStore((s) => s.providerName);
   const hasLyrics = useLyricsStore((s) => s.entries.length > 0 || !!s.plain?.trim());
@@ -135,7 +137,7 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
   const isBrowsing = useLyricsStore((s) => s.isBrowsing);
   const sourcesOpen = useLyricsStore((s) => s.sourcesOpen);
   const request = useLyricsStore((s) => s.request);
-  const { refresh, browseCandidates, openSources, closeSources, applyCandidate, applyEdited, deleteOwn, setShowSyncControls } = useLyricsStore.getState();
+  const { refresh, browseCandidates, openSources, closeSources, applyCandidate, applyEdited, deleteOwn, resetSyncOffset, setShowSyncControls } = useLyricsStore.getState();
   const [align, setAlign] = usePreference(SETTINGS.LYRICS_TEXT_ALIGN);
   const [showTranslation, setShowTranslation] = useBoolPref(SETTINGS.LYRICS_SHOW_TRANSLATION);
   const [showRomanization, setShowRomanization] = useBoolPref(SETTINGS.LYRICS_SHOW_ROMANIZATION);
@@ -150,7 +152,7 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
   const { copy, save } = useLyricsActions(track);
 
   // The lyrics hold still under these dialogs, as Android's do under a sheet.
-  const dialogOpen = sourcesOpen || shareOpen || editText !== null;
+  const dialogOpen = sourcesOpen || shareOpen || editText !== null || syncing !== null;
   useEffect(() => {
     if (!dialogOpen) return;
     useLyricsStore.getState().setCovered(true);
@@ -333,7 +335,25 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
           onClose={closeSources}
         />
       )}
-      {editText !== null && <LyricsEditDialog initialText={editText} onApply={applyEdited} onClose={() => setEditText(null)} />}
+      {editText !== null && (
+        <LyricsEditDialog
+          initialText={editText}
+          onApply={applyEdited}
+          onSync={canLookUp ? setSyncing : null}
+          onClose={() => setEditText(null)}
+        />
+      )}
+      {syncing !== null && (
+        <LyricsSyncDialog
+          lines={syncing}
+          onSave={(lrc) => {
+            // The taps were made against the song itself, so no nudge belongs on top of them.
+            applyEdited(lrc);
+            resetSyncOffset();
+          }}
+          onClose={() => setSyncing(null)}
+        />
+      )}
       {shareOpen && <LyricsShareDialog track={track} initialAlign={isAlign(align) ? align : "center"} onClose={() => setShareOpen(false)} />}
     </div>
   );

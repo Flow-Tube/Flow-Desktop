@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { getString } from "../../../lib/i18n/index";
+import { syncLines } from "../../../lib/lyrics/tapSync";
 import { LyricsDialog } from "./LyricsDialog";
 
 /**
@@ -10,10 +11,13 @@ import { LyricsDialog } from "./LyricsDialog";
 export function LyricsEditDialog({
   initialText,
   onApply,
+  onSync,
   onClose,
 }: {
   initialText: string;
   onApply: (text: string) => void;
+  /** Times the lines by hand while the song plays; null where there is no song to play. */
+  onSync: ((lines: string[]) => void) | null;
   onClose: () => void;
 }) {
   const [text, setText] = useState(initialText);
@@ -25,6 +29,19 @@ export function LyricsEditDialog({
       onClose={onClose}
       footer={
         <>
+          {onSync && (
+            <button
+              type="button"
+              disabled={syncLines(text).length === 0}
+              onClick={() => {
+                onSync(syncLines(text));
+                onClose();
+              }}
+              className="me-auto rounded-full bg-surface-container-high px-4 py-2 text-sm font-medium text-chrome-neutral-200 transition-colors hover:bg-surface-container-highest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-40"
+            >
+              {getString("lyrics_sync")}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

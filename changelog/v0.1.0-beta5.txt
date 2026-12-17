@@ -108,7 +108,7 @@ MUSIC
 - Songs start sooner, most of all on Linux, where AAC songs now play too (#806).
 - The music sleep timer can stop after a number of songs, from 1 to 100, fading out the last one and quitting Flow if you ask it to (#984).
 - Imported equalizer presets with shelf filters draw and set the automatic preamp the way they sound, so they no longer turn the music down more than they need to (#985).
-- Search for a song's lyrics by title and artist in Choose lyrics source, or from Search lyrics when no source has them. Lyrics you write or edit are saved with your profile and shown ahead of every source, even after clearing the lyrics cache (#1010).
+- Search lyrics by title and artist when a song's own names find nothing, or write your own and time them line by line with Sync. Your lyrics stay with your profile, even after clearing the lyrics cache (#1010).
 - Fixed the full music player sliding under the title bar on Windows and Linux (#693).
 - A paused song or video no longer starts again by itself when you come back to Flow or wake your computer (#890, #944).
 

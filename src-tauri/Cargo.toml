@@ -217,6 +217,10 @@ strip = "symbols"
 # profile at a fraction of the link time. Tagged releases still use [profile.release].
 [profile.nightly]
 inherits = "release"
+# Keeps function names, so a Linux or macOS crash report names each frame (#1025). The symbol
+# table stays in the binary; debug info is still left out. Windows keeps its names in a PDB
+# beside the exe instead, which CI saves.
+strip = "debuginfo"
 lto = "thin"
 codegen-units = 16
 

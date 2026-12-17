@@ -4,6 +4,7 @@ import { CURRENT_WINDOW_LABEL, IS_MAIN_WINDOW } from "./appWindow";
 import { onSyncRefresh } from "./api/sync";
 import { focusMainWindow } from "./api/pip";
 import { pauseAllMediaSessionClients, setMediaSessionClaimListener } from "./mediaSessionArbiter";
+import { claimPausesThisWindow } from "./playbackClaims";
 import { refreshForSettingKeys, refreshSyncedCollections } from "./storeRefresh";
 import {
   DATA_CHANGED_EVENT,
@@ -47,7 +48,7 @@ export function useCrossWindowSync(): void {
       }),
       onSyncRefresh((collections) => void refreshSyncedCollections(collections)),
       listen<{ source: string }>(PLAYBACK_CLAIMED_EVENT, ({ payload }) => {
-        if (payload.source !== CURRENT_WINDOW_LABEL) pauseAllMediaSessionClients();
+        if (claimPausesThisWindow(payload.source)) pauseAllMediaSessionClients();
       }),
     ];
     if (IS_MAIN_WINDOW) {

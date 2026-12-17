@@ -8,7 +8,7 @@ import { useMediaTime } from "../../lib/useMediaTime";
 import { useProxiedImageUrl } from "../../lib/useProxiedImageUrl";
 import { useRichTargetHandler } from "../../lib/useRichTargetHandler";
 import { hideEndScreensForChannel } from "../../lib/useEndScreen";
-import { endScreenElementBox, pictureBox, visibleEndScreenElements, type Box } from "../../lib/player/endScreen";
+import { endScreenElementBox, endScreenElementsJumpedOver, pictureBox, visibleEndScreenElements, type Box } from "../../lib/player/endScreen";
 import { usePlayerStore, type VideoFit } from "../../store/usePlayerStore";
 import { useUiStore } from "../../store/useUiStore";
 import type { EndScreen, EndScreenElement } from "../../types/video";
@@ -193,8 +193,17 @@ export function EndScreenOverlay({ endScreen, videoRef, frameRef, fit }: EndScre
   const openTarget = useRichTargetHandler();
   const videoId = usePlayerStore((s) => s.currentVideo?.id ?? "");
   const [hiddenVideoId, setHiddenVideoId] = useState<string | null>(null);
+  const timeMs = time * 1000;
+  const previousMsRef = useRef(timeMs);
+  const [jumpedOver, setJumpedOver] = useState<ReadonlySet<EndScreenElement>>(() => new Set());
 
-  const elements = visibleEndScreenElements(endScreen.elements, time * 1000);
+  useEffect(() => {
+    const next = endScreenElementsJumpedOver(endScreen.elements, previousMsRef.current, timeMs, jumpedOver);
+    previousMsRef.current = timeMs;
+    if (next !== jumpedOver) setJumpedOver(next);
+  }, [endScreen, timeMs, jumpedOver]);
+
+  const elements = visibleEndScreenElements(endScreen.elements, timeMs, jumpedOver);
   const picture = pictureBox(frame.width, frame.height, video.width, video.height, fit);
   if (elements.length === 0 || !picture || hiddenVideoId === videoId) return null;
 

@@ -9,9 +9,45 @@ export interface Box {
   height: number;
 }
 
-/** The cards on screen at `timeMs`: each has its own window, usually the last 20 s. */
-export function visibleEndScreenElements(elements: readonly EndScreenElement[], timeMs: number): EndScreenElement[] {
-  return elements.filter((element) => timeMs >= element.startMs && timeMs < element.endMs);
+/** Longer than any gap between two time updates of a playing video. */
+const JUMP_MS = 1500;
+
+/**
+ * The cards on screen at `timeMs`: each has its own window, usually the last 20 s. A card whose
+ * window was jumped over, as SponsorBlock does when it skips an outro, stays where the jump landed.
+ */
+export function visibleEndScreenElements(
+  elements: readonly EndScreenElement[],
+  timeMs: number,
+  jumpedOver: ReadonlySet<EndScreenElement> = new Set(),
+): EndScreenElement[] {
+  return elements.filter((element) => timeMs >= element.startMs && (timeMs < element.endMs || jumpedOver.has(element)));
+}
+
+/**
+ * The cards whose window a jump from `previousMs` to `timeMs` skipped past, added to those already
+ * jumped over. Going back before a card's start lets it play out as usual again. The same set comes
+ * back when nothing changed.
+ */
+export function endScreenElementsJumpedOver(
+  elements: readonly EndScreenElement[],
+  previousMs: number,
+  timeMs: number,
+  jumpedOver: ReadonlySet<EndScreenElement>,
+): ReadonlySet<EndScreenElement> {
+  const jumped = timeMs - previousMs > JUMP_MS;
+  let next = jumpedOver;
+  for (const element of elements) {
+    const skipped = jumped && previousMs < element.endMs && timeMs >= element.endMs;
+    const back = timeMs < element.startMs;
+    if (skipped && !next.has(element)) next = new Set(next).add(element);
+    else if (back && next.has(element)) {
+      const without = new Set(next);
+      without.delete(element);
+      next = without;
+    }
+  }
+  return next;
 }
 
 /** Where the picture is drawn in a frame of this size under a Resize choice, in the frame's pixels. */

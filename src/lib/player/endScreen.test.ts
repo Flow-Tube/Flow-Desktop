@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { endScreenElementBox, parseHiddenChannels, pictureBox, visibleEndScreenElements } from "./endScreen";
+import { endScreenElementBox, endScreenElementsJumpedOver, parseHiddenChannels, pictureBox, visibleEndScreenElements } from "./endScreen";
 import type { EndScreenElement } from "../../types/video";
 
 const card = (overrides: Partial<EndScreenElement> = {}): EndScreenElement => ({
@@ -25,6 +25,31 @@ describe("visibleEndScreenElements", () => {
     expect(visibleEndScreenElements([early, late], 10_000)).toEqual([early, late]);
     expect(visibleEndScreenElements([early, late], 20_000)).toEqual([late]);
     expect(visibleEndScreenElements([early, late], 30_000)).toEqual([]);
+  });
+
+  it("keeps a card that was jumped over where the jump landed", () => {
+    const late = card({ startMs: 10_000, endMs: 30_000 });
+    expect(visibleEndScreenElements([late], 31_000, new Set([late]))).toEqual([late]);
+  });
+});
+
+describe("endScreenElementsJumpedOver", () => {
+  const late = card({ startMs: 10_000, endMs: 30_000 });
+  const none: ReadonlySet<EndScreenElement> = new Set();
+
+  it("marks a card when a skip lands past its end, as SponsorBlock's outro skip does", () => {
+    expect([...endScreenElementsJumpedOver([late], 8_000, 31_000, none)]).toEqual([late]);
+    expect([...endScreenElementsJumpedOver([late], 12_000, 30_500, none)]).toEqual([late]);
+  });
+
+  it("leaves a card that plays out to its end", () => {
+    expect(endScreenElementsJumpedOver([late], 29_800, 30_050, none)).toBe(none);
+  });
+
+  it("lets a card play as usual again after going back before its start", () => {
+    const jumped = new Set([late]);
+    expect(endScreenElementsJumpedOver([late], 31_000, 31_250, jumped)).toBe(jumped);
+    expect([...endScreenElementsJumpedOver([late], 31_000, 5_000, jumped)]).toEqual([]);
   });
 });
 

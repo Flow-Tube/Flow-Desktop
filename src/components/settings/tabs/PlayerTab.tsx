@@ -5,6 +5,7 @@ import { Select } from '../../ui/Select';
 import { TextInput } from '../../ui/TextInput';
 import { Slider } from '../../ui/Slider';
 import { AmbientModeIcon } from '../../ui/AmbientModeIcon';
+import { Button } from '../../ui/Button';
 import { useWheelValue } from '../../../lib/useWheelValue';
 import { useBoolPref, usePreference, useNumberPref } from '../../../lib/usePreference';
 import { getPlural, getString } from '../../../lib/i18n/index';
@@ -19,6 +20,7 @@ import { NO_PREFERRED_LANGUAGE } from '../../../lib/settings/playerRuntime';
 import { APP_LOCALE } from '../../../lib/i18n/index';
 import { useCanPinWindows } from '../../../lib/graphicsReport';
 import { IS_LINUX_RUNTIME } from '../../../lib/platform';
+import { clearHiddenEndScreenChannels, useHiddenEndScreenChannels } from '../../../lib/useEndScreen';
 
 const AUTOPLAY_DELAY_OPTIONS = [0, 3, 5, 10, 15, 20, 30];
 
@@ -76,6 +78,8 @@ export function PlayerTab() {
   const [miniContinueWatching, setMiniContinueWatching] = useBoolPref(SETTINGS.MINI_PLAYER_CONTINUE_WATCHING_ENABLED);
   const [miniPlayerSize, setMiniPlayerSize] = usePreference(SETTINGS.MINI_PLAYER_SIZE);
   const [paidPromotion, setPaidPromotion] = useBoolPref(SETTINGS.PAID_PROMOTION_LABEL);
+  const [endScreens, setEndScreens] = useBoolPref(SETTINGS.SHOW_END_SCREENS);
+  const hiddenEndScreenChannels = useHiddenEndScreenChannels().length;
   const [descriptionTint, setDescriptionTint] = useBoolPref(SETTINGS.DESCRIPTION_TINT_ENABLED);
   const [aiSummaries, setAiSummaries] = useBoolPref(SETTINGS.AI_SUMMARIES_ENABLED);
   const [idleProgress, setIdleProgress] = useBoolPref(SETTINGS.IDLE_PROGRESS_STRIP_ENABLED);
@@ -313,6 +317,20 @@ export function PlayerTab() {
         <SettingItem title={getString('settings_paid_promotion')} description={getString('settings_paid_promotion_desc')}>
           <ToggleSwitch checked={paidPromotion} onChange={setPaidPromotion} />
         </SettingItem>
+        <SettingItem title={getString('settings_end_screens')} description={getString('settings_end_screens_desc')}>
+          <ToggleSwitch checked={endScreens} onChange={setEndScreens} />
+        </SettingItem>
+        {hiddenEndScreenChannels > 0 && (
+          <SettingItem
+            title={getString('settings_end_screens_hidden')}
+            description={getPlural('settings_end_screens_hidden_count', hiddenEndScreenChannels)}
+            disabled={!endScreens}
+          >
+            <Button variant="secondary" size="sm" onClick={() => void clearHiddenEndScreenChannels()} disabled={!endScreens}>
+              {getString('clear')}
+            </Button>
+          </SettingItem>
+        )}
         <SettingItem title={getString('settings_description_tint')} description={getString('settings_description_tint_desc')}>
           <ToggleSwitch checked={descriptionTint} onChange={setDescriptionTint} />
         </SettingItem>

@@ -134,6 +134,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_ambient_glow", summary: "settings_ambient_glow_desc" },
     { title: "settings_adaptive_player", summary: "settings_adaptive_player_desc" },
     { title: "settings_paid_promotion", summary: "settings_paid_promotion_desc" },
+    { title: "settings_end_screens", summary: "settings_end_screens_desc", keywords: ["end screen", "endscreen", "cards", "outro"] },
+    { title: "settings_end_screens_hidden", summary: "settings_end_screens_desc", keywords: ["end screen", "channel", "hidden"] },
     { title: "settings_description_tint", summary: "settings_description_tint_desc", keywords: ["color", "colour", "thumbnail"] },
     { title: "settings_ai_summaries", summary: "settings_ai_summaries_desc", keywords: ["ai", "gemini", "summary", "description"] },
     { title: "settings_idle_progress", summary: "settings_idle_progress_desc" },

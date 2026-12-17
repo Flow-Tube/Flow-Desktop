@@ -153,6 +153,19 @@
 }
 
 /*
+  Tabs beside the player, outside theater mode, fits the window (#867). The player may be as tall
+  as the page pane less the page's 1.5rem top padding, the 1.25rem gap, the block under the player
+  (measured into --watch-meta-h; one title line and the channel row until then) and the pane's end
+  padding, and the page is as wide as that player allows. There is no 1800px floor here: on a wide,
+  short window it made the player taller than the window. Below a 360px player the page scrolls.
+  The player slot reads --watch-player-max-h for videos taller than 16:9.
+*/
+@utility watch-fit {
+  --watch-player-max-h: max(22.5rem, calc(100vh - var(--app-titlebar-height, 0px) - 7.75rem - var(--watch-meta-h, 5.25rem) - var(--app-bottom-inset, 0px)));
+  max-width: calc(var(--watch-player-max-h) * 16 / 9 + 400px + 4.5rem);
+}
+
+/*
   The end of a scrolling area clears the bars docked at the bottom of the window (#794). Scroll
   padding keeps a row focused by keyboard clear of them as well. See src/lib/bottomChrome.ts.
 */

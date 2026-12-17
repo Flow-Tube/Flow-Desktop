@@ -5,12 +5,14 @@
 use serde_json::Value;
 
 use super::info_renderers;
-use crate::api::innertube::json::rich_text::{rich_text, unwrap_redirect};
+use crate::api::innertube::json::rich_text::{rich_text, target, unwrap_redirect};
 use crate::api::innertube::json::text::text_of;
 use crate::api::innertube::json::thumbnail::largest_url;
+use crate::models::rich_text::RichTarget;
 use crate::models::rich_text::RichText;
 use crate::models::video::{
-    AiSummary, CreatorLink, DescriptionChannel, DescriptionExtras, Disclosure, Factoid, MusicCard,
+    AiSummary, CreatorLink, DescriptionChannel, DescriptionExtras, DescriptionMention, Disclosure,
+    Factoid, MusicCard,
 };
 
 /// The description as the watch page formats it: its links, the site icons
@@ -73,7 +75,60 @@ pub fn description_extras(next: &Value, video_id: &str) -> DescriptionExtras {
         summary: items
             .iter()
             .find_map(|item| ai_summary(&item["expandableMetadataRenderer"])),
+        mentions: items
+            .iter()
+            .filter_map(|item| {
+                item["videoDescriptionInfocardsSectionRenderer"]["infocards"].as_array()
+            })
+            .flatten()
+            .filter_map(|card| mention(&card["compactInfocardRenderer"]["content"], video_id))
+            .collect(),
     }
+}
+
+/// Creators type a card's address by hand, so "Lttstore.com" comes without a scheme
+/// and would not open in a browser.
+fn with_scheme(url: String) -> String {
+    if url.contains("://") {
+        url
+    } else {
+        format!("https://{url}")
+    }
+}
+
+/// One of the video's info cards as the panel lists it. A video card is a
+/// `structuredDescriptionVideoLockupRenderer` and a link a `mediaLockupRenderer`;
+/// the fields are read by name so a kind not seen yet still works if it has them.
+/// Only the title, texts, picture and target are kept: every endpoint also
+/// carries tracking data and a playback URL that names the viewer's address.
+fn mention(content: &Value, video_id: &str) -> Option<DescriptionMention> {
+    let card = content.as_object()?.values().next()?;
+    let command = card
+        .get("navigationEndpoint")
+        .or_else(|| card.get("endpoint"))?;
+    let target = match target(command, Some(video_id))? {
+        RichTarget::Url { url } => RichTarget::Url {
+            url: with_scheme(url),
+        },
+        other => other,
+    };
+    let title = text_of(&card["title"]).filter(|title| !title.is_empty())?;
+    let image_url = if matches!(target, RichTarget::Video { .. }) {
+        None
+    } else {
+        largest_url(&card["thumbnailDetails"]["thumbnails"])
+            .or_else(|| largest_url(&card["thumbnail"]["thumbnails"]))
+    };
+    Some(DescriptionMention {
+        subtitle: text_of(&card["shortBylineText"])
+            .or_else(|| text_of(&card["subtitle"]))
+            .filter(|text| !text.is_empty() && !text.eq_ignore_ascii_case(&title)),
+        title,
+        detail: text_of(&card["metadataDetails"]).filter(|text| !text.is_empty()),
+        length_text: text_of(&card["lengthText"]).filter(|text| !text.is_empty()),
+        image_url,
+        target,
+    })
 }
 
 /// The AI summary the panel offers on some videos, signed out too: its paragraphs, and the short
@@ -306,6 +361,94 @@ mod tests {
                 .summary
                 .is_none()
         );
+    }
+
+    #[test]
+    fn mentioned_videos_and_links_are_read_without_their_tracking() {
+        let next = with_panel(&json!([{ "videoDescriptionInfocardsSectionRenderer": {
+            "sectionTitle": { "simpleText": "Tom Scott" },
+            "infocards": [
+                { "compactInfocardRenderer": { "content": { "structuredDescriptionVideoLockupRenderer": {
+                    "thumbnail": { "thumbnails": [{ "url": "https://yt3.ggpht.com/proxy/x=s224", "width": 224 }] },
+                    "title": { "simpleText": "Design and Build a PCB" },
+                    "shortBylineText": { "simpleText": "by The Engineering Mindset" },
+                    "metadataDetails": { "simpleText": "672K views · 4 years ago" },
+                    "lengthText": { "simpleText": "10:44" },
+                    "navigationEndpoint": {
+                        "clickTrackingParams": "tracking-token",
+                        "watchEndpoint": {
+                            "videoId": "hr1gUTix3_M",
+                            "watchEndpointSupportedOnesieConfig": { "html5PlaybackOnesieConfig": {
+                                "commonConfig": { "url": "https://rr1---sn-x.googlevideo.com/initplayback?ip=1.2.3.4" }
+                            } }
+                        }
+                    },
+                    "trackingParams": "tracking-token"
+                } } } },
+                { "compactInfocardRenderer": { "content": { "mediaLockupRenderer": {
+                    "title": { "simpleText": "Tom Scott on Nebula" },
+                    "subtitle": { "simpleText": "Sign up" },
+                    "thumbnailDetails": { "thumbnails": [
+                        { "url": "https://i.ytimg.com/an/v/small_hq.jpg", "width": 112 },
+                        { "url": "https://i.ytimg.com/an/v/large_hq.jpg", "width": 224 }
+                    ] },
+                    "endpoint": { "urlEndpoint": {
+                        "url": "https://www.youtube.com/redirect?event=infocard&redir_token=t&q=https%3A%2F%2Fgo.nebula.tv%2Ftomscott"
+                    } }
+                } } } },
+                { "compactInfocardRenderer": { "content": { "mediaLockupRenderer": {
+                    "title": { "simpleText": "Check out our Merch!" },
+                    "subtitle": { "simpleText": "Check out our Merch!" },
+                    "endpoint": { "urlEndpoint": {
+                        "url": "https://www.youtube.com/redirect?event=infocard&q=Lttstore.com"
+                    } }
+                } } } },
+                { "compactInfocardRenderer": { "content": { "mediaLockupRenderer": {
+                    "title": { "simpleText": "No target" }
+                } } } }
+            ]
+        } }]));
+        let mentions = description_extras(&next, "v").mentions;
+        assert_eq!(
+            mentions,
+            [
+                DescriptionMention {
+                    title: "Design and Build a PCB".into(),
+                    subtitle: Some("by The Engineering Mindset".into()),
+                    detail: Some("672K views · 4 years ago".into()),
+                    length_text: Some("10:44".into()),
+                    image_url: None,
+                    target: RichTarget::Video {
+                        video_id: "hr1gUTix3_M".into(),
+                        start_seconds: None,
+                    },
+                },
+                DescriptionMention {
+                    title: "Tom Scott on Nebula".into(),
+                    subtitle: Some("Sign up".into()),
+                    detail: None,
+                    length_text: None,
+                    image_url: Some("https://i.ytimg.com/an/v/large_hq.jpg".into()),
+                    target: RichTarget::Url {
+                        url: "https://go.nebula.tv/tomscott".into(),
+                    },
+                },
+                DescriptionMention {
+                    title: "Check out our Merch!".into(),
+                    subtitle: None,
+                    detail: None,
+                    length_text: None,
+                    image_url: None,
+                    target: RichTarget::Url {
+                        url: "https://Lttstore.com".into(),
+                    },
+                },
+            ]
+        );
+        let serialized = serde_json::to_string(&mentions).unwrap();
+        assert!(!serialized.contains("googlevideo"));
+        assert!(!serialized.contains("tracking"));
+        assert!(!serialized.contains("redirect"));
     }
 
     #[test]

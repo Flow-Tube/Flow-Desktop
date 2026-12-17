@@ -391,6 +391,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Windows builds carry no symbols, so a crash report lists each frame as
+      # flow.exe+offset (#1025). This build's PDB turns those into function
+      # names. Its name doesn't start with "nightly-", so the jobs that collect
+      # the release files leave it out.
+      - name: Keep the Windows symbols
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-symbols-${{ matrix.slug }}-${{ github.run_number }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/nightly/flow.exe
+            src-tauri/target/${{ matrix.target }}/nightly/flow.pdb
+          if-no-files-found: error
+          retention-days: 90
+
   # Signs the nightly packages with the nightly key, which only the
   # nightly-signing environment holds. The job builds nothing and installs only
   # the Tauri CLI locked in .github/signing.

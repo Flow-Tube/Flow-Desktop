@@ -198,3 +198,4 @@ FIXES
 
 UNDER THE HOOD
 - While Google blocks your network, Flow pauses the requests you didn't ask for and waits 15 minutes, then 30, then an hour before trying again (#770).
+- On Windows, crash reports list where in Flow each step of the crash happened, so a crash can be traced to its cause (#1025).

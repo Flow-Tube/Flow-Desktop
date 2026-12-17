@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { usePageEnterMotion } from "../../lib/usePageEnterMotion";
+import { useWatchMetaHeight } from "../../lib/useWatchMetaHeight";
 import type { WatchLayoutProps } from "./types";
 
 function cx(...parts: Array<string | false | null | undefined>): string {
@@ -20,28 +21,34 @@ function cx(...parts: Array<string | false | null | undefined>): string {
   padding themselves.
 
   The page is only as tall as its columns: the pane around it is shorter than the window, so a
-  full-window minimum left empty space to scroll under the tabs (#867).
+  full-window minimum left empty space to scroll under the tabs (#867). With tabs outside theater
+  mode, `watch-fit` sizes the player to the room the block under it leaves, so the page fits.
 
   z-[31] puts both columns above the player frame's z-30, so its glow passes behind them, and
   below the top bar's z-40, whose search suggestions hang down over this page.
 */
 export function WatchLayout({ player, metadata, description, comments, sidebar, tabs = false }: WatchLayoutProps) {
   const isTheaterMode = usePlayerStore((s) => s.isTheaterMode);
+  const videoId = usePlayerStore((s) => s.currentVideo?.id);
+  const fit = tabs && !isTheaterMode;
+  const gridRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
   // The player glides to its new box; what moved under it fades in at its new place.
   const layoutKey = isTheaterMode ? "theater" : "default";
   usePageEnterMotion(mainRef, layoutKey, false);
   usePageEnterMotion(sideRef, layoutKey, false);
+  useWatchMetaHeight(mainRef, gridRef, fit, videoId);
 
   return (
     <div className="bg-background text-chrome-neutral-100">
       <div
+        ref={gridRef}
         className={cx(
           "mx-auto grid w-full grid-cols-1 items-start gap-x-6 gap-y-5 lg:grid-rows-[auto_1fr]",
           isTheaterMode
             ? "max-w-full px-0 pt-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1100px)_400px_minmax(0,1fr)]"
-            : "max-w-watch px-4 pt-4 md:px-6 md:pt-6 lg:grid-cols-[1fr_400px]",
+            : cx(fit ? "lg:watch-fit" : "max-w-watch", "px-4 pt-4 md:px-6 md:pt-6 lg:grid-cols-[1fr_400px]"),
         )}
       >
         <div

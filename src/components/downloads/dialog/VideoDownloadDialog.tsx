@@ -20,6 +20,7 @@ import { classifyPlayerError } from "../../../lib/playerError";
 import { SETTINGS } from "../../../lib/settings/schema";
 import { useVideoDownloadDialog, type VideoDownloadMode } from "../../../lib/useVideoDownloadDialog";
 import { useThumbnailDownload } from "../../../lib/useThumbnailDownload";
+import { usePlayerPoster } from "../../../lib/usePlayerPoster";
 import type { ThumbnailFormat } from "../../../lib/api/downloads";
 import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
 import type { VideoSummary } from "../../../types/video";
@@ -62,6 +63,9 @@ function SavedInFile({ chapters }: { chapters: boolean }) {
 export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; onClose: () => void }) {
   const state = useVideoDownloadDialog(video);
   const thumbnail = useThumbnailDownload(video.id, state.mode === "thumbnail");
+  // A video opened from a link carries YouTube's largest size, which some videos only have as a
+  // grey placeholder; the player's poster skips it for the largest size the video really has.
+  const artwork = usePlayerPoster(video.id, video.thumbnailUrl);
   const defaultFolder = useAppSettingsStore(
     (store) => store.values[SETTINGS.DOWNLOAD_LOCATION] || getString("settings_system_default_videos"),
   );
@@ -115,7 +119,7 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
   return (
     <DialogFrame onClose={onClose}>
       <DialogHeader
-        artwork={video.thumbnailUrl}
+        artwork={artwork}
         shape="landscape"
         fallbackIcon={<FileVideo2 size={22} />}
         title={state.displayTitle}

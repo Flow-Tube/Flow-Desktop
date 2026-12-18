@@ -81,7 +81,7 @@ PLAYER
 - The gear menu shows a More button when it holds more than fits (#803).
 - Loop repeats only the video you are watching, instead of turning on Loop every video.
 - The pop-out and the full player keep your speed when a video moves between them (#807), and the pop-out's title and buttons stay readable over a bright video (#664).
-- Show end screens, off by default in Settings > Player, draws the videos, playlists, channel and links a creator places over the last seconds of a video. Hide on them hides them for that video or always on that channel (#1040).
+- Show end screens, off by default in Settings > Player, draws the videos, playlists, channel and links a creator places over the last seconds of a video. Hide on them takes them off that video and turns into Show to bring them back, and the arrow beside it hides them on the whole channel, with an Undo (#1040, #1056).
 - Start videos paused, in Settings > Player, opens every video with a Play button instead of playing it, however you reach it: a thumbnail, a link, Back and Forward, Next and Previous, a playlist or autoplay (#910).
 - Play in more than one window, off by default in Settings > Player, lets videos in separate Flow windows play at the same time instead of pausing each other (#1026).
 - Closed captions in Settings > Player has separate Videos and Shorts switches, so Shorts with captions in the picture can stay clean while videos still open with subtitles (#933).

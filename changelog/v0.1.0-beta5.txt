@@ -196,6 +196,7 @@ FIXES
 - Leaving the watch page during the Up next countdown stops it, so the next video no longer starts in the mini player. Opening the mini player with its button keeps the countdown.
 - Deep Flow's description in Settings says learning is on while Deep Flow is off (#988).
 - A long queue name in the full music player's "Playing from" pill ends with an ellipsis instead of showing part of a second line (#804).
+- The Font setting changes the whole window, not only menus and dialogs, for every choice including your own font file (#1054).
 
 UNDER THE HOOD
 - While Google blocks your network, Flow pauses the requests you didn't ask for and waits 15 minutes, then 30, then an hour before trying again (#770).

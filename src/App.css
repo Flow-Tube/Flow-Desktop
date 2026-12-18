@@ -104,6 +104,9 @@
   --color-chrome-searchbar: #121212;
   --color-chrome-dropdown: #181818;
   --color-chrome-input-surface: #0F0F0F;
+
+  /* The app root and other blocks carry font-sans, so it follows the Font setting too. */
+  --font-sans: var(--flow-app-font);
 }
 
 /*
@@ -176,6 +179,10 @@
 
 @layer base {
   :root {
+    /* The Font setting's default. Inter has no Arabic letters. Naming Arabic fonts keeps Linux from
+       falling back to whatever fontconfig finds first, which can lose the dots and the joins
+       between letters. */
+    --flow-app-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --color-secondary-val: #606060;
     --color-background-val: #FFFFFF;
     --color-surface-val: #F9F9F9;
@@ -252,9 +259,7 @@
 
   body {
     @apply bg-background text-chrome-zinc-100 antialiased overflow-hidden select-none;
-    /* Inter has no Arabic letters. Naming Arabic fonts keeps Linux from falling back to whatever
-       fontconfig finds first, which can lose the dots and the joins between letters. */
-    font-family: 'Inter', system-ui, -apple-system, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+    font-family: var(--flow-app-font);
   }
 
   /* A title or name in another script keeps its own word order and ellipsis (dir="auto") but
@@ -1863,23 +1868,26 @@
   outline-offset: -2px;
 }
 
-:root[data-app-font="system"] body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+:root[data-app-font="system"] {
+  --flow-app-font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
 }
 
 /* Each system's narrow sans: Android's sans-serif-condensed is Roboto Condensed. */
+:root[data-app-font="condensed"] {
+  --flow-app-font: "Roboto Condensed", "Arial Narrow", "Helvetica Neue", "Ubuntu Condensed", "DejaVu Sans Condensed", system-ui, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+}
+
 :root[data-app-font="condensed"] body {
-  font-family: "Roboto Condensed", "Arial Narrow", "Helvetica Neue", "Ubuntu Condensed", "DejaVu Sans Condensed", system-ui, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
   font-stretch: condensed;
 }
 
-:root[data-app-font="serif"] body {
-  font-family: ui-serif, "New York", Georgia, "Noto Serif", "DejaVu Serif", "Times New Roman", "Noto Naskh Arabic", serif;
+:root[data-app-font="serif"] {
+  --flow-app-font: ui-serif, "New York", Georgia, "Noto Serif", "DejaVu Serif", "Times New Roman", "Noto Naskh Arabic", serif;
 }
 
 /* Letters the custom font lacks come from the system font. */
-:root[data-app-font="custom"] body {
-  font-family: "FlowCustomFont", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+:root[data-app-font="custom"] {
+  --flow-app-font: "FlowCustomFont", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
 }
 
 /*

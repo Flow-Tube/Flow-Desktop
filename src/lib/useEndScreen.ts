@@ -18,6 +18,12 @@ export function hideEndScreensForChannel(channelId: string): Promise<boolean> {
   return setSettingValue(SETTINGS.END_SCREEN_HIDDEN_CHANNELS, JSON.stringify([...hidden, channelId]));
 }
 
+export function showEndScreensForChannel(channelId: string): Promise<boolean> {
+  const hidden = parseHiddenChannels(useAppSettingsStore.getState().values[SETTINGS.END_SCREEN_HIDDEN_CHANNELS]);
+  if (!hidden.includes(channelId)) return Promise.resolve(true);
+  return setSettingValue(SETTINGS.END_SCREEN_HIDDEN_CHANNELS, JSON.stringify(hidden.filter((id) => id !== channelId)));
+}
+
 export function clearHiddenEndScreenChannels(): Promise<boolean> {
   return setSettingValue(SETTINGS.END_SCREEN_HIDDEN_CHANNELS, "[]");
 }

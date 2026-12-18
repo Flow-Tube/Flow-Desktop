@@ -11,6 +11,7 @@ const { EndScreenOverlay } = await import("./EndScreenOverlay");
 const { useAppSettingsStore } = await import("../../store/useAppSettingsStore");
 const { usePlayerStore } = await import("../../store/usePlayerStore");
 const { SETTINGS } = await import("../../lib/settings/schema");
+const { useUiStore } = await import("../../store/useUiStore");
 import type { EndScreen, EndScreenElement } from "../../types/video";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -51,7 +52,8 @@ function render() {
   });
 }
 
-const cards = () => [...host.querySelectorAll<HTMLButtonElement>("button[aria-label]")];
+const cards = () => [...host.querySelectorAll<HTMLButtonElement>("button[aria-label]:not([aria-haspopup])")];
+const arrow = () => host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]');
 const buttonNamed = (text: string) => [...host.querySelectorAll("button")].find((button) => button.textContent?.includes(text));
 
 describe("EndScreenOverlay", () => {
@@ -89,21 +91,49 @@ describe("EndScreenOverlay", () => {
     expect(first.style.height).toBe("180px");
   });
 
-  it("hides the cards for this video from the Hide menu", () => {
+  it("hides the cards for this video with Hide and brings them back with Show", () => {
     mediaTime = 15;
     render();
     act(() => buttonNamed("Hide")!.click());
-    act(() => buttonNamed("Hide for this video")!.click());
-    expect(host.innerHTML).toBe("");
+    expect(cards()).toHaveLength(0);
+    expect(buttonNamed("Show")).toBeDefined();
+    act(() => buttonNamed("Show")!.click());
+    expect(cards()).toHaveLength(2);
+    expect(buttonNamed("Hide")).toBeDefined();
   });
 
-  it("saves the channel when its end screens are always hidden", async () => {
+  it("saves the channel from the arrow's menu and undoes it from the toast", async () => {
     mediaTime = 15;
     render();
-    act(() => buttonNamed("Hide")!.click());
+    act(() => arrow()!.click());
     const always = buttonNamed("Own channel");
     expect(always).toBeDefined();
     await act(async () => always!.click());
     expect(useAppSettingsStore.getState().values[SETTINGS.END_SCREEN_HIDDEN_CHANNELS]).toBe('["UCown"]');
+    const undo = await vi.waitFor(() => {
+      const action = useUiStore.getState().toast?.actions.find((item) => item.label === "Undo");
+      expect(action).toBeDefined();
+      return action!;
+    });
+    await act(async () => undo.onSelect!());
+    expect(useAppSettingsStore.getState().values[SETTINGS.END_SCREEN_HIDDEN_CHANNELS]).toBe("[]");
+  });
+
+  it("opens the channel menu on a right-click of the pill", () => {
+    mediaTime = 15;
+    render();
+    act(() => {
+      buttonNamed("Hide")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    });
+    expect(arrow()!.getAttribute("aria-expanded")).toBe("true");
+    expect(buttonNamed("Own channel")).toBeDefined();
+  });
+
+  it("has no arrow when the channel is unknown", () => {
+    usePlayerStore.setState({ currentVideo: { id: "own", title: "Own" } as never });
+    mediaTime = 15;
+    render();
+    expect(arrow()).toBeNull();
+    expect(buttonNamed("Hide")).toBeDefined();
   });
 });

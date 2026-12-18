@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
-import { ListVideo } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, ListVideo } from "lucide-react";
 
 import { getString } from "../../lib/i18n/index";
 import { interfaceDir, joinIsolated } from "../../lib/direction";
@@ -7,7 +7,7 @@ import { useElementSize } from "../../lib/useElementSize";
 import { useMediaTime } from "../../lib/useMediaTime";
 import { useProxiedImageUrl } from "../../lib/useProxiedImageUrl";
 import { useRichTargetHandler } from "../../lib/useRichTargetHandler";
-import { hideEndScreensForChannel } from "../../lib/useEndScreen";
+import { hideEndScreensForChannel, showEndScreensForChannel } from "../../lib/useEndScreen";
 import { endScreenElementBox, endScreenElementsJumpedOver, pictureBox, visibleEndScreenElements, type Box } from "../../lib/player/endScreen";
 import { usePlayerStore, type VideoFit } from "../../store/usePlayerStore";
 import { useUiStore } from "../../store/useUiStore";
@@ -109,44 +109,73 @@ function PictureCard({ element, box, onOpen }: { element: EndScreenElement; box:
   );
 }
 
-function HideMenu({ videoId, onHideVideo }: { videoId: string; onHideVideo: () => void }) {
-  const [open, setOpen] = useState(false);
+function HideControl({ videoId, hidden, onToggle }: { videoId: string; hidden: boolean; onToggle: () => void }) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const channelId = usePlayerStore((s) => (s.currentVideo?.id === videoId ? s.currentVideo.channelId : null));
   const channelName = usePlayerStore((s) => (s.currentVideo?.id === videoId ? s.currentVideo.channelName : null));
 
   useEffect(() => {
-    if (!open) return;
+    if (!menuOpen) return;
     menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
     const close = (event: PointerEvent) => {
-      if (!menuRef.current?.parentElement?.contains(event.target as Node)) setOpen(false);
+      if (!menuRef.current?.parentElement?.contains(event.target as Node)) setMenuOpen(false);
     };
     window.addEventListener("pointerdown", close, true);
     return () => window.removeEventListener("pointerdown", close, true);
-  }, [open]);
+  }, [menuOpen]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Escape") {
       event.stopPropagation();
-      setOpen(false);
+      setMenuOpen(false);
     } else if (moveMenuFocus(event.currentTarget, event.key)) {
       event.preventDefault();
     }
   };
 
-  const item = "flex h-9 w-full items-center rounded-md px-2.5 text-start transition-colors duration-150 ease-out hover:bg-surface-container-highest focus-visible:bg-surface-container-highest focus-visible:outline-none";
+  const hideChannel = (id: string) => {
+    setMenuOpen(false);
+    void hideEndScreensForChannel(id).then((saved) => {
+      if (!saved) return;
+      useUiStore.getState().showToast({
+        message: getString("player_end_screen_hidden_channel", channelName || id),
+        actions: [{ label: getString("undo"), onSelect: () => void showEndScreensForChannel(id) }],
+      });
+    });
+  };
+
+  const pill = "flex items-center bg-chrome-black/60 py-1 text-xs font-medium text-chrome-white transition-colors duration-200 ease-out hover:bg-chrome-black/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+  const ToggleIcon = hidden ? Eye : EyeOff;
   return (
-    <div className="pointer-events-auto absolute end-3 top-3" onClick={(event) => event.stopPropagation()}>
+    <div className="pointer-events-auto absolute end-3 top-3 flex" onClick={(event) => event.stopPropagation()}>
       <button
         type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-        className="rounded-full bg-chrome-black/60 px-3 py-1 text-xs font-medium text-chrome-white transition-colors duration-200 ease-out hover:bg-chrome-black/75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        onClick={onToggle}
+        onContextMenu={(event) => {
+          if (!channelId) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setMenuOpen(true);
+        }}
+        className={`${pill} gap-1.5 ${channelId ? "rounded-s-full ps-3 pe-2.5" : "rounded-full px-3"}`}
       >
-        {getString("player_end_screen_hide")}
+        <ToggleIcon className="h-3.5 w-3.5" />
+        {getString(hidden ? "player_end_screen_show" : "player_end_screen_hide")}
       </button>
-      {open && (
+      {channelId && (
+        <button
+          type="button"
+          aria-label={getString("player_end_screen_options")}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((value) => !value)}
+          className={`${pill} rounded-e-full border-s border-chrome-white/20 ps-1.5 pe-2`}
+        >
+          <ChevronDown className="h-3.5 w-3.5" />
+        </button>
+      )}
+      {menuOpen && channelId && (
         <div
           ref={menuRef}
           role="menu"
@@ -154,27 +183,14 @@ function HideMenu({ videoId, onHideVideo }: { videoId: string; onHideVideo: () =
           onKeyDown={onKeyDown}
           className="absolute end-0 top-full mt-1.5 w-max min-w-60 max-w-80 rounded-lg border border-outline-soft bg-surface-container-high p-1.5 text-sm text-chrome-neutral-200 shadow-2xl"
         >
-          <button type="button" role="menuitem" className={item} onClick={onHideVideo}>
-            {getString("player_end_screen_hide_video")}
+          <button
+            type="button"
+            role="menuitem"
+            className="flex h-9 w-full items-center rounded-md px-2.5 text-start transition-colors duration-150 ease-out hover:bg-surface-container-highest focus-visible:bg-surface-container-highest focus-visible:outline-none"
+            onClick={() => hideChannel(channelId)}
+          >
+            <span dir="auto" className="truncate">{getString("player_end_screen_hide_channel", channelName || channelId)}</span>
           </button>
-          {channelId && (
-            <button
-              type="button"
-              role="menuitem"
-              className={item}
-              onClick={() => {
-                setOpen(false);
-                void hideEndScreensForChannel(channelId).then((saved) => {
-                  if (!saved) return;
-                  useUiStore.getState().showToast({
-                    message: getString("player_end_screen_hidden_channel", channelName || channelId),
-                  });
-                });
-              }}
-            >
-              <span dir="auto" className="truncate">{getString("player_end_screen_hide_channel", channelName || channelId)}</span>
-            </button>
-          )}
         </div>
       )}
     </div>
@@ -183,8 +199,8 @@ function HideMenu({ videoId, onHideVideo }: { videoId: string; onHideVideo: () =
 
 /**
  * The creator's end screen over the last seconds of the video: each card at its place on the
- * picture, wherever Resize puts the picture, with Hide in the corner. Its time comes from the video
- * element, so the player doesn't re-render as it plays.
+ * picture, wherever Resize puts the picture, with a Hide and Show toggle in the corner. Its time
+ * comes from the video element, so the player doesn't re-render as it plays.
  */
 export function EndScreenOverlay({ endScreen, videoRef, frameRef, fit }: EndScreenOverlayProps) {
   const time = useMediaTime(videoRef);
@@ -205,11 +221,12 @@ export function EndScreenOverlay({ endScreen, videoRef, frameRef, fit }: EndScre
 
   const elements = visibleEndScreenElements(endScreen.elements, timeMs, jumpedOver);
   const picture = pictureBox(frame.width, frame.height, video.width, video.height, fit);
-  if (elements.length === 0 || !picture || hiddenVideoId === videoId) return null;
+  if (elements.length === 0 || !picture) return null;
+  const hidden = hiddenVideoId === videoId;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-[17] overflow-hidden animate-fade-in">
-      {elements.map((element, index) => {
+      {!hidden && elements.map((element, index) => {
         const box = endScreenElementBox(element, picture);
         const open = () => openTarget(element.target);
         return element.style === "channel" ? (
@@ -218,7 +235,7 @@ export function EndScreenOverlay({ endScreen, videoRef, frameRef, fit }: EndScre
           <PictureCard key={index} element={element} box={box} onOpen={open} />
         );
       })}
-      <HideMenu videoId={videoId} onHideVideo={() => setHiddenVideoId(videoId)} />
+      <HideControl videoId={videoId} hidden={hidden} onToggle={() => setHiddenVideoId(hidden ? null : videoId)} />
     </div>
   );
 }

@@ -1,11 +1,12 @@
-//! Another app's SQLite database, read without any chance of a write: the original is never opened,
-//! only a temp copy, and the copy opens read-only and immutable. A database from elsewhere can
+//! Another app's SQLite database, read without any chance of a write to it: the original is never
+//! opened, only a temp copy, and the copy opens read-only and immutable unless it came with the side
+//! files `SQLite` itself has to read. A database from elsewhere can
 //! hold anything, so its size, its rows and the time spent on it are all bounded, and the tables a
 //! query names must be real tables, since a view could run whatever its author wrote.
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use sqlx::{Row, SqlitePool};
@@ -69,6 +70,65 @@ pub fn copy_to_temp(source: &Path, entry_name: &str) -> Result<TempDb, ImportErr
         return Err(ImportError::InvalidFormat);
     }
     Ok(temp)
+}
+
+/// Where `SQLite` keeps what it has not put into the database yet. Without them a copy misses the
+/// newest rows.
+const SIDE_FILES: [&str; 2] = ["-wal", "-journal"];
+const COPY_TRIES: usize = 3;
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_owned();
+    name.push(suffix);
+    PathBuf::from(name)
+}
+
+/// What tells that a database changed while it was copied.
+fn fingerprint(source: &Path) -> Vec<Option<(u64, SystemTime)>> {
+    [source.to_path_buf()]
+        .into_iter()
+        .chain(SIDE_FILES.map(|suffix| with_suffix(source, suffix)))
+        .map(|path| {
+            let file = std::fs::metadata(path).ok()?;
+            Some((file.len(), file.modified().ok()?))
+        })
+        .collect()
+}
+
+/// Copies a database that another program may have open, together with its side files. Copied again
+/// when it changed meanwhile, since the parts would not belong together.
+pub fn copy_live_to_temp(source: &Path) -> Result<TempDb, ImportError> {
+    for _ in 0..COPY_TRIES {
+        let before = fingerprint(source);
+        let temp = copy_to_temp(source, "")?;
+        for suffix in SIDE_FILES {
+            match std::fs::File::open(with_suffix(source, suffix)) {
+                Ok(file) => copy_bounded(file, &with_suffix(&temp.path, suffix))?,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        if fingerprint(source) == before {
+            return Ok(temp);
+        }
+    }
+    Err(ImportError::InUse)
+}
+
+/// Opens a copy made with its side files. Not read-only, since `SQLite` has to take the side files in
+/// before it can read: only the copy is ever written, and no query of ours can write either.
+pub async fn open_live_copy(temp: &TempDb) -> Result<SqlitePool, ImportError> {
+    let options = SqliteConnectOptions::new()
+        .filename(&temp.path)
+        .create_if_missing(false)
+        .foreign_keys(false)
+        .pragma("query_only", "ON")
+        .pragma("trusted_schema", "OFF");
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await?;
+    Ok(pool)
 }
 
 /// Opens the copy for reading. `trusted_schema` off keeps its schema from running functions.
@@ -221,6 +281,50 @@ mod tests {
         assert!(!are_real_tables(&pool, &["streams"]).await.unwrap());
         assert!(!are_real_tables(&pool, &["missing"]).await.unwrap());
         pool.close().await;
+    }
+
+    /// Rows committed to the write-ahead log only, with the database still open elsewhere, as a
+    /// running Firefox has them.
+    #[tokio::test]
+    async fn a_live_copy_holds_what_is_only_in_the_side_file() {
+        let dir = TempDir::new();
+        let source = dir.0.join("places.sqlite");
+        let options = SqliteConnectOptions::new()
+            .filename(&source)
+            .create_if_missing(true)
+            .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
+            .pragma("wal_autocheckpoint", "0");
+        let open = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(options)
+            .await
+            .unwrap();
+        for statement in [
+            "CREATE TABLE visits (name TEXT)",
+            "INSERT INTO visits VALUES ('old')",
+            "PRAGMA wal_checkpoint(TRUNCATE)",
+            "INSERT INTO visits VALUES ('newest')",
+        ] {
+            sqlx::query(statement).execute(&open).await.unwrap();
+        }
+        let before = std::fs::read(&source).unwrap();
+
+        let temp = copy_live_to_temp(&source).unwrap();
+        let pool = open_live_copy(&temp).await.unwrap();
+        let names: Vec<String> = sqlx::query_scalar("SELECT name FROM visits")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+        assert_eq!(names, ["old", "newest"]);
+        assert!(
+            sqlx::query("DELETE FROM visits")
+                .execute(&pool)
+                .await
+                .is_err()
+        );
+        pool.close().await;
+        assert_eq!(std::fs::read(&source).unwrap(), before);
+        open.close().await;
     }
 
     #[test]

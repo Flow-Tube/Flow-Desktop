@@ -5,6 +5,7 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 
+use flow_desktop_lib::backup::import::browser::{BrowserHistory, compare};
 use flow_desktop_lib::backup::import::save::save_found;
 use flow_desktop_lib::backup::import::{Channel, Found, TakenLike, TakenPlaylist, Track, Watch};
 use flow_desktop_lib::sync::local_edits;
@@ -445,4 +446,51 @@ async fn the_engine_is_handed_music_marked_so_it_can_leave_it_out() {
             .iter()
             .any(|v| v.video_id == "video000000" && !v.is_music)
     );
+}
+
+#[tokio::test]
+async fn a_browser_history_says_what_is_new_and_what_to_look_up() {
+    let pool = memory_pool().await;
+    let here = Found {
+        watches: vec![
+            watch("known000000", 10, false),
+            Watch {
+                channel_name: String::new(),
+                ..watch("unnamed0000", 10, false)
+            },
+            watch("removed0000", 10, false),
+        ],
+        ..Found::default()
+    };
+    save_found(&pool, &here, NOW).await.unwrap();
+    local_edits::record_watch_deletion(&pool, Some("removed0000"))
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM watch_history WHERE video_id = 'removed0000'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let history = BrowserHistory {
+        watches: ["new00000000", "known000000", "unnamed0000", "removed0000"]
+            .into_iter()
+            .map(|id| Watch {
+                video_id: id.into(),
+                watched_at: 2_000,
+                ..Watch::default()
+            })
+            .collect(),
+        visits: 4,
+        oldest_visit: 2_000,
+    };
+    let comparison = compare(&pool, &history).await.unwrap();
+    assert_eq!(comparison.new, 1);
+    assert_eq!(comparison.unknown, [0, 2]);
+
+    save_found(&pool, &history.into(), NOW).await.unwrap();
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM watch_history")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 3, "the removed one stays out, as the preview said");
 }

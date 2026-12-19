@@ -160,6 +160,7 @@ impl Collector {
             channel_id,
             watched_at: at,
             is_music: record.is_music(),
+            is_short: false,
             ..Watch::default()
         });
     }

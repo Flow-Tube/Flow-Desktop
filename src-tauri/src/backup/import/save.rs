@@ -58,7 +58,7 @@ fn watch_record(watch: &Watch) -> WatchHistoryRecord {
         progress,
         duration_seconds: (watch.duration_seconds > 0).then_some(watch.duration_seconds),
         is_music: watch.is_music,
-        is_short: false,
+        is_short: watch.is_short,
         thumbnail_url: Some(video_thumbnail(&watch.video_id)),
         // The watch's own time, so an import never overrides a newer watch here.
         hlc: Hlc::new(watch.watched_at, 0, IMPORT_DEVICE),

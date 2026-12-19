@@ -1,5 +1,5 @@
 {
-  "identifier": "com.enumave.flow",
+  "identifier": "dev.redshark.flow",
   "bundle": {
     "createUpdaterArtifacts": false,
     "iOS": {

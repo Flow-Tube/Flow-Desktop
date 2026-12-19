@@ -150,7 +150,7 @@ replace(
     "    }\n"
     "    const target = density === 'dense' ? columns + DENSE_COLUMN_OFFSET : columns;\n",
 )
-replace(GRID, "  }, [columns, density, gapRem]);\n", "  }, [adaptive, columns, density, gapRem]);\n")
+replace(GRID, "  }, [columns, density, gapRem, titleLines]);\n", "  }, [adaptive, columns, density, gapRem, titleLines]);\n")
 
 # 4. Watch: split in two only when the window is wider than tall (an upright tablet keeps one column).
 WL = "src/components/watch/WatchLayout.tsx"
@@ -184,6 +184,19 @@ _GRID_NEW = (
     '            : cx("{width} px-4 pt-4 md:px-6 md:pt-6", wide && "lg:grid-cols-[1fr_400px]"),\n'
 )
 _GRID = {_GRID_OLD.replace("{width}", w): _GRID_NEW.replace("{width}", w) for w in ("max-w-[1800px]", "max-w-watch")}
+# Since upstream's "fit" layout (tabs beside the video) the width is chosen inside a nested cx().
+_GRID[
+    '          "mx-auto grid w-full grid-cols-1 items-start gap-x-6 gap-y-5 lg:grid-rows-[auto_1fr]",\n'
+    "          isTheaterMode\n"
+    '            ? "max-w-full px-0 pt-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1100px)_400px_minmax(0,1fr)]"\n'
+    '            : cx(fit ? "lg:watch-fit" : "max-w-watch", "px-4 pt-4 md:px-6 md:pt-6 lg:grid-cols-[1fr_400px]"),\n'
+] = (
+    '          "mx-auto grid w-full grid-cols-1 items-start gap-x-6 gap-y-5",\n'
+    '          wide && "lg:grid-rows-[auto_1fr]",\n'
+    "          isTheaterMode\n"
+    '            ? cx("max-w-full px-0 pt-0", wide && "lg:grid-cols-[minmax(0,1fr)_minmax(0,1100px)_400px_minmax(0,1fr)]")\n'
+    '            : cx(fit ? "lg:watch-fit" : "max-w-watch", "px-4 pt-4 md:px-6 md:pt-6", wide && "lg:grid-cols-[1fr_400px]"),\n'
+)
 replace(WL, tuple(_GRID), lambda matched: _GRID[matched])
 replace(
     WL,
@@ -206,15 +219,15 @@ replace(
     WL,
     '            "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain lg:sticky lg:top-6 lg:self-start",\n'
     "            tabs\n"
-    '              ? "lg:h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-hidden"\n'
-    '              : "lg:max-h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-y-auto lg:p-2",\n'
+    '              ? "lg:h-watch-side lg:overflow-hidden"\n'
+    '              : "lg:max-h-watch-side lg:overflow-y-auto lg:p-2",\n'
     '            isTheaterMode ? "lg:col-start-3 lg:row-start-2" : "lg:col-start-2 lg:row-span-2 lg:row-start-1",\n',
     '            "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain",\n'
     '            wide && "lg:sticky lg:top-6 lg:self-start",\n'
     "            wide &&\n"
     "              (tabs\n"
-    '                ? "lg:h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-hidden"\n'
-    '                : "lg:max-h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-y-auto lg:p-2"),\n'
+    '                ? "lg:h-watch-side lg:overflow-hidden"\n'
+    '                : "lg:max-h-watch-side lg:overflow-y-auto lg:p-2"),\n'
     '            wide && (isTheaterMode ? "lg:col-start-3 lg:row-start-2" : "lg:col-start-2 lg:row-span-2 lg:row-start-1"),\n',
 )
 

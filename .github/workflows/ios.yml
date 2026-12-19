@@ -1,20 +1,59 @@
 name: iOS build
+
+# Builds an unsigned IPA of the newest Flow Desktop with the iOS port applied, and publishes it as
+# a GitHub Release. Sign it on your own device with iLoader (or AltStore / SideStore).
+#
+# Every run first merges Flow-Tube/Flow-Desktop's main into the checkout, so the weekly build is
+# always the current Flow. The merge stays inside the runner: the repository itself is synced by
+# hand, because GITHUB_TOKEN may not push upstream's workflow changes.
+
 on:
+  schedule:
+    - cron: "0 4 * * 0" # Sundays, 04:00 UTC
   workflow_dispatch:
+    inputs:
+      release:
+        description: Publish the IPA as a GitHub Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-build
+  cancel-in-progress: false
 
 jobs:
   ios:
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Merge the newest Flow Desktop
+        id: upstream
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/Flow-Tube/Flow-Desktop.git
+          git fetch --no-tags upstream main
+          if ! git merge --no-edit upstream/main; then
+            echo "::error::Flow Desktop's main does not merge cleanly into this repository. Sync the fork by hand."
+            git merge --abort
+            exit 1
+          fi
+          echo "sha=$(git rev-parse --short upstream/main)" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
 
-      - name: Install pnpm
-        run: npm install -g pnpm
+      - name: Enable pnpm
+        run: corepack enable
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -27,64 +66,34 @@ jobs:
       - name: Install frontend dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Apply iOS port
-        run: python3 ios-port.py
-      
-      - name: Apply iPad interface changes
-        run: python3 ios-ui.py
-
-      - name: Apply phone and tablet layouts from Flow for Android
-        run: python3 ios-adaptive.py
-
-      - name: Settle the mini player into corners like Android
-        run: python3 ios-mini-player.py
-
-      - name: Land the mini player in its corner when minimized
-        run: python3 ios-mini-player-size.py
-
-      - name: Simplify the mini player controls
-        run: python3 ios-mini-controls.py
-      
-      - name: Fade the Watch page when the player is dragged to the mini player
-        run: python3 ios-sheet-fade.py
-
-      - name: Hide the home bar during fullscreen video
-        run: python3 ios-immersive.py
-
-      - name: Stop pages scrolling sideways
-        run: python3 ios-no-sideways-scroll.py
-
-      - name: Stop taps acting as hover on video cards
-        run: python3 ios-home-cards.py
-
-      - name: Pin the video and tidy Watch page spacing
-        run: python3 ios-watch-layout.py
-
-      - name: Inject logo.png into Tauri icons folder
+      # Every script edits upstream files by exact text and stops on a snippet it can't find, so a
+      # change upstream shows up here with the file and the snippet named.
+      - name: Apply the iOS port
         run: |
-          mkdir -p src-tauri/icons || true
-          cp Assets/logo.png src-tauri/icons/icon.png
+          python3 ios-shared-edits.py
+          python3 ios-port.py
+          python3 ios-ui.py
+          python3 ios-adaptive.py
+          python3 ios-mini-player.py
+          python3 ios-mini-player-size.py
+          python3 ios-mini-controls.py
+          python3 ios-sheet-fade.py
+          python3 ios-immersive.py
+          python3 ios-no-sideways-scroll.py
+          python3 ios-home-cards.py
+          python3 ios-watch-layout.py
 
-      - name: Add iOS-specific AppIcon assets  
-        run: |
-          mkdir -p src-tauri/icons/ios 2>/dev/null || true
-          cp Assets/logo.png src-tauri/icons/ios/AppIcon-512@2x.png
-      
-      - name: Regenerate all required icon sizes
+      - name: Install Pillow
         run: python3 -m pip install Pillow --quiet --break-system-packages || python3 -m pip install Pillow --quiet
 
-      - name: Generate iOS project  
-        run: pnpm tauri ios init --ci
-
-      - name: Generate iOS project
+      - name: Generate the Xcode project
         run: pnpm tauri ios init --ci
 
       - name: Put the Flow icon into the Xcode project
         run: |
           python3 - <<'PY'
-          # `tauri ios init` fills the project's AppIcon set with Tauri's stock icon and never reads
-          # src-tauri/icons/ios. Write every size the set asks for from Assets/ios-icon.png instead
-          # (1024px, opaque: iOS refuses transparent app icons).
+          # `tauri ios init` fills the AppIcon set with Tauri's stock icon. Write every size the set
+          # asks for from Assets/ios-icon.png instead (1024px, opaque: iOS refuses transparent icons).
           import glob, json, os, sys
           from PIL import Image
 
@@ -96,7 +105,6 @@ jobs:
           with open(contents_path) as f:
               contents = json.load(f)
           source = Image.open('Assets/ios-icon.png').convert('RGB')
-
           written = 0
           for entry in contents.get('images', []):
               base, scale = float(entry['size'].split('x')[0]), int(entry['scale'].rstrip('x'))
@@ -112,7 +120,7 @@ jobs:
           print(f'wrote {written} icon sizes into {folder}')
           PY
 
-      - name: Disable code signing in Xcode project
+      - name: Turn off code signing in the Xcode project
         run: |
           python3 - <<'PY'
           import re, glob
@@ -126,26 +134,46 @@ jobs:
           print('patched', p)
           PY
 
+      # The export step needs a signing identity and fails without one; the compiled .app is
+      # complete before it, so the next step packs that.
       - name: Build
         run: pnpm tauri ios build --export-method debugging 2>&1 | tee build.log || true
 
-      - name: Show Rust errors
+      - name: Show compile errors
         if: always()
         run: |
-          sed 's/\x1b\[[0-9;]*m//g' build.log | grep -E -A8 "^error" | head -150 || true
+          sed 's/\x1b\[[0-9;]*m//g' build.log | grep -E -A8 "^error|error:|\*\* BUILD FAILED" | head -200 || true
 
-      - name: Package unsigned IPA
+      - name: Package the unsigned IPA
         run: |
           APP=$(find "$HOME/Library/Developer/Xcode/DerivedData" src-tauri/gen/apple -type d -name "*.app" -path "*iphoneos*" 2>/dev/null | head -n 1)
           echo "Found: $APP"
           test -n "$APP"
-          find "$APP" -maxdepth 1 -type f -size +5M | grep -q . || { echo "No real app binary, build failed"; exit 1; }
+          find "$APP" -maxdepth 1 -type f -size +5M | grep -q . || { echo "::error::No app binary in $APP, the build failed"; exit 1; }
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
-          cd out && zip -qry Flow-unsigned.ipa Payload
+          (cd out && zip -qry Flow-iOS.ipa Payload)
+          ls -lh out/Flow-iOS.ipa
 
       - uses: actions/upload-artifact@v4
         with:
-          name: flow-ios
-          path: out/Flow-unsigned.ipa
-          if-no-files-found: warn
+          name: Flow-iOS
+          path: out/Flow-iOS.ipa
+
+      - name: Publish the release
+        if: github.event_name == 'schedule' || inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.upstream.outputs.version }}
+          UPSTREAM_SHA: ${{ steps.upstream.outputs.sha }}
+        run: |
+          TAG="v${VERSION}-ios.$(date -u +%Y%m%d)"
+          if gh release view "$TAG" >/dev/null 2>&1; then TAG="${TAG}.${GITHUB_RUN_NUMBER}"; fi
+          cat > notes.md <<EOF
+          Unsigned iOS build of Flow Desktop ${VERSION} (Flow-Tube/Flow-Desktop@${UPSTREAM_SHA}) with the iOS port.
+
+          Install: sign \`Flow-iOS.ipa\` with iLoader, AltStore or SideStore. With a free Apple ID the signature lasts 7 days; a new build comes every Sunday.
+
+          Always the newest build: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Flow-iOS.ipa
+          EOF
+          gh release create "$TAG" out/Flow-iOS.ipa --title "Flow iOS ${VERSION} ($(date -u +%Y-%m-%d))" --notes-file notes.md --target "$GITHUB_SHA"

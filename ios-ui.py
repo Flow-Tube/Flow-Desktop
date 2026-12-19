@@ -40,32 +40,32 @@ replace(
 # 2. No custom title bar with window buttons.
 replace(
     "src/components/layout/TitleBar.tsx",
-    'import { IS_MACOS_RUNTIME } from "../../lib/platform";',
-    'import { IS_MACOS_RUNTIME, IS_MOBILE_RUNTIME } from "../../lib/platform";',
+    'import { APP_TITLEBAR_HEIGHT, IS_MACOS_RUNTIME } from "../../lib/platform";',
+    'import { APP_TITLEBAR_HEIGHT, IS_MACOS_RUNTIME, IS_MOBILE_RUNTIME } from "../../lib/platform";',
 )
 replace(
     "src/components/layout/TitleBar.tsx",
-    "  if (IS_MACOS_RUNTIME) return null;",
-    "  if (IS_MACOS_RUNTIME || IS_MOBILE_RUNTIME) return null;",
+    "  // macOS draws its own bar.",
+    "  if (IS_MOBILE_RUNTIME) return null;\n\n  // macOS draws its own bar.",
 )
 
 # 3. Do not watch desktop window state (maximized / resized) on iOS.
 replace(
     "src/lib/useWindowControls.ts",
-    'import { IS_MACOS_RUNTIME } from "./platform";',
-    'import { IS_MACOS_RUNTIME, IS_MOBILE_RUNTIME } from "./platform";',
+    'import { logToBackend } from "./diagnostics";',
+    'import { logToBackend } from "./diagnostics";\nimport { IS_MOBILE_RUNTIME } from "./platform";',
 )
 replace(
     "src/lib/useWindowControls.ts",
-    "    if (IS_MACOS_RUNTIME) return;",
-    "    if (IS_MACOS_RUNTIME || IS_MOBILE_RUNTIME) return;",
+    "  useEffect(() => {\n    let disposed = false;\n",
+    "  useEffect(() => {\n    if (IS_MOBILE_RUNTIME) return;\n    let disposed = false;\n",
 )
 
 # 4. Keep content out from under the status bar and home indicator.
 replace(
     "src/App.tsx",
-    'import { APP_TITLEBAR_HEIGHT, IS_LINUX_RUNTIME } from "./lib/platform";',
-    'import { APP_TITLEBAR_HEIGHT, IS_LINUX_RUNTIME, IS_MOBILE_RUNTIME } from "./lib/platform";',
+    'import { APP_TITLEBAR_HEIGHT, IS_LINUX_RUNTIME, IS_MACOS_RUNTIME } from "./lib/platform";',
+    'import { APP_TITLEBAR_HEIGHT, IS_LINUX_RUNTIME, IS_MACOS_RUNTIME, IS_MOBILE_RUNTIME } from "./lib/platform";',
 )
 # The layout div's style: upstream now builds it in `useTitleBar` (it used to be a module constant).
 replace(
@@ -122,6 +122,14 @@ replace(
     "    let unlisten: (() => void) | null = null;\n",
 )
 
+# 5b. The big touch controls below show a "next" icon; upstream's own next button moved into
+#     NextButton.tsx (#907), so the controls no longer import it.
+replace(
+    "src/components/player/FlowPlayerControls.tsx",
+    "  SkipBack,\n",
+    "  SkipBack,\n  SkipForward,\n",
+)
+
 # 6. Touch gestures on the video, as on Android: sideways drag to scrub, vertical drag to enter
 #    or leave fullscreen, pinch to zoom. The logic lives in touchGestures.ts.
 OVERLAY = "src/components/player/gesture/overlay.tsx"
@@ -134,8 +142,8 @@ replace(
 )
 replace(
     OVERLAY,
-    "  const [isBoosting, setIsBoosting] = useState(false);\n",
-    "  const [isBoosting, setIsBoosting] = useState(false);\n"
+    "  const [copiedLabel, setCopiedLabel] = useState<string | null>(null);\n",
+    "  const [copiedLabel, setCopiedLabel] = useState<string | null>(null);\n"
     "  const [scrubPreview, setScrubPreview] = useState<ScrubPreview>(null);\n",
 )
 replace(
@@ -156,7 +164,7 @@ replace(
 )
 replace(
     OVERLAY,
-    "      {seekFeedback && <SeekFeedback feedback={seekFeedback} compact={isCompact} />}\n",
+    "      {seekFeedback &&\n        (animations ? (\n",
     "      {scrubPreview && (\n"
     '        <div className="pointer-events-none absolute left-1/2 top-8 z-30 -translate-x-1/2 rounded-full bg-chrome-black/70 px-5 py-2 text-sm font-bold text-chrome-white">\n'
     "          {formatTime(scrubPreview.target)} ({scrubPreview.delta >= 0 ? \"+\" : \"-\"}\n"
@@ -164,7 +172,7 @@ replace(
     "        </div>\n"
     "      )}\n"
     "\n"
-    "      {seekFeedback && <SeekFeedback feedback={seekFeedback} compact={isCompact} />}\n",
+    "      {seekFeedback &&\n        (animations ? (\n",
 )
 
 # 6b. A finger touching down must not reveal the controls: a drag (scrub, swipe, pinch) starts with a
@@ -583,7 +591,7 @@ replace(
           {showNextPrevious && (
             <button
               type="button"
-              onClick={() => playNext()}
+              onClick={() => usePlayerStore.getState().playNext(true)}
               className={cx(
                 "grid h-14 w-14 place-items-center rounded-full bg-chrome-black/45 text-chrome-white transition-transform active:scale-90",
                 shouldShowControls ? "pointer-events-auto" : "pointer-events-none",
@@ -939,7 +947,7 @@ replace_between(
           {showNextPrevious && (
             <button
               type="button"
-              onClick={() => playNext()}
+              onClick={() => usePlayerStore.getState().playNext(true)}
               className={cx(
                 "grid h-14 w-14 place-items-center text-chrome-white/85 drop-shadow-md transition-transform active:scale-90",
                 shouldShowControls ? "pointer-events-auto" : "pointer-events-none",
@@ -1172,9 +1180,9 @@ replace(
 )
 replace(
     PLAYER,
-    "  const shouldShowControls = controlsVisible || !isPlaying || settingsOpen || isScrubbing;\n",
+    "  const shouldShowControls = controlsVisible || !isPlaying || anyMenuOpen || isScrubbing;\n",
     "  const shouldShowControls =\n"
-    "    controlsVisible || (!isPlaying && !pausedControlsHidden) || settingsOpen || isScrubbing;\n",
+    "    controlsVisible || (!isPlaying && !pausedControlsHidden) || anyMenuOpen || isScrubbing;\n",
 )
 replace(
     PLAYER,
@@ -1212,10 +1220,10 @@ replace(
 )
 replace(
     OVERLAY,
-    "      {seekFeedback && <SeekFeedback feedback={seekFeedback} compact={isCompact} />}\n",
+    "      {seekFeedback &&\n        (animations ? (\n",
     "      <LevelHud ref={levelHudRef} />\n"
     "\n"
-    "      {seekFeedback && <SeekFeedback feedback={seekFeedback} compact={isCompact} />}\n",
+    "      {seekFeedback &&\n        (animations ? (\n",
 )
 
 # 19. Scrubbing with a finger, as on Android: touch anywhere on the bar and drag, and it just works.

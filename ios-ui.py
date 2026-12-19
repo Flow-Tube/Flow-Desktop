@@ -60,6 +60,12 @@ replace(
     "  useEffect(() => {\n    let disposed = false;\n",
     "  useEffect(() => {\n    if (IS_MOBILE_RUNTIME) return;\n    let disposed = false;\n",
 )
+# Its test mocks ./platform, which must now answer for the flag too (a desktop run).
+replace(
+    "src/lib/useWindowControls.test.ts",
+    'vi.mock("./platform", () => ({ get IS_MACOS_RUNTIME() { return native.macos; } }));',
+    'vi.mock("./platform", () => ({ get IS_MACOS_RUNTIME() { return native.macos; }, IS_MOBILE_RUNTIME: false }));',
+)
 
 # 4. Keep content out from under the status bar and home indicator.
 replace(

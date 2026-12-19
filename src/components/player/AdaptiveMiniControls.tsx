@@ -80,10 +80,10 @@ export function AdaptiveMiniControls({
       onPointerDown={onPointerDown}
       onClick={onClick}
     >
-      <MiniButton label={getString(isPlaying ? "pause" : "play")} onClick={togglePlay} className="left-1">
-        {isPlaying ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" className="ml-0.5" />}
+      <MiniButton label={getString(isPlaying ? "pause" : "play")} onClick={togglePlay} className="start-1">
+        {isPlaying ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" className="translate-x-px" />}
       </MiniButton>
-      <MiniButton label={getString("player_close_video")} onClick={dismissVideoPlayer} className="right-1">
+      <MiniButton label={getString("player_close_video")} onClick={dismissVideoPlayer} className="end-1">
         <X size={22} />
       </MiniButton>
     </div>

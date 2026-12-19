@@ -110,6 +110,9 @@ describe("adaptive navigation", () => {
     act(() => searchButton?.click());
     expect(host.querySelector("input")).not.toBeNull();
 
+    // A fresh bar: the same route would keep the phone's open search field.
+    act(() => root.unmount());
+    root = createRoot(host);
     __setWindowSizeForTests(1180, 820);
     show("/", createElement(AdaptiveTopbar));
     expect(host.querySelector("button[data-flow-search-toggle]")).not.toBeNull();

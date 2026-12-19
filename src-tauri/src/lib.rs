@@ -821,6 +821,7 @@ pub fn run() {
                         if let Some(pip) = handle.get_webview_window(PIP_WINDOW_LABEL) {
                             let _ = pip.destroy();
                         }
+                        api::innertube::core::page_token::close_for_exit(&handle);
                     }
                 });
             }

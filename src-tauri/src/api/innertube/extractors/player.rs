@@ -1,5 +1,6 @@
 use crate::api::innertube::InnertubeClient;
 use crate::api::innertube::core::botguard::generate_po_token;
+use crate::api::innertube::core::client_versions;
 use crate::api::innertube::core::clients;
 use crate::api::innertube::core::gate_tracker::{self, is_gated};
 use crate::api::innertube::core::page_token;
@@ -1631,14 +1632,14 @@ impl InnertubeClient {
 
             match outcome {
                 ClientOutcome::Won(attempt) => {
-                    info!(video_id = %video_id, client = client.name, version = client.version, "Player ladder resolved");
+                    info!(video_id = %video_id, client = client.name, version = client.current_version(), "Player ladder resolved");
                     return Some(attempt);
                 }
                 ClientOutcome::Refused(refusal) => {
                     warn!(
                         video_id = %video_id,
                         client = client.name,
-                        version = client.version,
+                        version = client.current_version(),
                         reason = %map_playability_error(&refusal.playability),
                         "Player client refused, trying the next one"
                     );
@@ -1686,6 +1687,8 @@ impl InnertubeClient {
         if !client.is_web_sabr() {
             return self.ask_client(video_id, client, visitor_data, None).await;
         }
+        // Read while the page opens; the request below waits for it.
+        client_versions::read_soon(client);
         let mut walled = None;
         for _ in 0..2 {
             let Some(page) = page_token::mint(client.name, video_id).await else {
@@ -1727,6 +1730,9 @@ impl InnertubeClient {
         po_token: Option<String>,
     ) -> ClientOutcome {
         let web_client = client.is_web_sabr();
+        if web_client {
+            client_versions::ready(client).await;
+        }
         let decoder_player = if client.remote_signed {
             let Some(player) = remote_decoder::latest_player().await else {
                 debug!(video_id = %video_id, client = client.name, "Remote decoder off or unreachable; skipping");

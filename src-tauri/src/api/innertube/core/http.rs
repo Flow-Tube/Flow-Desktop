@@ -104,6 +104,7 @@ impl InnertubeClient {
         referer: Option<&str>,
         extra_query: Option<&str>,
     ) -> AppResult<Value> {
+        super::client_versions::read_soon(client);
         let spec = RequestSpec {
             host,
             endpoint,

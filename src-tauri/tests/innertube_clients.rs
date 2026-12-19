@@ -125,7 +125,7 @@ fn web_clients_carry_android_s_context_fields() {
     let mweb = MWEB.context(None, None);
     assert_eq!(mweb["client"]["platform"], "MOBILE");
     assert_eq!(mweb["client"]["userAgent"], MWEB.user_agent);
-    assert_eq!(WEB.version, "2.20260710.06.00");
+    assert_eq!(web["client"]["clientVersion"], WEB.version);
     assert_eq!(IOS.version, "21.03.1");
 }
 

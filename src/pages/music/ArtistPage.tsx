@@ -362,14 +362,7 @@ export default function ArtistPage() {
         <ArtistAiNotice artistId={followId} name={header.title} />
         {topSongs.length > 0 ? (
           <section data-artist-section="popular">
-            <SectionTitle
-              title={getString('music_artist_popular')}
-              onSeeAll={
-                topSongsMore?.browseId
-                  ? () => seeAll('songs', topSongsMore, getString('music_artist_popular'))
-                  : undefined
-              }
-            />
+            <SectionTitle title={getString('music_artist_popular')} />
             <div className="mt-4 grid gap-x-12 gap-y-2 lg:grid-cols-2">
               {topSongs.slice(0, 10).map((song, index) => {
                 const songId = videoIdOf(song);
@@ -391,6 +384,14 @@ export default function ArtistPage() {
                 );
               })}
             </div>
+            {topSongsMore?.browseId ? (
+              <div className="mt-3">
+                <ShelfActionButton
+                  label={getString('music_show_all')}
+                  onClick={() => seeAll('songs', topSongsMore, getString('music_artist_popular'))}
+                />
+              </div>
+            ) : null}
           </section>
         ) : null}
 

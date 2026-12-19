@@ -90,7 +90,14 @@ fn parse_music_shelf(shelf: &Value) -> Option<MusicShelf> {
     if items.is_empty() {
         return None;
     }
-    let more = &shelf["bottomEndpoint"];
+    let more = [
+        &shelf["bottomEndpoint"],
+        &shelf["bottomButton"]["buttonRenderer"]["navigationEndpoint"],
+        &shelf["title"]["runs"][0]["navigationEndpoint"],
+    ]
+    .into_iter()
+    .find(|endpoint| browse_id(endpoint).is_some())
+    .unwrap_or(&Value::Null);
     Some(MusicShelf {
         title,
         subtitle: None,
@@ -146,4 +153,60 @@ pub fn parse_chips(res: &Value) -> Vec<MusicHomeChip> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn song_row(id: &str) -> Value {
+        json!({
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [{
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                        "text": {
+                            "runs": [{
+                                "text": id,
+                                "navigationEndpoint": { "watchEndpoint": { "videoId": id } }
+                            }]
+                        }
+                    }
+                }]
+            }
+        })
+    }
+
+    #[test]
+    fn music_shelf_extracts_show_all_from_bottom_button_and_title() {
+        let with_bottom_button = json!({
+            "title": { "runs": [{ "text": "Songs" }] },
+            "contents": [song_row("v1")],
+            "bottomButton": {
+                "buttonRenderer": {
+                    "navigationEndpoint": {
+                        "browseEndpoint": { "browseId": "VLOLAK5uy_abc", "params": "ggM" }
+                    }
+                }
+            }
+        });
+        let parsed = parse_music_shelf(&with_bottom_button).unwrap();
+        assert_eq!(parsed.browse_id.as_deref(), Some("VLOLAK5uy_abc"));
+        assert_eq!(parsed.params.as_deref(), Some("ggM"));
+
+        let with_title_nav = json!({
+            "title": {
+                "runs": [{
+                    "text": "Songs",
+                    "navigationEndpoint": {
+                        "browseEndpoint": { "browseId": "VLOLAK5uy_xyz" }
+                    }
+                }]
+            },
+            "contents": [song_row("v2")]
+        });
+        let parsed_title = parse_music_shelf(&with_title_nav).unwrap();
+        assert_eq!(parsed_title.browse_id.as_deref(), Some("VLOLAK5uy_xyz"));
+    }
 }

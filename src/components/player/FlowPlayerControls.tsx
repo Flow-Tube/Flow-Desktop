@@ -336,7 +336,8 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   const currentTimeRef = useRef<HTMLSpanElement>(null);
   const [seekStep] = useNumberPref(SETTINGS.DOUBLE_TAP_SEEK_SECONDS, 10);
   const trackpadGestures = useTrackpadGesturesEnabled();
-  const seekWheelRef = useWheelSeek({ enabled: trackpadGestures && !isLive, step: seekStep, duration, seekTo });
+  // In windowed playback, the wheel over the timeline scrolls the Watch page.
+  const seekWheelRef = useWheelSeek({ enabled: isFullscreen && trackpadGestures && !isLive, step: seekStep, duration, seekTo });
   // One menu at a time: the speed list closes the settings menu as it opens.
   const handleSpeedListChange = React.useCallback((open: boolean) => {
     if (open) setSettingsOpen(false);

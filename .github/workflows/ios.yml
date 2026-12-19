@@ -74,7 +74,7 @@ jobs:
           set -o pipefail
           for script in ios-shared-edits ios-port ios-ui ios-adaptive ios-mini-player ios-mini-player-size \
                         ios-mini-controls ios-sheet-fade ios-immersive ios-no-sideways-scroll ios-home-cards \
-                        ios-watch-layout; do
+                        ios-watch-layout ios-import ios-player-hls; do
             python3 "$script.py" 2>&1 | tee -a port.log
           done
           { grep "SKIPPED" port.log || true; } | while read -r line; do echo "::warning title=iOS port::$line"; done

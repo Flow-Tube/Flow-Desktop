@@ -127,26 +127,46 @@ describe("StallWatch", () => {
 describe("switchVideoQuality", () => {
   const run = (seeking: boolean, readyState: number) => {
     const calls: string[] = [];
-    const video = {
-      seeking,
-      readyState,
-      get currentTime() {
-        return 200;
-      },
-      set currentTime(time: number) {
-        calls.push(`seek ${time}`);
-      },
+    let time = 200;
+    const video = document.createElement("video");
+    Object.defineProperties(video, {
+      seeking: { value: seeking },
+      readyState: { value: readyState },
+      currentTime: { get: () => time, set: (to: number) => calls.push(`seek ${(time = to)}`) },
+    });
+    const emit = (event: "seeking" | "seeked", at: number) => {
+      time = at;
+      video.dispatchEvent(new Event(event));
     };
     switchVideoQuality({ setRepresentationForTypeById: (type, id) => calls.push(`${type} ${id}`) }, video, "160");
-    return calls;
+    return { calls, emit };
   };
 
   it("repeats the seek once the quality is set, so the running download is dropped", () => {
-    expect(run(true, 4)).toEqual(["video 160", "seek 200"]);
-    expect(run(false, 2)).toEqual(["video 160", "seek 200"]);
+    expect(run(true, 4).calls).toEqual(["video 160", "seek 200"]);
+    expect(run(false, 2).calls).toEqual(["video 160", "seek 200"]);
   });
 
   it("leaves a player that has something to play alone", () => {
-    expect(run(false, 4)).toEqual(["video 160"]);
+    expect(run(false, 4).calls).toEqual(["video 160"]);
+  });
+
+  it("seeks again when the seek ends somewhere else", () => {
+    const { calls, emit } = run(true, 4);
+    emit("seeking", 200);
+    emit("seeked", 207.2);
+    emit("seeked", 200);
+    expect(calls).toEqual(["video 160", "seek 200", "seek 200"]);
+  });
+
+  it("leaves a seek that arrived, or another seek, alone", () => {
+    const arrived = run(true, 4);
+    arrived.emit("seeked", 200);
+    arrived.emit("seeked", 900);
+    expect(arrived.calls).toHaveLength(2);
+    const replaced = run(true, 4);
+    replaced.emit("seeking", 500);
+    replaced.emit("seeked", 500);
+    expect(replaced.calls).toHaveLength(2);
   });
 });

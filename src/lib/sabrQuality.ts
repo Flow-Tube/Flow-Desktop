@@ -98,6 +98,9 @@ export class WaitedSpeed {
 export const isStarved = (video: Pick<HTMLVideoElement, "seeking" | "readyState">): boolean =>
   video.seeking || video.readyState < 3;
 
+/** Further from its target than this, a finished seek has missed it. */
+const SEEK_MISS_S = 1;
+
 /**
  * Switches a web client's stream to another quality. dash.js finishes the running download first,
  * which takes a slow connection a minute, so a starved player seeks to where it is, which drops it.
@@ -105,12 +108,25 @@ export const isStarved = (video: Pick<HTMLVideoElement, "seeking" | "readyState"
  */
 export function switchVideoQuality(
   player: { setRepresentationForTypeById: (type: string, id: string) => void },
-  video: Pick<HTMLVideoElement, "seeking" | "readyState" | "currentTime">,
+  video: HTMLVideoElement,
   id: string,
 ): void {
   player.setRepresentationForTypeById("video", id);
-  const { currentTime } = video;
-  if (isStarved(video)) video.currentTime = currentTime;
+  if (!isStarved(video)) return;
+  const target = video.currentTime;
+  const done = new AbortController();
+  // Another seek takes over from this one.
+  video.addEventListener("seeking", () => video.currentTime !== target && done.abort(), { signal: done.signal });
+  // Now and then WebKit still ends the seek elsewhere, with the target loaded by then.
+  video.addEventListener(
+    "seeked",
+    () => {
+      done.abort();
+      if (Math.abs(video.currentTime - target) > SEEK_MISS_S) video.currentTime = target;
+    },
+    { signal: done.signal },
+  );
+  video.currentTime = target;
 }
 
 /** Decides when playback has stalled long enough to drop the quality. */

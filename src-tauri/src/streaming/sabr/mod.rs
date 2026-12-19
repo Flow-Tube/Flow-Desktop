@@ -29,10 +29,12 @@ pub mod ump;
 pub use errors::{SabrError, SabrResult};
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
-use crate::api::innertube::core::clients;
+use futures_util::future::BoxFuture;
+
+use crate::api::innertube::core::{clients, page_token};
 use crate::models::video::{AudioTrack, StreamVariant};
 use engine::SabrEngine;
 
@@ -52,6 +54,16 @@ pub struct SabrFormat {
     pub head_len: u64,
     /// Bytes in the whole file.
     pub content_length: u64,
+}
+
+impl SabrFormat {
+    /// The same encode of the same track, whichever response it came in.
+    #[must_use]
+    pub fn same_file(&self, other: &Self) -> bool {
+        (self.itag, self.last_modified, self.content_length)
+            == (other.itag, other.last_modified, other.content_length)
+            && self.xtags == other.xtags
+    }
 }
 
 /// Stands before a format's number in a [`SabrSessionDescriptor`]'s choices.
@@ -88,6 +100,9 @@ pub fn decode_b64_loose(input: &str) -> Option<Vec<u8>> {
 // in SABR requests so the server keeps serving the same session.
 #[derive(Debug, Clone)]
 pub struct ClientProfile {
+    pub name: &'static str,
+    /// The site whose page the client's requests come from.
+    pub origin: &'static str,
     pub client_name_id: i32,
     pub client_version: String,
     pub user_agent: String,
@@ -103,6 +118,8 @@ impl ClientProfile {
     #[must_use]
     pub fn from_client(client: &clients::YouTubeClient) -> Self {
         Self {
+            name: client.name,
+            origin: page_token::origin(client.name),
             client_name_id: client.client_name_id(),
             client_version: client.current_version().to_string(),
             user_agent: client.user_agent.to_string(),
@@ -128,8 +145,6 @@ struct Entry {
     /// Running once the player has read something; a session left idle is started again.
     engine: Option<Arc<SabrEngine>>,
     used: Instant,
-    /// When the streaming URL stops working, in seconds since the epoch.
-    expires_at: u64,
 }
 
 impl Entry {
@@ -140,23 +155,35 @@ impl Entry {
     }
 }
 
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
+/// What a session asks for when the server refuses to go on with it.
+#[derive(Debug, Clone)]
+pub struct Renewal {
+    pub video_id: String,
+    pub client_name: &'static str,
+    /// The token was refused, so the next one has to come from a new page.
+    pub new_page: bool,
 }
+
+/// A new player response for a session, as the same client, or `None` when it can't be had.
+pub type SabrRenewer =
+    Arc<dyn Fn(Renewal) -> BoxFuture<'static, Option<SabrSessionDescriptor>> + Send + Sync>;
 
 /// Owns the SABR sessions. Preparing one costs nothing: it only starts asking `YouTube` for media
 /// once the player reads from it.
 #[derive(Clone, Default)]
 pub struct SabrSessionManager {
     entries: Arc<Mutex<HashMap<String, Entry>>>,
+    renewer: Arc<OnceLock<SabrRenewer>>,
 }
 
 impl SabrSessionManager {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn set_renewer(&self, renewer: SabrRenewer) {
+        let _ = self.renewer.set(renewer);
     }
 
     fn entries(&self) -> MutexGuard<'_, HashMap<String, Entry>> {
@@ -166,11 +193,6 @@ impl SabrSessionManager {
     /// Registers a session and returns its id. The same video with the same formats keeps its
     /// id: the player may resolve a stream twice, and its first media URLs stay valid.
     pub fn prepare(&self, descriptor: SabrSessionDescriptor) -> String {
-        self.prune_expired();
-        let expires_at = crate::streaming::proxy::remote_session_expiry(
-            &descriptor.server_abr_streaming_url,
-            now_secs(),
-        );
         let mut entries = self.entries();
         let known = entries.iter_mut().find(|(_, entry)| {
             entry.descriptor.video_id == descriptor.video_id
@@ -181,7 +203,6 @@ impl SabrSessionManager {
             if entry.engine.as_ref().is_none_or(|e| e.has_failed()) {
                 entry.stop();
                 entry.descriptor = descriptor;
-                entry.expires_at = expires_at;
             }
             entry.used = Instant::now();
             return id.clone();
@@ -197,7 +218,6 @@ impl SabrSessionManager {
                 descriptor,
                 engine: None,
                 used: Instant::now(),
-                expires_at,
             },
         );
         id
@@ -206,14 +226,17 @@ impl SabrSessionManager {
     /// The running session behind `id`, started on its first read.
     #[must_use]
     pub fn activate(&self, id: &str) -> Option<Arc<SabrEngine>> {
-        self.prune_expired();
         let mut entries = self.entries();
         let entry = entries.get_mut(id)?;
         entry.used = Instant::now();
         if let Some(engine) = &entry.engine {
             return Some(engine.clone());
         }
-        let engine = SabrEngine::start(id.to_string(), entry.descriptor.clone());
+        let engine = SabrEngine::start(
+            id.to_string(),
+            &entry.descriptor,
+            self.renewer.get().cloned(),
+        );
         entry.engine = Some(engine.clone());
         let running = entries.values().filter(|e| e.engine.is_some()).count();
         if running > MAX_ACTIVE {
@@ -241,17 +264,14 @@ impl SabrSessionManager {
         });
     }
 
-    /// Stops sessions nobody has read lately, which frees their buffers, and forgets those whose
-    /// URL expired. A fixed life of an hour cut off every video still playing then.
-    pub(crate) fn prune_expired(&self) {
-        let now = now_secs();
-        self.entries().retain(|_, entry| {
-            let expired = now >= entry.expires_at;
-            if expired || entry.used.elapsed() > IDLE_TTL {
+    /// Stops sessions nobody has read lately, which frees their buffers. A session renews its own
+    /// links, so it has no other end: a fixed life cut off every video still playing then.
+    pub(crate) fn stop_idle(&self) {
+        for entry in self.entries().values_mut() {
+            if entry.used.elapsed() > IDLE_TTL {
                 entry.stop();
             }
-            !expired
-        });
+        }
     }
 }
 
@@ -324,12 +344,10 @@ mod tests {
         let long_ago = Instant::now().checked_sub(2 * IDLE_TTL);
         if let Some(long_ago) = long_ago {
             manager.entries().get_mut(&id).unwrap().used = long_ago;
-            manager.prune_expired();
+            manager.stop_idle();
             assert!(manager.entries()[&id].engine.is_none());
+            assert!(manager.activate(&id).is_some(), "it starts again when read");
         }
-        manager.entries().get_mut(&id).unwrap().expires_at = 1;
-        manager.prune_expired();
-        assert!(manager.activate(&id).is_none());
     }
 
     #[tokio::test]

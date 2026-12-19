@@ -551,7 +551,7 @@ pub async fn keep_tidy(manager: StreamingManager) {
     loop {
         tick.tick().await;
         let sessions = manager.prune_expired();
-        manager.sabr().prune_expired();
+        manager.sabr().stop_idle();
         debug!(sessions, "proxy_sessions_tidied");
     }
 }

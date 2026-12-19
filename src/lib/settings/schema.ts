@@ -2,6 +2,7 @@ import type { StringKey } from "../i18n/index";
 import { IS_LINUX_RUNTIME } from "../platform";
 import { APP_ICON_IDS } from "../appIcons";
 import { MINI_PLAYER_SIZES } from "../miniPlayerSize";
+import { AUTOMATIC_STREAM_CLIENT, STREAM_CLIENTS } from "../player/streamClient";
 import { PLAYER_WHEEL_ACTIONS } from "../player/wheelAction";
 import { CONTROLS_SHADES } from "../player/controlsShade";
 import { CONTROLS_HIDE_DELAYS } from "../playerChrome";
@@ -80,6 +81,7 @@ export const SETTINGS = {
   DOUBLE_TAP_SEEK_SECONDS: "double_tap_seek_seconds",
   DOUBLE_CLICK_SEEK_ENABLED: "double_click_seek_enabled",
   SEEK_FRAME_HOLD_ENABLED: "seek_frame_hold_enabled",
+  STREAM_CLIENT: "stream_client",
   PLAYER_WHEEL_ACTION: "player_wheel_action",
   SUBTITLES_ENABLED: "subtitles_enabled",
   SUBTITLES_VIDEOS_ENABLED: "subtitles_videos_enabled",
@@ -420,6 +422,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.DOUBLE_TAP_SEEK_SECONDS]: "device",
   [SETTINGS.DOUBLE_CLICK_SEEK_ENABLED]: "device",
   [SETTINGS.SEEK_FRAME_HOLD_ENABLED]: "device",
+  [SETTINGS.STREAM_CLIENT]: "device",
   [SETTINGS.PLAYER_WHEEL_ACTION]: "device",
   [SETTINGS.SUBTITLES_ENABLED]: "profile",
   [SETTINGS.SUBTITLES_VIDEOS_ENABLED]: "profile",
@@ -839,6 +842,7 @@ export const SETTING_DEFINITIONS = [
   num(SETTINGS.DOUBLE_TAP_SEEK_SECONDS, "player", 10, "wired", 5, 30),
   bool(SETTINGS.DOUBLE_CLICK_SEEK_ENABLED, "player", true, "wired"),
   bool(SETTINGS.SEEK_FRAME_HOLD_ENABLED, "player", true, "wired"),
+  str(SETTINGS.STREAM_CLIENT, "player", AUTOMATIC_STREAM_CLIENT, "wired", STREAM_CLIENTS),
   str(SETTINGS.PLAYER_WHEEL_ACTION, "player", "scroll", "wired", PLAYER_WHEEL_ACTIONS),
   bool(SETTINGS.SUBTITLES_ENABLED, "player", false, "wired"),
   bool(SETTINGS.SUBTITLES_VIDEOS_ENABLED, "player", true, "wired"),

@@ -14,9 +14,18 @@ use super::messages::{
 };
 use super::pb::PbReader;
 use super::ump::{self, UmpPart};
-use super::{SabrError, SabrResult, SabrSessionDescriptor, decode_b64_loose};
+use super::{ClientProfile, SabrError, SabrResult, SabrSessionDescriptor, decode_b64_loose};
 
 const MAX_REDIRECTS: u32 = 8;
+
+/// A request ready to post.
+pub struct Request {
+    pub url: String,
+    pub body: Vec<u8>,
+    pub user_agent: String,
+    pub origin: &'static str,
+    pub visitor_data: Option<String>,
+}
 
 /// A part on its way in, between its `MEDIA_HEADER` and its `MEDIA_END`.
 struct Incoming {
@@ -25,8 +34,9 @@ struct Incoming {
     bytes: Vec<u8>,
 }
 
-pub struct SabrSession {
-    video_id: String,
+/// What one player response opens the session with, and what the server then added to it. A new
+/// response replaces all of it.
+struct Link {
     url: String,
     redirects: u32,
     request_number: u32,
@@ -36,17 +46,13 @@ pub struct SabrSession {
     contexts_to_send: HashSet<i32>,
     ustreamer_config: Vec<u8>,
     po_token: Option<Vec<u8>>,
-    client: ClientInfo,
-    incoming: HashMap<u32, Incoming>,
-    pub media: MediaStore,
+    visitor_data: Option<String>,
+    client: ClientProfile,
 }
 
-impl SabrSession {
-    #[must_use]
-    pub fn new(descriptor: &SabrSessionDescriptor) -> Self {
-        let client = &descriptor.client_profile;
+impl Link {
+    fn new(descriptor: &SabrSessionDescriptor) -> Self {
         Self {
-            video_id: descriptor.video_id.clone(),
             url: descriptor.server_abr_streaming_url.clone(),
             redirects: 0,
             request_number: 0,
@@ -56,40 +62,70 @@ impl SabrSession {
             contexts_to_send: HashSet::new(),
             ustreamer_config: descriptor.ustreamer_config.clone(),
             po_token: descriptor.po_token.as_deref().and_then(decode_b64_loose),
-            client: ClientInfo {
-                device_make: client.device_make.clone(),
-                device_model: client.device_model.clone(),
-                client_name: client.client_name_id,
-                client_version: client.client_version.clone(),
-                os_name: client.os_name.clone(),
-                os_version: client.os_version.clone(),
-            },
+            visitor_data: descriptor.visitor_data.clone(),
+            client: descriptor.client_profile.clone(),
+        }
+    }
+}
+
+pub struct SabrSession {
+    video_id: String,
+    link: Link,
+    incoming: HashMap<u32, Incoming>,
+    pub media: MediaStore,
+}
+
+impl SabrSession {
+    #[must_use]
+    pub fn new(descriptor: &SabrSessionDescriptor) -> Self {
+        Self {
+            video_id: descriptor.video_id.clone(),
+            link: Link::new(descriptor),
             incoming: HashMap::new(),
             media: MediaStore::new(&descriptor.formats),
         }
     }
 
-    pub fn set_po_token(&mut self, token: Vec<u8>) {
-        self.po_token = Some(token);
+    /// Goes on with a new player response, keeping the media and the player's place. False when
+    /// that response no longer has the files being played.
+    pub fn renew(&mut self, descriptor: &SabrSessionDescriptor) -> bool {
+        if !self.media.carries_over(&descriptor.formats) {
+            return false;
+        }
+        self.link = Link::new(descriptor);
+        self.incoming.clear();
+        self.media.forget_announcements();
+        true
     }
 
     /// The wait the server asked for before the next request, handed out once.
     pub fn take_backoff_ms(&mut self) -> u64 {
-        std::mem::take(&mut self.backoff_ms)
+        std::mem::take(&mut self.link.backoff_ms)
     }
 
-    /// The URL and body that ask for `plan`.
-    pub fn start_request(&mut self, plan: &Plan) -> (String, Vec<u8>) {
+    pub fn start_request(&mut self, plan: &Plan) -> Request {
         self.incoming.clear();
         self.media.request_started();
-        let separator = if self.url.contains('?') { '&' } else { '?' };
-        let url = format!("{}{separator}rn={}", self.url, self.request_number);
-        self.request_number += 1;
-        (url, self.build_request(plan).encode())
+        let number = self.link.request_number;
+        self.link.request_number += 1;
+        let link = &self.link;
+        let separator = if link.url.contains('?') { '&' } else { '?' };
+        Request {
+            url: format!("{}{separator}rn={number}", link.url),
+            body: self.build_request(plan).encode(),
+            user_agent: link.client.user_agent.clone(),
+            origin: link.client.origin,
+            visitor_data: link
+                .visitor_data
+                .clone()
+                .filter(|visitor| !visitor.is_empty()),
+        }
     }
 
     fn build_request(&self, plan: &Plan) -> VideoPlaybackAbrRequest {
         let media = &self.media;
+        let link = &self.link;
+        let client = &link.client;
         let audio = media.audio_format(plan);
         let video = plan.video.map(|want| want.format);
 
@@ -128,17 +164,24 @@ impl SabrSession {
                 .collect(),
             buffered_ranges,
             player_time_ms: plan.player_time_ms,
-            video_playback_ustreamer_config: self.ustreamer_config.clone(),
+            video_playback_ustreamer_config: link.ustreamer_config.clone(),
             preferred_audio_format_ids: ids(audio),
             preferred_video_format_ids: ids(video),
             streamer_context: StreamerContext {
-                client_info: self.client.clone(),
-                po_token: self.po_token.clone(),
-                playback_cookie: self.playback_cookie.clone(),
-                sabr_contexts: self
+                client_info: ClientInfo {
+                    device_make: client.device_make.clone(),
+                    device_model: client.device_model.clone(),
+                    client_name: client.client_name_id,
+                    client_version: client.client_version.clone(),
+                    os_name: client.os_name.clone(),
+                    os_version: client.os_version.clone(),
+                },
+                po_token: link.po_token.clone(),
+                playback_cookie: link.playback_cookie.clone(),
+                sabr_contexts: link
                     .contexts
                     .iter()
-                    .filter(|(kind, _)| self.contexts_to_send.contains(*kind))
+                    .filter(|(kind, _)| link.contexts_to_send.contains(*kind))
                     .map(|(kind, value)| SabrContext {
                         r#type: *kind,
                         value: value.clone(),
@@ -180,18 +223,18 @@ impl SabrSession {
             }
             ump::NEXT_REQUEST_POLICY => {
                 let policy = NextRequestPolicy::decode(data);
-                self.backoff_ms = u64::try_from(policy.backoff_time_ms).unwrap_or(0);
+                self.link.backoff_ms = u64::try_from(policy.backoff_time_ms).unwrap_or(0);
                 if let Some(cookie) = policy.playback_cookie.filter(|cookie| !cookie.is_empty()) {
-                    self.playback_cookie = Some(cookie);
+                    self.link.playback_cookie = Some(cookie);
                 }
             }
             ump::SABR_REDIRECT => {
                 if let Some(url) = SabrRedirect::decode(data).url.filter(|url| !url.is_empty()) {
-                    self.redirects += 1;
-                    if self.redirects > MAX_REDIRECTS {
+                    self.link.redirects += 1;
+                    if self.link.redirects > MAX_REDIRECTS {
                         return Err(SabrError::RedirectLoop);
                     }
-                    self.url = url;
+                    self.link.url = url;
                 }
             }
             ump::SABR_ERROR => {
@@ -256,11 +299,16 @@ impl SabrSession {
     }
 
     fn finish_part(&mut self, incoming: Incoming) -> SabrResult<bool> {
-        let stored = self
-            .media
-            .store(incoming.format, incoming.part, incoming.bytes);
+        let Incoming {
+            format,
+            part,
+            bytes,
+        } = incoming;
+        let length = bytes.len();
+        let stored = self.media.store(format, part, bytes);
+        debug!(format, ?part, length, stored, "sabr_part_received");
         // Nothing of a format can be placed without its index, so asking again won't help.
-        if !stored && incoming.part == Part::Head {
+        if !stored && part == Part::Head {
             return Err(SabrError::UmpDecode("unreadable format index".into()));
         }
         Ok(stored)
@@ -270,22 +318,22 @@ impl SabrSession {
         const KEEP_EXISTING: i32 = 2;
         let kind = update.r#type;
         if let Some(value) = update.value
-            && !(update.write_policy == KEEP_EXISTING && self.contexts.contains_key(&kind))
+            && !(update.write_policy == KEEP_EXISTING && self.link.contexts.contains_key(&kind))
         {
-            self.contexts.insert(kind, value);
+            self.link.contexts.insert(kind, value);
         }
         if update.send_by_default {
-            self.contexts_to_send.insert(kind);
+            self.link.contexts_to_send.insert(kind);
         }
     }
 
     fn apply_sending_policy(&mut self, policy: &SabrContextSendingPolicy) {
-        self.contexts_to_send.extend(&policy.start_policy);
+        self.link.contexts_to_send.extend(&policy.start_policy);
         for kind in policy.stop_policy.iter().chain(&policy.discard_policy) {
-            self.contexts_to_send.remove(kind);
+            self.link.contexts_to_send.remove(kind);
         }
         for kind in &policy.discard_policy {
-            self.contexts.remove(kind);
+            self.link.contexts.remove(kind);
         }
     }
 }
@@ -308,7 +356,6 @@ fn reload_token(data: &[u8]) -> Option<String> {
 
 #[cfg(test)]
 pub mod tests {
-    use super::super::ClientProfile;
     use super::super::media::tests::{AUDIO, DUB, VIDEO, formats, head, offset};
     use super::super::pb::PbWriter;
     use super::*;
@@ -466,8 +513,59 @@ pub mod tests {
         assert_eq!(session.take_backoff_ms(), 0);
         session.media.demand(VIDEO, Part::Head);
         let plan = session.media.plan().unwrap();
-        assert!(session.start_request(&plan).0.ends_with("&rn=0"));
-        assert!(session.start_request(&plan).0.ends_with("&rn=1"));
+        assert!(session.start_request(&plan).url.ends_with("&rn=0"));
+        assert!(session.start_request(&plan).url.ends_with("&rn=1"));
+    }
+
+    #[test]
+    fn a_renewal_replaces_the_link_and_keeps_the_media() {
+        let mut session = SabrSession::new(&descriptor());
+        open(&mut session, VIDEO);
+        send(&mut session, VIDEO, Some(0), &[7; 100]);
+        session.media.demand(VIDEO, Part::Segment(1));
+        let plan = session.media.plan().unwrap();
+        session.start_request(&plan);
+        let mut cookie = PbWriter::new();
+        cookie.write_bytes(7, &[1]);
+        session
+            .apply(&part(ump::NEXT_REQUEST_POLICY, cookie.into_bytes()))
+            .unwrap();
+
+        let mut fresh = descriptor();
+        fresh.po_token = Some("CAg=".into());
+        fresh.visitor_data = Some("new visitor".into());
+        fresh.server_abr_streaming_url = "https://rr9.googlevideo.com/videoplayback".into();
+        assert!(session.renew(&fresh));
+        let context = session.build_request(&plan).streamer_context;
+        assert_eq!(context.po_token, Some(vec![8, 8]));
+        assert_eq!(context.playback_cookie, None);
+        assert!(
+            !session.media.is_open(VIDEO),
+            "the new session describes it"
+        );
+        let request = session.start_request(&plan);
+        assert_eq!(
+            request.url,
+            "https://rr9.googlevideo.com/videoplayback?rn=0"
+        );
+        assert_eq!(request.visitor_data.as_deref(), Some("new visitor"));
+        assert!(
+            session
+                .media
+                .take(VIDEO, Part::Segment(0), offset(0))
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_renewal_without_the_playing_format_is_refused() {
+        let mut session = SabrSession::new(&descriptor());
+        session.media.demand(DUB, Part::Head);
+        let mut fresh = descriptor();
+        fresh.formats.remove(VIDEO);
+        assert!(session.renew(&fresh), "the video isn't being played");
+        fresh.formats.pop();
+        assert!(!session.renew(&fresh));
     }
 
     #[test]
@@ -505,7 +603,7 @@ pub mod tests {
         for _ in 0..MAX_REDIRECTS {
             session.apply(&redirect).unwrap();
         }
-        assert!(session.url.starts_with("https://rr2."));
+        assert!(session.link.url.starts_with("https://rr2."));
         assert!(matches!(
             session.apply(&redirect),
             Err(SabrError::RedirectLoop)

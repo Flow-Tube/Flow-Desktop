@@ -84,6 +84,12 @@ pub struct PageToken {
     pub visitor_data: String,
 }
 
+/// The site `client_name` belongs to, as its requests name it.
+#[must_use]
+pub fn origin(client_name: &str) -> &'static str {
+    surface(client_name).map_or("https://www.youtube.com", |surface| surface.origin)
+}
+
 /// A token for `video_id` as `client_name`, or None for a client no home page is
 /// served as, without a GUI, or when the page or its challenge failed.
 pub async fn mint(client_name: &str, video_id: &str) -> Option<PageToken> {

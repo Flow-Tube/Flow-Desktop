@@ -11,7 +11,7 @@ import { isCategoryOffered } from '../../lib/searchResults';
 import { activeFilters, CATEGORY_LABEL_KEYS, SORT_OPTIONS } from '../../lib/searchFilterOptions';
 import { useShortsEnabled } from '../../lib/useShortsContent';
 import { useMusicEnabled } from '../../lib/useMusicContent';
-import { DEFAULT_ADVANCED_FILTERS, MUSIC_ONLY_CATEGORIES, VIDEO_FILTER_CATEGORIES } from '../../lib/searchFilterState';
+import { DEFAULT_ADVANCED_FILTERS, isSearchTabEnabled, MUSIC_TABS, VIDEO_FILTER_CATEGORIES, YOUTUBE_TABS } from '../../lib/searchFilterState';
 import type { AdvancedFilters, SearchCategory, SearchSortBy } from '../../lib/useCombinedSearch';
 
 interface SearchControlBarProps {
@@ -28,10 +28,6 @@ interface SearchControlBarProps {
   /** At the end of the tabs row, such as the Movies & TV switch. */
   tabsEnd?: ReactNode;
 }
-
-// Shorts second, as YouTube has it, so the tab people reach for most is never far.
-const YOUTUBE_TABS: SearchCategory[] = ['all', 'shorts', 'videos', 'live', 'movies', 'playlists', 'channels'];
-const MUSIC_TABS: SearchCategory[] = ['songs', 'albums', 'artists', 'podcasts', 'episodes'];
 
 /** The result tabs, and under the video tabs the filters, sort and layout. */
 export function SearchControlBar({
@@ -57,8 +53,7 @@ export function SearchControlBar({
 
   // A tab YouTube Music doesn't offer for this query stays only while it is open.
   const shown = (key: SearchCategory) => {
-    if (key === 'shorts') return shortsEnabled;
-    if (MUSIC_ONLY_CATEGORIES.has(key) && !musicEnabled) return false;
+    if (!isSearchTabEnabled(key, shortsEnabled, musicEnabled)) return false;
     return key === filterType || isCategoryOffered(key, offeredMusicFilters);
   };
   const tabs = (list: SearchCategory[]) =>

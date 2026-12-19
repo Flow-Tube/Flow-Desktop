@@ -108,7 +108,8 @@ const createSearchHistoryStore = (key: string, countsInRecap: boolean) => create
   },
   rememberFilters: (query, filters) => set((state) => {
     if (!state.entries.some((entry) => sameQuery(entry.query, query))) return state;
-    const kept = isDefaultFilterState(filters) ? undefined : filters;
+    // All is an explicit choice when new searches start on another tab.
+    const kept = isDefaultFilterState(filters) && getSettingValue(SETTINGS.DEFAULT_SEARCH_TAB) === "all" ? undefined : filters;
     const entries = state.entries.map((entry) => (sameQuery(entry.query, query) ? { ...entry, filters: kept } : entry));
     persist(key, entries);
     return { entries };

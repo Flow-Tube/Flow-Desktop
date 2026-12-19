@@ -5,10 +5,8 @@ import { usePlayerStore } from "../store/usePlayerStore";
 // SPIKE (AVPlayer, see nativePlayer.ts): remove this line to drop it.
 import "./nativePlayer";
 import { isNativePlayerActive } from "./nativeVideoFacade";
-// TEMPORARY (see pipDebug.ts): remove this line and the file to drop the on-screen log.
-import "./pipDebug";
 
-/** Writes to the temporary on-screen log, if it is there. */
+/** Hands a line to `window.__flowPipDebug` when a tester has set one (from the web inspector); otherwise nothing. */
 export function dbg(message: string) {
   (window as unknown as { __flowPipDebug?: (text: string) => void }).__flowPipDebug?.(message);
 }

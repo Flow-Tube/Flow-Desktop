@@ -10,6 +10,7 @@ pub mod player;
 pub mod playlist;
 pub mod reel_comments;
 pub mod resolve;
+pub mod sabr;
 pub mod search;
 pub mod shorts;
 pub mod storyboard;

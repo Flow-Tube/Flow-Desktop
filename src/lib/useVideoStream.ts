@@ -160,8 +160,10 @@ export const computeAvailableSourceModes = (info: StreamInfo, isLinux = IS_LINUX
     const canUseAdaptive = (info.audioTracks || []).some((track) => !!track.localUrl);
     const hasDirect =
       (info.variants || []).some((v) => v.isPlayable && (v.hasAudio || canUseAdaptive)) || !!info.localUrl;
-    if (hasDirect) modes.push("direct");
+    // A SABR session's links answer byte ranges as the player reaches them, so only the manifest
+    // can play them: a plain media element asks for the whole file.
     if (info.sabr?.available && info.sabr?.manifestUrl) modes.push("sabr-dash");
+    else if (hasDirect) modes.push("direct");
   }
   if (info.hlsManifestUrl && !modes.includes("hls")) modes.push("hls");
   if (isLive && info.dashManifestUrl && !modes.includes("dash-native")) modes.push("dash-native");

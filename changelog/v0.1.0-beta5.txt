@@ -90,6 +90,7 @@ PLAYER
 - The queue numbers its videos, matching the 9 / 60 of a playlist, and fills the playing one with the colour of its thumbnail. It opens on that video, and a Now playing button brings you back after scrolling away. The music queue colours its playing song the same way (#1060).
 - Hover Next on the player bar to see what plays next, and Next plays a suggestion instead of pausing when the queue runs out. The related column starts with the video autoplay will play, and the autoplay countdown shows the same title and thumbnail as its card.
 - Videos that only YouTube's web players can serve no longer stop after about a minute.
+- Videos that only YouTube's web players can serve can be seeked anywhere at once. Every dubbed track they have can be picked.
 - Flow reads the version YouTube's own sites run today and uses it for its web requests, instead of one that ages between updates.
 - When Google blocks your network, a video says so and what to try instead of reporting a stream error (#770).
 - Space and Enter press a button you reached with Tab instead of pausing, and the buffering circle no longer flashes after a short refill.

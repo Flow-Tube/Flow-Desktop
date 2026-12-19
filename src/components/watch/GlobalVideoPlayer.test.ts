@@ -132,4 +132,17 @@ describe("GlobalVideoPlayer beside the top bar", () => {
     act(() => root.render(createElement(GlobalVideoPlayer)));
     expect(usePlayerStore.getState().isPlayerBelowTopbar).toBe(false);
   });
+
+  it("syncs the player frame transform immediately on scroll without waiting a frame", () => {
+    slotTop = 72;
+    act(() => root.render(createElement(GlobalVideoPlayer)));
+    const frame = host.firstElementChild as HTMLElement;
+    expect(frame.style.transform).toBe("translate3d(0px, 72px, 0px)");
+
+    slotTop = 12;
+    act(() => {
+      page.dispatchEvent(new Event("scroll"));
+    });
+    expect(frame.style.transform).toBe("translate3d(0px, 12px, 0px)");
+  });
 });

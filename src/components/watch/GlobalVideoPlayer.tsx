@@ -154,16 +154,11 @@ export function GlobalVideoPlayer() {
     if (slot) observer.observe(slot);
     window.addEventListener("resize", onResize);
 
-    let scrollRaf: number | null = null;
     const onScroll = (event: Event) => {
       // Scrolling a menu, the sidebar or a comments panel can't move the slot.
       const scroller = event.target;
       if (slot && scroller instanceof Element && !scroller.contains(slot)) return;
-      if (scrollRaf !== null) return;
-      scrollRaf = window.requestAnimationFrame(() => {
-        scrollRaf = null;
-        sync();
-      });
+      sync();
     };
     document.addEventListener("scroll", onScroll, { capture: true, passive: true });
 
@@ -185,7 +180,6 @@ export function GlobalVideoPlayer() {
       if (resizeRaf !== null) window.cancelAnimationFrame(resizeRaf);
       window.removeEventListener("resize", onResize);
       document.removeEventListener("scroll", onScroll, { capture: true });
-      if (scrollRaf !== null) window.cancelAnimationFrame(scrollRaf);
       window.cancelAnimationFrame(settleRaf);
     };
   }, [isFloating, isPoppedOut, isVideoFullscreen, currentVideo?.id, location.pathname]);

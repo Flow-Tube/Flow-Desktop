@@ -29,6 +29,7 @@ export function AnchoredPortalMenu({
   closeOnScroll = true,
 }: AnchoredPortalMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const flippedRef = useRef(false);
   const [style, setStyle] = useState<React.CSSProperties>({
     position: "fixed",
     top: anchor.top,
@@ -39,24 +40,52 @@ export function AnchoredPortalMenu({
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
+    flippedRef.current = false;
 
-    const { width, height } = el.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const position = () => {
+      const { width, height } = el.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
 
-    let left = anchor.right != null ? anchor.right - width : anchor.left ?? 0;
-    left = Math.max(VIEWPORT_MARGIN, Math.min(left, vw - width - VIEWPORT_MARGIN));
+      let left = anchor.right != null ? anchor.right - width : anchor.left ?? 0;
+      left = Math.max(VIEWPORT_MARGIN, Math.min(left, vw - width - VIEWPORT_MARGIN));
 
-    let top = anchor.top;
-    if (top + height > vh - VIEWPORT_MARGIN) {
-      top = Math.max(VIEWPORT_MARGIN, (anchor.flipBottom ?? top) - height);
-    }
-    top = Math.max(VIEWPORT_MARGIN, Math.min(top, vh - height - VIEWPORT_MARGIN));
+      const flipped = flippedRef.current || anchor.top + height > vh - VIEWPORT_MARGIN;
+      if (flipped) {
+        flippedRef.current = true;
+        const bottom = Math.max(VIEWPORT_MARGIN, vh - (anchor.flipBottom ?? anchor.top));
+        const maxTop = vh - bottom - height;
+        if (maxTop >= VIEWPORT_MARGIN) {
+          const horizontal = anchor.right != null ? "right" : "left";
+          setStyle((prev) =>
+            prev.bottom === bottom && prev.left === left && prev.top === undefined && prev.visibility === "visible"
+              ? prev
+              : {
+                  position: "fixed",
+                  bottom,
+                  left,
+                  visibility: "visible",
+                  transformOrigin: `bottom ${horizontal}`,
+                },
+          );
+          return;
+        }
+      }
 
-    // Grows from the corner nearest the button: the side it was anchored by, and above when flipped.
-    const vertical = top < anchor.top ? "bottom" : "top";
-    const horizontal = anchor.right != null ? "right" : "left";
-    setStyle({ position: "fixed", top, left, visibility: "visible", transformOrigin: `${vertical} ${horizontal}` });
+      const top = Math.max(VIEWPORT_MARGIN, Math.min(anchor.top, vh - height - VIEWPORT_MARGIN));
+      const horizontal = anchor.right != null ? "right" : "left";
+      setStyle((prev) =>
+        prev.top === top && prev.left === left && prev.bottom === undefined && prev.visibility === "visible"
+          ? prev
+          : { position: "fixed", top, left, visibility: "visible", transformOrigin: `top ${horizontal}` },
+      );
+    };
+
+    position();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(position);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [anchor.top, anchor.left, anchor.right, anchor.flipBottom]);
 
   useExitGhost(ref);

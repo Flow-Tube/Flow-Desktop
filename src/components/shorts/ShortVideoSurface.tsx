@@ -24,6 +24,7 @@ import { SETTINGS } from "../../lib/settings/schema";
 import { useSubtitlesByDefault } from "../../lib/settings/useSubtitlesByDefault";
 import { youtubeShortsUrl, youtubeWatchUrl } from "../../lib/youtubeUrl";
 import { copyText } from "../../lib/clipboard";
+import { setMediaSpeed } from "../../lib/setMediaSpeed";
 import { getString } from "../../lib/i18n/index";
 import { setSettingValue, useAppSettingsStore } from "../../store/useAppSettingsStore";
 import {
@@ -235,14 +236,8 @@ export function ShortVideoSurface({
   useEffect(() => {
     const video = videoRef.current;
     const audio = audioRef.current;
-    if (video && Math.abs(video.playbackRate - playbackRate) > 0.001) {
-      video.playbackRate = playbackRate;
-      video.preservesPitch = true;
-    }
-    if (audio && Math.abs(audio.playbackRate - playbackRate) > 0.001) {
-      audio.playbackRate = playbackRate;
-      audio.preservesPitch = true;
-    }
+    if (video) setMediaSpeed(video, playbackRate);
+    if (audio) setMediaSpeed(audio, playbackRate);
   }, [playbackRate, videoUrl, audioUrl]);
 
   useEffect(() => {
@@ -311,10 +306,7 @@ export function ShortVideoSurface({
         audio.loop = shouldLoop;
         audio.muted = mutedRef.current;
         audio.volume = volumeRef.current;
-        if (Math.abs(audio.playbackRate - playbackRate) > 0.001) {
-          audio.playbackRate = playbackRate;
-        }
-        audio.preservesPitch = true;
+        setMediaSpeed(audio, playbackRate);
       }
 
       const realignAudio = (force: boolean) => {
@@ -435,10 +427,7 @@ export function ShortVideoSurface({
     if (audio.getAttribute("src") === audioUrl) return;
     lastAudioResyncAtRef.current = performance.now();
     audio.src = audioUrl;
-    if (Math.abs(audio.playbackRate - playbackRate) > 0.001) {
-      audio.playbackRate = playbackRate;
-    }
-    audio.preservesPitch = true;
+    setMediaSpeed(audio, playbackRate);
     audio.currentTime = video.currentTime;
     if (!video.paused && !userPausedRef.current) void audio.play().catch(() => {});
   }, [active, audioUrl, hasSeparateAudio, playbackRate]);

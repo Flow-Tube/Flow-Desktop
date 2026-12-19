@@ -2041,7 +2041,7 @@
   "settings_group_proxy": "Proxy",
   "settings_group_playback_sources": "Playback sources",
   "settings_remote_signature_fallback": "Remote signature fallback",
-  "settings_remote_signature_fallback_desc": "When YouTube stops serving the usual sources, ask PipePipe's public decoder to solve the TV app's signed streams. It receives the signature and player ids, never the video id.",
+  "settings_remote_signature_fallback_desc": "When this device can't solve a stream's signature, ask PipePipe's public decoder. It receives the signature and player ids, never the video id.",
   "settings_prefer_ipv4": "Prefer IPv4",
   "settings_media_encrypted_dns": "Encrypted DNS for media sources",
   "settings_media_encrypted_dns_desc": "When your network's DNS can't find a Movies & TV video server, ask Cloudflare or Google over an encrypted connection instead. YouTube always uses your network's DNS.",

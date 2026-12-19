@@ -17,10 +17,22 @@ const setImmersive = (on: boolean) => {
   });
 };
 
+export type PreferredOrientation = "landscape" | "portrait" | "all";
+
 /**
- * Asks iPadOS to fade out the home indicator (the white bar at the bottom edge) while `on`, as
- * Android's immersive mode hides its navigation bar. It returns by itself after a few idle
- * seconds, and a swipe up from the edge still goes home. A no-op everywhere but iOS.
+ * Asks iOS 16+ to rotate the window to landscape (entering fullscreen on a phone) or portrait
+ * (leaving fullscreen), without locking out subsequent physical rotations. A no-op off iOS.
+ */
+export function requestOrientation(orientation: PreferredOrientation) {
+  if (!ON_IOS) return;
+  invoke("set_preferred_orientation", { orientation }).catch(() => {
+    // Only iOS builds carry this command.
+  });
+}
+
+/**
+ * Asks iPadOS/iOS to hide the status bar and fade out the home indicator while `on` (fullscreen
+ * video). A no-op everywhere but iOS.
  */
 export function useImmersiveChrome(on: boolean) {
   useEffect(() => {

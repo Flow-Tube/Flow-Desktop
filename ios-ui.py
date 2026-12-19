@@ -85,6 +85,8 @@ replace(
     "          ? {\n"
     '        paddingTop: "env(safe-area-inset-top, 0px)",\n'
     '        paddingBottom: "env(safe-area-inset-bottom, 0px)",\n'
+    '        paddingLeft: "env(safe-area-inset-left, 0px)",\n'
+    '        paddingRight: "env(safe-area-inset-right, 0px)",\n'
     "      }\n"
     "          : {}),\n"
     "      }) as CSSProperties,\n"
@@ -97,11 +99,13 @@ replace(
     '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
 )
 
-# 5. Player fullscreen: iPadOS has no window fullscreen to ask for, so just switch the layout.
+# 5. Player fullscreen: iPadOS/iOS has no desktop window fullscreen, so switch the layout and, on
+#    phones, request landscape when entering fullscreen and portrait when leaving it.
 replace(
     "src/components/player/Player.tsx",
     'import { IS_LINUX_RUNTIME } from "../../lib/platform";',
-    'import { IS_LINUX_RUNTIME, IS_MOBILE_RUNTIME } from "../../lib/platform";',
+    'import { IS_LINUX_RUNTIME, IS_MOBILE_RUNTIME } from "../../lib/platform";\n'
+    'import { requestOrientation } from "../../lib/immersiveChrome";',
 )
 replace(
     "src/components/player/Player.tsx",
@@ -110,6 +114,9 @@ replace(
     "    const active = !isFullscreen;\n"
     "    if (IS_MOBILE_RUNTIME) {\n"
     "      setIsFullscreen(active);\n"
+    "      if (Math.min(window.innerWidth, window.innerHeight) < 600) {\n"
+    '        requestOrientation(active ? "landscape" : "portrait");\n'
+    "      }\n"
     "      return;\n"
     "    }\n"
     "    // The layout follows the native window rather than leading it: flipping the\n",
@@ -422,12 +429,13 @@ replace(
     "top-[calc(var(--app-titlebar-height)+3.5rem)]",
     "top-[calc(var(--app-titlebar-height)+3.5rem+env(safe-area-inset-top,0px))]",
 )
-# Hide the iPad status bar and keep the app full screen (applies when installed on its own).
+# View-controller-based status bar appearance lets `ios_chrome.rs` hide the status bar dynamically
+# during fullscreen video on modern iOS (including notched / Dynamic Island iPhones).
 replace(
     "src-tauri/Info.ios.plist",
     "</dict>\n</plist>",
     "  <key>UIStatusBarHidden</key>\n  <true/>\n"
-    "  <key>UIViewControllerBasedStatusBarAppearance</key>\n  <false/>\n"
+    "  <key>UIViewControllerBasedStatusBarAppearance</key>\n  <true/>\n"
     "  <key>UIRequiresFullScreen</key>\n  <true/>\n"
     "</dict>\n</plist>",
 )
@@ -683,13 +691,7 @@ replace(
 )
 # 13. Android's tablet watch page (the page layout itself is in ios-adaptive.py): the video runs edge
 #     to edge, the channel row puts Subscribe at the far end, the action buttons scroll in one row, the related videos are large cards, and the
-#     video has an overlay top row (collapse, settings). The page also clears iPadOS's multitasking
-#     button at the top centre.
-replace(
-    "src/App.tsx",
-    '        paddingTop: "env(safe-area-inset-top, 0px)",\n',
-    '        paddingTop: "max(env(safe-area-inset-top, 0px), 22px)",\n',
-)
+#     video has an overlay top row (collapse, settings).
 replace(
     "src/components/watch/WatchPlayerSlot.tsx",
     'import { useAppSettingsStore } from "../../store/useAppSettingsStore";\n',
@@ -699,7 +701,7 @@ replace(
     "src/components/watch/WatchPlayerSlot.tsx",
     '          : "relative w-full aspect-video overflow-hidden rounded-xl bg-chrome-black"\n',
     '          : IS_MOBILE_RUNTIME\n'
-    '          ? "relative w-full aspect-video overflow-hidden bg-chrome-black"\n'
+    '          ? "relative w-full aspect-video max-h-[calc(100dvh-4rem)] overflow-hidden bg-chrome-black"\n'
     '          : "relative w-full aspect-video overflow-hidden rounded-xl bg-chrome-black"\n',
 )
 replace(
@@ -855,6 +857,15 @@ replace_between(
     '      <div\n        className={cx(\n          "pointer-events-none absolute inset-0 z-20 flex h-full w-full flex-col justify-end',
     """      {IS_MOBILE_RUNTIME && (
         <div
+          style={
+            isFullscreen
+              ? {
+                  paddingTop: "max(0.5rem, env(safe-area-inset-top, 0px))",
+                  paddingLeft: "max(0.75rem, env(safe-area-inset-left, 0px))",
+                  paddingRight: "max(0.75rem, env(safe-area-inset-right, 0px))",
+                }
+              : undefined
+          }
           className={cx(
             "pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-chrome-black/55 to-transparent px-2 pb-6 pt-2 transition-opacity duration-200",
             shouldShowControls ? "opacity-100" : "opacity-0",
@@ -1066,12 +1077,18 @@ replace(
     "            </div>\n          </div>\n          )}\n        </div>\n      </div>\n\n      <PlayerSettingsMenu\n",
 )
 
-# 15. Player fixes: no rounded corners on the video surface, whole-second swipe seeking (the seek
-#     read-out showed the raw fraction), and the seek bar flush with the bottom edge like Android's.
+# 15. Player fixes: no rounded corners on the inline video surface (keep rounded corners on the
+#     floating mini player), whole-second swipe seeking (the seek read-out showed the raw fraction),
+#     and the seek bar flush with the bottom edge like Android's.
 replace(
     "src/components/player/Player.tsx",
     'const VIDEO_CORNERS = IS_LINUX_RUNTIME ? "rounded-none" : "rounded-xl";',
     'const VIDEO_CORNERS = IS_LINUX_RUNTIME || IS_MOBILE_RUNTIME ? "rounded-none" : "rounded-xl";',
+)
+replace(
+    "src/components/player/Player.tsx",
+    '          isTheaterSurface ? "flex items-center justify-center rounded-none" : VIDEO_CORNERS,\n',
+    '          isTheaterSurface ? "flex items-center justify-center rounded-none" : isPipMode ? "rounded-xl" : VIDEO_CORNERS,\n',
 )
 replace(
     "src/components/player/gesture/touchGestures.ts",
@@ -1276,8 +1293,23 @@ replace(
     '      document.removeEventListener("pointerup", handlePointerUp);\n'
     '      document.removeEventListener("pointercancel", handlePointerUp);\n',
 )
-# fullscreen: the controls sit higher, so the bar is nowhere near the bottom edge
+# fullscreen: the controls sit clear of the bottom edge and landscape notch/Dynamic Island safe areas
 replace(PLAYER_FILE, '? "px-10 pb-7"', '? "px-10 pb-10"')
+replace(
+    PLAYER_FILE,
+    '      <div\n        className={cx(\n          "pointer-events-none absolute inset-0 z-20 flex h-full w-full flex-col justify-end pt-24",\n',
+    '      <div\n'
+    '        style={\n'
+    '          IS_MOBILE_RUNTIME && isFullscreen\n'
+    '            ? {\n'
+    '                paddingLeft: "max(2.5rem, env(safe-area-inset-left, 0px))",\n'
+    '                paddingRight: "max(2.5rem, env(safe-area-inset-right, 0px))",\n'
+    '                paddingBottom: "max(2.25rem, env(safe-area-inset-bottom, 0px))",\n'
+    '              }\n'
+    '            : undefined\n'
+    '        }\n'
+    '        className={cx(\n          "pointer-events-none absolute inset-0 z-20 flex h-full w-full flex-col justify-end pt-24",\n',
+)
 with open("src/App.css", "a", encoding="utf-8", newline="\n") as css:
     css.write(
         "\n/* Touch seek bar: a bar and thumb a finger can hold, thicker still while held (Android's), and in\n"
@@ -1537,6 +1569,66 @@ replace(
     "          onClick={(event) => event.stopPropagation()}\n",
     '          className={IS_MOBILE_RUNTIME && !shouldShowControls ? "pointer-events-none" : "pointer-events-auto"}\n'
     "          onClick={(event) => event.stopPropagation()}\n",
+)
+
+# 23. Native iOS QR camera scanner for Sync: WKWebView on `tauri://localhost` cannot reliably open
+#     `navigator.mediaDevices.getUserMedia`, so delegate to `ios_camera::ios_scan_qr_code` on iOS.
+replace(
+    "src/components/sync/CameraScanner.tsx",
+    'import { useEffect, useRef, useState } from "react";\n'
+    'import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";\n'
+    'import { X } from "lucide-react";\n'
+    "\n"
+    'import { getString } from "../../lib/i18n/index";\n',
+    'import { useEffect, useRef, useState } from "react";\n'
+    'import { invoke } from "@tauri-apps/api/core";\n'
+    'import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";\n'
+    'import { X } from "lucide-react";\n'
+    "\n"
+    'import { getString } from "../../lib/i18n/index";\n'
+    'import { IS_MOBILE_RUNTIME } from "../../lib/platform";\n',
+)
+replace(
+    "src/components/sync/CameraScanner.tsx",
+    "  useEffect(() => {\n"
+    "    let cancelled = false;\n"
+    "    const reader = new BrowserQRCodeReader();\n",
+    "  const onResultRef = useRef(onResult);\n"
+    "  onResultRef.current = onResult;\n"
+    "  const onCloseRef = useRef(onClose);\n"
+    "  onCloseRef.current = onClose;\n"
+    "\n"
+    "  useEffect(() => {\n"
+    "    let cancelled = false;\n"
+    "    if (IS_MOBILE_RUNTIME) {\n"
+    "      (async () => {\n"
+    "        try {\n"
+    '          const text = await invoke<string | null>("ios_scan_qr_code");\n'
+    "          if (cancelled) return;\n"
+    "          if (text) onResultRef.current(text);\n"
+    "          else onCloseRef.current();\n"
+    "        } catch (cause) {\n"
+    '          if (!cancelled) setError(typeof cause === "string" && cause ? cause : getString("sync_camera_error"));\n'
+    "        }\n"
+    "      })();\n"
+    "      return () => {\n"
+    "        cancelled = true;\n"
+    "      };\n"
+    "    }\n"
+    "    const reader = new BrowserQRCodeReader();\n",
+)
+replace(
+    "src/components/sync/CameraScanner.tsx",
+    '      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-chrome-black">\n'
+    '        <video ref={videoRef} className="h-full w-full object-cover" muted playsInline />\n'
+    '        <div className="pointer-events-none absolute inset-6 rounded-lg border-2 border-chrome-white/70" />\n'
+    "      </div>\n",
+    "      {!IS_MOBILE_RUNTIME && (\n"
+    '        <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-chrome-black">\n'
+    '          <video ref={videoRef} className="h-full w-full object-cover" muted playsInline />\n'
+    '          <div className="pointer-events-none absolute inset-6 rounded-lg border-2 border-chrome-white/70" />\n'
+    "        </div>\n"
+    "      )}\n",
 )
 
 print("ios-ui: done")

@@ -44,6 +44,8 @@ let openedLive = false;
 let lastFrameKey = "";
 let missingFrames = 0;
 let frameCount = 0;
+/** Cached `clip-path` per cut element so unchanged cuts are never torn down and re-applied mid-scroll. */
+const appliedCuts = new Map<HTMLElement, string>();
 /** Videos the native player failed on: they stay with the page's player. */
 const pageOnly = new Set<string>();
 
@@ -79,6 +81,37 @@ function currentFrame(): Frame | null {
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height, radius };
 }
 
+function roundedHolePath(
+  boxW: number,
+  boxH: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+): string {
+  const bw = Math.round(boxW * 10) / 10;
+  const bh = Math.round(boxH * 10) / 10;
+  const rx = Math.round(x * 10) / 10;
+  const ry = Math.round(y * 10) / 10;
+  const rw = Math.round(w * 10) / 10;
+  const rh = Math.round(h * 10) / 10;
+  const r = Math.min(Math.round(Math.max(radius, 0) * 10) / 10, rw / 2, rh / 2);
+  if (r < 0.5) {
+    return `path(evenodd, "M0 0H${bw}V${bh}H0Z M${rx} ${ry}h${rw}v${rh}h${-rw}Z")`;
+  }
+  const innerW = Math.round((rw - 2 * r) * 10) / 10;
+  const innerH = Math.round((rh - 2 * r) * 10) / 10;
+  return (
+    `path(evenodd, "M0 0H${bw}V${bh}H0Z ` +
+    `M${Math.round((rx + r) * 10) / 10} ${ry}` +
+    `h${innerW}a${r} ${r} 0 0 1 ${r} ${r}` +
+    `v${innerH}a${r} ${r} 0 0 1 ${-r} ${r}` +
+    `h${-innerW}a${r} ${r} 0 0 1 ${-r} ${-r}` +
+    `v${-innerH}a${r} ${r} 0 0 1 ${r} ${-r}Z")`
+  );
+}
+
 /**
  * Makes a hole in the page where the player is, so that the native picture behind the web view shows
  * through. The player's own box and its parents stop painting a background. Everything else lies under
@@ -90,26 +123,34 @@ function applyHole() {
   if (!document.getElementById(STYLE_ID)) {
     const style = document.createElement("style");
     style.id = STYLE_ID;
+    // Higher specificity than `#flow-player-root[data-fullscreen="true"]` in App.css so fullscreen
+    // does not paint an opaque black rectangle over the native AVPlayer behind the web view.
     style.textContent =
-      `[${HOLE_ATTR}]{background:transparent !important;background-image:none !important}` +
+      `#flow-player-root[${HOLE_ATTR}],#flow-player-root[${HOLE_ATTR}][data-fullscreen="true"],[${HOLE_ATTR}]{` +
+      "background:transparent !important;background-color:transparent !important;background-image:none !important}" +
       "#flow-player-root video{opacity:0 !important}";
     document.head.appendChild(style);
   }
   const root = playerRoot();
   const content = playerContent();
   if (!root || !content) return;
-  content.setAttribute(HOLE_ATTR, "");
+  if (!content.hasAttribute(HOLE_ATTR)) content.setAttribute(HOLE_ATTR, "");
+  if (!root.hasAttribute(HOLE_ATTR)) root.setAttribute(HOLE_ATTR, "");
   for (let element = root.parentElement; element; element = element.parentElement) {
+    if (element.hasAttribute(HOLE_ATTR)) continue;
     const style = getComputedStyle(element);
     if (style.backgroundImage !== "none" || !isClear(style.backgroundColor)) element.setAttribute(HOLE_ATTR, "");
   }
-  cutOutUnder(root, content.getBoundingClientRect());
+  const radius = Number.parseFloat(getComputedStyle(content).borderTopLeftRadius) || 0;
+  cutOutUnder(root, content.getBoundingClientRect(), radius);
 }
 
 /** The outermost elements under `rect` that do not hold the player, each cut out where `rect` is. */
-function cutOutUnder(root: HTMLElement, rect: DOMRect) {
-  uncut();
-  if (rect.width < 1 || rect.height < 1) return;
+function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
+  if (rect.width < 1 || rect.height < 1) {
+    uncut();
+    return;
+  }
   const inset = Math.min(4, rect.width / 4, rect.height / 4);
   const points: [number, number][] = [
     [rect.left + rect.width / 2, rect.top + rect.height / 2],
@@ -127,15 +168,25 @@ function cutOutUnder(root: HTMLElement, rect: DOMRect) {
       branches.add(branch);
     }
   }
+  // Remove cuts only from elements no longer behind the player; never remove and re-add an identical
+  // clip-path on an active scroll container, which tears down WebKit's compositing layer and flashes black.
+  for (const [element] of [...appliedCuts]) {
+    if (!element.isConnected || !branches.has(element)) {
+      element.style.removeProperty("clip-path");
+      element.removeAttribute(CUT_ATTR);
+      appliedCuts.delete(element);
+    }
+  }
   for (const branch of branches) {
     const box = branch.getBoundingClientRect();
     const x = rect.left - box.left;
     const y = rect.top - box.top;
-    branch.style.setProperty(
-      "clip-path",
-      `path(evenodd, "M0 0H${box.width}V${box.height}H0Z M${x} ${y}h${rect.width}v${rect.height}h${-rect.width}Z")`,
-    );
-    branch.setAttribute(CUT_ATTR, "");
+    const nextPath = roundedHolePath(box.width, box.height, x, y, rect.width, rect.height, radius);
+    if (appliedCuts.get(branch) !== nextPath) {
+      branch.style.setProperty("clip-path", nextPath);
+      branch.setAttribute(CUT_ATTR, "");
+      appliedCuts.set(branch, nextPath);
+    }
   }
 }
 
@@ -146,6 +197,11 @@ function removeHole() {
 }
 
 function uncut() {
+  for (const element of appliedCuts.keys()) {
+    element.style.removeProperty("clip-path");
+    element.removeAttribute(CUT_ATTR);
+  }
+  appliedCuts.clear();
   for (const element of document.querySelectorAll<HTMLElement>(`[${CUT_ATTR}]`)) {
     element.style.removeProperty("clip-path");
     element.removeAttribute(CUT_ATTR);
@@ -269,6 +325,26 @@ async function closeNative(handBack: "position" | "none") {
 }
 
 if (ON_IOS) {
+  // Re-sync the native player frame and cutout across iOS rotation animations, where WKWebView's
+  // frame can finish updating slightly after the first layout pass.
+  const resyncAfterResize = () => {
+    if (!active) return;
+    lastFrameKey = "";
+    const pushNow = () => {
+      if (!active) return;
+      const frame = currentFrame();
+      if (!frame) return;
+      lastFrameKey = [frame.x, frame.y, frame.width, frame.height, frame.radius].map((n) => n.toFixed(1)).join(",");
+      void invoke("native_player_set_frame", { frame }).catch(() => {});
+      applyHole();
+    };
+    pushNow();
+    window.setTimeout(pushNow, 100);
+    window.setTimeout(pushNow, 350);
+  };
+  window.addEventListener("resize", resyncAfterResize);
+  window.addEventListener("orientationchange", resyncAfterResize);
+
   // A pick in the quality menu applies to the video playing now.
   onNativeQualityChoice((choice) => {
     if (!active || choice.videoId !== openedVideoId) return;

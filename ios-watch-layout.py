@@ -93,6 +93,49 @@ def main():
     with open(REL, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
     print(f"patched {REL}")
+
+    # On mobile / single-column watch pages, start comments collapsed so they are not fetched or
+    # stacked above related videos until the user opens them.
+    watch_rel = "src/pages/Watch.tsx"
+    watch_edits = [
+        (
+            'const CommentsSection = lazy(() => import("../components/watch/CommentsSection"));\n',
+            'const CommentsSection = lazy(() => import("../components/watch/CommentsSection"));\n'
+            'import { CollapsibleComments } from "../components/watch/CollapsibleComments";\n'
+            'import { IS_ADAPTIVE_LAYOUT } from "../lib/adaptive/runtime";\n',
+        ),
+        (
+            "  const comments = commentsShown && playbackSettled ? (\n"
+            '    <Suspense fallback={<div className="h-32" />}>\n'
+            "      <CommentsSection videoId={videoId} />\n"
+            "    </Suspense>\n"
+            "  ) : null;\n",
+            "  const comments = commentsShown ? (\n"
+            "    IS_ADAPTIVE_LAYOUT && !tabsLayout ? (\n"
+            "      <CollapsibleComments videoId={videoId} />\n"
+            "    ) : playbackSettled ? (\n"
+            '      <Suspense fallback={<div className="h-32" />}>\n'
+            "        <CommentsSection videoId={videoId} />\n"
+            "      </Suspense>\n"
+            "    ) : null\n"
+            "  ) : null;\n",
+        ),
+    ]
+    try:
+        with open(watch_rel, encoding="utf-8") as f:
+            wtext = f.read()
+    except OSError:
+        print(f"ios-watch-layout: SKIPPED comments collapse: {watch_rel} not found")
+    else:
+        if all(wtext.count(old) == 1 for old, _ in watch_edits):
+            for old, new in watch_edits:
+                wtext = wtext.replace(old, new)
+            with open(watch_rel, "w", encoding="utf-8", newline="\n") as f:
+                f.write(wtext)
+            print(f"patched {watch_rel}")
+        else:
+            print(f"ios-watch-layout: SKIPPED comments collapse: snippet not found once in {watch_rel}")
+
     print("ios-watch-layout: done")
 
 

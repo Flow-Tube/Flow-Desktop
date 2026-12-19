@@ -61,6 +61,25 @@ extern "C-unwind" fn prefers_home_indicator_auto_hidden(
     }
 }
 
+extern "C-unwind" fn prefers_status_bar_hidden(
+    _controller: *mut AnyObject,
+    _selector: Sel,
+) -> Bool {
+    if HIDE.load(Ordering::Relaxed) {
+        Bool::YES
+    } else {
+        Bool::NO
+    }
+}
+
+/// `UIStatusBarAnimationFade` (1): smooth fade when fullscreen hides or restores the status bar.
+extern "C-unwind" fn preferred_status_bar_update_animation(
+    _controller: *mut AnyObject,
+    _selector: Sel,
+) -> isize {
+    1
+}
+
 /// `UIRectEdgeBottom`: the edge whose system swipe (home, app switcher) should need a second try.
 const UI_RECT_EDGE_BOTTOM: usize = 1 << 2;
 
@@ -113,6 +132,24 @@ fn answer_from_hide(controller: &AnyObject) {
         );
         let _ = ffi::class_replaceMethod(
             std::ptr::from_ref::<AnyClass>(controller.class()).cast_mut().cast(),
+            sel!(prefersStatusBarHidden),
+            std::mem::transmute::<
+                extern "C-unwind" fn(*mut AnyObject, Sel) -> Bool,
+                objc2::runtime::Imp,
+            >(prefers_status_bar_hidden),
+            c"B@:".as_ptr(),
+        );
+        let _ = ffi::class_replaceMethod(
+            std::ptr::from_ref::<AnyClass>(controller.class()).cast_mut().cast(),
+            sel!(preferredStatusBarUpdateAnimation),
+            std::mem::transmute::<
+                extern "C-unwind" fn(*mut AnyObject, Sel) -> isize,
+                objc2::runtime::Imp,
+            >(preferred_status_bar_update_animation),
+            c"q@:".as_ptr(),
+        );
+        let _ = ffi::class_replaceMethod(
+            std::ptr::from_ref::<AnyClass>(controller.class()).cast_mut().cast(),
             sel!(preferredScreenEdgesDeferringSystemGestures),
             std::mem::transmute::<
                 extern "C-unwind" fn(*mut AnyObject, Sel) -> usize,
@@ -122,15 +159,11 @@ fn answer_from_hide(controller: &AnyObject) {
         );
     }
 }
-/// The status bar (time, date, battery) leaves with the home indicator. This is the
-/// application-level call, which works because Info.ios.plist turns off view-controller-based
-/// status bar appearance. 1 is UIStatusBarAnimationFade.
-fn set_status_bar_hidden(hidden: bool) {
-    // SAFETY: a UIKit call on the main thread; `apply` only runs there.
-    unsafe {
-        let application: *mut AnyObject = msg_send![class!(UIApplication), sharedApplication];
-        let _: () = msg_send![application, setStatusBarHidden: Bool::new(hidden), withAnimation: 1isize];
-    }
+/// Updates the root view controller's status bar visibility. Modern iOS (iOS 13+, especially
+/// devices with a notch or Dynamic Island) ignores `UIApplication.setStatusBarHidden` and queries
+/// `prefersStatusBarHidden` on the view controller instead.
+fn set_status_bar_hidden(_hidden: bool) {
+    // Handled via `prefersStatusBarHidden` + `setNeedsStatusBarAppearanceUpdate` in `apply`.
 }
 
 /// The main screen, or null.
@@ -279,11 +312,54 @@ fn apply(hide: bool) {
         return;
     };
     answer_from_hide(controller);
-    // SAFETY: a plain notification that the preference changed.
+    // SAFETY: a plain notification that the preferences changed.
     unsafe {
+        let _: () = msg_send![controller, setNeedsStatusBarAppearanceUpdate];
         let _: () = msg_send![controller, setNeedsUpdateOfHomeIndicatorAutoHidden];
         let _: () = msg_send![controller, setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
     }
+}
+
+/// Requests a window scene orientation change on iOS 16+ (e.g. rotating to landscape when tapping
+/// Fullscreen on an iPhone, or returning to portrait when leaving it) without permanently locking
+/// out physical rotation afterwards.
+fn apply_orientation(orientation: &str) {
+    let mask: usize = match orientation {
+        "landscape" => (1 << 3) | (1 << 4),       // UIInterfaceOrientationMaskLandscape
+        "portrait" => 1 << 1,                     // UIInterfaceOrientationMaskPortrait
+        _ => (1 << 1) | (1 << 3) | (1 << 4),      // UIInterfaceOrientationMaskAllButUpsideDown
+    };
+    unsafe {
+        let Some(prefs_class) = AnyClass::get(c"UIWindowSceneGeometryPreferencesIOS") else {
+            return;
+        };
+        let application: *mut AnyObject = msg_send![class!(UIApplication), sharedApplication];
+        let mut window: *mut AnyObject = msg_send![application, keyWindow];
+        if window.is_null() {
+            let windows: *mut AnyObject = msg_send![application, windows];
+            window = msg_send![windows, firstObject];
+        }
+        if window.is_null() {
+            return;
+        }
+        let scene: *mut AnyObject = msg_send![window, windowScene];
+        if scene.is_null() {
+            return;
+        }
+        let alloc_prefs: Allocated<AnyObject> = msg_send![prefs_class, alloc];
+        let prefs: Option<Retained<AnyObject>> = msg_send![alloc_prefs, initWithInterfaceOrientations: mask];
+        let Some(prefs) = prefs else {
+            return;
+        };
+        let nil: *mut AnyObject = std::ptr::null_mut();
+        let _: () = msg_send![scene, requestGeometryUpdateWithPreferences: &*prefs, errorHandler: nil];
+    }
+}
+
+/// Asks iOS to rotate the window scene to `"landscape"`, `"portrait"`, or `"all"`.
+#[tauri::command]
+pub fn set_preferred_orientation(app: AppHandle, orientation: String) {
+    let _ = app.run_on_main_thread(move || apply_orientation(&orientation));
 }
 
 /// Fades the home indicator out while `on` (fullscreen video) and brings it back when off.

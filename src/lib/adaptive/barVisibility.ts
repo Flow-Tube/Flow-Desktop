@@ -41,6 +41,17 @@ export function useReportBarVisibility(scroller: RefObject<HTMLElement | null>, 
     let travelled = 0;
     const onScroll = () => {
       const top = container.scrollTop;
+      // Ignore iOS elastic rubber-band overscroll at the top or bottom edge, which otherwise
+      // flips the bar back and forth and makes the page jump at the end of a list.
+      if (top < 0) {
+        last = 0;
+        return;
+      }
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      if (maxScroll > 0 && top >= maxScroll - 2) {
+        last = top;
+        return;
+      }
       const next = nextBarHidden(hidden, top, top - last, travelled);
       last = top;
       travelled = next.travelled;

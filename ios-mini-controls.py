@@ -39,12 +39,12 @@ PLAYER_EDITS = [
 ]
 
 FLOATING = "src/components/watch/GlobalVideoPlayer.tsx"
+FLOATING_IMPORT = (
+    'import { GripHorizontal, Maximize2, X } from "lucide-react";\n',
+    'import { GripHorizontal, Maximize2, X } from "lucide-react";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n',
+)
 FLOATING_EDITS = [
-    (
-        'import { GripHorizontal, Maximize2, X } from "lucide-react";\n',
-        'import { GripHorizontal, Maximize2, X } from "lucide-react";\n'
-        'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n',
-    ),
     (
         "        {isFloating && (\n          <>\n            <div\n"
         "              className={`pointer-events-none absolute left-2 top-2",
@@ -54,18 +54,21 @@ FLOATING_EDITS = [
 ]
 
 
-def apply(rel, edits, what):
+def apply(rel, edits, what, optional_import=None):
     try:
         with open(rel, encoding="utf-8") as f:
             text = f.read()
     except OSError:
         print(f"ios-mini-controls: SKIPPED {what}: {rel} not found")
         return
-    for old, _ in edits:
+    plan = list(edits)
+    if optional_import is not None and "IS_ADAPTIVE_LAYOUT" not in text:
+        plan.insert(0, optional_import)
+    for old, _ in plan:
         if text.count(old) != 1:
             print(f"ios-mini-controls: SKIPPED {what}: snippet not found once in {rel}:\n{old[:130]}")
             return
-    for old, new in edits:
+    for old, new in plan:
         text = text.replace(old, new)
     with open(rel, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
@@ -73,5 +76,5 @@ def apply(rel, edits, what):
 
 
 apply(PLAYER, PLAYER_EDITS, "mini player controls")
-apply(FLOATING, FLOATING_EDITS, "drag handle and expand button")
+apply(FLOATING, FLOATING_EDITS, "drag handle and expand button", optional_import=FLOATING_IMPORT)
 print("ios-mini-controls: done")

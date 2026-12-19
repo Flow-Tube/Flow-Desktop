@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { usePlayerStore } from "../store/usePlayerStore";
 
 /**
  * The native player's stand-in for the page's `<video>` element.
@@ -151,10 +152,15 @@ export function snapshotSettings(video: HTMLVideoElement): Omit<FacadeStart, "ti
 
 // ---- commands to the native player ------------------------------------------------------------------
 
+/** Serialises play/pause/seek commands so rapid toggles never overtake each other in Rust. */
+let commandQueue: Promise<void> = Promise.resolve();
+
 function send(command: string, args?: Record<string, unknown>) {
-  invoke(command, args).catch(() => {
-    // The next report shows whether it took.
-  });
+  commandQueue = commandQueue
+    .then(() => invoke(command, args).then(() => {}, () => {}))
+    .catch(() => {
+      // The next report shows whether it took.
+    });
 }
 
 function pushVolume(current: Facade) {
@@ -417,19 +423,28 @@ function apply(current: Facade, state: NativeState) {
   }
 
   if (!wasReady && state.ready) {
+    // Give AVPlayer a fresh settle window once the HLS item finishes loading and begins playback.
+    current.commandAt = now;
     emit(current, "loadedmetadata");
     emit(current, "durationchange");
     emit(current, "loadeddata");
     emit(current, "canplay");
   }
 
-  // Starts and stops that did not come from here (the floating window's own buttons, an interruption).
+  // Starts and stops that did not come from here (the floating window's own buttons, Control Center,
+  // lock screen, or an interruption). Never treat a still-loading item (!state.ready) as paused, and
+  // keep the player store aligned so the play/pause button never disagrees with AVPlayer.
   if (now - current.commandAt > SETTLE_MS) {
-    if (!state.playing && !state.waiting && current.intent && !state.ended) {
+    const store = usePlayerStore.getState();
+    if (!state.playing && !state.waiting && state.ready && !state.ended && (current.intent || store.isPlaying)) {
       current.intent = false;
       emit(current, "pause");
-    } else if (state.playing && !current.intent) {
+      if (usePlayerStore.getState().isPlaying) usePlayerStore.getState().setIsPlaying(false);
+    } else if (state.playing && (!current.intent || !store.isPlaying)) {
       current.intent = true;
+      // Update the store before dispatching `play` so Player.tsx's `pauseUnaskedStart` recognises
+      // an intentional native resume (Control Center / Lock Screen / PiP) instead of pausing it.
+      if (!store.isPlaying) store.setIsPlaying(true);
       emit(current, "play");
     }
   }
@@ -508,6 +523,9 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
     observer: null,
   };
   facade = current;
+  if (start.autoplay && !usePlayerStore.getState().isPlaying) {
+    usePlayerStore.getState().setIsPlaying(true);
+  }
   realPause(video);
   standInForVideo(current);
   adoptElements(current);

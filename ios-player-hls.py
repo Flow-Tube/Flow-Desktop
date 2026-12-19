@@ -104,3 +104,11 @@ replace(
     "    if (!Hls.isSupported()) {\n"
     '      logPlayerEventRef.current("hls-mse-unsupported", { hlsManifestUrl });\n',
 )
+# `setPlaybackDesired` omitted `isHlsPlayback` from its dependency array, leaving a stale closure
+# where `isHlsPlayback === false` and `src === ""` on HLS videos: tapping Play hit the `else`
+# branch and called `video.pause()`, stopping playback while flipping the icon to Pause.
+replace(
+    PLAYER,
+    "  }, [error, isDashPlayback, setIsPlaying, src, usesExternalAudio]);\n",
+    "  }, [error, isDashPlayback, isHlsPlayback, setIsPlaying, src, usesExternalAudio]);\n",
+)

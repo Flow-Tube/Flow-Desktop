@@ -2,6 +2,8 @@ import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { SETTINGS } from "./settings/schema";
 import { miniPlayerWidthPx } from "./miniPlayerSize";
+import { IS_ADAPTIVE_LAYOUT } from "./adaptive/runtime";
+import { adaptiveMiniWidthPx } from "./adaptive/miniPlayerCorner";
 import { computeMiniPlayerBounds, parseSavedPosition, positionFromRatios } from "./useMiniPlayerDrag";
 import { clamp, type PlayerSheetOptions, type SheetTarget } from "./playerSheet";
 import type { FrameBox } from "./theaterGlide";
@@ -24,7 +26,9 @@ export const viewportBox = (): FrameBox => ({ top: 0, left: 0, width: window.inn
  */
 export function miniPlayerBox(): FrameBox {
   const values = useAppSettingsStore.getState().values;
-  const width = Math.min(miniPlayerWidthPx(values[SETTINGS.MINI_PLAYER_SIZE]), window.innerWidth - 32);
+  const width = IS_ADAPTIVE_LAYOUT
+    ? adaptiveMiniWidthPx(values[SETTINGS.MINI_PLAYER_SIZE], window.innerWidth, window.innerHeight)
+    : Math.min(miniPlayerWidthPx(values[SETTINGS.MINI_PLAYER_SIZE]), window.innerWidth - 32);
   const height = (width * 9) / 16;
   const bounds = computeMiniPlayerBounds(window.innerWidth, window.innerHeight, width, height);
   const position = positionFromRatios(parseSavedPosition(values[SETTINGS.MINI_PLAYER_POSITION]), bounds);

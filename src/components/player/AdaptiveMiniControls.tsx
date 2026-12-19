@@ -15,7 +15,7 @@ import { getString } from "../../lib/i18n/index";
 const TAP_SLOP_PX = 8;
 
 const BUTTON =
-  "pointer-events-auto absolute top-1 grid h-10 w-10 place-items-center rounded-full bg-black/55 text-white transition-transform active:scale-90";
+  "pointer-events-auto absolute top-1.5 grid h-9 w-9 place-items-center rounded-full bg-black/55 text-white transition-transform active:scale-90";
 
 function MiniButton({
   label,
@@ -80,11 +80,11 @@ export function AdaptiveMiniControls({
       onPointerDown={onPointerDown}
       onClick={onClick}
     >
-      <MiniButton label={getString(isPlaying ? "pause" : "play")} onClick={togglePlay} className="start-1">
-        {isPlaying ? <Pause size={24} fill="currentColor" /> : <Play size={24} fill="currentColor" className="translate-x-px" />}
+      <MiniButton label={getString(isPlaying ? "pause" : "play")} onClick={togglePlay} className="start-1.5">
+        {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="translate-x-px" />}
       </MiniButton>
-      <MiniButton label={getString("player_close_video")} onClick={dismissVideoPlayer} className="end-1">
-        <X size={22} />
+      <MiniButton label={getString("player_close_video")} onClick={dismissVideoPlayer} className="end-1.5">
+        <X size={19} />
       </MiniButton>
     </div>
   );

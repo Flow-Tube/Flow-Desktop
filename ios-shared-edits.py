@@ -86,13 +86,15 @@ replace(
     'import { useTabsStore } from "../../store/useTabsStore";\n',
     'import { activeTab, useTabsStore } from "../../store/useTabsStore";\n'
     'import { MINIMIZE_REQUEST_EVENT } from "../../lib/playerSheet";\n'
-    'import { useImmersiveChrome } from "../../lib/immersiveChrome";\n',
+    'import { useImmersiveChrome } from "../../lib/immersiveChrome";\n'
+    'import { usePhoneLandscapeFullscreen } from "../../lib/adaptive/usePhoneLandscapeFullscreen";\n',
 )
 replace(
     PLAYER,
     "  const isVideoFullscreen = usePlayerStore((s) => s.isVideoFullscreen);\n",
     "  const isVideoFullscreen = usePlayerStore((s) => s.isVideoFullscreen);\n"
-    "  useImmersiveChrome(isVideoFullscreen);\n",
+    "  useImmersiveChrome(isVideoFullscreen);\n"
+    "  usePhoneLandscapeFullscreen();\n",
 )
 replace(
     PLAYER,

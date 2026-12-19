@@ -361,4 +361,23 @@ replace(
     "fn open_platform_store()",
 )
 
+# ---------------------------------------------------------------------------
+# sync/identity.rs: name iOS devices "Flow (iOS)" / "Flow (<host> - iOS)" instead of "Flow Desktop (ios)".
+# ---------------------------------------------------------------------------
+replace(
+    "sync/identity.rs",
+    '        "linux" => "Linux",\n        other => other,\n',
+    '        "linux" => "Linux",\n        "ios" => "iOS",\n        other => other,\n',
+)
+replace(
+    "sync/identity.rs",
+    '    format!("Flow Desktop ({label})")\n',
+    '    #[cfg(target_os = "ios")]\n'
+    '    {\n'
+    '        return format!("Flow ({label})");\n'
+    '    }\n'
+    '    #[cfg(not(target_os = "ios"))]\n'
+    '    format!("Flow Desktop ({label})")\n',
+)
+
 print("ios-port: done")

@@ -496,6 +496,9 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         let black: *mut AnyObject = msg_send![class!(UIColor), blackColor];
         let _: () = msg_send![view, setBackgroundColor: black];
         let _: () = msg_send![view, setClipsToBounds: Bool::YES];
+        // Prevent UIKit autoresizing from stretching the view during device rotation before
+        // `native_player_set_frame` arrives with the new layout rect.
+        let _: () = msg_send![view, setAutoresizingMask: 0usize];
         apply_frame(view, web_view, frame);
 
         make_see_through(web_view, root_view, backdrop);

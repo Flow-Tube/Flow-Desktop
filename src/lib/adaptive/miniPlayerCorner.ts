@@ -11,6 +11,8 @@
   Everything here is pure except the two DOM reads and the settle animation at the bottom.
 */
 
+import { miniPlayerWidthPx } from "../miniPlayerSize";
+
 export type MiniCorner = "topLeft" | "topRight" | "bottomLeft" | "bottomRight";
 
 export interface MiniBounds {
@@ -150,6 +152,25 @@ export function snapToCorner(ratios: { xRatio: number; yRatio: number }): { xRat
 
 // --- Where it may rest -------------------------------------------------------------------------
 
+/**
+ * Compact phone-friendly width for the floating mini player on adaptive layouts, matching Flow for
+ * Android / iOS PiP proportions so it leaves the page readable and can snap across all 4 corners.
+ */
+export function adaptiveMiniWidthPx(
+  size: string | undefined,
+  viewportWidth: number,
+  viewportHeight: number,
+): number {
+  const safeW = Math.max(160, viewportWidth - 32);
+  if (viewportWidth < 600) {
+    const phoneBase = size === "small" ? 176 : size === "large" ? 248 : 212;
+    return Math.round(Math.min(phoneBase, viewportWidth * 0.62, safeW));
+  }
+  const desktopBase = miniPlayerWidthPx(size);
+  const heightCapWidth = viewportHeight > 0 ? (viewportHeight * 0.42 * 16) / 9 : desktopBase;
+  return Math.round(Math.max(180, Math.min(desktopBase, viewportWidth * 0.45, heightCapWidth, safeW)));
+}
+
 /** The top bar's height, which the mini player never covers. */
 export const TOP_BAR_PX = 56;
 /** The bottom bar's height, which it rests above. */
@@ -157,29 +178,32 @@ export const BOTTOM_BAR_PX = 64;
 
 let probe: HTMLDivElement | null = null;
 
-function safeInset(side: "top" | "bottom"): number {
+function safeInset(side: "top" | "bottom" | "left" | "right"): number {
   if (typeof document === "undefined") return 0;
   if (!probe || !probe.isConnected) {
     probe = document.createElement("div");
     probe.style.cssText =
       "position:fixed;visibility:hidden;pointer-events:none;left:0;top:0;width:0;" +
-      "padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)";
+      "padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);" +
+      "padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)";
     document.body.appendChild(probe);
   }
   const style = getComputedStyle(probe);
-  return Number.parseFloat(side === "top" ? style.paddingTop : style.paddingBottom) || 0;
+  if (side === "top") return Number.parseFloat(style.paddingTop) || 0;
+  if (side === "bottom") return Number.parseFloat(style.paddingBottom) || 0;
+  if (side === "left") return Number.parseFloat(style.paddingLeft) || 0;
+  return Number.parseFloat(style.paddingRight) || 0;
 }
 
 /**
- * The corners' bounds for a mini player of `playerWidth` x `playerHeight`: 8 px from the sides, below
- * the status bar and top bar, above the home indicator and, where the layout has one, the bottom bar
- * (whether or not the page it lands on is showing it yet: a video minimized from the Watch page
- * goes to a page that has).
+ * The corners' bounds for a mini player of `playerWidth` x `playerHeight`: 8 px from the sides
+ * (outside landscape notch/Dynamic Island safe areas), below the status bar and top bar, above
+ * the home indicator and, where the layout has one, the bottom bar.
  */
 export function adaptiveMiniBounds(viewportWidth: number, viewportHeight: number, playerWidth: number, playerHeight: number): MiniBounds {
   const barBelow = typeof document !== "undefined" && document.documentElement.dataset.navigation === "bar";
-  const minX = MINI_MARGIN;
-  const maxX = Math.max(minX, viewportWidth - playerWidth - MINI_MARGIN);
+  const minX = safeInset("left") + MINI_MARGIN;
+  const maxX = Math.max(minX, viewportWidth - playerWidth - safeInset("right") - MINI_MARGIN);
   const minY = safeInset("top") + TOP_BAR_PX + MINI_MARGIN;
   const bottomPad = safeInset("bottom") + (barBelow ? BOTTOM_BAR_PX : 0);
   const maxY = Math.max(minY, viewportHeight - playerHeight - bottomPad - MINI_MARGIN);

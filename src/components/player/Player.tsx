@@ -1467,8 +1467,9 @@ export const Player: React.FC<PlayerProps> = ({
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video) return;
-    // A seek of the viewer's own replaces the saved place.
+    // A seek of the viewer's own replaces the saved place, and is no jump a quality change caused.
     resumeRef.current = null;
+    qualitySwitchSnapshotRef.current = null;
     let nextTime: number;
     if (isLive && video.seekable.length) {
       const { start, end } = liveWindow(video);

@@ -98,6 +98,7 @@ PLAYER
 - The player redraws far less while a video plays.
 - Related videos beside the player have larger thumbnails, and their titles and channel names use the whole row.
 - Fixed Resize doing nothing in full screen, where Fill and Zoom now stretch or crop a video of another shape (#1017).
+- Seeking back right after changing the quality no longer jumps to where you were.
 
 COMMENTS
 - Replies show as threads, as on Flow for Android, with lines from each avatar.

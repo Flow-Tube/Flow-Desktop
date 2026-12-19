@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 /**
- * STEP 2 of the native player: a stand-in for the page's `<video>` element.
+ * The native player's stand-in for the page's `<video>` element.
  *
  * While the native AVPlayer (src-tauri/src/ios_player.rs) draws the picture, the player in the page
  * (Player.tsx) still runs everything else: controls, gestures, subtitles, SponsorBlock, chapters, progress
@@ -94,11 +94,30 @@ function realGet<T>(element: HTMLMediaElement, name: keyof HTMLMediaElement): T 
   return descriptor?.get?.call(element) as T;
 }
 
-function realPause(element: HTMLMediaElement) {
+/** Elements whose next `pause` event comes from `realPause`, not from the person. */
+const quietPauses = new WeakSet<HTMLMediaElement>();
+
+// The player reads a `pause` event as the person pausing and pauses again through the stand-in, which
+// would stop the native player the moment it took over. The event is queued, so it is caught on its way
+// down, before it reaches the element's own listeners.
+document.addEventListener(
+  "pause",
+  (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLMediaElement) || !quietPauses.has(target)) return;
+    quietPauses.delete(target);
+    event.stopImmediatePropagation();
+  },
+  true,
+);
+
+/** Stops the real element underneath without the page hearing of it. */
+export function realPause(element: HTMLMediaElement) {
+  if (!realGet<boolean>(element, "paused")) quietPauses.add(element);
   try {
     HTMLMediaElement.prototype.pause.call(element);
   } catch {
-    // Nothing to pause.
+    quietPauses.delete(element);
   }
 }
 

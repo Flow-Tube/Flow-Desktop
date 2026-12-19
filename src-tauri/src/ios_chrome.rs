@@ -342,7 +342,7 @@ pub fn set_system_volume(app: AppHandle, value: f64) {
 /// Sets the audio session category to `playback`: what lets WebKit hand a video to Picture in Picture and
 /// lets sound carry on when the app is not in front. Only the category is set, not the session active,
 /// so music playing in another app is not cut until this app really plays something.
-fn set_playback_audio_session() {
+pub(crate) fn set_playback_audio_session() {
     // SAFETY: UIKit/AVFoundation calls on the main thread. `error` is only written to by the call.
     unsafe {
         let session: *mut AnyObject = msg_send![class!(AVAudioSession), sharedInstance];
@@ -385,16 +385,19 @@ fn tell_pages(script: &str) {
 /// the app is in the background, so this is the moment to start it; the next two tell the page whether
 /// the app really left or only paused.
 extern "C-unwind" fn app_will_resign_active(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+    crate::ios_player::note_leaving();
     tell_pages("window.__flowAutoPip && window.__flowAutoPip()");
 }
 
 /// The app really went to the background (not a Control Center peek).
 extern "C-unwind" fn app_did_enter_background(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+    crate::ios_player::keep_sound_in_background();
     tell_pages("window.__flowAutoPipBackground && window.__flowAutoPipBackground()");
 }
 
 /// The app is the active one again.
 extern "C-unwind" fn app_did_become_active(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+    crate::ios_player::bring_picture_back();
     tell_pages("window.__flowAutoPipActive && window.__flowAutoPipActive()");
 }
 

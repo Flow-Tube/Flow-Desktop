@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
 import { useUiStore } from "../store/useUiStore";
 import { usePlayerStore } from "../store/usePlayerStore";
-// SPIKE (AVPlayer, see nativePlayer.ts): remove this line to drop it.
+// The native AVPlayer that takes over playback on iOS (nativePlayer.ts).
 import "./nativePlayer";
 import { isNativePlayerActive } from "./nativeVideoFacade";
 

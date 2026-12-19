@@ -19,8 +19,9 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::{Instant, Interval, MissedTickBehavior, interval_at};
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{Bytes, Error as WsError, Message};
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, accept_async, connect_async};
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, accept_async_with_config, connect_async};
 
 use crate::sync::error::SyncError;
 
@@ -142,16 +143,52 @@ pub type ClientStream = MaybeTlsStream<TcpStream>;
 /// The fixed WebSocket path both platforms dial/serve.
 pub const WS_PATH: &str = "/flow-sync";
 
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_WS_MESSAGE: usize = 32 * 1024 * 1024;
+const MAX_WS_FRAME: usize = 8 * 1024 * 1024;
+
+fn server_ws_config() -> WebSocketConfig {
+    let mut cfg = WebSocketConfig::default();
+    cfg.max_message_size = Some(MAX_WS_MESSAGE);
+    cfg.max_frame_size = Some(MAX_WS_FRAME);
+    cfg
+}
+
 /// Accept one inbound connection and complete the WebSocket handshake (host role). The request
 /// path is not enforced (any path the peer dials is accepted), but we serve `/flow-sync`.
 pub async fn accept(listener: &TcpListener) -> Result<WsChannel<TcpStream>, SyncError> {
     let (stream, addr) = listener.accept().await?;
     tracing::info!(target: "flow::sync::transport", peer = %addr, "accepted TCP connection; upgrading to WebSocket");
-    let ws = accept_async(stream).await.map_err(|e| {
+    let ws = tokio::time::timeout(
+        HANDSHAKE_TIMEOUT,
+        accept_async_with_config(stream, Some(server_ws_config())),
+    )
+    .await
+    .map_err(|_| SyncError::Timeout("WebSocket upgrade"))?
+    .map_err(|e| {
         tracing::warn!(target: "flow::sync::transport", peer = %addr, "WebSocket upgrade failed: {e}");
         SyncError::from(e)
     })?;
     Ok(WsChannel::new(ws))
+}
+
+/// Accepts inbound connections until one completes the WebSocket handshake or `ttl` elapses,
+/// ignoring stray or malformed LAN connections so one bad peer cannot abort the session.
+pub async fn accept_until(
+    listener: &TcpListener,
+    ttl: Duration,
+) -> Result<WsChannel<TcpStream>, SyncError> {
+    tokio::time::timeout(ttl, async {
+        loop {
+            match accept(listener).await {
+                Ok(ch) => return Ok(ch),
+                Err(SyncError::Io(e)) => return Err(SyncError::Io(e)),
+                Err(_) => continue,
+            }
+        }
+    })
+    .await
+    .map_err(|_| SyncError::NoPeer)?
 }
 
 /// The `ws://` URL of `path` on a LAN peer, with an IPv6 literal in brackets.
@@ -335,5 +372,24 @@ mod tests {
         let busy = taken.local_addr().unwrap().port();
         let (_listener, port) = bind_preferring(busy).await.unwrap();
         assert_ne!(port, busy);
+    }
+
+    #[tokio::test]
+    async fn accept_until_ignores_failed_handshakes_and_accepts_valid_peer() {
+        use tokio::io::AsyncWriteExt;
+        let (listener, port) = bind_preferring(0).await.unwrap();
+        let host = tokio::spawn(async move {
+            super::accept_until(&listener, super::Duration::from_secs(5)).await
+        });
+
+        // A stray non-WebSocket TCP connection fails upgrade; accept_until keeps listening.
+        let mut stray = tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .unwrap();
+        stray.write_all(b"NOT HTTP\r\n\r\n").await.unwrap();
+        drop(stray);
+
+        let _client = super::connect("127.0.0.1", port).await.unwrap();
+        assert!(host.await.unwrap().is_ok());
     }
 }

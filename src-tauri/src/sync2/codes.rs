@@ -106,14 +106,34 @@ pub fn b64_key(value: &str) -> Result<[u8; KEY_SIZE]> {
         .ok_or(EngineError::Unexpected)
 }
 
+fn is_safe_store_url(raw: &str) -> bool {
+    // In-process test mailbox sentinel used by `tests/sync2_pairing.rs`.
+    if raw == "memory" {
+        return true;
+    }
+    let Ok(url) = reqwest::Url::parse(raw) else {
+        return false;
+    };
+    if !matches!(url.scheme(), "http" | "https") {
+        return false;
+    }
+    match url.host() {
+        Some(url::Host::Ipv4(ip)) => !ip.is_link_local(),
+        Some(url::Host::Ipv6(ip)) => (ip.segments()[0] & 0xffc0) != 0xfe80,
+        Some(url::Host::Domain(host)) => !host.is_empty(),
+        None => false,
+    }
+}
+
 /// Reads a FLOW-SYNC/2 code; FLOW-SYNC/1 codes and stores this build doesn't keep are refused.
 pub fn read_code(text: &str) -> Result<Code> {
     let qr: QrCode = serde_json::from_str(text.trim()).map_err(|_| EngineError::Unexpected)?;
     let lan = qr.l.clone().unwrap_or_default();
     match (qr.v, qr.r.as_str(), &qr.s) {
         (2, "m", Some(store))
-            if matches!(store.k.as_str(), "server" | "webdav") && store.u.is_some()
-                || store.k == "lan" && !lan.is_empty() =>
+            if (matches!(store.k.as_str(), "server" | "webdav")
+                && store.u.as_deref().is_some_and(is_safe_store_url))
+                || (store.k == "lan" && !lan.is_empty()) =>
         {
             Ok(Code::Member {
                 store: store.clone(),
@@ -158,5 +178,30 @@ pub fn new_offer(
         secret,
         public,
         listening,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_code_rejects_link_local_and_non_http_store_urls() {
+        for bad in [
+            "http://169.254.169.254/latest/meta-data",
+            "http://[fe80::1]/sync",
+            "file:///etc/passwd",
+        ] {
+            let offer = new_offer(Some(StoreLocation::server(bad)), "PC", None);
+            assert!(read_code(&offer.qr).is_err(), "expected {bad} to fail");
+        }
+        for good in [
+            "https://sync.example.com",
+            "http://127.0.0.1:8080",
+            "memory",
+        ] {
+            let offer = new_offer(Some(StoreLocation::server(good)), "PC", None);
+            assert!(read_code(&offer.qr).is_ok(), "expected {good} to succeed");
+        }
     }
 }

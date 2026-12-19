@@ -168,6 +168,9 @@ async fn run(app: &AppHandle) -> Result<Ran> {
         let _ = app.emit(EVENT_JOIN_REQUESTS, requests);
     }
     uploaded?;
+    if record.kind == super::state::StoreKind::Lan {
+        super::lan_peers::reach_now(app);
+    }
     refused.map_or(
         Ok(Ran {
             received,

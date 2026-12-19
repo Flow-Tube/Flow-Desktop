@@ -139,6 +139,8 @@ fn start(app: &AppHandle, work: impl Future<Output = Result<Option<Reach>>> + Se
             Ok(reach) => {
                 if let Some(Reach { did, address }) = reach {
                     remember(&finished, &did, address);
+                    super::lan_peers::mark_seen(&finished, &did);
+                    super::lan_peers::reach_now(&finished);
                 }
                 sync_soon(&finished);
                 LinkPhase::Done
@@ -250,7 +252,11 @@ async fn finish_welcomed(local: &Local, welcomed: Welcomed<impl Pipe>) -> Result
             save_login(&login).await?;
             finish_join(&local.pool, &store, welcomed).await
         }
-        WelcomeStore::Lan => finish_lan_join(&local.pool, &local.device, welcomed).await,
+        WelcomeStore::Lan => {
+            finish_lan_join(&local.pool, &local.device, welcomed).await?;
+            super::lan_runtime::wake();
+            Ok(())
+        }
     }?;
     Ok(reach)
 }

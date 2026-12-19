@@ -47,6 +47,8 @@ replace(
     "\n# iOS: the Apple keychain backend only compiles with `protected` enabled.\n"
     "[target.'cfg(target_os = \"ios\")'.dependencies]\n"
     'apple-native-keyring-store = { version = "1", features = ["protected"] }\n'
+    "# rquickjs ships no prebuilt bindings for aarch64-apple-ios; generate them while building.\n"
+    'rquickjs = { version = "0.15", optional = true, features = ["bindgen"] }\n'
     "\n[profile.release]\n",
 )
 

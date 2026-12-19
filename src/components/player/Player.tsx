@@ -57,6 +57,7 @@ import { recordPlayerEvent } from "../../lib/playerDiagnostics";
 import { isUnaskedStart } from "../../lib/player/unaskedStart";
 import { shouldPublishPlaybackTime } from "../../lib/playerProgress";
 import { SponsorBlockTracker } from "../../lib/sponsorBlockPolicy";
+import { setMediaSpeed } from "../../lib/setMediaSpeed";
 import { useManualSponsorSegment } from "../../lib/useManualSponsorSegment";
 import { useVolumeFeedback } from "../../lib/useVolumeFeedback";
 import { useSpeedFeedback } from "../../lib/useSpeedFeedback";
@@ -2407,14 +2408,7 @@ export const Player: React.FC<PlayerProps> = ({
     const audio = audioRef.current;
     if (!audio || !video || !usesExternalAudio || isSourceSwitching) return;
 
-    if (audio.defaultPlaybackRate !== playbackRate) {
-      audio.defaultPlaybackRate = playbackRate;
-    }
-
-    if (Math.abs(audio.playbackRate - playbackRate) > 0.001) {
-      audio.playbackRate = playbackRate;
-    }
-    audio.preservesPitch = true;
+    setMediaSpeed(audio, playbackRate);
     audio.volume = muted ? 0 : outputVolume;
     audio.muted = muted || volume === 0;
 
@@ -2493,15 +2487,7 @@ export const Player: React.FC<PlayerProps> = ({
         });
       }
     }
-    if (audio) {
-      if (audio.defaultPlaybackRate !== playbackRate) {
-        audio.defaultPlaybackRate = playbackRate;
-      }
-      if (Math.abs(audio.playbackRate - playbackRate) > 0.001) {
-        audio.playbackRate = playbackRate;
-        audio.preservesPitch = true;
-      }
-    }
+    if (audio) setMediaSpeed(audio, playbackRate);
   }, [
     frameHold,
     logPlayerEvent,

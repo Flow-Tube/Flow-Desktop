@@ -5,6 +5,7 @@ pub mod gate_tracker;
 pub(crate) mod hidden_webview;
 pub mod http;
 pub mod locale;
+pub mod page_token;
 pub(crate) mod playback_session;
 pub(crate) mod player_js;
 pub(crate) mod player_requests;

@@ -9,14 +9,10 @@ use super::player::{
     parse_range_value, select_playable_audio_tracks,
 };
 use crate::api::innertube::core::clients::YouTubeClient;
-use crate::models::video::{SabrStreamInfo, StreamVariant};
-use crate::streaming::codec::VideoCodecFamily;
+use crate::models::video::SabrStreamInfo;
 use crate::streaming::sabr::{
     ClientProfile, FORMAT_ADDRESS, SabrFormat, SabrSessionDescriptor, decode_b64_loose,
 };
-
-/// The quality a session plays.
-const SESSION_HEIGHT: u64 = 480;
 
 /// `streamingData.serverAbrStreamingUrl`, if present and non-empty.
 pub fn server_abr_url(streaming_data: &Value) -> Option<String> {
@@ -78,20 +74,6 @@ fn addressed_formats(streaming_data: &Value) -> (Vec<SabrFormat>, Value) {
     (formats, json!({ "adaptiveFormats": addressed }))
 }
 
-/// The one H.264 quality closest to [`SESSION_HEIGHT`].
-fn session_variants(mut variants: Vec<StreamVariant>) -> Vec<StreamVariant> {
-    variants.retain(|variant| {
-        let mime = variant.mime_type.as_deref().unwrap_or_default();
-        VideoCodecFamily::from_mime(mime) == VideoCodecFamily::H264
-    });
-    variants.sort_by_key(|variant| variant.height.unwrap_or(0).abs_diff(SESSION_HEIGHT));
-    variants.truncate(1);
-    for variant in &mut variants {
-        variant.is_default = true;
-    }
-    variants
-}
-
 /// Whether `response` holds everything a SABR session is opened with, bar the token.
 pub fn has_session(response: &Value) -> bool {
     let (formats, _) = addressed_formats(&response["streamingData"]);
@@ -114,7 +96,7 @@ pub fn build_sabr_metadata(
         return (None, None);
     };
     let (formats, addressed) = addressed_formats(streaming_data);
-    let variants = session_variants(collect_stream_variants(&addressed, video_id).0);
+    let variants = collect_stream_variants(&addressed, video_id).0;
     let audio_tracks =
         select_playable_audio_tracks(&collect_audio_tracks(&addressed, client.user_agent));
 
@@ -240,8 +222,12 @@ mod tests {
             "a format without an index is left out"
         );
         assert_eq!(descriptor.formats[0].head_len, 200);
-        assert_eq!(descriptor.variants.len(), 1);
-        assert_eq!(at(&descriptor.variants[0].local_url).itag, 135);
+        let qualities: Vec<_> = descriptor
+            .variants
+            .iter()
+            .map(|variant| at(&variant.local_url).itag)
+            .collect();
+        assert_eq!(qualities, [137, 135, 244]);
         let dubs: Vec<_> = descriptor
             .audio_tracks
             .iter()

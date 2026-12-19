@@ -16,8 +16,11 @@ use super::session::SabrSession;
 use super::ump::UmpParser;
 use super::{Renewal, SabrError, SabrFormat, SabrRenewer, SabrResult, SabrSessionDescriptor};
 
-/// How long a read waits. Under the 20 s after which dash.js gives up on a request by itself.
-const READ_WAIT: Duration = Duration::from_secs(18);
+/// How long a read waits while nothing comes in, and in all. On a slow line one 1080p segment
+/// took 45 s, so a read goes on while bytes arrive. The player's own limit for a request
+/// (`SABR_REQUEST_TIMEOUT_MS` in `sabrQuality.ts`) is above both.
+const READ_SILENCE: Duration = Duration::from_secs(18);
+const READ_WAIT: Duration = Duration::from_secs(60);
 /// dash.js asks for both tracks within a few milliseconds; one request then serves them.
 const GATHER: Duration = Duration::from_millis(40);
 /// The server ends an answer by itself, so silence this long means a dead connection.
@@ -75,6 +78,8 @@ pub struct SabrEngine {
     renewer: Option<SabrRenewer>,
     client: reqwest::Client,
     session: Mutex<SabrSession>,
+    /// When the server last sent anything.
+    heard: Mutex<Instant>,
     error: Mutex<Option<SabrError>>,
     arrived: Notify,
     wanted: Notify,
@@ -113,6 +118,7 @@ impl SabrEngine {
             formats: descriptor.formats.clone(),
             renewer,
             client,
+            heard: Mutex::new(Instant::now()),
             error: Mutex::new(None),
             arrived: Notify::new(),
             wanted: Notify::new(),
@@ -124,6 +130,10 @@ impl SabrEngine {
 
     fn session(&self) -> MutexGuard<'_, SabrSession> {
         self.session.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn heard(&self) -> MutexGuard<'_, Instant> {
+        self.heard.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn error(&self) -> Option<SabrError> {
@@ -157,7 +167,7 @@ impl SabrEngine {
     /// # Errors
     /// When the session ended, or the bytes didn't arrive in time.
     pub async fn read(&self, format: usize, offset: u64) -> SabrResult<Option<Chunk>> {
-        let deadline = Instant::now() + READ_WAIT;
+        let asked = Instant::now();
         let mut waiting: Option<Waiting> = None;
         loop {
             let arrived = self.arrived.notified();
@@ -188,7 +198,11 @@ impl SabrEngine {
                 return Err(SabrError::Cancelled);
             }
             self.wanted.notify_one();
-            if timeout_at(deadline, arrived).await.is_err() {
+            let limit = |heard: Instant| (asked.max(heard) + READ_SILENCE).min(asked + READ_WAIT);
+            let deadline = limit(*self.heard());
+            if timeout_at(deadline, arrived).await.is_err()
+                && limit(*self.heard()) <= Instant::now()
+            {
                 return Err(SabrError::SegmentTimeout);
             }
         }
@@ -324,6 +338,7 @@ impl SabrEngine {
                 return Ok(brought_media);
             };
             parser.push(&chunk.map_err(network)?);
+            *self.heard() = Instant::now();
             let mut arrived = false;
             {
                 let mut session = self.session();
@@ -471,6 +486,30 @@ mod tests {
         let asked = asked.lock().unwrap();
         assert_eq!(asked.len(), MAX_RENEWALS as usize);
         assert!(asked.iter().all(|renewal| !renewal.new_page));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_read_waits_for_as_long_as_bytes_come_in() {
+        let engine = SabrEngine::start("s".into(), &descriptor(), None);
+        engine.cancelled.store(true, Ordering::SeqCst);
+        tokio::task::yield_now().await;
+        engine.cancelled.store(false, Ordering::SeqCst);
+
+        let silent = Instant::now();
+        assert!(engine.read(VIDEO, 0).await.is_err());
+        assert_eq!(silent.elapsed().as_secs(), READ_SILENCE.as_secs());
+
+        let trickling = Instant::now();
+        let feed = engine.clone();
+        let trickle = tokio::spawn(async move {
+            loop {
+                sleep(Duration::from_secs(10)).await;
+                *feed.heard() = Instant::now();
+            }
+        });
+        assert!(engine.read(VIDEO, 0).await.is_err());
+        assert_eq!(trickling.elapsed().as_secs(), READ_WAIT.as_secs());
+        trickle.abort();
     }
 
     #[tokio::test]

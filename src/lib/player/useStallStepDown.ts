@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 
-import { StallWatch } from "../sabrQuality";
+import { isStarved, StallWatch } from "../sabrQuality";
 
 const POLL_MS = 500;
 
@@ -29,9 +29,8 @@ export function useStallStepDown({
     const onSeeking = () => watch.seeked(Date.now());
     video.addEventListener("seeking", onSeeking);
     const timer = window.setInterval(() => {
-      const ready = video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
       const idle = !latest.current.isPlaying || video.ended;
-      if (watch.check(idle ? "idle" : ready ? "playing" : "stalled", Date.now())) latest.current.onStepDown();
+      if (watch.check(idle ? "idle" : isStarved(video) ? "stalled" : "playing", Date.now())) latest.current.onStepDown();
     }, POLL_MS);
     return () => {
       window.clearInterval(timer);

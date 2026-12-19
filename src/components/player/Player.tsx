@@ -51,7 +51,7 @@ import {
   withoutRuledOutCodecs,
   type VideoCodecFamily,
 } from "../../lib/codecHealth";
-import { lowerQuality, pickSabrAutoQuality, SABR_REQUEST_TIMEOUT_MS, videoBudgetKbps, WaitedSpeed } from "../../lib/sabrQuality";
+import { lowerQuality, pickSabrAutoQuality, SABR_REQUEST_TIMEOUT_MS, switchVideoQuality, videoBudgetKbps, WaitedSpeed } from "../../lib/sabrQuality";
 import { useStallStepDown } from "../../lib/player/useStallStepDown";
 import { useCodecHealthStore } from "../../store/useCodecHealthStore";
 import { sponsorBlockCategoryLabel } from "../../lib/sponsorBlockCategories";
@@ -846,7 +846,7 @@ export const Player: React.FC<PlayerProps> = ({
       player.updateSettings({
         streaming: { abr: { autoSwitchBitrate: { video: false, audio: false }, maxBitrate: { video: -1 } } },
       });
-      if (pick && pick.id !== String(currentRep?.id)) player.setRepresentationForTypeById("video", pick.id, false);
+      if (pick && pick.id !== String(currentRep?.id)) switchVideoQuality(player, video, pick.id);
       logPlayerEvent("sabr-quality-auto", { representationId: pick?.id, kbps: pick?.kbps });
       if (currentRep?.height) setActiveQualityLabel(representationLabel(currentRep, supportedQualitiesRef.current));
       return;
@@ -975,7 +975,8 @@ export const Player: React.FC<PlayerProps> = ({
           },
         },
       });
-      player.setRepresentationForTypeById("video", targetRepresentation.id, false);
+      if (sourceModeRef.current === "sabr-dash") switchVideoQuality(player, video, targetRepresentation.id);
+      else player.setRepresentationForTypeById("video", targetRepresentation.id, false);
     } catch (switchError) {
       qualitySwitchSnapshotRef.current = null;
       setPendingQualitySwitch(null);

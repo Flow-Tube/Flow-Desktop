@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { lowerQuality, pickSabrAutoQuality, StallWatch, videoBudgetKbps, WaitedSpeed } from "./sabrQuality";
+import { isStarved, lowerQuality, pickSabrAutoQuality, StallWatch, switchVideoQuality, videoBudgetKbps, WaitedSpeed } from "./sabrQuality";
 import type { DashVideoTrack } from "./dashVideoTrack";
 import type { StreamVariant } from "../types/video";
 
@@ -81,6 +81,14 @@ describe("WaitedSpeed", () => {
   });
 });
 
+describe("isStarved", () => {
+  it("counts a seek whose picture has not arrived, which WebKit calls ready", () => {
+    expect(isStarved({ seeking: true, readyState: 4 })).toBe(true);
+    expect(isStarved({ seeking: false, readyState: 2 })).toBe(true);
+    expect(isStarved({ seeking: false, readyState: 4 })).toBe(false);
+  });
+});
+
 describe("StallWatch", () => {
   it("waits three seconds into a stall once the load has settled", () => {
     const watch = new StallWatch(0);
@@ -113,5 +121,32 @@ describe("StallWatch", () => {
     watch.check("stalled", 60_500);
     watch.check("idle", 63_000);
     expect(watch.check("stalled", 70_000)).toBe(false);
+  });
+});
+
+describe("switchVideoQuality", () => {
+  const run = (seeking: boolean, readyState: number) => {
+    const calls: string[] = [];
+    const video = {
+      seeking,
+      readyState,
+      get currentTime() {
+        return 200;
+      },
+      set currentTime(time: number) {
+        calls.push(`seek ${time}`);
+      },
+    };
+    switchVideoQuality({ setRepresentationForTypeById: (type, id) => calls.push(`${type} ${id}`) }, video, "160");
+    return calls;
+  };
+
+  it("repeats the seek once the quality is set, so the running download is dropped", () => {
+    expect(run(true, 4)).toEqual(["video 160", "seek 200"]);
+    expect(run(false, 2)).toEqual(["video 160", "seek 200"]);
+  });
+
+  it("leaves a player that has something to play alone", () => {
+    expect(run(false, 4)).toEqual(["video 160"]);
   });
 });

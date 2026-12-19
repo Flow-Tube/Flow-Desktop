@@ -94,6 +94,25 @@ export class WaitedSpeed {
   }
 }
 
+/** Nothing left to play. WebKit keeps `readyState` up during a seek whose picture has not arrived. */
+export const isStarved = (video: Pick<HTMLVideoElement, "seeking" | "readyState">): boolean =>
+  video.seeking || video.readyState < 3;
+
+/**
+ * Switches a web client's stream to another quality. dash.js finishes the running download first,
+ * which takes a slow connection a minute, so a starved player seeks to where it is, which drops it.
+ * Its own forced replacement empties the buffer instead, and WebKit then loses a seek under way.
+ */
+export function switchVideoQuality(
+  player: { setRepresentationForTypeById: (type: string, id: string) => void },
+  video: Pick<HTMLVideoElement, "seeking" | "readyState" | "currentTime">,
+  id: string,
+): void {
+  player.setRepresentationForTypeById("video", id);
+  const { currentTime } = video;
+  if (isStarved(video)) video.currentTime = currentTime;
+}
+
 /** Decides when playback has stalled long enough to drop the quality. */
 export class StallWatch {
   private phase: keyof typeof STALL_LIMIT_MS = "starting";

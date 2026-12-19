@@ -78,9 +78,9 @@ pub struct YouTubeClient {
     /// Whether the User-Agent is repeated inside `context.client`. Only MWEB does this;
     /// sending it for any other client is a fingerprint inconsistency.
     pub send_ua_in_context: bool,
-    /// Its formats are all signed, solvable only by the remote decoder, whose
-    /// player's signature timestamp the request must carry.
-    pub remote_signed: bool,
+    /// Its formats are all signed, so the request must carry the signature
+    /// timestamp of the player they are solved with (`super::signatures`).
+    pub signed_formats: bool,
 }
 
 impl YouTubeClient {
@@ -234,7 +234,7 @@ pub const VISIONOS: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 pub const ANDROID_VR: YouTubeClient = YouTubeClient {
@@ -254,7 +254,7 @@ pub const ANDROID_VR: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 /// Newest VR build, leading the gated fallbacks the way it does on Android:
@@ -298,7 +298,7 @@ pub const ANDROID: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 /// YouTube Music's Android client, the one that gets timed lyrics. Metadata only, never streams.
@@ -329,7 +329,7 @@ pub const ANDROID_CREATOR: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 pub const IOS: YouTubeClient = YouTubeClient {
@@ -349,7 +349,7 @@ pub const IOS: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 pub const IPADOS: YouTubeClient = YouTubeClient {
@@ -379,7 +379,7 @@ pub const WEB: YouTubeClient = YouTubeClient {
     platform: Some("DESKTOP"),
     original_url: Some("https://www.youtube.com"),
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 /// Mobile web. With a `BotGuard` token on the request it is served the same SABR
@@ -436,7 +436,7 @@ pub const TVHTML5_SIMPLY_EMBEDDED_PLAYER: YouTubeClient = YouTubeClient {
 
 /// The Samsung Tizen TV app, asked anonymously. Flow for Android measured it
 /// serving visitors the app clients had walled (#921). Its formats are all
-/// signed, so it needs the remote decoder, and the Tizen device fields: without
+/// signed, so it needs a signature solver, and the Tizen device fields: without
 /// them `player` answers "The page needs to be reloaded".
 pub const TV_TIZEN: YouTubeClient = YouTubeClient {
     name: "TVHTML5",
@@ -455,7 +455,7 @@ pub const TV_TIZEN: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: true,
+    signed_formats: true,
 };
 
 /// Every client the registry knows, for reverse lookup by name.

@@ -50,7 +50,8 @@ pub enum AttestationPlatform {
 #[derive(Clone, Copy, Debug)]
 pub struct YouTubeClient {
     pub name: &'static str,
-    /// Sent as `context.client.clientVersion` and `X-YouTube-Client-Version`.
+    /// Sent as `context.client.clientVersion` and `X-YouTube-Client-Version`, unless
+    /// [`super::client_versions`] has read a newer one from the client's own site.
     pub version: &'static str,
     /// Sent as `X-YouTube-Client-Name`, and as SABR's `streamer_context.client_name`.
     pub client_id: &'static str,
@@ -83,6 +84,12 @@ pub struct YouTubeClient {
 }
 
 impl YouTubeClient {
+    /// The version requests carry: the live one for the web clients once it is read.
+    #[must_use]
+    pub fn current_version(&self) -> &'static str {
+        super::client_versions::current(self)
+    }
+
     /// Build the `context` object for this client.
     ///
     /// `gl` overrides the region for a request that names its own; everything else
@@ -103,7 +110,7 @@ impl YouTubeClient {
     pub fn context_in(&self, visitor_data: Option<&str>, gl: Option<&str>, hl: &str) -> Value {
         let mut client = json!({
             "clientName": self.name,
-            "clientVersion": self.version,
+            "clientVersion": self.current_version(),
             "hl": hl,
             "gl": gl.unwrap_or("US"),
             // Times YouTube writes out ("Scheduled for 7:00 PM") are rendered in
@@ -357,7 +364,7 @@ pub const IPADOS: YouTubeClient = YouTubeClient {
 
 pub const WEB: YouTubeClient = YouTubeClient {
     name: "WEB",
-    version: "2.20260710.06.00",
+    version: "2.20261217.11.00",
     client_id: "1",
     user_agent: USER_AGENT_WEB,
     os_name: None,
@@ -380,7 +387,7 @@ pub const WEB: YouTubeClient = YouTubeClient {
 /// video every direct-URL client is bot-walled on.
 pub const MWEB: YouTubeClient = YouTubeClient {
     name: "MWEB",
-    version: "2.20250122.04.00",
+    version: "2.20261218.00.00",
     client_id: "2",
     user_agent: "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)",
     os_name: None,
@@ -393,7 +400,7 @@ pub const MWEB: YouTubeClient = YouTubeClient {
 
 pub const WEB_REMIX: YouTubeClient = YouTubeClient {
     name: "WEB_REMIX",
-    version: "1.20260213.01.00",
+    version: "1.20261213.16.00",
     client_id: "67",
     os_name: None,
     os_version: None,

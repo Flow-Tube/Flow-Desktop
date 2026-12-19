@@ -74,7 +74,7 @@ impl ClientProfile {
     pub fn from_client(client: &clients::YouTubeClient) -> Self {
         Self {
             client_name_id: client.client_name_id(),
-            client_version: client.version.to_string(),
+            client_version: client.current_version().to_string(),
             user_agent: client.user_agent.to_string(),
             device_make: client.device_make.unwrap_or_default().to_string(),
             device_model: client.device_model.unwrap_or_default().to_string(),

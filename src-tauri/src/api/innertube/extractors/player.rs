@@ -11,6 +11,7 @@ use crate::api::innertube::core::player_js;
 use crate::api::innertube::core::player_requests::{PlaybackPriority, PlayerFlights};
 use crate::api::innertube::core::remote_decoder;
 use crate::api::innertube::core::signatures::{SOLVERS, Solver};
+use crate::api::innertube::core::stream_client::{self, StreamClient, StreamUse};
 use crate::api::innertube::core::utils::watch_next_body;
 use crate::api::innertube::extractors::playability::{
     LadderReport, Refusal, check_playability_status, ends_the_ladder, is_better_report,
@@ -107,6 +108,20 @@ fn walk_order(
     order
 }
 
+/// `order` with the client the user picked in front. One googlevideo has just refused keeps the
+/// place its demotion gave it, or every re-resolve would return the links that failed.
+fn chosen_first(
+    mut order: Vec<&'static clients::YouTubeClient>,
+    choice: StreamClient,
+    gated: impl Fn(&str) -> bool,
+) -> Vec<&'static clients::YouTubeClient> {
+    if let Some(chosen) = choice.client().filter(|client| !gated(client.name)) {
+        order.retain(|client| (client.name, client.version) != (chosen.name, chosen.version));
+        order.insert(0, chosen);
+    }
+    order
+}
+
 /// A direct ladder that tops out below this height likely has its higher rungs
 /// served only over SABR, so the web clients are asked too (Flow for Android's
 /// `SabrRoutingPolicy`).
@@ -135,6 +150,8 @@ struct PlayerAttempt {
     visitor_data: Option<String>,
 }
 
+type AttemptKey = (StreamClient, String);
+
 struct CachedPlayerAttempt {
     attempt: PlayerAttempt,
     resolved_at: Instant,
@@ -145,25 +162,26 @@ pub(crate) fn playback_priority() -> &'static PlaybackPriority {
     PRIORITY.get_or_init(PlaybackPriority::default)
 }
 
-/// Successful ladder walks, keyed by video id. Only an `OK` response is stored,
+/// Successful ladder walks, keyed by video and by the client the user wanted first, so a web
+/// answer never reaches a caller that reads plain links. Only an `OK` response is stored,
 /// so a restricted or unplayable video always walks the ladder again and keeps
 /// reporting its own `AppError` variant rather than a cached generic failure.
-fn player_response_cache() -> &'static Mutex<HashMap<String, CachedPlayerAttempt>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, CachedPlayerAttempt>>> = OnceLock::new();
+fn player_response_cache() -> &'static Mutex<HashMap<AttemptKey, CachedPlayerAttempt>> {
+    static CACHE: OnceLock<Mutex<HashMap<AttemptKey, CachedPlayerAttempt>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn cached_player_attempt(video_id: &str) -> Option<PlayerAttempt> {
+fn cached_player_attempt(key: &AttemptKey) -> Option<PlayerAttempt> {
     let mut cache = player_response_cache().lock().ok()?;
-    let entry = cache.get(video_id)?;
+    let entry = cache.get(key)?;
     if entry.resolved_at.elapsed() >= PLAYER_RESPONSE_TTL {
-        cache.remove(video_id);
+        cache.remove(key);
         return None;
     }
     Some(entry.attempt.clone())
 }
 
-fn store_player_attempt(video_id: &str, attempt: &PlayerAttempt) {
+fn store_player_attempt(key: AttemptKey, attempt: &PlayerAttempt) {
     let Ok(mut cache) = player_response_cache().lock() else {
         return;
     };
@@ -178,7 +196,7 @@ fn store_player_attempt(video_id: &str, attempt: &PlayerAttempt) {
         }
     }
     cache.insert(
-        video_id.to_string(),
+        key,
         CachedPlayerAttempt {
             attempt: attempt.clone(),
             resolved_at: Instant::now(),
@@ -186,9 +204,9 @@ fn store_player_attempt(video_id: &str, attempt: &PlayerAttempt) {
     );
 }
 
-fn invalidate_player_response(video_id: &str) {
+fn invalidate_player_response(key: &AttemptKey) {
     if let Ok(mut cache) = player_response_cache().lock() {
-        cache.remove(video_id);
+        cache.remove(key);
     }
 }
 
@@ -1316,6 +1334,7 @@ impl InnertubeClient {
     async fn resolve_player_attempt(
         &self,
         video_id: &str,
+        stream_use: StreamUse,
         deferred_restriction: &mut Option<AppError>,
         refresh: bool,
     ) -> Option<PlayerAttempt> {
@@ -1323,19 +1342,18 @@ impl InnertubeClient {
             OnceLock::new();
         // A refresh replaces URLs that already failed, so it must never be
         // answered by a normal walk that started before them.
-        let flight_key = if refresh {
-            format!("refresh:{video_id}")
-        } else {
-            video_id.to_string()
-        };
+        let choice = stream_client::chosen(stream_use);
+        let key: AttemptKey = (choice, video_id.to_string());
+        let kind = if refresh { "refresh" } else { "resolve" };
+        let flight_key = format!("{kind}:{choice:?}:{video_id}");
         let flight = FLIGHTS
             .get_or_init(PlayerFlights::default)
             .for_video(&flight_key);
         let outcome = flight
             .get_or_init(|| async {
                 if refresh {
-                    invalidate_player_response(video_id);
-                } else if let Some(cached) = cached_player_attempt(video_id) {
+                    invalidate_player_response(&key);
+                } else if let Some(cached) = cached_player_attempt(&key) {
                     debug!(
                         video_id,
                         client = cached.client.name,
@@ -1349,7 +1367,7 @@ impl InnertubeClient {
                 let attempt = self
                     .try_player_ladder(
                         video_id,
-                        PLAYER_CLIENT_LADDER,
+                        chosen_first(walk_order(PLAYER_CLIENT_LADDER, is_gated), choice, is_gated),
                         visitor_data,
                         &mut restriction,
                     )
@@ -1359,7 +1377,7 @@ impl InnertubeClient {
                     None => None,
                 };
                 if let Some(attempt) = attempt.as_ref() {
-                    store_player_attempt(video_id, attempt);
+                    store_player_attempt(key, attempt);
                 }
                 (attempt, restriction)
             })
@@ -1426,7 +1444,7 @@ impl InnertubeClient {
         }
     }
 
-    /// Walk `ladder` in order, returning the first client that answers with
+    /// Walk `order`, returning the first client that answers with
     /// streams Flow can fetch.
     ///
     /// The first bot wall gets one retry of that client under a freshly issued
@@ -1439,14 +1457,14 @@ impl InnertubeClient {
     async fn try_player_ladder(
         &self,
         video_id: &str,
-        ladder: &[&'static clients::YouTubeClient],
+        order: Vec<&'static clients::YouTubeClient>,
         visitor_data: Option<String>,
         deferred_restriction: &mut Option<LadderReport>,
     ) -> Option<PlayerAttempt> {
         let mut visitor_data = visitor_data;
         let mut identity_refreshed = false;
         let mut fresh_identity_walled = false;
-        for client in walk_order(ladder, is_gated) {
+        for client in order {
             let mut outcome = self
                 .attempt_client(video_id, client, visitor_data.as_deref())
                 .await;
@@ -1569,7 +1587,10 @@ impl InnertubeClient {
         else {
             return None;
         };
-        store_player_attempt(video_id, &attempt);
+        store_player_attempt(
+            (stream_client::chosen(StreamUse::Watch), video_id.to_owned()),
+            &attempt,
+        );
         build_sabr_metadata(
             &attempt.response,
             video_id,
@@ -1677,9 +1698,6 @@ impl InnertubeClient {
                     .await
         } else if has_live_manifest(&response) {
             true
-        } else if web_client {
-            self.prepare_sabr_endpoint(video_id, client, &mut response, cpn.as_deref())
-                .await
         } else {
             has_playable_direct_streams(&response["streamingData"], video_id)
         };
@@ -1862,9 +1880,23 @@ impl InnertubeClient {
         let _priority = playback_priority().start_metadata().await;
 
         let mut deferred_restriction: Option<AppError> = None;
-        let attempt = self
-            .resolve_player_attempt(video_id_trimmed, &mut deferred_restriction, false)
-            .await;
+        // Details need no streams, so they never wait for a web client's token.
+        let watched = (
+            stream_client::chosen(StreamUse::Watch),
+            video_id_trimmed.to_owned(),
+        );
+        let attempt = match cached_player_attempt(&watched) {
+            Some(attempt) => Some(attempt),
+            None => {
+                self.resolve_player_attempt(
+                    video_id_trimmed,
+                    StreamUse::PlainLinks,
+                    &mut deferred_restriction,
+                    false,
+                )
+                .await
+            }
+        };
 
         let res = match attempt {
             Some(attempt) => attempt.response,
@@ -1988,7 +2020,12 @@ impl InnertubeClient {
         Ok(watch_next::related_page(&next))
     }
 
-    pub async fn get_stream_info(&self, video_id: &str, refresh: bool) -> AppResult<StreamInfo> {
+    pub async fn get_stream_info(
+        &self,
+        video_id: &str,
+        stream_use: StreamUse,
+        refresh: bool,
+    ) -> AppResult<StreamInfo> {
         let video_id_trimmed = video_id.trim();
         if video_id_trimmed.is_empty() {
             return Err(AppError::Validation("Video ID cannot be empty".into()));
@@ -1999,7 +2036,12 @@ impl InnertubeClient {
         // Walk the client ladder; the first playable response wins.
         let mut deferred_restriction: Option<AppError> = None;
         let attempt = self
-            .resolve_player_attempt(video_id_trimmed, &mut deferred_restriction, refresh)
+            .resolve_player_attempt(
+                video_id_trimmed,
+                stream_use,
+                &mut deferred_restriction,
+                refresh,
+            )
             .await;
         let visitor_data_for_sabr = attempt
             .as_ref()
@@ -2057,7 +2099,7 @@ impl InnertubeClient {
             if let Some(live) = self
                 .try_player_ladder(
                     video_id_trimmed,
-                    LIVE_MANIFEST_CLIENTS,
+                    walk_order(LIVE_MANIFEST_CLIENTS, is_gated),
                     visitor_data_for_sabr.clone(),
                     &mut discarded,
                 )
@@ -2212,6 +2254,39 @@ mod walk_order_tests {
         let order = names(&order);
         assert_eq!(order[0], "TVHTML5");
         assert_eq!(&order[order.len() - 3..], ["VISIONOS", "MWEB", "WEB"]);
+    }
+
+    #[test]
+    fn the_picked_client_goes_first_and_is_asked_once() {
+        let order = chosen_first(
+            walk_order(PLAYER_CLIENT_LADDER, |_| false),
+            StreamClient::Web,
+            |_| false,
+        );
+        assert_eq!(&names(&order)[..3], ["WEB", "VISIONOS", "MWEB"]);
+        assert_eq!(order.len(), PLAYER_CLIENT_LADDER.len());
+    }
+
+    #[test]
+    fn a_picked_client_outside_the_ladder_is_added() {
+        let order = chosen_first(
+            walk_order(PLAYER_CLIENT_LADDER, |_| false),
+            StreamClient::VisionOsExperimental,
+            |_| false,
+        );
+        assert_eq!(order[0].version, clients::VISIONOS_1_06.version);
+        assert_eq!(order[1].version, clients::VISIONOS.version);
+    }
+
+    #[test]
+    fn a_picked_client_googlevideo_refused_waits_its_turn() {
+        let refused = |name: &str| name == "ANDROID_VR";
+        let order = chosen_first(
+            walk_order(PLAYER_CLIENT_LADDER, refused),
+            StreamClient::AndroidVr,
+            refused,
+        );
+        assert_eq!(order[0].name, "VISIONOS");
     }
 
     #[test]
@@ -2377,7 +2452,7 @@ mod ladder_live {
     async fn ladder_live_cold_start_resolves() {
         let client = fresh_client();
         let info = client
-            .get_stream_info(&video_id(), false)
+            .get_stream_info(&video_id(), StreamUse::Watch, false)
             .await
             .expect("a cold start must resolve");
         println!(

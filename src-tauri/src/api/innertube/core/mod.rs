@@ -12,6 +12,7 @@ pub(crate) mod player_js;
 pub(crate) mod player_requests;
 pub mod remote_decoder;
 pub mod signatures;
+pub mod stream_client;
 pub mod utils;
 pub mod webview_nsig;
 pub mod webview_pot;

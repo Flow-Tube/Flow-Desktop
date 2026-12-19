@@ -1247,14 +1247,22 @@ fn with_solved_n(url: &str, solved_n: &HashMap<String, String>) -> Option<String
     Some(parsed.into())
 }
 
+/// The manifest under `key`. One whose URL still has its `n` to solve is left out: googlevideo
+/// refuses every segment it lists, as with the web clients' and `TVHTML5_SIMPLY`'s.
+fn playable_manifest<'a>(streaming_data: &'a Value, key: &str) -> Option<&'a str> {
+    streaming_data[key]
+        .as_str()
+        .filter(|url| !url.contains("/n/"))
+}
+
 /// Whether a response is a live or just-ended stream played from its manifest:
 /// it says it is live or post-live DVR, carries live streamability, or offers a
 /// manifest with no adaptive formats beside it. Clients such as `VISIONOS` also
 /// send an HLS manifest for plain videos, which keep their adaptive formats.
 fn has_live_manifest(response: &Value) -> bool {
     let streaming_data = &response["streamingData"];
-    let has_manifest = streaming_data["hlsManifestUrl"].is_string()
-        || streaming_data["dashManifestUrl"].is_string();
+    let has_manifest = playable_manifest(streaming_data, "hlsManifestUrl").is_some()
+        || playable_manifest(streaming_data, "dashManifestUrl").is_some();
     let says_live = is_live_response(response);
     let no_adaptive = streaming_data["adaptiveFormats"]
         .as_array()
@@ -1660,7 +1668,14 @@ impl InnertubeClient {
             solve_formats(&mut response, solver).await;
         }
 
-        let playable = if has_live_manifest(&response) {
+        // A broadcast plays from its manifest, and a web client's can't be played. The clients
+        // after it have one that can.
+        let playable = if web_client {
+            !is_live_response(&response)
+                && self
+                    .prepare_sabr_endpoint(video_id, client, &mut response, cpn.as_deref())
+                    .await
+        } else if has_live_manifest(&response) {
             true
         } else if web_client {
             self.prepare_sabr_endpoint(video_id, client, &mut response, cpn.as_deref())
@@ -2028,12 +2043,10 @@ impl InnertubeClient {
         // it fetched as that client. The direct streams stay the winner's.
         let mut manifest_client = winning_client;
         let is_live = is_live_response(&res);
-        let mut hls_manifest_url = streaming_data["hlsManifestUrl"]
-            .as_str()
-            .map(ToOwned::to_owned);
-        let mut dash_manifest_url = streaming_data["dashManifestUrl"]
-            .as_str()
-            .map(ToOwned::to_owned);
+        let mut hls_manifest_url =
+            playable_manifest(streaming_data, "hlsManifestUrl").map(ToOwned::to_owned);
+        let mut dash_manifest_url =
+            playable_manifest(streaming_data, "dashManifestUrl").map(ToOwned::to_owned);
 
         // Live broadcasts play from the HLS/DASH manifest, not a progressive variant.
         // When the winning client exposed none, ask the clients that reliably do.
@@ -2050,12 +2063,16 @@ impl InnertubeClient {
                 )
                 .await
             {
-                if let Some(hls) = live.response["streamingData"]["hlsManifestUrl"].as_str() {
+                if let Some(hls) =
+                    playable_manifest(&live.response["streamingData"], "hlsManifestUrl")
+                {
                     hls_manifest_url = Some(hls.to_string());
                     manifest_client = live.client;
                 }
                 if dash_manifest_url.is_none() {
-                    if let Some(dash) = live.response["streamingData"]["dashManifestUrl"].as_str() {
+                    if let Some(dash) =
+                        playable_manifest(&live.response["streamingData"], "dashManifestUrl")
+                    {
                         dash_manifest_url = Some(dash.to_string());
                         manifest_client = live.client;
                     }
@@ -2230,6 +2247,23 @@ mod ladder_decisions {
             "adaptiveFormats": [adaptive("video/mp4; codecs=\"avc1\"", None), adaptive("audio/mp4; codecs=\"mp4a\"", None)],
         });
         assert!(!has_playable_direct_streams(&streaming_data, "video"));
+    }
+
+    #[test]
+    fn a_live_manifest_with_an_unsolved_n_is_not_played() {
+        let live = |url: &str| {
+            json!({
+                "videoDetails": { "isLive": true },
+                "streamingData": { "hlsManifestUrl": url, "adaptiveFormats": [{}] },
+            })
+        };
+        let host = "https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1";
+        assert!(has_live_manifest(&live(&format!(
+            "{host}/id/a/file/index.m3u8"
+        ))));
+        assert!(!has_live_manifest(&live(&format!(
+            "{host}/id/a/n/abc/file/index.m3u8"
+        ))));
     }
 
     #[test]

@@ -1,0 +1,503 @@
+import { invoke } from "@tauri-apps/api/core";
+
+/**
+ * STEP 2 of the native player: a stand-in for the page's `<video>` element.
+ *
+ * While the native AVPlayer (src-tauri/src/ios_player.rs) draws the picture, the player in the page
+ * (Player.tsx) still runs everything else: controls, gestures, subtitles, SponsorBlock, chapters, progress
+ * saving, autoplay-next. All of that reads and writes the `<video>` element, so while the native player is
+ * open the element is made to answer for the native one: its `currentTime`, `paused`, `duration`, ... come
+ * from the native state, its `play()`, `pause()` and setters go to the native player, and the events the page
+ * listens for (`timeupdate`, `ended`, ...) are fired from what the native side reports. The real element
+ * underneath is kept paused.
+ *
+ * The separate `<audio>` element the page plays higher qualities with is made silent and idle in the same
+ * way, since the native stream carries its own sound; it keeps reporting the video's time so the page sees
+ * no drift to correct.
+ *
+ * Everything is set on the element instances, and taken off again on `detachFacade`.
+ */
+
+export type NativeState = {
+  time: number;
+  duration: number;
+  rate: number;
+  playing: boolean;
+  waiting: boolean;
+  ready: boolean;
+  failed: boolean;
+  error: string;
+  ended: boolean;
+  width: number;
+  height: number;
+  bufferedEnd: number;
+};
+
+export type FacadeStart = {
+  /** Where the native player starts, in seconds. */
+  time: number;
+  /** Whether it plays at once. */
+  autoplay: boolean;
+  rate: number;
+  volume: number;
+  muted: boolean;
+  /** The native player could not play: say why. */
+  onFailed: (message: string) => void;
+  /** The native player is gone without being closed from here. */
+  onGone: () => void;
+};
+
+const POLL_MS = 250;
+/** A command is given this long to show in the native state before a mismatch counts as the system's doing. */
+const SETTLE_MS = 800;
+const SEEK_DONE_SECONDS = 0.75;
+const SEEK_GIVE_UP_MS = 2000;
+const VIDEO_SELECTOR = "#flow-player-root video";
+const AUDIO_SELECTOR = "#flow-player-root audio";
+const ROOT_ID = "flow-player-root";
+
+type Facade = {
+  video: HTMLVideoElement;
+  start: FacadeStart;
+  state: NativeState | null;
+  /** The time at the last report or seek, and when that was, to carry on from between reports. */
+  time: number;
+  timeAt: number;
+  fallbackDuration: number;
+  /** Whether playback is wanted (what `paused` answers), apart from what the native side last said. */
+  intent: boolean;
+  commandAt: number;
+  seek: { target: number; at: number } | null;
+  rate: number;
+  defaultRate: number;
+  videoVolume: number;
+  videoMuted: boolean;
+  audioVolume: number;
+  audioMuted: boolean;
+  announced: { waiting: boolean; playing: boolean; ended: boolean };
+  polling: boolean;
+  timer: number;
+  observer: MutationObserver | null;
+};
+
+let facade: Facade | null = null;
+const silencedAudio = new Set<HTMLAudioElement>();
+
+export function isNativePlayerActive(): boolean {
+  return facade !== null;
+}
+
+// ---- the real element underneath ------------------------------------------------------------------
+
+function realGet<T>(element: HTMLMediaElement, name: keyof HTMLMediaElement): T {
+  const descriptor = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, name as string);
+  return descriptor?.get?.call(element) as T;
+}
+
+function realPause(element: HTMLMediaElement) {
+  try {
+    HTMLMediaElement.prototype.pause.call(element);
+  } catch {
+    // Nothing to pause.
+  }
+}
+
+function define(element: object, name: string, descriptor: PropertyDescriptor) {
+  Object.defineProperty(element, name, { configurable: true, ...descriptor });
+}
+
+function playerRoot(): HTMLElement | null {
+  return document.getElementById(ROOT_ID);
+}
+
+function hasExternalAudio(): boolean {
+  return playerRoot()?.querySelector("audio") != null;
+}
+
+/** What the page has set for the volume of the element that carries the sound, read before taking over. */
+export function snapshotSettings(video: HTMLVideoElement): Omit<FacadeStart, "time" | "onFailed" | "onGone"> {
+  const audio = playerRoot()?.querySelector<HTMLAudioElement>("audio") ?? null;
+  const source: HTMLMediaElement = audio ?? video;
+  return {
+    autoplay: !realGet<boolean>(video, "paused"),
+    rate: realGet<number>(video, "playbackRate") || 1,
+    volume: realGet<number>(source, "volume"),
+    muted: realGet<boolean>(source, "muted"),
+  };
+}
+
+// ---- commands to the native player ------------------------------------------------------------------
+
+function send(command: string, args?: Record<string, unknown>) {
+  invoke(command, args).catch(() => {
+    // The next report shows whether it took.
+  });
+}
+
+function pushVolume(current: Facade) {
+  const external = hasExternalAudio();
+  const volume = external ? current.audioVolume : current.videoVolume;
+  const muted = external ? current.audioMuted : current.videoMuted;
+  send("native_player_set_volume", { volume, muted: muted || volume === 0 });
+}
+
+function emit(current: Facade, name: string) {
+  current.video.dispatchEvent(new Event(name));
+}
+
+function clamp(value: number, low: number, high: number) {
+  return Math.min(Math.max(value, low), high);
+}
+
+/** Where the video is now: the last reported time, carried on at the playing speed since then. */
+function currentTime(current: Facade): number {
+  const state = current.state;
+  let time = current.time;
+  if (!current.seek && state?.playing) time += ((performance.now() - current.timeAt) / 1000) * (state.rate || current.rate);
+  const duration = state && state.duration > 0 ? state.duration : current.fallbackDuration;
+  return duration > 0 ? clamp(time, 0, duration) : Math.max(time, 0);
+}
+
+function duration(current: Facade): number {
+  const reported = current.state?.duration ?? 0;
+  if (reported > 0) return reported;
+  return current.fallbackDuration > 0 ? current.fallbackDuration : Number.NaN;
+}
+
+function ranges(end: number) {
+  return {
+    length: end > 0 ? 1 : 0,
+    start: () => 0,
+    end: () => end,
+  };
+}
+
+// ---- standing in for the elements --------------------------------------------------------------------
+
+const VIDEO_PROPERTIES = [
+  "currentTime",
+  "duration",
+  "paused",
+  "ended",
+  "seeking",
+  "readyState",
+  "networkState",
+  "buffered",
+  "seekable",
+  "videoWidth",
+  "videoHeight",
+  "playbackRate",
+  "defaultPlaybackRate",
+  "volume",
+  "muted",
+  "error",
+  "play",
+  "pause",
+] as const;
+
+const AUDIO_PROPERTIES = [
+  "currentTime",
+  "paused",
+  "ended",
+  "seeking",
+  "readyState",
+  "playbackRate",
+  "defaultPlaybackRate",
+  "volume",
+  "muted",
+  "play",
+  "pause",
+] as const;
+
+function standInForVideo(current: Facade) {
+  const video = current.video;
+  define(video, "currentTime", {
+    get: () => currentTime(current),
+    set: (value: number) => {
+      if (!Number.isFinite(value)) return;
+      const total = duration(current);
+      const target = Number.isFinite(total) ? clamp(value, 0, total) : Math.max(value, 0);
+      const now = performance.now();
+      current.seek = { target, at: now };
+      current.time = target;
+      current.timeAt = now;
+      current.announced.ended = false;
+      send("native_player_seek", { seconds: target });
+      emit(current, "seeking");
+      window.setTimeout(() => void poll(), 150);
+    },
+  });
+  define(video, "duration", { get: () => duration(current) });
+  define(video, "paused", { get: () => !current.intent });
+  define(video, "ended", { get: () => current.state?.ended ?? false });
+  define(video, "seeking", { get: () => current.seek !== null });
+  define(video, "readyState", {
+    get: () => {
+      if (!current.state) return realGet<number>(video, "readyState");
+      if (!current.state.ready) return 0;
+      return current.state.waiting ? 2 : 4;
+    },
+  });
+  define(video, "networkState", { get: () => (current.state?.ready ? 1 : 2) });
+  define(video, "buffered", { get: () => ranges(current.state?.bufferedEnd ?? 0) });
+  define(video, "seekable", { get: () => ranges(Number.isFinite(duration(current)) ? duration(current) : 0) });
+  define(video, "videoWidth", { get: () => current.state?.width ?? 0 });
+  define(video, "videoHeight", { get: () => current.state?.height ?? 0 });
+  define(video, "playbackRate", {
+    get: () => current.rate,
+    set: (value: number) => {
+      if (!Number.isFinite(value) || value <= 0) return;
+      current.rate = value;
+      send("native_player_set_rate", { rate: value });
+      emit(current, "ratechange");
+    },
+  });
+  define(video, "defaultPlaybackRate", {
+    get: () => current.defaultRate,
+    set: (value: number) => {
+      if (Number.isFinite(value) && value > 0) current.defaultRate = value;
+    },
+  });
+  define(video, "volume", {
+    get: () => current.videoVolume,
+    set: (value: number) => {
+      current.videoVolume = clamp(Number(value) || 0, 0, 1);
+      pushVolume(current);
+    },
+  });
+  define(video, "muted", {
+    get: () => current.videoMuted,
+    set: (value: boolean) => {
+      current.videoMuted = Boolean(value);
+      pushVolume(current);
+    },
+  });
+  define(video, "error", { get: () => null });
+  define(video, "play", {
+    value: () => {
+      const wasPaused = !current.intent;
+      const now = performance.now();
+      current.intent = true;
+      current.commandAt = now;
+      if (current.state?.ended) {
+        current.time = 0;
+        current.timeAt = now;
+        current.announced.ended = false;
+        send("native_player_seek", { seconds: 0 });
+      }
+      send("native_player_play");
+      if (wasPaused) emit(current, "play");
+      return Promise.resolve();
+    },
+  });
+  define(video, "pause", {
+    value: () => {
+      const wasPlaying = current.intent;
+      current.time = currentTime(current);
+      current.timeAt = performance.now();
+      current.intent = false;
+      current.commandAt = current.timeAt;
+      send("native_player_pause");
+      if (wasPlaying) emit(current, "pause");
+    },
+  });
+}
+
+function standInForAudio(current: Facade, audio: HTMLAudioElement) {
+  if (silencedAudio.has(audio)) return;
+  silencedAudio.add(audio);
+  realPause(audio);
+  define(audio, "currentTime", { get: () => currentTime(current), set: () => {} });
+  define(audio, "paused", { get: () => !current.intent });
+  define(audio, "ended", { get: () => false });
+  define(audio, "seeking", { get: () => false });
+  define(audio, "readyState", { get: () => 4 });
+  define(audio, "playbackRate", { get: () => current.rate, set: () => {} });
+  define(audio, "defaultPlaybackRate", { get: () => current.defaultRate, set: () => {} });
+  define(audio, "volume", {
+    get: () => current.audioVolume,
+    set: (value: number) => {
+      current.audioVolume = clamp(Number(value) || 0, 0, 1);
+      pushVolume(current);
+    },
+  });
+  define(audio, "muted", {
+    get: () => current.audioMuted,
+    set: (value: boolean) => {
+      current.audioMuted = Boolean(value);
+      pushVolume(current);
+    },
+  });
+  // The native stream carries the sound: this element must never make any.
+  define(audio, "play", { value: () => Promise.resolve() });
+  define(audio, "pause", { value: () => {} });
+}
+
+function restore(element: object, names: readonly string[]) {
+  for (const name of names) {
+    try {
+      delete (element as Record<string, unknown>)[name];
+    } catch {
+      // Not ours.
+    }
+  }
+}
+
+/** The elements as they are now: the page can replace its video or audio element at any time. */
+function adoptElements(current: Facade) {
+  const video = document.querySelector<HTMLVideoElement>(VIDEO_SELECTOR);
+  if (video && video !== current.video) {
+    restore(current.video, VIDEO_PROPERTIES);
+    current.video = video;
+    realPause(video);
+    standInForVideo(current);
+  }
+  for (const audio of document.querySelectorAll<HTMLAudioElement>(AUDIO_SELECTOR)) standInForAudio(current, audio);
+  for (const audio of [...silencedAudio]) {
+    if (!audio.isConnected) silencedAudio.delete(audio);
+  }
+}
+
+// ---- following the native player ----------------------------------------------------------------------
+
+function apply(current: Facade, state: NativeState) {
+  const now = performance.now();
+  const wasReady = current.state?.ready ?? false;
+  current.state = state;
+
+  if (state.failed) {
+    current.start.onFailed(state.error || "the video could not be played");
+    return;
+  }
+
+  if (current.seek) {
+    const done = Math.abs(state.time - current.seek.target) < SEEK_DONE_SECONDS || now - current.seek.at > SEEK_GIVE_UP_MS;
+    if (done) {
+      current.seek = null;
+      current.time = state.time;
+      current.timeAt = now;
+      emit(current, "seeked");
+      emit(current, "timeupdate");
+    }
+  } else {
+    current.time = state.time;
+    current.timeAt = now;
+  }
+
+  if (!wasReady && state.ready) {
+    emit(current, "loadedmetadata");
+    emit(current, "durationchange");
+    emit(current, "loadeddata");
+    emit(current, "canplay");
+  }
+
+  // Starts and stops that did not come from here (the floating window's own buttons, an interruption).
+  if (now - current.commandAt > SETTLE_MS) {
+    if (!state.playing && !state.waiting && current.intent && !state.ended) {
+      current.intent = false;
+      emit(current, "pause");
+    } else if (state.playing && !current.intent) {
+      current.intent = true;
+      emit(current, "play");
+    }
+  }
+
+  const waiting = state.waiting && current.intent;
+  if (waiting && !current.announced.waiting) {
+    current.announced.waiting = true;
+    emit(current, "waiting");
+  } else if (!waiting && current.announced.waiting) {
+    current.announced.waiting = false;
+    emit(current, "canplay");
+  }
+  if (state.playing && current.intent && !current.announced.playing) {
+    current.announced.playing = true;
+    emit(current, "playing");
+  } else if (!state.playing) {
+    current.announced.playing = false;
+  }
+
+  if (state.ended && !current.announced.ended) {
+    current.announced.ended = true;
+    current.intent = false;
+    emit(current, "pause");
+    emit(current, "ended");
+  } else if (!state.ended) {
+    current.announced.ended = false;
+  }
+
+  if (state.playing) emit(current, "timeupdate");
+}
+
+async function poll() {
+  const current = facade;
+  if (!current || current.polling) return;
+  current.polling = true;
+  try {
+    const state = await invoke<NativeState | null>("native_player_state");
+    if (facade !== current) return;
+    if (!state) {
+      current.start.onGone();
+      return;
+    }
+    adoptElements(current);
+    apply(current, state);
+  } catch {
+    // Try again on the next tick.
+  } finally {
+    current.polling = false;
+  }
+}
+
+/** Starts standing in for the page's video (and silencing its audio element) for the native player. */
+export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
+  detachFacade();
+  const now = performance.now();
+  const realDuration = realGet<number>(video, "duration");
+  const current: Facade = {
+    video,
+    start,
+    state: null,
+    time: start.time,
+    timeAt: now,
+    fallbackDuration: Number.isFinite(realDuration) && realDuration > 0 ? realDuration : 0,
+    intent: start.autoplay,
+    commandAt: now,
+    seek: null,
+    rate: start.rate,
+    defaultRate: start.rate,
+    videoVolume: realGet<number>(video, "volume"),
+    videoMuted: realGet<boolean>(video, "muted"),
+    audioVolume: start.volume,
+    audioMuted: start.muted,
+    announced: { waiting: false, playing: false, ended: false },
+    polling: false,
+    timer: 0,
+    observer: null,
+  };
+  facade = current;
+  realPause(video);
+  standInForVideo(current);
+  adoptElements(current);
+  const root = playerRoot();
+  if (root) {
+    current.observer = new MutationObserver(() => adoptElements(current));
+    current.observer.observe(root, { childList: true, subtree: true });
+  }
+  current.timer = window.setInterval(() => void poll(), POLL_MS);
+  void poll();
+}
+
+/** Gives the elements back, and says where the video had got to, in seconds. */
+export function detachFacade(): number {
+  const current = facade;
+  if (!current) return 0;
+  facade = null;
+  const time = currentTime(current);
+  window.clearInterval(current.timer);
+  current.observer?.disconnect();
+  restore(current.video, VIDEO_PROPERTIES);
+  for (const audio of silencedAudio) restore(audio, AUDIO_PROPERTIES);
+  silencedAudio.clear();
+  return time;
+}

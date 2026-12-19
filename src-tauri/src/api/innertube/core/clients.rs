@@ -237,6 +237,16 @@ pub const VISIONOS: YouTubeClient = YouTubeClient {
     signed_formats: false,
 };
 
+/// A newer build of the same app, as Flow for Android's "visionOS Experimental" asks. Used only
+/// when the user picks it.
+pub const VISIONOS_1_06: YouTubeClient = YouTubeClient {
+    version: "1.06",
+    user_agent: "com.google.visionosyoutube/1.06 (RealityDevice14,1; U; CPU visionOS 27_2 like Mac OS X; en_US) gzip",
+    os_version: Some("27.2"),
+    device_model: Some("RealityDevice14,1"),
+    ..VISIONOS
+};
+
 pub const ANDROID_VR: YouTubeClient = YouTubeClient {
     name: "ANDROID_VR",
     version: "1.61.48",
@@ -458,6 +468,21 @@ pub const TV_TIZEN: YouTubeClient = YouTubeClient {
     signed_formats: true,
 };
 
+/// The games console TV app. Its formats are signed, as the Tizen one's are. Used only when the
+/// user picks it.
+pub const TVHTML5_SIMPLY: YouTubeClient = YouTubeClient {
+    name: "TVHTML5_SIMPLY",
+    version: "1.1",
+    client_id: "75",
+    user_agent: "Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)",
+    os_name: Some("PlayStation 4"),
+    os_version: None,
+    device_make: Some("Sony"),
+    device_model: Some("PS4"),
+    platform: Some("GAME_CONSOLE"),
+    ..TV_TIZEN
+};
+
 /// Every client the registry knows, for reverse lookup by name.
 const ALL: &[YouTubeClient] = &[
     VISIONOS,
@@ -472,6 +497,7 @@ const ALL: &[YouTubeClient] = &[
     WEB_MUSIC_ANALYTICS,
     TVHTML5_SIMPLY_EMBEDDED_PLAYER,
     TV_TIZEN,
+    TVHTML5_SIMPLY,
 ];
 
 /// Resolve a client by its InnerTube `clientName`.

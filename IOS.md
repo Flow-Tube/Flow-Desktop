@@ -4,6 +4,8 @@ This repository is Flow Desktop ([Flow-Tube/Flow-Desktop](https://github.com/Flo
 
 **Install:** download [Flow-iOS.ipa](https://github.com/redshark-dev/Flow-iOS/releases/latest/download/Flow-iOS.ipa) and sign it on your device with iLoader, AltStore or SideStore. With a free Apple ID the signature lasts 7 days, so install the new build each week.
 
+**Testing on a device:** [docs/ios-testing.md](docs/ios-testing.md) walks through installing, the test list and collecting logs. Results go to [docs/ios-test-results.md](docs/ios-test-results.md).
+
 ## How it is put together
 
 - `main` is upstream's `main` plus files that only this repository has. No upstream file is edited in git, so syncing with upstream never conflicts.

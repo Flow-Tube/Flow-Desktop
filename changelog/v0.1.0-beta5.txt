@@ -87,6 +87,7 @@ PLAYER
 - Closed captions in Settings > Player has separate Videos and Shorts switches, so Shorts with captions in the picture can stay clean while videos still open with subtitles (#933).
 - A Speed button for the player bar, off by default in Settings > Player > Player buttons, shows the speed between slower and faster steps and lists every speed, your own included, when you point at it (#879).
 - A video that opens as Flow starts plays at your default speed instead of 1x, and changing the speed with the keyboard shows the new speed over the video.
+- The queue numbers its videos, matching the 9 / 60 of a playlist, and fills the playing one with the colour of its thumbnail. It opens on that video, and a Now playing button brings you back after scrolling away. The music queue colours its playing song the same way (#1060).
 - Hover Next on the player bar to see what plays next, and Next plays a suggestion instead of pausing when the queue runs out. The related column starts with the video autoplay will play, and the autoplay countdown shows the same title and thumbnail as its card.
 - When Google blocks your network, a video says so and what to try instead of reporting a stream error (#770).
 - Space and Enter press a button you reached with Tab instead of pausing, and the buffering circle no longer flashes after a short refill.

@@ -318,4 +318,25 @@ replace(
     "fn decode(png: &[u8]) -> Option<Image<'static>> {",
 )
 
+# ---------------------------------------------------------------------------
+# window_chrome.rs: switching between Flow's own and the system's window frame is desktop only;
+# iOS windows have no decorations to set.
+# ---------------------------------------------------------------------------
+replace(
+    "window_chrome.rs",
+    "            if let Err(error) = window.set_decorations(buttons.system_frame()) {\n",
+    "            if let Err(error) = set_frame(&window, buttons.system_frame()) {\n",
+)
+replace(
+    "window_chrome.rs",
+    "#[cfg(test)]\nmod tests {\n",
+    "#[cfg(desktop)]\n"
+    "fn set_frame<R: Runtime>(window: &tauri::WebviewWindow<R>, system: bool) -> tauri::Result<()> {\n"
+    "    window.set_decorations(system)\n}\n\n"
+    "#[cfg(mobile)]\n"
+    "fn set_frame<R: Runtime>(_window: &tauri::WebviewWindow<R>, _system: bool) -> tauri::Result<()> {\n"
+    "    Ok(())\n}\n\n"
+    "#[cfg(test)]\nmod tests {\n",
+)
+
 print("ios-port: done")

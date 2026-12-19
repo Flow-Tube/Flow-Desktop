@@ -67,21 +67,17 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Every script edits upstream files by exact text and stops on a snippet it can't find, so a
-      # change upstream shows up here with the file and the snippet named.
+      # change upstream shows up here with the file and the snippet named. Cosmetic edits only skip
+      # with a SKIPPED line instead; those become warnings on the run's summary page.
       - name: Apply the iOS port
         run: |
-          python3 ios-shared-edits.py
-          python3 ios-port.py
-          python3 ios-ui.py
-          python3 ios-adaptive.py
-          python3 ios-mini-player.py
-          python3 ios-mini-player-size.py
-          python3 ios-mini-controls.py
-          python3 ios-sheet-fade.py
-          python3 ios-immersive.py
-          python3 ios-no-sideways-scroll.py
-          python3 ios-home-cards.py
-          python3 ios-watch-layout.py
+          set -o pipefail
+          for script in ios-shared-edits ios-port ios-ui ios-adaptive ios-mini-player ios-mini-player-size \
+                        ios-mini-controls ios-sheet-fade ios-immersive ios-no-sideways-scroll ios-home-cards \
+                        ios-watch-layout; do
+            python3 "$script.py" 2>&1 | tee -a port.log
+          done
+          { grep "SKIPPED" port.log || true; } | while read -r line; do echo "::warning title=iOS port::$line"; done
 
       - name: Install Pillow
         run: python3 -m pip install Pillow --quiet --break-system-packages || python3 -m pip install Pillow --quiet

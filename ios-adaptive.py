@@ -305,8 +305,8 @@ replace_group(
             'import { IS_ADAPTIVE_LAYOUT } from "../lib/adaptive/runtime";\n',
         ),
         (
-            '<div className="flex-1 space-y-6 px-8 py-6">',
-            '<div className={IS_ADAPTIVE_LAYOUT ? "flex-1 pb-4" : "flex-1 space-y-6 px-8 py-6"}>',
+            'className="flex-1 space-y-6 px-8 py-6">',
+            'className={IS_ADAPTIVE_LAYOUT ? "flex-1 pb-4" : "flex-1 space-y-6 px-8 py-6"}>',
         ),
         (
             "<HomeChipRow chips={chipOptions} selected={chips.selected} onSelect={chips.select} />",

@@ -33,10 +33,11 @@ replace_group(
     "src/components/watch/WatchLayout.tsx",
     [
         (
-            # Upstream's page wrapper has had `pb-32` and has dropped it, so both spellings are accepted.
+            # Upstream's page wrapper has dropped `pb-32` and later `min-h-screen`; every spelling is accepted.
             (
-                '    <div className="min-h-screen bg-background pb-32 text-chrome-neutral-100">\n',
+                '    <div className="bg-background text-chrome-neutral-100">\n',
                 '    <div className="min-h-screen bg-background text-chrome-neutral-100">\n',
+                '    <div className="min-h-screen bg-background pb-32 text-chrome-neutral-100">\n',
             ),
             lambda matched: matched.replace("<div ", "<div data-flow-watch-body ", 1),
         ),

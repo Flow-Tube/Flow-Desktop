@@ -21,13 +21,6 @@ the whole group is skipped with a warning and the build carries on.
 REL = "src/components/watch/WatchLayout.tsx"
 
 
-def spellings(old, new, key, values):
-    """One edit that accepts several spellings of the part of upstream that changes between syncs
-    (the page width class, the sidebar height cap) and keeps whichever one it finds."""
-    pairs = {old.replace(key, v): new.replace(key, v) for v in values}
-    return tuple(pairs), lambda matched: pairs[matched]
-
-
 EDITS = [
     (
         '          "mx-auto grid w-full grid-cols-1 items-start gap-x-6 gap-y-5",\n',
@@ -35,14 +28,12 @@ EDITS = [
         '            ? "mx-auto grid w-full grid-cols-1 items-start gap-x-0 gap-y-3"\n'
         '            : "mx-auto grid w-full grid-cols-1 items-start gap-x-6 gap-y-5",\n',
     ),
-    spellings(
-        '            : cx("{width} px-4 pt-4 md:px-6 md:pt-6", wide && "lg:grid-cols-[1fr_400px]"),\n',
+    (
+        '            : cx(fit ? "lg:watch-fit" : "max-w-watch", "px-4 pt-4 md:px-6 md:pt-6", wide && "lg:grid-cols-[1fr_400px]"),\n',
         "            : cx(\n"
-        '                IS_ADAPTIVE_LAYOUT ? "max-w-full px-0 pt-0" : "{width} px-4 pt-4 md:px-6 md:pt-6",\n'
+        '                IS_ADAPTIVE_LAYOUT ? "max-w-full px-0 pt-0" : cx(fit ? "lg:watch-fit" : "max-w-watch", "px-4 pt-4 md:px-6 md:pt-6"),\n'
         '                wide && "lg:grid-cols-[1fr_400px]",\n'
         "              ),\n",
-        "{width}",
-        ("max-w-[1800px]", "max-w-watch"),
     ),
     (
         '            "w-full min-w-0",\n            wide && "lg:row-start-1",\n',
@@ -61,8 +52,8 @@ EDITS = [
         '            wide && "lg:sticky lg:top-6 lg:self-start",\n'
         "            wide &&\n"
         "              (tabs\n"
-        '                ? "lg:h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-hidden"\n'
-        '                : "lg:max-h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-y-auto lg:p-2"),\n',
+        '                ? "lg:h-watch-side lg:overflow-hidden"\n'
+        '                : "lg:max-h-watch-side lg:overflow-y-auto lg:p-2"),\n',
         "            IS_ADAPTIVE_LAYOUT\n"
         '              ? "relative z-[29] flex w-full min-h-0 flex-col gap-3 overscroll-contain px-3"\n'
         '              : "relative z-[31] flex w-full min-h-0 flex-col gap-5 overscroll-contain",\n'
@@ -71,10 +62,10 @@ EDITS = [
         "              (tabs\n"
         "                ? IS_ADAPTIVE_LAYOUT\n"
         '                  ? "lg:h-[calc(100vh-3.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] lg:overflow-hidden"\n'
-        '                  : "lg:h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-hidden"\n'
+        '                  : "lg:h-watch-side lg:overflow-hidden"\n'
         "                : IS_ADAPTIVE_LAYOUT\n"
         '                  ? "lg:max-h-[calc(100vh-3.5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] lg:overflow-y-auto lg:py-3"\n'
-        '                  : "lg:max-h-[calc(100vh_-_6.5rem_-_var(--app-bottom-inset,0px))] lg:overflow-y-auto lg:p-2"),\n',
+        '                  : "lg:max-h-watch-side lg:overflow-y-auto lg:p-2"),\n',
     ),
 ]
 

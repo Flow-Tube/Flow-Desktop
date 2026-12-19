@@ -127,9 +127,11 @@ GROUPS = [
             (
                 "            style={titleClampStyle}\n"
                 '            dir="auto"\n'
+                "            title={displayTitle}\n"
                 "            className={`text-chrome-zinc-100 font-medium cursor-pointer hover:text-[var(--color-primary)] transition-colors ${adaptiveCard.active ? 'text-base leading-[22px]' : 'text-sm leading-snug'}`}\n",
                 "            style={adaptiveCard.active ? undefined : titleClampStyle}\n"
                 '            dir="auto"\n'
+                "            title={displayTitle}\n"
                 "            className={`text-chrome-zinc-100 font-medium cursor-pointer hover:text-[var(--color-primary)] transition-colors ${adaptiveCard.active ? 'line-clamp-2 text-base leading-[22px]' : 'text-sm leading-snug'}`}\n",
             ),
             # Continue Watching thumbnails use the medium corner (12), not the large one.
@@ -220,8 +222,8 @@ GROUPS = [
                 '      <div className={IS_ADAPTIVE_LAYOUT ? "flex items-center justify-between px-3" : "flex items-center justify-between"}>\n',
             ),
             (
-                '<ShelfScroller className="flex gap-4 px-3 -mx-3 pt-3 -mt-2 pb-3">',
-                '<ShelfScroller className={IS_ADAPTIVE_LAYOUT ? "flex gap-[10px] px-3 pb-3" : "flex gap-4 px-3 -mx-3 pt-3 -mt-2 pb-3"}>',
+                '<ShelfScroller className="flex gap-4 px-3 -mx-3 pt-3 -mt-2 pb-3"',
+                '<ShelfScroller className={IS_ADAPTIVE_LAYOUT ? "flex gap-[10px] px-3 pb-3" : "flex gap-4 px-3 -mx-3 pt-3 -mt-2 pb-3"}',
             ),
         ],
         "shorts shelf",

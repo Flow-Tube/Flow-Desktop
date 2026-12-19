@@ -339,4 +339,26 @@ replace(
     "#[cfg(test)]\nmod tests {\n",
 )
 
+# ---------------------------------------------------------------------------
+# security/keychain.rs: iOS has one keychain, the "protected data" store (the dependency and its
+# `protected` feature come from ios-shared-edits.py). Without this branch iOS fell through to "no
+# store", so linking devices and every saved login failed with the keychain error.
+# ---------------------------------------------------------------------------
+replace(
+    "security/keychain.rs",
+    "#[cfg(windows)]\nfn open_platform_store() -> keyring_core::Result<Arc<PlatformStore>> {\n",
+    '#[cfg(target_os = "ios")]\n'
+    "fn open_platform_store() -> keyring_core::Result<Arc<PlatformStore>> {\n"
+    "    Ok(apple_native_keyring_store::protected::Store::new()?)\n"
+    "}\n\n"
+    "#[cfg(windows)]\nfn open_platform_store() -> keyring_core::Result<Arc<PlatformStore>> {\n",
+)
+replace(
+    "security/keychain.rs",
+    '#[cfg(not(any(windows, all(unix, not(any(target_os = "ios", target_os = "android"))))))]\n'
+    "fn open_platform_store()",
+    '#[cfg(not(any(\n    windows,\n    target_os = "ios",\n    all(unix, not(any(target_os = "ios", target_os = "android")))\n)))]\n'
+    "fn open_platform_store()",
+)
+
 print("ios-port: done")

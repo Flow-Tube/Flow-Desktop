@@ -19,6 +19,8 @@ export interface ImportSource {
 const CSV = ["csv", "txt"];
 const BACKUP = ["zip", "db"];
 
+export const BROWSER_SOURCE_ID = "browser";
+
 /** People look for an import by the app they are leaving, so the page groups them this way. */
 export const IMPORT_SOURCES: ImportSource[] = [
   {
@@ -34,6 +36,8 @@ export const IMPORT_SOURCES: ImportSource[] = [
       { kind: "YOUTUBE_MUSIC_PLAYLIST", title: "import_kind_yt_music_playlist", description: "import_kind_yt_music_playlist_desc", extensions: CSV },
     ],
   },
+  // Its history is checked before anything is saved, so it has rows of its own.
+  { id: BROWSER_SOURCE_ID, title: "import_source_browser", options: [] },
   {
     id: "newpipe",
     title: "import_source_newpipe",

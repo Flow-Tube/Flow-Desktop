@@ -44,7 +44,7 @@ export interface ImportReport {
   adsRemoved: number;
 }
 
-export type ImportFailure = "invalid_format" | "too_large" | "no_content" | "no_entries" | "no_videos" | "no_likes" | "failed";
+export type ImportFailure = "invalid_format" | "too_large" | "no_content" | "no_entries" | "no_videos" | "no_likes" | "in_use" | "no_access" | "failed";
 
 export type ImportOutcome = { type: "done"; report: ImportReport } | { type: "failed"; reason: ImportFailure };
 

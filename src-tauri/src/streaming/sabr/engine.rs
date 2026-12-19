@@ -323,9 +323,11 @@ impl SabrEngine {
         let mut parser = UmpParser::new();
         let mut stream = response.bytes_stream();
         let mut brought_media = false;
+        // Counted from the last bytes: the player asking again says nothing about the connection.
+        let mut silent_until = Instant::now() + ANSWER_IDLE;
         loop {
             let chunk = tokio::select! {
-                chunk = timeout(ANSWER_IDLE, stream.next()) => chunk.map_err(|_| SabrError::RemoteReset)?,
+                chunk = timeout_at(silent_until, stream.next()) => chunk.map_err(|_| SabrError::RemoteReset)?,
                 () = self.wanted.notified() => {
                     if self.cancelled.load(Ordering::SeqCst) || self.session().media.outruns(plan) {
                         debug!(session = %self.session_id, "sabr_request_outrun");
@@ -338,7 +340,9 @@ impl SabrEngine {
                 return Ok(brought_media);
             };
             parser.push(&chunk.map_err(network)?);
-            *self.heard() = Instant::now();
+            let now = Instant::now();
+            *self.heard() = now;
+            silent_until = now + ANSWER_IDLE;
             let mut arrived = false;
             {
                 let mut session = self.session();
@@ -510,6 +514,41 @@ mod tests {
         assert!(engine.read(VIDEO, 0).await.is_err());
         assert_eq!(trickling.elapsed().as_secs(), READ_WAIT.as_secs());
         trickle.abort();
+    }
+
+    #[tokio::test]
+    async fn a_silent_answer_is_dropped_even_while_the_player_keeps_asking() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let descriptor = SabrSessionDescriptor {
+            server_abr_streaming_url: format!("http://{}/", listener.local_addr().unwrap()),
+            ..descriptor()
+        };
+        let engine = SabrEngine::start("s".into(), &descriptor, None);
+        let reader = engine.clone();
+        let reads = tokio::spawn(async move {
+            loop {
+                let _ = reader.read(VIDEO, 0).await;
+            }
+        });
+        let (mut silent, _) = listener.accept().await.unwrap();
+        let head = b"HTTP/1.1 200 X\r\nContent-Length: 999\r\n\r\n";
+        silent.write_all(head).await.unwrap();
+        // A paused clock runs ahead of real sockets, so the answer has to be open first.
+        sleep(Duration::from_millis(200)).await;
+        tokio::time::pause();
+
+        let asker = engine.clone();
+        let asks = tokio::spawn(async move {
+            loop {
+                sleep(Duration::from_secs(4)).await;
+                asker.wanted.notify_one();
+            }
+        });
+        let next = timeout(Duration::from_secs(60), listener.accept()).await;
+        assert!(next.is_ok(), "the silent answer was never dropped");
+        asks.abort();
+        reads.abort();
+        engine.cancel();
     }
 
     #[tokio::test]

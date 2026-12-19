@@ -134,6 +134,7 @@ KEYBOARD AND GESTURES
 
 BACKUPS AND IMPORT
 - Reset this profile, in Settings > Data & Backup and in the profile's menu in Settings > Profiles, erases everything the profile keeps and restarts Flow into setup (#865). With other profiles, they and the settings they share stay. With only one profile, Flow goes back to a fresh install, every setting included, and can delete your downloads too. The dialog offers a backup first.
+- An import without channel names or lengths no longer erases the ones your history already has, or how far you watched.
 - Fixed Flow closing while it read a Google Takeout export with folder names in Russian, Chinese and other non-Latin languages (#661).
 
 SYNC

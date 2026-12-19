@@ -196,6 +196,7 @@ FIXES
 - Leaving the watch page during the Up next countdown stops it, so the next video no longer starts in the mini player. Opening the mini player with its button keeps the countdown.
 - Deep Flow's description in Settings says learning is on while Deep Flow is off (#988).
 - A long queue name in the full music player's "Playing from" pill ends with an ellipsis instead of showing part of a second line (#804).
+- Default speed and Remember speed apply to every video and Short you open, instead of showing the speed while playing at 1x (#1062).
 - The Font setting changes the whole window, not only menus and dialogs, for every choice including your own font file (#1054).
 
 UNDER THE HOOD

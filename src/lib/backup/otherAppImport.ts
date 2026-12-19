@@ -9,6 +9,8 @@ const FAILURES: Record<ImportFailure, StringKey> = {
   no_entries: "import_error_no_entries",
   no_videos: "import_error_no_videos",
   no_likes: "import_error_no_likes",
+  in_use: "import_error_in_use",
+  no_access: "import_error_no_access",
   failed: "import_error_failed",
 };
 

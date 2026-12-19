@@ -2304,6 +2304,8 @@
   "import_error_no_entries": "No watch-history entries found in this file",
   "import_error_no_videos": "No videos found in this playlist file",
   "import_error_no_likes": "No likes found. Export My Activity for YouTube as JSON, with your Google account in English.",
+  "import_error_in_use": "Another program is using this file. Close it and try again.",
+  "import_error_no_access": "Flow isn't allowed to read this file.",
   "import_error_failed": "The import failed. Nothing more was changed.",
   "import_done_nothing_new": "Imported. Nothing new was found.",
   "import_part_subscriptions_one": "%s subscription",

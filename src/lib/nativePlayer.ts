@@ -1,10 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { platform } from "@tauri-apps/plugin-os";
+import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { dbg, playerVideo } from "./nativePip";
+import { heightOfQualitySetting, maxSizeForHeight, nativeQualityChoice, onNativeQualityChoice } from "./nativeQuality";
 import { attachFacade, detachFacade, isNativePlayerActive, realPause, snapshotSettings } from "./nativeVideoFacade";
+import { SETTINGS } from "./settings/schema";
 import { resolveStreamInfo } from "./streamResolution";
-import type { StreamInfo } from "../types/video";
 
 /**
  * The native player (src-tauri/src/ios_player.rs): on iOS the picture and sound of the current video come
@@ -13,9 +15,10 @@ import type { StreamInfo } from "../types/video";
  * screen locked, which a web `<video>` cannot. The page's own controls, gestures and subtitles stay on top
  * and drive it through a stand-in for the `<video>` element (nativeVideoFacade.ts).
  *
- * It takes over when the page's video starts playing, from YouTube's HLS playlist (AVPlayer reads it
- * itself and picks the quality). A live broadcast, a video without a playlist, or one the native player
- * fails on stays with the page's player, which then carries on from where the native one was.
+ * It takes over when the page's video starts playing, from YouTube's HLS playlist, live broadcasts too.
+ * AVPlayer picks the quality itself, held to at most the one picked in the menu or the quality setting.
+ * A video without a playlist, or one the native player fails on, stays with the page's player, which then
+ * carries on from where the native one was.
  */
 const ON_IOS = (() => {
   try {
@@ -36,6 +39,8 @@ type Frame = { x: number; y: number; width: number; height: number; radius: numb
 let active = false;
 let opening = false;
 let openedVideoId: string | null = null;
+/** A live broadcast: the two players count its time differently, so no position passes between them. */
+let openedLive = false;
 let lastFrameKey = "";
 let missingFrames = 0;
 let frameCount = 0;
@@ -179,34 +184,38 @@ function track() {
   window.requestAnimationFrame(track);
 }
 
-/** What the native player plays: YouTube's HLS playlist, which carries both picture and sound. */
-function nativeSource(info: StreamInfo): string | null {
-  if (info.isLive) return null;
-  return info.hlsManifestUrl || null;
+/** The longest side, in pixels, of the quality the native player may pick for `videoId` (0: any). */
+function maxSizeFor(videoId: string): number {
+  const picked = nativeQualityChoice(videoId);
+  if (picked !== undefined) return maxSizeForHeight(picked);
+  return maxSizeForHeight(heightOfQualitySetting(useAppSettingsStore.getState().values[SETTINGS.DEFAULT_QUALITY_WIFI]));
 }
 
 /** Hands the page's video, which has just started, to the native player. */
 async function takeOver(video: HTMLVideoElement) {
   const current = usePlayerStore.getState().currentVideo;
-  if (!current || current.isLive || pageOnly.has(current.id)) return;
+  if (!current || pageOnly.has(current.id)) return;
   const frame = currentFrame();
   if (!frame) return;
   opening = true;
   try {
     const info = await resolveStreamInfo(current.id);
-    const url = nativeSource(info);
+    // YouTube's HLS playlist carries both picture and sound.
+    const url = info.hlsManifestUrl;
     if (!url || usePlayerStore.getState().currentVideo?.id !== current.id || video.paused) return;
     // Silenced before the native one starts, so no stretch of the video plays twice.
     const settings = { ...snapshotSettings(video), autoplay: true };
     realPause(video);
-    const start = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const live = !!info.isLive;
+    // AVPlayer starts a live broadcast at its live edge by itself.
+    const start = !live && Number.isFinite(video.currentTime) ? video.currentTime : 0;
     try {
       await invoke("native_player_open", {
         url,
         start,
         frame: currentFrame() ?? frame,
         backdrop: pageBackdrop(),
-        settings: { ...settings, title: current.title, artist: current.channelName },
+        settings: { ...settings, maxSize: maxSizeFor(current.id), title: current.title, artist: current.channelName },
       });
     } catch (error) {
       pageOnly.add(current.id);
@@ -228,6 +237,7 @@ async function takeOver(video: HTMLVideoElement) {
     });
     active = true;
     openedVideoId = current.id;
+    openedLive = live;
     lastFrameKey = "";
     missingFrames = 0;
     applyHole();
@@ -246,6 +256,7 @@ async function closeNative(handBack: "position" | "none") {
   if (!active) return;
   const video = playerVideo();
   const wasPlaying = video ? !video.paused : false;
+  const wasLive = openedLive;
   active = false;
   openedVideoId = null;
   removeHole();
@@ -253,11 +264,16 @@ async function closeNative(handBack: "position" | "none") {
   const closedAt = await invoke<number>("native_player_close").catch(() => 0);
   if (handBack === "none" || !video?.isConnected) return;
   const seconds = closedAt > 0 ? closedAt : lastSeen;
-  if (Number.isFinite(seconds) && seconds > 0) video.currentTime = seconds;
+  if (!wasLive && Number.isFinite(seconds) && seconds > 0) video.currentTime = seconds;
   if (wasPlaying) void video.play().catch(() => {});
 }
 
 if (ON_IOS) {
+  // A pick in the quality menu applies to the video playing now.
+  onNativeQualityChoice((choice) => {
+    if (!active || choice.videoId !== openedVideoId) return;
+    void invoke("native_player_set_max_size", { size: maxSizeForHeight(choice.height) }).catch(() => {});
+  });
   // Media events do not bubble, but a capturing listener on the document hears the player's video start.
   document.addEventListener(
     "playing",

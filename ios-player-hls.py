@@ -51,6 +51,32 @@ replace(
     'import { IS_LINUX_RUNTIME } from "./platform";\n',
     'import { IS_LINUX_RUNTIME } from "./platform";\nimport { PREFERS_HLS } from "./nativeHls";\n',
 )
+# The quality menu picks a direct file, which an HLS playlist has no use for; the native player is held
+# to the picked height instead (src/lib/nativeQuality.ts).
+replace(
+    STREAM,
+    'import { PREFERS_HLS } from "./nativeHls";\n',
+    'import { PREFERS_HLS } from "./nativeHls";\nimport { chooseNativeQuality } from "./nativeQuality";\n',
+)
+replace(
+    STREAM,
+    '  const onSelectQuality = useCallback(\n    (variant: StreamVariant | "auto") => {\n      if (variant === "auto") {\n',
+    '  const onSelectQuality = useCallback(\n    (variant: StreamVariant | "auto") => {\n'
+    "      const pickedFor = usePlayerStore.getState().currentVideo?.id;\n"
+    '      if (pickedFor) chooseNativeQuality(pickedFor, variant === "auto" ? null : variant.height ?? null);\n'
+    "      // Switching to a direct file restarted the source and stopped an HLS video; the pick only\n"
+    "      // labels the menu and holds the native player to it.\n"
+    "      if (hlsManifestUrl) {\n"
+    '        setSelectedQualityId(variant === "auto" ? "auto" : variant.id);\n'
+    "        return;\n"
+    "      }\n"
+    '      if (variant === "auto") {\n',
+)
+replace(
+    STREAM,
+    "    [audioTracks, dashManifestUrl, preferredCodec, setIsPlaying, streamVariants, handResumeToSource],\n",
+    "    [audioTracks, dashManifestUrl, hlsManifestUrl, preferredCodec, setIsPlaying, streamVariants, handResumeToSource],\n",
+)
 replace(
     STREAM,
     '  if (isLinux && info.hlsManifestUrl && !modes.includes("hls")) modes.push("hls");\n',

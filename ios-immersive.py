@@ -49,6 +49,7 @@ replace(
     "            ios_player::native_player_seek,\n"
     "            ios_player::native_player_set_rate,\n"
     "            ios_player::native_player_set_volume,\n"
+    "            ios_player::native_player_set_max_size,\n"
     "            ios_player::native_player_close,\n"
 )
 replace(

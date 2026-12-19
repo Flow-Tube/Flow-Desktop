@@ -62,13 +62,18 @@ fn desired_rate() -> f32 {
     f32::from_bits(DESIRED_RATE.load(Ordering::Acquire))
 }
 
-/// How the player starts: playing or paused, how fast, how loud, and what the lock screen calls it.
+/// How the player starts: playing or paused, how fast, how loud, the largest picture it may pick,
+/// and what the lock screen calls it.
 #[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Settings {
     autoplay: bool,
     rate: f64,
     volume: f64,
     muted: bool,
+    /// The longest side, in pixels, of the quality AVPlayer may pick; 0 leaves it free.
+    #[serde(default)]
+    max_size: f64,
     #[serde(default)]
     title: String,
     #[serde(default)]
@@ -91,6 +96,10 @@ pub struct PlayerState {
     width: f64,
     height: f64,
     buffered_end: f64,
+    /// A live broadcast: no duration, and a window that moves.
+    live: bool,
+    seekable_start: f64,
+    seekable_end: f64,
 }
 
 /// Where the player is on the page, in page pixels (which are points), from the page's top left.
@@ -168,6 +177,8 @@ unsafe impl Encode for CMTimeRange {
 const CM_TIME_VALID: u32 = 1;
 /// Positive infinity, negative infinity and indefinite (a live stream's duration): not a number of seconds.
 const CM_TIME_NOT_FINITE: u32 = (1 << 2) | (1 << 3) | (1 << 4);
+/// A live stream's duration.
+const CM_TIME_INDEFINITE: u32 = 1 << 4;
 
 fn cm_time(seconds: f64) -> CMTime {
     CMTime {
@@ -261,6 +272,18 @@ fn activate_playback() {
         if !done.as_bool() {
             tracing::warn!("[native-player] could not activate the audio session");
         }
+    }
+}
+
+/// Keeps AVPlayer to qualities whose picture is at most `size` pixels on its longer side, as the quality
+/// menu asks; 0 lets it pick any.
+///
+/// SAFETY: `item` must be a live `AVPlayerItem`. Main thread.
+unsafe fn cap_quality(item: *mut AnyObject, size: f64) {
+    let size = size.max(0.0);
+    // SAFETY: per the contract.
+    unsafe {
+        let _: () = msg_send![item, setPreferredMaximumResolution: CGSize { width: size, height: size }];
     }
 }
 
@@ -489,6 +512,7 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         // without spending mobile data on what may never be watched.
         let _: () = msg_send![item, setPreferredForwardBufferDuration: FORWARD_BUFFER_SECONDS];
         set_now_playing_metadata(item, &settings.title, &settings.artist);
+        cap_quality(item, settings.max_size);
 
         DESIRED_RATE.store((settings.rate.clamp(0.25, 4.0) as f32).to_bits(), Ordering::Release);
         let _: () = msg_send![player, setVolume: settings.volume.clamp(0.0, 1.0) as f32];
@@ -534,6 +558,9 @@ fn state_on_main() -> Option<PlayerState> {
             width: 0.0,
             height: 0.0,
             buffered_end: 0.0,
+            live: false,
+            seekable_start: 0.0,
+            seekable_end: 0.0,
         };
         if item.is_null() {
             return Some(state);
@@ -550,6 +577,17 @@ fn state_on_main() -> Option<PlayerState> {
         }
         let duration: CMTime = msg_send![item, duration];
         state.duration = cm_seconds(duration);
+        state.live = duration.flags & CM_TIME_INDEFINITE != 0;
+        let seekable: *mut AnyObject = msg_send![item, seekableTimeRanges];
+        let seekable_count: usize = msg_send![seekable, count];
+        if seekable_count > 0 {
+            let first: *mut AnyObject = msg_send![seekable, objectAtIndex: 0_usize];
+            let last: *mut AnyObject = msg_send![seekable, objectAtIndex: seekable_count - 1];
+            let first: CMTimeRange = msg_send![first, CMTimeRangeValue];
+            let last: CMTimeRange = msg_send![last, CMTimeRangeValue];
+            state.seekable_start = cm_seconds(first.start);
+            state.seekable_end = cm_seconds(last.start) + cm_seconds(last.duration);
+        }
         let size: CGSize = msg_send![item, presentationSize];
         state.width = size.width;
         state.height = size.height;
@@ -761,6 +799,25 @@ pub fn native_player_seek(app: AppHandle, seconds: f64) -> Result<(), String> {
 #[tauri::command]
 pub fn native_player_set_rate(app: AppHandle, rate: f64) -> Result<(), String> {
     app.run_on_main_thread(move || set_rate_on_main(rate)).map_err(|error| error.to_string())
+}
+
+/// Changes the largest quality the native player may pick (see `cap_quality`).
+#[tauri::command]
+pub fn native_player_set_max_size(app: AppHandle, size: f64) -> Result<(), String> {
+    app.run_on_main_thread(move || {
+        let player = PLAYER.load(Ordering::Acquire);
+        if player.is_null() {
+            return;
+        }
+        // SAFETY: live while stored; main thread.
+        unsafe {
+            let item: *mut AnyObject = msg_send![player, currentItem];
+            if !item.is_null() {
+                cap_quality(item, size);
+            }
+        }
+    })
+    .map_err(|error| error.to_string())
 }
 
 #[tauri::command]

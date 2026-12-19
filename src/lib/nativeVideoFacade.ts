@@ -31,6 +31,10 @@ export type NativeState = {
   width: number;
   height: number;
   bufferedEnd: number;
+  /** A live broadcast: no duration, and a window of the stream that moves on. */
+  live: boolean;
+  seekableStart: number;
+  seekableEnd: number;
 };
 
 export type FacadeStart = {
@@ -178,17 +182,26 @@ function currentTime(current: Facade): number {
 }
 
 function duration(current: Facade): number {
+  // What a `<video>` answers for a live stream; the page reads the window from `seekable`.
+  if (current.state?.live) return Number.POSITIVE_INFINITY;
   const reported = current.state?.duration ?? 0;
   if (reported > 0) return reported;
   return current.fallbackDuration > 0 ? current.fallbackDuration : Number.NaN;
 }
 
-function ranges(end: number) {
+function ranges(start: number, end: number) {
   return {
-    length: end > 0 ? 1 : 0,
-    start: () => 0,
+    length: end > start ? 1 : 0,
+    start: () => start,
     end: () => end,
   };
+}
+
+function seekable(current: Facade) {
+  const state = current.state;
+  if (state && state.seekableEnd > state.seekableStart) return ranges(state.seekableStart, state.seekableEnd);
+  const total = duration(current);
+  return ranges(0, Number.isFinite(total) ? total : 0);
 }
 
 // ---- standing in for the elements --------------------------------------------------------------------
@@ -258,8 +271,8 @@ function standInForVideo(current: Facade) {
     },
   });
   define(video, "networkState", { get: () => (current.state?.ready ? 1 : 2) });
-  define(video, "buffered", { get: () => ranges(current.state?.bufferedEnd ?? 0) });
-  define(video, "seekable", { get: () => ranges(Number.isFinite(duration(current)) ? duration(current) : 0) });
+  define(video, "buffered", { get: () => ranges(0, current.state?.bufferedEnd ?? 0) });
+  define(video, "seekable", { get: () => seekable(current) });
   define(video, "videoWidth", { get: () => current.state?.width ?? 0 });
   define(video, "videoHeight", { get: () => current.state?.height ?? 0 });
   define(video, "playbackRate", {

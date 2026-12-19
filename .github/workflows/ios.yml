@@ -166,9 +166,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.upstream.outputs.version }}
           UPSTREAM_SHA: ${{ steps.upstream.outputs.sha }}
+        # -R: the checkout also has the upstream remote, which gh would otherwise pick.
         run: |
           TAG="v${VERSION}-ios.$(date -u +%Y%m%d)"
-          if gh release view "$TAG" >/dev/null 2>&1; then TAG="${TAG}.${GITHUB_RUN_NUMBER}"; fi
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then TAG="${TAG}.${GITHUB_RUN_NUMBER}"; fi
           cat > notes.md <<EOF
           Unsigned iOS build of Flow Desktop ${VERSION} (Flow-Tube/Flow-Desktop@${UPSTREAM_SHA}) with the iOS port.
 
@@ -176,4 +177,4 @@ jobs:
 
           Always the newest build: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Flow-iOS.ipa
           EOF
-          gh release create "$TAG" out/Flow-iOS.ipa --title "Flow iOS ${VERSION} ($(date -u +%Y-%m-%d))" --notes-file notes.md --target "$GITHUB_SHA"
+          gh release create "$TAG" out/Flow-iOS.ipa -R "$GITHUB_REPOSITORY" --title "Flow iOS ${VERSION} ($(date -u +%Y-%m-%d))" --notes-file notes.md --target "$GITHUB_SHA"

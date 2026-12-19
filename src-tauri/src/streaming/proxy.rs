@@ -627,17 +627,12 @@ async fn handle_connection(
 
     // Hidden WebView jobs (see api::innertube::core::hidden_webview): the pages
     // they open, the player script the n solver runs, and the result sink.
-    if path == "/potmint" || path == "/nsolve" {
-        let page = if path == "/potmint" {
-            crate::api::innertube::core::webview_pot::MINT_PAGE_HTML
-        } else {
-            crate::api::innertube::core::webview_nsig::SOLVE_PAGE_HTML
-        };
+    if let Some((content_type, body)) = hidden_page(&path) {
         return write_full_body(
             &mut socket,
-            "text/html; charset=utf-8",
+            content_type,
             "no-store",
-            page.as_bytes(),
+            body.as_bytes(),
             head_only,
         )
         .await;
@@ -1381,6 +1376,21 @@ fn sabr_read_end(start: u64, last: Option<u64>, head_len: u64, total: u64) -> u6
         end.min(head_len)
     } else {
         end
+    }
+}
+
+/// A page a hidden `WebView` job opens, or a script of one.
+fn hidden_page(path: &str) -> Option<(&'static str, &'static str)> {
+    use crate::api::innertube::core::{signatures, webview_nsig, webview_pot};
+    const HTML: &str = "text/html; charset=utf-8";
+    const SCRIPT: &str = "text/javascript; charset=utf-8";
+    match path {
+        "/potmint" => Some((HTML, webview_pot::MINT_PAGE_HTML)),
+        "/nsolve" => Some((HTML, webview_nsig::SOLVE_PAGE_HTML)),
+        "/sigsolve" => Some((HTML, signatures::PAGE_HTML)),
+        "/sigsolve/lib.js" => Some((SCRIPT, signatures::LIB_JS)),
+        "/sigsolve/core.js" => Some((SCRIPT, signatures::CORE_JS)),
+        _ => None,
     }
 }
 

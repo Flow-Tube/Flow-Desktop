@@ -10,6 +10,7 @@ use crate::api::innertube::core::playback_session::{
 use crate::api::innertube::core::player_js;
 use crate::api::innertube::core::player_requests::{PlaybackPriority, PlayerFlights};
 use crate::api::innertube::core::remote_decoder;
+use crate::api::innertube::core::signatures::{SOLVERS, Solver};
 use crate::api::innertube::core::utils::watch_next_body;
 use crate::api::innertube::extractors::playability::{
     LadderReport, Refusal, check_playability_status, ends_the_ladder, is_better_report,
@@ -1108,10 +1109,10 @@ fn preroll_wait(ad_placements: &Value) -> Duration {
 }
 
 /// Rewrite every format of `response` into a URL googlevideo serves: signed
-/// formats get their solved signature, and every URL its `n` solved, both by the
-/// remote decoder. A format either step could not solve is left as it was, which
-/// the stream collector then skips.
-async fn solve_formats(response: &mut Value, player: &remote_decoder::DecoderPlayer) {
+/// formats get their solved signature, and every URL its `n` solved. A format
+/// either step could not solve is left as it was, which the stream collector
+/// then skips.
+async fn solve_formats(response: &mut Value, solver: &Solver) {
     let streaming = &mut response["streamingData"];
     let formats = || {
         ["formats", "adaptiveFormats"]
@@ -1123,24 +1124,24 @@ async fn solve_formats(response: &mut Value, player: &remote_decoder::DecoderPla
         .filter_map(signed_format)
         .map(|cipher| cipher.signature)
         .collect();
-    let solved_signatures =
-        remote_decoder::decode(player, remote_decoder::Challenge::Signature, &signatures).await;
+    let challenges: Vec<String> = formats()
+        .filter_map(|format| match signed_format(format) {
+            Some(cipher) => query_param(&cipher.base_url, "n"),
+            None => query_param(format["url"].as_str()?, "n"),
+        })
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let solved = solver.solve(&signatures, &challenges).await;
     let urls: Vec<Option<String>> = formats()
         .map(|format| match signed_format(format) {
-            Some(cipher) => solved_signatures
+            Some(cipher) => solved
+                .signatures
                 .get(&cipher.signature)
                 .and_then(|signature| cipher.signed_url(signature)),
             None => format["url"].as_str().map(ToOwned::to_owned),
         })
         .collect();
-    let challenges: Vec<String> = urls
-        .iter()
-        .flatten()
-        .filter_map(|url| query_param(url, "n"))
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    let solved_n = remote_decoder::decode(player, remote_decoder::Challenge::N, &challenges).await;
 
     let mut urls = urls.into_iter();
     for key in ["formats", "adaptiveFormats"] {
@@ -1151,7 +1152,7 @@ async fn solve_formats(response: &mut Value, player: &remote_decoder::DecoderPla
             let Some(url) = urls.next().flatten() else {
                 continue;
             };
-            let Some(url) = with_solved_n(&url, &solved_n) else {
+            let Some(url) = with_solved_n(&url, &solved.n) else {
                 continue;
             };
             format["url"] = Value::String(url);
@@ -1161,6 +1162,17 @@ async fn solve_formats(response: &mut Value, player: &remote_decoder::DecoderPla
             }
         }
     }
+}
+
+/// What one `player` request carries besides the client's own profile.
+#[derive(Clone, Copy)]
+struct PlayerAsk<'a> {
+    visitor_data: Option<&'a str>,
+    po_token: Option<&'a str>,
+    referer: Option<&'a str>,
+    cpn: Option<&'a str>,
+    /// That of the player the answer's signatures will be solved with.
+    signature_timestamp: Option<i64>,
 }
 
 struct SignedFormat {
@@ -1560,8 +1572,9 @@ impl InnertubeClient {
         .1
     }
 
-    /// One `player` request, its answer judged by what Flow can actually play
-    /// rather than by its status alone.
+    /// One client's answer. A client whose formats are signed is asked again for
+    /// the next solver when one can't solve them, since each solver is tied to
+    /// its own version of the player.
     async fn ask_client(
         &self,
         video_id: &str,
@@ -1569,30 +1582,55 @@ impl InnertubeClient {
         visitor_data: Option<&str>,
         po_token: Option<String>,
     ) -> ClientOutcome {
+        if !client.signed_formats {
+            return self
+                .ask_with(video_id, client, visitor_data, po_token, None)
+                .await;
+        }
+        for kind in SOLVERS {
+            let Some(solver) = Solver::open(kind).await else {
+                debug!(video_id = %video_id, client = client.name, ?kind, "Signature solver unavailable");
+                continue;
+            };
+            let outcome = self
+                .ask_with(
+                    video_id,
+                    client,
+                    visitor_data,
+                    po_token.clone(),
+                    Some(&solver),
+                )
+                .await;
+            if !matches!(outcome, ClientOutcome::Unusable) {
+                return outcome;
+            }
+        }
+        ClientOutcome::Unusable
+    }
+
+    /// One `player` request, its answer judged by what Flow can actually play
+    /// rather than by its status alone.
+    async fn ask_with(
+        &self,
+        video_id: &str,
+        client: &'static clients::YouTubeClient,
+        visitor_data: Option<&str>,
+        po_token: Option<String>,
+        solver: Option<&Solver>,
+    ) -> ClientOutcome {
         let web_client = client.is_web_sabr();
         if web_client {
             client_versions::ready(client).await;
         }
-        let decoder_player = if client.remote_signed {
-            let Some(player) = remote_decoder::latest_player().await else {
-                debug!(video_id = %video_id, client = client.name, "Remote decoder off or unreachable; skipping");
-                return ClientOutcome::Unusable;
-            };
-            Some(player)
-        } else {
-            None
-        };
         let cpn = web_client.then(new_cpn);
-        let mut response = match self
-            .first_player_request(
-                video_id,
-                client,
-                visitor_data,
-                po_token.as_deref(),
-                cpn.as_deref(),
-            )
-            .await
-        {
+        let ask = PlayerAsk {
+            visitor_data,
+            po_token: po_token.as_deref(),
+            cpn: cpn.as_deref(),
+            signature_timestamp: solver.and_then(Solver::signature_timestamp),
+            referer: None,
+        };
+        let mut response = match self.first_player_request(video_id, client, ask).await {
             Ok(value) => value,
             Err(error) => return failed_request(error),
         };
@@ -1601,17 +1639,11 @@ impl InnertubeClient {
         // from the short link rather than the watch page.
         if check_needs_reload(&response) {
             let referer = format!("https://youtu.be/{video_id}");
-            match self
-                .request_player(
-                    video_id,
-                    client,
-                    visitor_data,
-                    po_token.as_deref(),
-                    Some(&referer),
-                    cpn.as_deref(),
-                )
-                .await
-            {
+            let ask = PlayerAsk {
+                referer: Some(&referer),
+                ..ask
+            };
+            match self.request_player(video_id, client, ask).await {
                 Ok(retry) => response = retry,
                 Err(error) => return failed_request(error),
             }
@@ -1624,8 +1656,8 @@ impl InnertubeClient {
             return ClientOutcome::Refused(Refusal::of(&response));
         }
 
-        if let Some(player) = decoder_player.as_ref() {
-            solve_formats(&mut response, player).await;
+        if let Some(solver) = solver {
+            solve_formats(&mut response, solver).await;
         }
 
         let playable = if has_live_manifest(&response) {
@@ -1660,20 +1692,15 @@ impl InnertubeClient {
         &self,
         video_id: &str,
         client: &'static clients::YouTubeClient,
-        visitor_data: Option<&str>,
-        po_token: Option<&str>,
-        cpn: Option<&str>,
+        ask: PlayerAsk<'_>,
     ) -> AppResult<Value> {
-        let first = self
-            .request_player(video_id, client, visitor_data, po_token, None, cpn)
-            .await;
+        let first = self.request_player(video_id, client, ask).await;
         match first {
             Err(error)
                 if !matches!(error, AppError::NetworkWall(_))
                     && std::ptr::eq(client, PLAYER_CLIENT_LADDER[0]) =>
             {
-                self.request_player(video_id, client, visitor_data, po_token, None, cpn)
-                    .await
+                self.request_player(video_id, client, ask).await
             }
             result => result,
         }
@@ -1710,23 +1737,18 @@ impl InnertubeClient {
         &self,
         video_id: &str,
         client: &clients::YouTubeClient,
-        visitor_data: Option<&str>,
-        po_token: Option<&str>,
-        referer: Option<&str>,
-        cpn: Option<&str>,
+        ask: PlayerAsk<'_>,
     ) -> AppResult<Value> {
+        let PlayerAsk {
+            visitor_data,
+            po_token,
+            referer,
+            cpn,
+            signature_timestamp,
+        } = ask;
         let mut payload = client.player_body(video_id, visitor_data, po_token);
         if client.use_signature_timestamp {
-            // A remote-signed client's signatures are solved against the
-            // decoder's player, so the request must name that player's timestamp.
-            let remote_timestamp = if client.remote_signed {
-                remote_decoder::latest_player()
-                    .await
-                    .and_then(|player| player.signature_timestamp)
-            } else {
-                None
-            };
-            let timestamp = match remote_timestamp {
+            let timestamp = match signature_timestamp {
                 Some(timestamp) => timestamp,
                 None => player_js::signature_timestamp()
                     .await
@@ -1760,7 +1782,7 @@ impl InnertubeClient {
             payload["cpn"] = serde_json::json!(cpn);
         }
 
-        let budget = if client.is_web_sabr() || client.remote_signed {
+        let budget = if client.is_web_sabr() || client.signed_formats {
             WEB_PLAYER_TIMEOUT
         } else {
             PER_CLIENT_TIMEOUT

@@ -1,11 +1,10 @@
 import { useMemo, useRef } from "react";
 import {
-  GripHorizontal,
+  ArrowDown,
+  ArrowUp,
   ListVideo,
-  Play,
   Repeat,
   Shuffle,
-  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -15,144 +14,26 @@ import {
 } from "@dnd-kit/core";
 import {
   SortableContext,
-  useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { useNavigate } from "react-router-dom";
 
 import { getString } from "../../lib/i18n/index";
-import { useProxyImageSrc } from "../../lib/useImageProxy";
+import { queueNumbers } from "../../lib/player/queueNumbers";
+import { useFollowRow } from "../../lib/player/useFollowRow";
+import { useNowPlayingRowStyle } from "../../lib/useNowPlayingRowStyle";
 import { WATCH_LATER_PLAYLIST_ID, moveStoredPlaylistTrack } from "../../lib/playlistLibrary";
 import { removeVideoFromQueuePlaylist } from "../../lib/queuePlaylistEdits";
-import { resolveDragMove, sortableRowStyle, useListDragSensors } from "../../lib/sortableList";
+import { resolveDragMove, useListDragSensors } from "../../lib/sortableList";
 import { usePlayerStore, type RepeatMode } from "../../store/usePlayerStore";
 import type { VideoSummary } from "../../types/video";
-import { useOriginalTitle } from "../../lib/useOriginalTitle";
+import { QueueRow } from "./QueueRow";
 
 const repeatLabels: Record<RepeatMode, string> = {
   none: getString("queue_repeat_off"),
   all: getString("queue_repeat_all"),
   one: getString("queue_repeat_one"),
 };
-
-function formatDuration(seconds?: number | null) {
-  if (!seconds || !Number.isFinite(seconds)) return "";
-  const total = Math.max(0, Math.floor(seconds));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const remainingSeconds = total % 60;
-  if (hours > 0) {
-    return `${hours}:${minutes.toString().padStart(2, "0")}:${remainingSeconds
-      .toString()
-      .padStart(2, "0")}`;
-  }
-  return `${minutes}:${remainingSeconds.toString().padStart(2, "0")}`;
-}
-
-interface QueueRowProps {
-  video: VideoSummary;
-  index: number;
-  isCurrent: boolean;
-  isManual: boolean;
-  /** The playing row can only leave its playlist, not the queue. */
-  canRemove: boolean;
-  onPlay: (index: number) => void;
-  onRemove: (index: number) => void;
-}
-
-function QueueRow({ video, index, isCurrent, isManual, canRemove, onPlay, onRemove }: QueueRowProps) {
-  const toSrc = useProxyImageSrc();
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: video.id });
-
-  const style = sortableRowStyle(transform, transition);
-  const titleRef = useRef<HTMLButtonElement>(null);
-  const title = useOriginalTitle(video.id, titleRef) || video.title;
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`group flex items-center gap-2 px-3 py-3 transition-colors duration-200 ease-out ${
-        isCurrent ? "bg-surface-container" : "hover:bg-surface-container-high"
-      } ${isDragging ? "opacity-80" : ""}`}
-    >
-      <button
-        ref={setActivatorNodeRef}
-        type="button"
-        aria-label={getString("reorder_item", title)}
-        className="shrink-0 cursor-grab rounded-md p-1 text-chrome-neutral-500 transition-colors hover:text-chrome-neutral-300 active:cursor-grabbing"
-        {...attributes}
-        {...listeners}
-      >
-        <GripHorizontal size={18} strokeWidth={2.5} />
-      </button>
-
-      <button
-        type="button"
-        onClick={() => onPlay(index)}
-        className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-xl bg-surface-container-highest"
-        aria-label={getString("queue_play_item", title)}
-      >
-        {video.thumbnailUrl ? (
-          <img
-            src={toSrc(video.thumbnailUrl)}
-            alt=""
-            className="h-full w-full object-cover"
-            loading="lazy"
-          />
-        ) : null}
-        <span className="absolute inset-0 grid place-items-center bg-chrome-black/40 opacity-0 transition-opacity group-hover:opacity-100">
-          <Play className="h-5 w-5 fill-current text-chrome-white" />
-        </span>
-        {video.durationSeconds ? (
-          <span className="absolute bottom-1 end-1 rounded bg-chrome-black/80 px-1 py-0.5 font-mono text-[10px] text-chrome-white">
-            {formatDuration(video.durationSeconds)}
-          </span>
-        ) : null}
-      </button>
-
-      <button
-        ref={titleRef}
-        type="button"
-        onClick={() => onPlay(index)}
-        className="min-w-0 flex-1 text-start"
-      >
-        {isCurrent ? (
-          <span className="text-xs font-semibold uppercase tracking-widest text-[var(--color-primary)]">
-            {getString("queue_now_playing")}
-          </span>
-        ) : isManual ? (
-          <span className="text-[11px] font-semibold uppercase tracking-widest text-chrome-neutral-400">
-            {getString("queue_added_label")}
-          </span>
-        ) : null}
-        <span dir="auto" className="mt-0.5 block line-clamp-2 text-sm font-medium leading-snug text-chrome-neutral-100">
-          {title}
-        </span>
-        <span dir="auto" className="mt-1 block truncate text-xs text-chrome-neutral-500">{video.channelName}</span>
-      </button>
-
-      <button
-        type="button"
-        title={getString(isCurrent ? "queue_remove_from_playlist" : "remove")}
-        aria-label={getString(isCurrent ? "queue_remove_from_playlist" : "remove")}
-        disabled={!canRemove}
-        onClick={() => onRemove(index)}
-        className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-chrome-neutral-500 transition-colors hover:bg-chrome-red-950/30 hover:text-chrome-red-400 disabled:opacity-25"
-      >
-        <Trash2 size={14} />
-      </button>
-    </div>
-  );
-}
 
 export function QueuePanel() {
   const navigate = useNavigate();
@@ -177,8 +58,8 @@ export function QueuePanel() {
   // Hand-added items sit in the queue but aren't part of the playlist, nor is a playing one taken out of it.
   const isPlaylistItem = (item: VideoSummary) => !manualQueueIds.has(item.id) && item.id !== leavingQueueId;
   const leavesPlaylist = (item: VideoSummary) => Boolean(playlistContext?.editable) && isPlaylistItem(item);
-  const playlistPosition = queue.slice(0, currentIndex + 1).filter(isPlaylistItem).length;
-  const playlistLength = queue.filter(isPlaylistItem).length;
+  // A playlist's rows carry the numbers its "9 / 60" counts; a plain queue numbers every row.
+  const { numbers, position, total } = queueNumbers(queue, currentIndex, playlistContext ? isPlaylistItem : () => true);
 
   // Any queue can be dragged; the move is saved to the playlist only in Manual order with shuffle off.
   const canReorderPlaylist = Boolean(playlistContext?.reorderable) && !isShuffle;
@@ -186,7 +67,14 @@ export function QueuePanel() {
   const sensors = useListDragSensors();
   const sortableIds = useMemo(() => queue.map((item) => item.id), [queue]);
 
+  const listRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
+  const current = queue[currentIndex];
+  const playingStyle = useNowPlayingRowStyle(current?.thumbnailUrl, listRef);
+  const { away, jump } = useFollowRow(listRef, current?.id ?? null, draggingRef);
+
   const handleDragEnd = (event: DragEndEvent) => {
+    draggingRef.current = false;
     const move = resolveDragMove(event, sortableIds);
     if (!move) return;
     moveQueueItem(move[0], move[1]);
@@ -229,7 +117,7 @@ export function QueuePanel() {
           {playlistContext ? (
             <div className="mt-0.5 flex items-center gap-2">
               <span className="font-mono text-xs text-chrome-neutral-500">
-                {getString("queue_playlist_position", Math.max(1, playlistPosition), playlistLength)}
+                {getString("queue_playlist_position", Math.max(1, position), total)}
               </span>
               <button
                 type="button"
@@ -297,37 +185,60 @@ export function QueuePanel() {
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {queue.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-            <ListVideo className="h-8 w-8 text-chrome-neutral-600" />
-            <p className="mt-3 text-sm font-medium text-chrome-neutral-300">{getString("queue_empty")}</p>
-            <p className="mt-1 text-xs text-chrome-neutral-500">{getString("queue_empty_body")}</p>
-          </div>
-        ) : (
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleDragEnd}
+      <div className="relative min-h-0 flex-1">
+        <div ref={listRef} className="h-full overflow-y-auto">
+          {queue.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+              <ListVideo className="h-8 w-8 text-chrome-neutral-600" />
+              <p className="mt-3 text-sm font-medium text-chrome-neutral-300">{getString("queue_empty")}</p>
+              <p className="mt-1 text-xs text-chrome-neutral-500">{getString("queue_empty_body")}</p>
+            </div>
+          ) : (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragStart={() => {
+                draggingRef.current = true;
+              }}
+              onDragCancel={() => {
+                draggingRef.current = false;
+              }}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
+                <div className="divide-y divide-outline-soft">
+                  {queue.map((video, index) => (
+                    <QueueRow
+                      key={video.id}
+                      video={video}
+                      index={index}
+                      number={numbers[index] ?? null}
+                      isCurrent={index === currentIndex}
+                      playingStyle={index === currentIndex ? playingStyle : undefined}
+                      isManual={manualQueueIds.has(video.id)}
+                      canRemove={index !== currentIndex || leavesPlaylist(video)}
+                      onPlay={playQueueItem}
+                      onRemove={handleRemove}
+                    />
+                  ))}
+                </div>
+              </SortableContext>
+            </DndContext>
+          )}
+        </div>
+        {away ? (
+          <button
+            type="button"
+            onClick={jump}
+            className={`absolute left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-surface-container-highest px-3 py-2 text-xs font-semibold text-chrome-neutral-100 outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              away === "above" ? "top-3" : "bottom-3"
+            }`}
           >
-            <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-              <div className="divide-y divide-outline-soft">
-                {queue.map((video, index) => (
-                  <QueueRow
-                    key={video.id}
-                    video={video}
-                    index={index}
-                    isCurrent={index === currentIndex}
-                    isManual={manualQueueIds.has(video.id)}
-                    canRemove={index !== currentIndex || leavesPlaylist(video)}
-                    onPlay={playQueueItem}
-                    onRemove={handleRemove}
-                  />
-                ))}
-              </div>
-            </SortableContext>
-          </DndContext>
-        )}
+            {away === "above" ? <ArrowUp size={14} /> : <ArrowDown size={14} />}
+            {getString("queue_now_playing")}
+            {numbers[currentIndex] ? <span className="tabular-nums">{numbers[currentIndex]}</span> : null}
+          </button>
+        ) : null}
       </div>
     </section>
   );

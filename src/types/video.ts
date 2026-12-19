@@ -338,10 +338,6 @@ export interface LiveChatResponse {
 export interface SabrStreamInfo {
   available: boolean;
   manifestUrl?: string | null;
-  audioUrl?: string | null;
-  videoUrl?: string | null;
-  selectedAudioItag?: number | null;
-  selectedVideoItag?: number | null;
   expiresInSeconds?: number | null;
   requiresPoToken: boolean;
   reasonUnavailable?: string | null;

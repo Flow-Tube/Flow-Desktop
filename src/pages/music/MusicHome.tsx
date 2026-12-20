@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Loader2 } from 'lucide-react';
 
 import { CategoryChips } from '../../components/layout/CategoryChips';
+import { PinnedBar } from '../../components/layout/PinnedBar';
 import { MusicItemCard } from '../../components/music/MusicItemCard';
 import { CommunityPlaylistCard } from '../../components/music/CommunityPlaylistCard';
 import { MusicMoodShelf } from '../../components/music/MusicMoodShelf';
@@ -32,6 +33,7 @@ import { MIN_SHELF_ITEMS } from '../../lib/musicRecall';
 import { getString } from '../../lib/i18n/index';
 import { episodeAsSong } from '../../lib/searchResults';
 import { useGridStyle } from '../../lib/useGridColumns';
+import { useScrollPageToTop } from '../../lib/useScrollContainer';
 import type { AlbumItem, ArtistItem, MoodAndGenreItem, MusicHomeChip, PlaylistItem, PodcastItem, SongItem, YTItem } from '../../types/music';
 import { usePageRefresh } from '../../lib/pageRefresh';
 import { useBackOnline } from '../../lib/useBackOnline';
@@ -105,6 +107,13 @@ export default function MusicHome() {
       setActiveMood(getString('music_mood_all'));
     }
   }, [activeMood, chips]);
+  // The category bar stays pinned (#1074), so another category would otherwise open wherever this
+  // one was scrolled to.
+  const scrollPageToTop = useScrollPageToTop();
+  const pickMood = (mood: string) => {
+    if (mood !== activeMood) scrollPageToTop();
+    setActiveMood(mood);
+  };
   const chipFilter = useMusicChipFilter(activeChip);
   useBackOnline(chipFilter.reload, Boolean(chipFilter.error));
 
@@ -352,13 +361,14 @@ export default function MusicHome() {
 
   return (
     <div className="px-6 py-6 lg:px-8">
-      <CategoryChips
-        categories={categories}
-        activeCategory={activeMood}
-        onCategoryChange={setActiveMood}
-        sticky={false}
-        className="mt-1 mb-8"
-      />
+      <PinnedBar className="-mx-6 mt-1 mb-8 px-6 lg:-mx-8 lg:px-8">
+        <CategoryChips
+          categories={categories}
+          activeCategory={activeMood}
+          onCategoryChange={pickMood}
+          sticky={false}
+        />
+      </PinnedBar>
       {renderBody()}
       <div ref={feedEndRef} className="h-px w-full" />
 

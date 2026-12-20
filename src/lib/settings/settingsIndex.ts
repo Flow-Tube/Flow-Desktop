@@ -1,5 +1,8 @@
 import type { StringKey } from "../i18n/index";
+import { CAN_CHOOSE_GLOW } from "../lyrics/useLyricsLook";
 import { MUSIC_HOME_SHELVES } from "../musicHomeShelves";
+import { IS_LINUX_RUNTIME } from "../platform";
+import { canKeepScreenOn } from "../useKeepScreenOn";
 
 export type SettingsCategory =
   | "appearance"
@@ -53,7 +56,19 @@ export interface SettingEntry {
   /** Other words someone might search for. */
   keywords?: readonly string[];
   category: SettingsCategory;
+  /** Whether this computer can show the row at all; search leaves it out when not. */
+  available?: (context: SettingsSearchContext) => boolean;
 }
+
+/** What decides whether a row can exist here, beyond the build's platform. */
+export interface SettingsSearchContext {
+  /** Flow runs as the portable Windows copy. */
+  portable: boolean;
+}
+
+const onLinux = () => IS_LINUX_RUNTIME;
+const notOnLinux = () => !IS_LINUX_RUNTIME;
+const portable = ({ portable }: SettingsSearchContext) => portable;
 
 const rows = (category: SettingsCategory, entries: Omit<SettingEntry, "category">[]): SettingEntry[] =>
   entries.map((entry) => ({ ...entry, category }));
@@ -78,9 +93,9 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_show_scrollbars", summary: "settings_show_scrollbars_desc", keywords: ["scroll bar", "scroll position"] },
     { title: "settings_scrollbar_size", summary: "settings_scrollbar_size_desc", keywords: ["scroll bar", "wide", "thick", "drag"] },
     { title: "settings_app_icon", keywords: ["logo", "dock", "taskbar", "launcher", "nightly"] },
-    { title: "settings_graphics_compat", summary: "settings_graphics_compat_desc" },
-    { title: "settings_page_painting", summary: "settings_page_painting_desc", keywords: ["black", "thumbnails", "flicker", "nvidia", "cpu"] },
-    { title: "graphics_try_faster", summary: "settings_graphics_try_faster_desc", keywords: ["lag", "slow", "gpu", "performance"] },
+    { title: "settings_graphics_compat", summary: "settings_graphics_compat_desc", available: onLinux },
+    { title: "settings_page_painting", summary: "settings_page_painting_desc", keywords: ["black", "thumbnails", "flicker", "nvidia", "cpu"], available: onLinux },
+    { title: "graphics_try_faster", summary: "settings_graphics_try_faster_desc", keywords: ["lag", "slow", "gpu", "performance"], available: onLinux },
     { title: "theme_presets", keywords: ["color", "palette", "dark", "light"] },
     { title: "theme_variant" },
     { title: "theme_custom" },
@@ -111,7 +126,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_seek_interval", summary: "settings_seek_interval_desc" },
     { title: "settings_double_click_seek", summary: "settings_double_click_seek_desc" },
     { title: "settings_player_wheel", summary: "settings_player_wheel_desc" },
-    { title: "settings_seek_frame_hold", summary: "settings_seek_frame_hold_desc", keywords: ["flicker", "black", "linux", "nvidia"] },
+    { title: "settings_seek_frame_hold", summary: "settings_seek_frame_hold_desc", keywords: ["flicker", "black", "linux", "nvidia"], available: onLinux },
     { title: "settings_closed_captions", summary: "settings_closed_captions_desc" },
     { title: "settings_subtitles_videos", summary: "settings_subtitles_videos_desc" },
     { title: "settings_subtitles_shorts", summary: "settings_subtitles_shorts_desc" },
@@ -211,16 +226,16 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "lyrics_alignment" },
     { title: "lyrics_background", summary: "lyrics_background_summary", keywords: ["colorful", "moving", "cover", "wallpaper"] },
     { title: "lyrics_animation", summary: "lyrics_animation_summary", keywords: ["cadence", "classic", "calm", "karaoke", "motion"] },
-    { title: "lyrics_glow", summary: "lyrics_glow_summary", keywords: ["karaoke", "held note", "bright"] },
+    { title: "lyrics_glow", summary: "lyrics_glow_summary", keywords: ["karaoke", "held note", "bright"], available: () => CAN_CHOOSE_GLOW },
     { title: "lyrics_show_translation", summary: "lyrics_show_translation_summary" },
     { title: "lyrics_show_romanization", summary: "lyrics_show_romanization_summary" },
     { title: "lyrics_auto_romanize", summary: "lyrics_auto_romanize_summary", keywords: ["transliterate", "latin"] },
     { title: "lyrics_romanization_only", summary: "lyrics_romanization_only_summary", keywords: ["transliterate", "latin"] },
-    { title: "lyrics_keep_screen_on", summary: "lyrics_keep_screen_on_summary", keywords: ["awake", "sleep", "display"] },
+    { title: "lyrics_keep_screen_on", summary: "lyrics_keep_screen_on_summary", keywords: ["awake", "sleep", "display"], available: canKeepScreenOn },
     { title: "lyrics_in_media_controls", summary: "lyrics_in_media_controls_summary", keywords: ["lock screen", "now playing", "control center", "notification"] },
     { title: "lyrics_in_media_controls_timing", summary: "lyrics_in_media_controls_timing_summary" },
     { title: "lyrics_sponsorblock_timing", summary: "lyrics_sponsorblock_timing_summary", keywords: ["sponsorblock", "music video", "offset"] },
-    { title: "lyrics_blur_other_lines", summary: "lyrics_blur_other_lines_summary" },
+    { title: "lyrics_blur_other_lines", summary: "lyrics_blur_other_lines_summary", available: notOnLinux },
     { title: "settings_lyrics_providers" },
     { title: "settings_lyrics_cache" },
   ]),
@@ -415,8 +430,8 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_version" },
     { title: "about_changelog", summary: "about_changelog_summary", keywords: ["release notes", "what's new"] },
     { title: "about_notices", summary: "about_notices_summary", keywords: ["licence", "license", "open source", "third party"] },
-    { title: "settings_portable_folder", keywords: ["portable", "usb", "folder"] },
-    { title: "settings_portable_remove", summary: "settings_portable_remove_desc", keywords: ["portable", "credential manager", "clean up", "uninstall"] },
+    { title: "settings_portable_folder", keywords: ["portable", "usb", "folder"], available: portable },
+    { title: "settings_portable_remove", summary: "settings_portable_remove_desc", keywords: ["portable", "credential manager", "clean up", "uninstall"], available: portable },
   ]),
   ...rows("extensions", [
     { title: "extensions_sponsor_block", summary: "extensions_sponsor_block_description", keywords: ["sponsor", "skip", "segments", "intro", "outro"] },
@@ -439,3 +454,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "ai_report_name_title", keywords: ["ai", "report", "name"] },
   ]),
 ];
+
+/** The rows this computer can show, for search and for the dots that mark new settings. */
+export const availableSettings = (context: SettingsSearchContext): SettingEntry[] =>
+  SETTINGS_INDEX.filter((entry) => entry.available?.(context) ?? true);

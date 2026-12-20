@@ -20,11 +20,17 @@ import {
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getString } from '../../lib/i18n/index';
-import { SETTINGS_CATEGORY_LABELS, SETTINGS_INDEX, type SettingEntry, type SettingsTab } from '../../lib/settings/settingsIndex';
+import {
+  SETTINGS_CATEGORY_LABELS,
+  availableSettings,
+  type SettingEntry,
+  type SettingsTab,
+} from '../../lib/settings/settingsIndex';
 import { highlightSettingRow, type SettingRowRouteState } from '../../lib/settings/highlightSettingRow';
 import { searchSettings } from '../../lib/settings/settingsSearch';
 import { useDebounce } from '../../lib/useDebounce';
 import { usePageEnterMotion } from '../../lib/usePageEnterMotion';
+import { usePortableInfo } from '../../lib/usePortableInfo';
 import { SETTINGS } from '../../lib/settings/schema';
 import { useAppSettingsStore } from '../../store/useAppSettingsStore';
 import { useNewSettingsStore } from '../../store/useNewSettingsStore';
@@ -73,7 +79,9 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
   const clearQuery = useSettingsSearchStore((state) => state.clearQuery);
   const [highlight, setHighlight] = useState<string | null>(null);
   const debouncedQuery = useDebounce(query, 120);
-  const results = useMemo(() => searchSettings(debouncedQuery, SETTINGS_INDEX), [debouncedQuery]);
+  const portable = usePortableInfo() !== null;
+  const searchable = useMemo(() => availableSettings({ portable }), [portable]);
+  const results = useMemo(() => searchSettings(debouncedQuery, searchable), [debouncedQuery, searchable]);
   const searching = debouncedQuery.trim().length > 0;
   const paneRef = useRef<HTMLDivElement>(null);
   usePageEnterMotion(paneRef, activeTab, true);
@@ -82,8 +90,8 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
   const highlightNew = useAppSettingsStore((state) => state.values[SETTINGS.HIGHLIGHT_NEW_SETTINGS] === 'true');
   const highlightDays = Number(useAppSettingsStore((state) => state.values[SETTINGS.HIGHLIGHT_NEW_SETTINGS_DAYS]) || 7);
   useEffect(() => {
-    useNewSettingsStore.getState().refresh(highlightNew, highlightDays);
-  }, [highlightNew, highlightDays]);
+    useNewSettingsStore.getState().refresh(highlightNew, highlightDays, searchable);
+  }, [highlightNew, highlightDays, searchable]);
 
   useEffect(() => {
     return () => {

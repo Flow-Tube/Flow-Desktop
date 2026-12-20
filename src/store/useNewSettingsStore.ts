@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
 import { NO_NEW_SETTINGS, newSettings, recordKnownSettings, settingKeys, type NewSettings } from "../lib/settings/newSettings";
-import { SETTINGS_INDEX } from "../lib/settings/settingsIndex";
+import type { SettingEntry } from "../lib/settings/settingsIndex";
 import { profileStorage } from "../lib/storage/profileStorage";
 
 const STORAGE_KEY = "flow_settings_first_seen";
@@ -17,13 +17,13 @@ function loadFirstSeen(): Record<string, number> | null {
 }
 
 interface NewSettingsState extends NewSettings {
-  /** Notes settings seen for the first time and works out which ones get a dot. */
-  refresh: (enabled: boolean, days: number) => void;
+  /** Notes settings seen for the first time and works out which of `entries`, the rows this computer has, get a dot. */
+  refresh: (enabled: boolean, days: number, entries: SettingEntry[]) => void;
 }
 
 export const useNewSettingsStore = create<NewSettingsState>((set) => ({
   ...NO_NEW_SETTINGS,
-  refresh: (enabled, days) => {
+  refresh: (enabled, days, entries) => {
     const today = Math.floor(Date.now() / DAY_MS);
     const firstSeen = recordKnownSettings(loadFirstSeen(), settingKeys(), today);
     try {
@@ -31,6 +31,6 @@ export const useNewSettingsStore = create<NewSettingsState>((set) => ({
     } catch {
       // A blocked store only means the dots start over next time.
     }
-    set(enabled ? newSettings(firstSeen, SETTINGS_INDEX, today, days) : NO_NEW_SETTINGS);
+    set(enabled ? newSettings(firstSeen, entries, today, days) : NO_NEW_SETTINGS);
   },
 }));

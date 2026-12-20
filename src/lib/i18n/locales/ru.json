@@ -183,6 +183,7 @@
   "eq_remove_band": "Удалить группу",
   "eq_rename": "Переименовать",
   "eq_revert": "Вернутся",
+  "eq_reset_done": "Сброс кривой",
   "eq_save": "Сохранить",
   "eq_save_as": "Сохранить как",
   "eq_state_off": "Выключить",

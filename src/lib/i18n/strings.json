@@ -2731,6 +2731,7 @@
   "eq_edit": "Edit",
   "eq_edited": "Edited",
   "eq_revert": "Revert",
+  "eq_reset_done": "Curve reset",
   "eq_save": "Save",
   "eq_save_as": "Save as",
   "eq_rename": "Rename",

@@ -44,7 +44,7 @@ export const curvesEqual = (a: EqCurve, b: EqCurve): boolean =>
     return y !== undefined && bandsEqual(x, y);
   });
 
-const copiesEqual = (a: EqWorkingCopy, b: EqWorkingCopy) => a.presetId === b.presetId && curvesEqual(a.curve, b.curve);
+export const copiesEqual = (a: EqWorkingCopy, b: EqWorkingCopy) => a.presetId === b.presetId && curvesEqual(a.curve, b.curve);
 
 const presetsEqual = (a: EqPreset, b: EqPreset) =>
   a.id === b.id && a.name === b.name && a.mode === b.mode && a.imported === b.imported && curvesEqual(a.curve, b.curve);
@@ -145,6 +145,25 @@ export function selectPreset(state: EqState, id: string): EqState {
 
 export const revert = (state: EqState): EqState =>
   withActiveCurve(state, presetCurveFor(state, state.mode, activeCopy(state).presetId) ?? defaultCurve(state.mode));
+
+/** A revert and what it replaced, so Undo can put the curve back while nothing else has changed it. */
+export interface RevertedEqCurve {
+  mode: EqMode;
+  before: EqWorkingCopy;
+  after: EqWorkingCopy;
+}
+
+export function revertWithUndo(state: EqState): [EqState, RevertedEqCurve] {
+  const next = revert(state);
+  return [next, { mode: state.mode, before: activeCopy(state), after: activeCopy(next) }];
+}
+
+/** Whether the curve is still the one the revert left, so Undo would only bring back what it replaced. */
+export const canUndoRevert = (state: EqState, reverted: RevertedEqCurve): boolean =>
+  state.mode === reverted.mode && copiesEqual(activeCopy(state), reverted.after);
+
+export const undoRevert = (state: EqState, reverted: RevertedEqCurve): EqState =>
+  canUndoRevert(state, reverted) ? withWorkingCopy(state, reverted.before) : state;
 
 export function saveActive(state: EqState): EqState {
   if (!canSaveActive(state)) return state;

@@ -692,6 +692,7 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
         const mode = computeAvailableSourceModes(info)[0] || "unavailable";
         attemptedModesRef.current.add(mode);
         setSourceMode(mode);
+        setStreamVideoId(currentVideo.id);
         if (mode === "unavailable") {
           setHlsManifestUrl(null);
           setDashManifestUrl(null);

@@ -50,6 +50,7 @@ SUBSCRIPTIONS AND CHANNELS
 - Artists you follow on YouTube Music open their artist page from the side rail and Manage, marked with a music note (#796).
 - Subscriptions opens on its first 120 videos and adds more as you scroll, and its Shorts and channel rows draw only what is near instead of every Short and channel at once, which froze the page with a few hundred subscriptions (#660). Coming back returns to where you were, with the channel, search and Posts view you had picked (#912).
 - An optional Ungrouped chip beside your groups lists the channels that are in no group, as on Flow for Android. Turn it on in Settings > Subscriptions.
+- Subscription groups can hold other groups (#1090). In Manage Groups, pull a group sideways to nest it, or choose which group it goes inside. Picking a group on the Subscriptions page also shows the videos of the groups inside it, with a second row of chips to narrow it down, and Groups in the side rail in Settings > Subscriptions lists them as a tree. Your groups stay as they are until you nest one, and the nesting syncs between your computers.
 - Posts that share a playlist show it as a card you can open.
 - Going back to a channel opens the tab and search you were on (#912).
 - Live streams from your subscriptions stay at the top of Subscriptions while they are on air, with a LIVE badge, as on Flow for Android. Upcoming streams and premieres follow, the soonest first.
@@ -113,6 +114,7 @@ LIBRARY AND PLAYLISTS
 - The Save menu shows which playlists hold the video, and choosing one again takes it out, as on Flow for Android (#868). The remove button on the playing video in the queue takes it out of its playlist too.
 - A video's menu on Watch Later and your own playlists can remove it, with Undo, and those pages update when a video is added or removed elsewhere, such as by Sync.
 - The download dialog has a Thumbnail mode that saves the video's thumbnail as JPG or WebP in any size YouTube has, to your Pictures folder or the one set in Settings > Downloads (#966). The dialog shows the video's real thumbnail instead of a grey placeholder when YouTube has no large size for it (#1038).
+- Play all and Shuffle use the whole playlist, not only the part that has loaded (#1089). The first video starts at once and the rest joins the queue as it loads.
 
 MUSIC
 - Songs start sooner, most of all on Linux, where AAC songs now play too (#806).
@@ -192,6 +194,7 @@ FIXES
 - Flow no longer slows down or grows in memory over long sessions: helper windows close, old stream links are let go, and covers no longer turn into placeholders after about six hours.
 - Opening Diagnostics & logs no longer freezes the window, and the Downloads page and dock no longer redraw constantly while something downloads.
 - Scrolling a feed no longer rewrites your recommendation profile to disk every few seconds.
+- Reset Brain no longer opens the first-time setup again (#1087).
 - Fixed a possible freeze after hours of use when Flow was started by a launcher.
 - Extension settings such as Discord, SponsorBlock and DeArrow start with their saved values (#763).
 - A song that can't be decoded tries the other format (AAC or Opus) instead of the same one, Retry tries it again instead of failing at once, High quality prefers Opus over AAC at about the same bitrate, and music never picks a surround track the app can't play (#972).
@@ -207,6 +210,7 @@ FIXES
 - A long queue name in the full music player's "Playing from" pill ends with an ellipsis instead of showing part of a second line (#804).
 - Default speed and Remember speed apply to every video and Short you open, instead of showing the speed while playing at 1x (#1062).
 - The Font setting changes the whole window, not only menus and dialogs, for every choice including your own font file (#1054).
+- When a queued video ends, Flow no longer starts it again for a moment, and a next video that can't play is skipped instead of stopping the playlist (#1089). A shuffled playlist starts its first video from the beginning, and Flow says so when the system refuses to start a video.
 
 UNDER THE HOOD
 - While Google blocks your network, Flow pauses the requests you didn't ask for and waits 15 minutes, then 30, then an hour before trying again (#770).

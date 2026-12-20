@@ -556,6 +556,68 @@ async fn a_channel_removed_from_a_group_travels_and_stays_removed() {
     );
 }
 
+async fn parent_of_tech(pool: &SqlitePool) -> String {
+    let groups = blob(pool, "subscription_groups").await;
+    let tech = groups.iter().find(|g| g["name"] == "Tech").unwrap();
+    tech["parent"].as_str().unwrap_or_default().to_string()
+}
+
+#[tokio::test]
+async fn where_a_group_sits_travels_both_ways() {
+    const SCIENCE: &str = r#"{"name":"Science","channelIds":[],"sortOrder":0}"#;
+    let a = memory_pool().await;
+    let b = memory_pool().await;
+    let write = |tech: &str| format!("[{SCIENCE},{tech}]");
+    frontend_write(
+        &a,
+        "subscription_groups",
+        &write(r#"{"name":"Tech","channelIds":["UCa"],"parent":"Science","sortOrder":1}"#),
+    )
+    .await;
+    send_groups(&a, &b, "p1").await;
+    assert_eq!(parent_of_tech(&b).await, "Science");
+
+    // Moving it back to the top level is a change too, not a missing parent.
+    frontend_write(
+        &b,
+        "subscription_groups",
+        &write(r#"{"name":"Tech","channelIds":["UCa"],"sortOrder":1}"#),
+    )
+    .await;
+    send_groups(&b, &a, "p2").await;
+    assert_eq!(parent_of_tech(&a).await, "");
+    send_groups(&a, &b, "p3").await;
+    assert_eq!(parent_of_tech(&b).await, "");
+}
+
+#[tokio::test]
+async fn a_group_made_again_at_the_top_level_stays_there() {
+    let a = memory_pool().await;
+    let b = memory_pool().await;
+    for groups in [
+        r#"[{"name":"Tech","channelIds":["UCa"],"parent":"Science","sortOrder":0}]"#,
+        "[]",
+        r#"[{"name":"Tech","channelIds":["UCa"],"sortOrder":0}]"#,
+    ] {
+        frontend_write(&a, "subscription_groups", groups).await;
+        send_groups(&a, &b, groups).await;
+    }
+    assert_eq!(parent_of_tech(&b).await, "");
+}
+
+#[tokio::test]
+async fn a_group_nobody_placed_says_nothing_about_its_parent() {
+    let pool = memory_pool().await;
+    // Written before this version, so without a recorded edit.
+    sqlx::query("INSERT INTO settings (key, value) VALUES ('subscription_groups', ?)")
+        .bind(r#"[{"name":"Tech","channelIds":["UCa"],"sortOrder":0}]"#)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let out = export_one(&pool, Collection::Subscriptions).await;
+    assert!(!String::from_utf8(out).unwrap().contains("parent"));
+}
+
 #[tokio::test]
 async fn android_shaped_records_apply() {
     let desk = memory_pool().await;

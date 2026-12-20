@@ -188,6 +188,8 @@ type PlayerProps = {
   endScreen?: EndScreen | null;
   onRetrySource?: (reason: string) => void;
   sourceMode?: string;
+  /** The video the source belongs to. It trails the store while the next video resolves. */
+  sourceVideoId: string | null;
   className?: string;
   chapters?: VideoChapter[];
   heatmap?: HeatmapMarker[];
@@ -378,6 +380,7 @@ export const Player: React.FC<PlayerProps> = ({
   endScreen = null,
   onRetrySource,
   sourceMode,
+  sourceVideoId,
   className,
   chapters = NO_CHAPTERS,
   heatmap,
@@ -672,6 +675,7 @@ export const Player: React.FC<PlayerProps> = ({
 
   const decodeFailures = useCodecHealthStore((state) => state.failures);
   const currentVideoId = usePlayerStore((state) => state.currentVideo?.id);
+  const sourceIsCurrent = !!sourceVideoId && sourceVideoId === currentVideoId;
   const subtitleOffsetMs = useLocalSubtitleStore((state) => videoSubtitleState(state.videos, currentVideoId).offsetMs);
   const supportedQualities = useMemo(() => {
     if (!isDashPlayback) return qualities;
@@ -1544,6 +1548,17 @@ export const Player: React.FC<PlayerProps> = ({
     };
   }, [seekTo]);
 
+  const handlePlayRefused = useCallback((cause: unknown) => {
+    const name = (cause as DOMException | null)?.name;
+    // A newer load or a pause replaced this play().
+    if (name === "AbortError") return;
+    desiredPlayingRef.current = false;
+    setIsPlaying(false);
+    logPlayerEventRef.current("play-refused", { name });
+    // A source that can't be read reports its own error; this one would only look like a pause.
+    if (name === "NotAllowedError") notifyPlayer(getString("player_start_refused"));
+  }, [setIsPlaying]);
+
   const setPlaybackDesired = useCallback((shouldPlay: boolean) => {
     const video = videoRef.current;
     const audio = audioRef.current;
@@ -1551,12 +1566,8 @@ export const Player: React.FC<PlayerProps> = ({
     setIsPlaying(shouldPlay);
 
     if (!video) return;
-    if (shouldPlay && (isDashPlayback || isHlsPlayback || src) && !error) {
-      void video.play().catch((cause) => {
-        if ((cause as DOMException | null)?.name === "AbortError") return;
-        desiredPlayingRef.current = false;
-        setIsPlaying(false);
-      });
+    if (shouldPlay && sourceIsCurrent && (isDashPlayback || isHlsPlayback || src) && !error) {
+      void video.play().catch(handlePlayRefused);
       if (usesExternalAudio && audio && !audioWaitsForRateRef.current) {
         void audio.play().catch(() => {});
       }
@@ -1564,7 +1575,7 @@ export const Player: React.FC<PlayerProps> = ({
       video.pause();
       audio?.pause();
     }
-  }, [error, isDashPlayback, setIsPlaying, src, usesExternalAudio]);
+  }, [error, handlePlayRefused, isDashPlayback, isHlsPlayback, setIsPlaying, sourceIsCurrent, src, usesExternalAudio]);
 
   // Something other than Flow started the video or its audio while paused, such as WebKit on wake.
   const pauseUnaskedStart = (element: "video" | "audio"): boolean => {
@@ -2465,12 +2476,9 @@ export const Player: React.FC<PlayerProps> = ({
     if (isSourceSwitching || sourceSwitchingRef.current) return;
 
     desiredPlayingRef.current = isPlaying;
-    if (isPlaying && (isDashPlayback || isHlsPlayback || src) && !error) {
-      void video.play().catch((cause) => {
-        if ((cause as DOMException | null)?.name === "AbortError") return;
-        desiredPlayingRef.current = false;
-        setIsPlaying(false);
-      });
+    // The queue moves on before the next source arrives, and play() on the ended video restarts it.
+    if (isPlaying && sourceIsCurrent && (isDashPlayback || isHlsPlayback || src) && !error) {
+      void video.play().catch(handlePlayRefused);
       if (usesExternalAudio && audio && !audioWaitsForRateRef.current) {
         void audio.play().catch(() => {});
       }
@@ -2478,7 +2486,7 @@ export const Player: React.FC<PlayerProps> = ({
       video.pause();
       audio?.pause();
     }
-  }, [error, isDashPlayback, isHlsPlayback, isPlaying, isSourceSwitching, setIsPlaying, src, usesExternalAudio]);
+  }, [error, handlePlayRefused, isDashPlayback, isHlsPlayback, isPlaying, isSourceSwitching, sourceIsCurrent, src, usesExternalAudio]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -3009,8 +3017,7 @@ export const Player: React.FC<PlayerProps> = ({
         onLoadedMetadata={handleLoadedMetadata}
         onTimeUpdate={handleTimeUpdate}
         onPlaying={() => {
-          const activeVideoId = usePlayerStore.getState().currentVideo?.id;
-          if (activeVideoId) usePlayerStore.getState().markPlaybackStarted(activeVideoId);
+          if (sourceVideoId) usePlayerStore.getState().markPlaybackStarted(sourceVideoId);
         }}
         onPlay={() => {
           if (pauseUnaskedStart("video")) return;

@@ -580,6 +580,11 @@ describe("queueAdvanceVideoId", () => {
     expect(usePlayerStore.getState().queueAdvanceVideoId).toBe("b");
   });
 
+  it("marks the first video of a shuffled playlist, which shuffle picked", () => {
+    usePlayerStore.getState().setQueue([item("b"), item("a")], 0, null, [item("a"), item("b")]);
+    expect(usePlayerStore.getState().queueAdvanceVideoId).toBe("b");
+  });
+
   it("does not mark an autoplay suggestion, which is not a queue item", () => {
     const store = usePlayerStore.getState();
     store.setQueue([item("a")], 0);

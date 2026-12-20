@@ -64,7 +64,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   const createSubscriptionGroup = useSubscriptionStore((s) => s.createSubscriptionGroup);
   const updateSubscriptionGroup = useSubscriptionStore((s) => s.updateSubscriptionGroup);
   const deleteSubscriptionGroup = useSubscriptionStore((s) => s.deleteSubscriptionGroup);
-  const moveSubscriptionGroup = useSubscriptionStore((s) => s.moveSubscriptionGroup);
+  const placeSubscriptionGroup = useSubscriptionStore((s) => s.placeSubscriptionGroup);
   const channelNotifications = useNotificationStore((state) => state.channelNotifications);
   const channelPrefsLoaded = useNotificationStore((state) => state.channelPrefsLoaded);
   const loadChannelPreferences = useNotificationStore((state) => state.loadChannelPreferences);
@@ -544,8 +544,8 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
             setEditingGroup(null);
           }}
           onCreate={createSubscriptionGroup}
-          onUpdate={async (oldName, name, channelIds) => {
-            await updateSubscriptionGroup(oldName, name, channelIds);
+          onUpdate={async (oldName, name, channelIds, parent) => {
+            await updateSubscriptionGroup(oldName, name, channelIds, parent);
             if (selectedGroupName === oldName && name.trim()) setSelectedGroupName(name.trim());
           }}
           onDelete={(name) => {
@@ -554,7 +554,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
               setSelectedGroupName(null);
             }
           }}
-          onMove={moveSubscriptionGroup}
+          onPlace={placeSubscriptionGroup}
         />
       )}
 

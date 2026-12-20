@@ -177,6 +177,12 @@ export function peakDb(bands: readonly EqBand[]): number {
   for (let i = 0; i <= RESPONSE_POINTS; i++) {
     peak = Math.max(peak, magnitudeAt(compiled, frequencyAt(i / RESPONSE_POINTS)));
   }
+  // A narrow boost can fall between two grid points, so each band is also measured at its own frequency.
+  for (const band of bands) {
+    if (isBypassed(band, REFERENCE_SAMPLE_RATE)) continue;
+    if (band.frequency < EqLimits.MIN_FREQUENCY || band.frequency > EqLimits.MAX_FREQUENCY) continue;
+    peak = Math.max(peak, magnitudeAt(compiled, band.frequency));
+  }
   return peak;
 }
 

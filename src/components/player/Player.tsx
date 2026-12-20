@@ -13,6 +13,7 @@ import { useSettingsStore, type SponsorBlockCategory } from "../../store/useSett
 import type {
   AudioTrack,
   CaptionTrack,
+  EndScreen,
   HeatmapMarker,
   StoryboardLevel,
   StreamVariant,
@@ -40,6 +41,7 @@ import {
   pickDashStart,
   readMeasuredSpeedKbps,
   recordVideoSegmentSpeed,
+  videoSegmentTiming,
 } from "../../lib/dashStartQuality";
 import {
   codecFamily,
@@ -49,6 +51,8 @@ import {
   withoutRuledOutCodecs,
   type VideoCodecFamily,
 } from "../../lib/codecHealth";
+import { lowerQuality, pickSabrAutoQuality, SABR_REQUEST_TIMEOUT_MS, switchVideoQuality, videoBudgetKbps, WaitedSpeed } from "../../lib/sabrQuality";
+import { useStallStepDown } from "../../lib/player/useStallStepDown";
 import { useCodecHealthStore } from "../../store/useCodecHealthStore";
 import { sponsorBlockCategoryLabel } from "../../lib/sponsorBlockCategories";
 import { usePersistedPlayerVolume } from "../../lib/usePersistedPlayerVolume";
@@ -56,6 +60,7 @@ import { recordPlayerEvent } from "../../lib/playerDiagnostics";
 import { isUnaskedStart } from "../../lib/player/unaskedStart";
 import { shouldPublishPlaybackTime } from "../../lib/playerProgress";
 import { SponsorBlockTracker } from "../../lib/sponsorBlockPolicy";
+import { setMediaSpeed } from "../../lib/setMediaSpeed";
 import { useManualSponsorSegment } from "../../lib/useManualSponsorSegment";
 import { useVolumeFeedback } from "../../lib/useVolumeFeedback";
 import { useSpeedFeedback } from "../../lib/useSpeedFeedback";
@@ -68,6 +73,7 @@ import { useKeyHoldSpeed } from "../../lib/useKeyHoldSpeed";
 import { isPopOutWindow } from "../../lib/api/pip";
 import { PlayerGestureOverlay } from "./gesture/overlay";
 import { StartPausedCover } from "./StartPausedCover";
+import { EndScreenOverlay } from "./EndScreenOverlay";
 import { PlayerSubtitles } from "./PlayerSubtitles";
 import { webkitGtkBufferSettings } from "../../lib/dashSetup";
 import { dashErrorDetails } from "../../lib/dashErrorDetails";
@@ -178,8 +184,12 @@ type PlayerProps = {
   overlay?: React.ReactNode;
   /** A small label on the picture, left out of the mini player. */
   badge?: React.ReactNode;
+  /** The creator's end screen, drawn over the picture in its last seconds; null to show none. */
+  endScreen?: EndScreen | null;
   onRetrySource?: (reason: string) => void;
   sourceMode?: string;
+  /** The video the source belongs to. It trails the store while the next video resolves. */
+  sourceVideoId: string | null;
   className?: string;
   chapters?: VideoChapter[];
   heatmap?: HeatmapMarker[];
@@ -367,8 +377,10 @@ export const Player: React.FC<PlayerProps> = ({
   category,
   overlay,
   badge,
+  endScreen = null,
   onRetrySource,
   sourceMode,
+  sourceVideoId,
   className,
   chapters = NO_CHAPTERS,
   heatmap,
@@ -396,6 +408,11 @@ export const Player: React.FC<PlayerProps> = ({
   const dashReadyRef = useRef(false);
   // The area Auto was last settled for, so a resize that changes nothing is left alone.
   const autoBoxRef = useRef<PlayerBox | null>(null);
+  // For a web client's stream, which has no ladder of its own: the video whose quality the viewer
+  // picked, the speed it loads at, and what stalls have shown its connection to carry.
+  const pickedQualityForRef = useRef<string | null>(null);
+  const waitedSpeedRef = useRef(new WaitedSpeed());
+  const stalledBudgetRef = useRef<{ videoId?: string; kbps: number } | null>(null);
   const hlsPlayerRef = useRef<Hls | null>(null);
   const liveSeekedBackRef = useRef(false);
   const qualitySwitchSnapshotRef = useRef<QualitySwitchSnapshot | null>(null);
@@ -658,6 +675,7 @@ export const Player: React.FC<PlayerProps> = ({
 
   const decodeFailures = useCodecHealthStore((state) => state.failures);
   const currentVideoId = usePlayerStore((state) => state.currentVideo?.id);
+  const sourceIsCurrent = !!sourceVideoId && sourceVideoId === currentVideoId;
   const subtitleOffsetMs = useLocalSubtitleStore((state) => videoSubtitleState(state.videos, currentVideoId).offsetMs);
   const supportedQualities = useMemo(() => {
     if (!isDashPlayback) return qualities;
@@ -797,6 +815,24 @@ export const Player: React.FC<PlayerProps> = ({
   }, [isDashPlayback, selectedQualityId]);
   const logPlayerEventRef = useRef(logPlayerEvent);
 
+  const pickSabrAuto = (tracks: DashVideoTrack[], currentId: string | null) => {
+    const video = videoRef.current;
+    const stalled = stalledBudgetRef.current;
+    const box = video && autoQualityBox(video.clientWidth, video.clientHeight, window.devicePixelRatio || 1, IS_LINUX_RUNTIME);
+    autoBoxRef.current = box;
+    return pickSabrAutoQuality({
+      tracks,
+      preferredCodec: useAppSettingsStore.getState().values[SETTINGS.DEFAULT_VIDEO_CODEC] ?? "H.264",
+      box,
+      budgetKbps: Math.min(
+        videoBudgetKbps(readMeasuredSpeedKbps()),
+        stalled && stalled.videoId === usePlayerStore.getState().currentVideo?.id ? stalled.kbps : Number.POSITIVE_INFINITY,
+      ),
+      currentId,
+    });
+  };
+  const pickSabrAutoRef = useRef(pickSabrAuto);
+
   const applyDashQualitySelection = useCallback(() => {
     const player = dashPlayerRef.current;
     const video = videoRef.current;
@@ -807,6 +843,18 @@ export const Player: React.FC<PlayerProps> = ({
       useCodecHealthStore.getState().failures,
       usePlayerStore.getState().currentVideo?.id,
     );
+
+    if (selectedQualityId === "auto" && sourceModeRef.current === "sabr-dash") {
+      const currentRep = player.getCurrentRepresentationForType("video");
+      const pick = pickSabrAutoRef.current(videoTracks, currentRep ? String(currentRep.id) : null);
+      player.updateSettings({
+        streaming: { abr: { autoSwitchBitrate: { video: false, audio: false }, maxBitrate: { video: -1 } } },
+      });
+      if (pick && pick.id !== String(currentRep?.id)) switchVideoQuality(player, video, pick.id);
+      logPlayerEvent("sabr-quality-auto", { representationId: pick?.id, kbps: pick?.kbps });
+      if (currentRep?.height) setActiveQualityLabel(representationLabel(currentRep, supportedQualitiesRef.current));
+      return;
+    }
 
     if (selectedQualityId === "auto") {
       const currentRep = player.getCurrentRepresentationForType("video");
@@ -931,7 +979,8 @@ export const Player: React.FC<PlayerProps> = ({
           },
         },
       });
-      player.setRepresentationForTypeById("video", targetRepresentation.id, false);
+      if (sourceModeRef.current === "sabr-dash") switchVideoQuality(player, video, targetRepresentation.id);
+      else player.setRepresentationForTypeById("video", targetRepresentation.id, false);
     } catch (switchError) {
       qualitySwitchSnapshotRef.current = null;
       setPendingQualitySwitch(null);
@@ -1122,6 +1171,13 @@ export const Player: React.FC<PlayerProps> = ({
     () => (isLive ? null : { on: loopEnabled, onToggle: toggleLoop }),
     [isLive, loopEnabled, toggleLoop],
   );
+  const resizeMenu = useMemo(
+    () =>
+      isPipMode
+        ? null
+        : { fillsFrame: zoom.fillsFrame, onZoomIn: zoom.enabled ? () => zoom.zoomBy(ZOOM_STEP) : null },
+    [isPipMode, zoom],
+  );
 
   useSubtitleSettingsSync();
   useSubtitleFileDrop(containerRef, currentVideoId);
@@ -1215,6 +1271,30 @@ export const Player: React.FC<PlayerProps> = ({
     });
   }, [src, dashManifestUrl, hlsManifestUrl, isDashPlayback, isHlsPlayback, sourceMode]);
 
+  useStallStepDown({
+    videoRef,
+    sourceKey: sourceMode === "sabr-dash" ? dashManifestUrl ?? null : null,
+    isPlaying,
+    onStepDown: () => {
+      const playingId = dashPlayerRef.current?.getCurrentRepresentationForType("video")?.id;
+      if (pickedQualityForRef.current === currentVideoId) return;
+      const lower = lowerQuality(
+        supportedQualitiesRef.current,
+        playingId ? String(playingId) : dashStartChoiceRef.current?.id,
+        videoBudgetKbps(waitedSpeedRef.current.kbps ?? readMeasuredSpeedKbps()),
+      );
+      if (!lower) return;
+      logPlayerEvent("sabr-stall-step-down", { from: playingId, to: lower.id, height: lower.height });
+      if (waitingSinceRef.current !== null) waitingSinceRef.current = Date.now();
+      if (selectedQualityId === "auto") {
+        stalledBudgetRef.current = { videoId: currentVideoId, kbps: Math.ceil((lower.bitrate ?? 0) / 1000) };
+        applyDashQualitySelection();
+      } else {
+        onSelectQuality?.(lower);
+      }
+    },
+  });
+
   // Detect the WebKitGTK "audio plays, video frozen" state (missing system video codecs)
   // so the user gets an actionable hint instead of an endless spinner. Non-destructive:
   // playback is left running; only a dismissible banner is shown.
@@ -1288,7 +1368,9 @@ export const Player: React.FC<PlayerProps> = ({
       // (one TCP connection per request) and can take well over 12s before
       // the first frame without anything being wrong.
       const started = playbackStartAtRef.current !== null;
-      const stallThresholdMs = started ? 12000 : 45000;
+      // A web client's stream recovers by itself, with new links or a lower quality, and
+      // resolving it again would throw that away.
+      const stallThresholdMs = started && sourceModeRef.current !== "sabr-dash" ? 12000 : 45000;
       const stalledLongEnough = waitingSince !== null && Date.now() - waitingSince > stallThresholdMs;
 
       if (stalledLongEnough && bufferedAhead < 0.5 && video.readyState < 3) {
@@ -1389,8 +1471,9 @@ export const Player: React.FC<PlayerProps> = ({
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!video) return;
-    // A seek of the viewer's own replaces the saved place.
+    // A seek of the viewer's own replaces the saved place, and is no jump a quality change caused.
     resumeRef.current = null;
+    qualitySwitchSnapshotRef.current = null;
     let nextTime: number;
     if (isLive && video.seekable.length) {
       const { start, end } = liveWindow(video);
@@ -1465,6 +1548,17 @@ export const Player: React.FC<PlayerProps> = ({
     };
   }, [seekTo]);
 
+  const handlePlayRefused = useCallback((cause: unknown) => {
+    const name = (cause as DOMException | null)?.name;
+    // A newer load or a pause replaced this play().
+    if (name === "AbortError") return;
+    desiredPlayingRef.current = false;
+    setIsPlaying(false);
+    logPlayerEventRef.current("play-refused", { name });
+    // A source that can't be read reports its own error; this one would only look like a pause.
+    if (name === "NotAllowedError") notifyPlayer(getString("player_start_refused"));
+  }, [setIsPlaying]);
+
   const setPlaybackDesired = useCallback((shouldPlay: boolean) => {
     const video = videoRef.current;
     const audio = audioRef.current;
@@ -1472,12 +1566,8 @@ export const Player: React.FC<PlayerProps> = ({
     setIsPlaying(shouldPlay);
 
     if (!video) return;
-    if (shouldPlay && (isDashPlayback || isHlsPlayback || src) && !error) {
-      void video.play().catch((cause) => {
-        if ((cause as DOMException | null)?.name === "AbortError") return;
-        desiredPlayingRef.current = false;
-        setIsPlaying(false);
-      });
+    if (shouldPlay && sourceIsCurrent && (isDashPlayback || isHlsPlayback || src) && !error) {
+      void video.play().catch(handlePlayRefused);
       if (usesExternalAudio && audio && !audioWaitsForRateRef.current) {
         void audio.play().catch(() => {});
       }
@@ -1485,7 +1575,7 @@ export const Player: React.FC<PlayerProps> = ({
       video.pause();
       audio?.pause();
     }
-  }, [error, isDashPlayback, setIsPlaying, src, usesExternalAudio]);
+  }, [error, handlePlayRefused, isDashPlayback, isHlsPlayback, setIsPlaying, sourceIsCurrent, src, usesExternalAudio]);
 
   // Something other than Flow started the video or its audio while paused, such as WebKit on wake.
   const pauseUnaskedStart = (element: "video" | "audio"): boolean => {
@@ -1775,6 +1865,7 @@ export const Player: React.FC<PlayerProps> = ({
     dashReadyRef.current = false;
     decodeFallbackPendingRef.current = false;
     dashStartFamilyRef.current = null;
+    waitedSpeedRef.current = new WaitedSpeed();
     const player = dashjs.MediaPlayer().create() as unknown as DashPlayerController;
     if (dashProxyPrefix) {
       player.extend?.("RequestModifier", () => ({
@@ -1798,6 +1889,7 @@ export const Player: React.FC<PlayerProps> = ({
         // dash.js otherwise keeps these in localStorage, which every profile shares.
         lastBitrateCachingInfo: { enabled: false },
         lastMediaSettingsCachingInfo: { enabled: false },
+        ...(sourceModeRef.current === "sabr-dash" ? { fragmentRequestTimeout: SABR_REQUEST_TIMEOUT_MS } : {}),
         abr: {
           autoSwitchBitrate: {
             video: false,
@@ -1825,16 +1917,20 @@ export const Player: React.FC<PlayerProps> = ({
     // STREAM_INITIALIZED is too late for this: the first segment has already been requested.
     const onManifestLoaded = (event: unknown) => {
       const speedKbps = readMeasuredSpeedKbps();
-      const start = pickDashStart({
+      const isSabr = sourceModeRef.current === "sabr-dash";
+      const tracks = withoutRuledOutCodecs(
+        manifestVideoTracks((event as { data?: unknown } | null)?.data)
+          .filter((track) => isVariantSupported(track.codec)),
+        useCodecHealthStore.getState().failures,
+        usePlayerStore.getState().currentVideo?.id,
+      );
+      const sabrAuto = isSabr && !dashStartChoiceRef.current ? pickSabrAutoRef.current(tracks, null) : null;
+      const start = sabrAuto ? { bitrateKbps: sabrAuto.kbps, setId: sabrAuto.setId } : pickDashStart({
         selected: dashStartChoiceRef.current,
-        tracks: withoutRuledOutCodecs(
-          manifestVideoTracks((event as { data?: unknown } | null)?.data)
-            .filter((track) => isVariantSupported(track.codec)),
-          useCodecHealthStore.getState().failures,
-          usePlayerStore.getState().currentVideo?.id,
-        ),
+        tracks,
         preferredCodec: useAppSettingsStore.getState().values[SETTINGS.DEFAULT_VIDEO_CODEC] ?? "H.264",
-        speedKbps,
+        // Starting low and switching up costs a web client's stream another request.
+        speedKbps: isSabr ? null : speedKbps,
         box: autoQualityBox(video.clientWidth, video.clientHeight, window.devicePixelRatio || 1, IS_LINUX_RUNTIME),
       });
       if (start.bitrateKbps) {
@@ -1923,7 +2019,12 @@ export const Player: React.FC<PlayerProps> = ({
       return { label: "dash-unknown", fatal: false };
     };
     const onFragmentLoaded = (event: unknown) => {
-      if (measuresConnectionSpeed(sourceModeRef.current)) recordVideoSegmentSpeed(event);
+      if (measuresConnectionSpeed(sourceModeRef.current)) {
+        recordVideoSegmentSpeed(event);
+        return;
+      }
+      const timing = videoSegmentTiming(event);
+      if (timing) waitedSpeedRef.current.note(timing);
     };
     const onPlaybackError = (event: unknown) => {
       const { label, fatal } = classifyDashError(event);
@@ -2375,12 +2476,9 @@ export const Player: React.FC<PlayerProps> = ({
     if (isSourceSwitching || sourceSwitchingRef.current) return;
 
     desiredPlayingRef.current = isPlaying;
-    if (isPlaying && (isDashPlayback || isHlsPlayback || src) && !error) {
-      void video.play().catch((cause) => {
-        if ((cause as DOMException | null)?.name === "AbortError") return;
-        desiredPlayingRef.current = false;
-        setIsPlaying(false);
-      });
+    // The queue moves on before the next source arrives, and play() on the ended video restarts it.
+    if (isPlaying && sourceIsCurrent && (isDashPlayback || isHlsPlayback || src) && !error) {
+      void video.play().catch(handlePlayRefused);
       if (usesExternalAudio && audio && !audioWaitsForRateRef.current) {
         void audio.play().catch(() => {});
       }
@@ -2388,21 +2486,14 @@ export const Player: React.FC<PlayerProps> = ({
       video.pause();
       audio?.pause();
     }
-  }, [error, isDashPlayback, isHlsPlayback, isPlaying, isSourceSwitching, setIsPlaying, src, usesExternalAudio]);
+  }, [error, handlePlayRefused, isDashPlayback, isHlsPlayback, isPlaying, isSourceSwitching, sourceIsCurrent, src, usesExternalAudio]);
 
   useEffect(() => {
     const video = videoRef.current;
     const audio = audioRef.current;
     if (!audio || !video || !usesExternalAudio || isSourceSwitching) return;
 
-    if (audio.defaultPlaybackRate !== playbackRate) {
-      audio.defaultPlaybackRate = playbackRate;
-    }
-
-    if (Math.abs(audio.playbackRate - playbackRate) > 0.001) {
-      audio.playbackRate = playbackRate;
-    }
-    audio.preservesPitch = true;
+    setMediaSpeed(audio, playbackRate);
     audio.volume = muted ? 0 : outputVolume;
     audio.muted = muted || volume === 0;
 
@@ -2481,15 +2572,7 @@ export const Player: React.FC<PlayerProps> = ({
         });
       }
     }
-    if (audio) {
-      if (audio.defaultPlaybackRate !== playbackRate) {
-        audio.defaultPlaybackRate = playbackRate;
-      }
-      if (Math.abs(audio.playbackRate - playbackRate) > 0.001) {
-        audio.playbackRate = playbackRate;
-        audio.preservesPitch = true;
-      }
-    }
+    if (audio) setMediaSpeed(audio, playbackRate);
   }, [
     frameHold,
     logPlayerEvent,
@@ -2934,8 +3017,7 @@ export const Player: React.FC<PlayerProps> = ({
         onLoadedMetadata={handleLoadedMetadata}
         onTimeUpdate={handleTimeUpdate}
         onPlaying={() => {
-          const activeVideoId = usePlayerStore.getState().currentVideo?.id;
-          if (activeVideoId) usePlayerStore.getState().markPlaybackStarted(activeVideoId);
+          if (sourceVideoId) usePlayerStore.getState().markPlaybackStarted(sourceVideoId);
         }}
         onPlay={() => {
           if (pauseUnaskedStart("video")) return;
@@ -3025,6 +3107,10 @@ export const Player: React.FC<PlayerProps> = ({
       )}
 
       {startsPaused && <StartPausedCover poster={poster} compact={isPipMode} onPlay={togglePlay} />}
+
+      {endScreen && !isPipMode && !showsSpherical && !startsPaused && !zoom.zoomed && !isLoading && !error && !errorInfo && (
+        <EndScreenOverlay endScreen={endScreen} videoRef={videoRef} frameRef={contentRef} fit={videoFit} />
+      )}
 
       <PlayerGestureOverlay
         videoRef={videoRef}
@@ -3210,7 +3296,11 @@ export const Player: React.FC<PlayerProps> = ({
         selectedQualityId={selectedQualityId && selectedQualityId !== "auto" ? selectedQuality?.id ?? selectedQualityId : "auto"}
         isDashPlayback={isDashPlayback}
         isLive={isLive}
-        onSelectQuality={onSelectQuality}
+        onSelectQuality={(quality) => {
+          pickedQualityForRef.current = quality === "auto" ? null : currentVideoId ?? null;
+          if (quality === "auto") stalledBudgetRef.current = null;
+          onSelectQuality?.(quality);
+        }}
         captions={captions}
         selectedCaptionId={selectedCaptionId}
         setSelectedCaptionId={setSelectedCaptionId}
@@ -3234,6 +3324,7 @@ export const Player: React.FC<PlayerProps> = ({
         onSelectPlaybackRate={selectPlaybackRate}
         spherical={sphericalMenu}
         loop={loopMenu}
+        resize={resizeMenu}
         settingsOpen={settingsOpen}
         setSettingsOpen={setSettingsOpen}
         onQuickMenuChange={setQuickMenuOpen}

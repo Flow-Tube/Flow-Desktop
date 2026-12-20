@@ -232,6 +232,11 @@ fn diff_groups(old: &str, new: &str, now: u64) -> Vec<Change> {
         if was != Some(group) {
             out.push(Change::edit(changes::GROUPS, name.clone(), now));
         }
+        // A new group says where it is even at the top level: one deleted under this name may have
+        // sat elsewhere.
+        if was.map(SubscriptionGroup::parent_name) != Some(group.parent_name()) {
+            out.push(Change::edit(changes::GROUP_PARENTS, name.clone(), now));
+        }
         let had = was.map_or(&[][..], |g| g.channel_ids.as_slice());
         let key = |channel: &String| changes::item_key(name, channel);
         out.extend(

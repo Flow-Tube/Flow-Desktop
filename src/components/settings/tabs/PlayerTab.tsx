@@ -5,11 +5,13 @@ import { Select } from '../../ui/Select';
 import { TextInput } from '../../ui/TextInput';
 import { Slider } from '../../ui/Slider';
 import { AmbientModeIcon } from '../../ui/AmbientModeIcon';
+import { Button } from '../../ui/Button';
 import { useWheelValue } from '../../../lib/useWheelValue';
 import { useBoolPref, usePreference, useNumberPref } from '../../../lib/usePreference';
 import { getPlural, getString } from '../../../lib/i18n/index';
 import { SETTINGS } from '../../../lib/settings/schema';
 import { VolumeBoostSetting } from './VolumeBoostSetting';
+import { StreamClientSetting } from './StreamClientSetting';
 import { isSettingDisabledUntilWired } from '../../../lib/settings/values';
 import { SUBTITLE_FONT_SCALES } from '../../../store/usePlayerStore';
 import { LONG_PRESS_OFF } from '../../../lib/pointerGesture';
@@ -19,6 +21,7 @@ import { NO_PREFERRED_LANGUAGE } from '../../../lib/settings/playerRuntime';
 import { APP_LOCALE } from '../../../lib/i18n/index';
 import { useCanPinWindows } from '../../../lib/graphicsReport';
 import { IS_LINUX_RUNTIME } from '../../../lib/platform';
+import { clearHiddenEndScreenChannels, useHiddenEndScreenChannels } from '../../../lib/useEndScreen';
 
 const AUTOPLAY_DELAY_OPTIONS = [0, 3, 5, 10, 15, 20, 30];
 
@@ -44,6 +47,7 @@ export function PlayerTab() {
   const [loop, setLoop] = useBoolPref(SETTINGS.VIDEO_LOOP_ENABLED, false);
   const [stableVolume, setStableVolume] = useBoolPref(SETTINGS.STABLE_VOLUME_ENABLED, false);
   const [videoLoudness, setVideoLoudness] = useBoolPref(SETTINGS.VIDEO_LOUDNESS_NORMALIZATION, false);
+  const [severalWindows, setSeveralWindows] = useBoolPref(SETTINGS.PLAY_IN_SEVERAL_WINDOWS, false);
 
   const [rememberSpeed, setRememberSpeed] = useBoolPref(SETTINGS.REMEMBER_PLAYBACK_SPEED, false);
   const [speedPerChannel, setSpeedPerChannel] = useBoolPref(SETTINGS.SPEED_PER_CHANNEL);
@@ -76,6 +80,8 @@ export function PlayerTab() {
   const [miniContinueWatching, setMiniContinueWatching] = useBoolPref(SETTINGS.MINI_PLAYER_CONTINUE_WATCHING_ENABLED);
   const [miniPlayerSize, setMiniPlayerSize] = usePreference(SETTINGS.MINI_PLAYER_SIZE);
   const [paidPromotion, setPaidPromotion] = useBoolPref(SETTINGS.PAID_PROMOTION_LABEL);
+  const [endScreens, setEndScreens] = useBoolPref(SETTINGS.SHOW_END_SCREENS);
+  const hiddenEndScreenChannels = useHiddenEndScreenChannels().length;
   const [descriptionTint, setDescriptionTint] = useBoolPref(SETTINGS.DESCRIPTION_TINT_ENABLED);
   const [aiSummaries, setAiSummaries] = useBoolPref(SETTINGS.AI_SUMMARIES_ENABLED);
   const [idleProgress, setIdleProgress] = useBoolPref(SETTINGS.IDLE_PROGRESS_STRIP_ENABLED);
@@ -129,6 +135,10 @@ export function PlayerTab() {
           <ToggleSwitch checked={videoLoudness} onChange={setVideoLoudness} />
         </SettingItem>
         <VolumeBoostSetting />
+        <SettingItem title={getString('settings_play_several_windows')} description={getString('settings_play_several_windows_desc')}>
+          <ToggleSwitch checked={severalWindows} onChange={setSeveralWindows} />
+        </SettingItem>
+        <StreamClientSetting />
       </SettingsGroup>
 
       <SettingsGroup title={getString('settings_group_speed')}>
@@ -153,11 +163,9 @@ export function PlayerTab() {
         <SettingItem title={getString('settings_custom_speed_presets')} description={getString('settings_custom_speed_presets_desc')}>
           <ToggleSwitch checked={customSpeeds} onChange={setCustomSpeeds} />
         </SettingItem>
-        {customSpeeds && (
-          <SettingItem title={getString('settings_speed_values')} description={getString('settings_speed_values_desc')}>
-          <TextInput value={customPresets} onChange={setCustomPresets} placeholder="0.5,1.0,1.5,2.0" className="w-48" />
-          </SettingItem>
-        )}
+        <SettingItem title={getString('settings_speed_values')} description={getString('settings_speed_values_desc')} disabled={!customSpeeds}>
+          <TextInput value={customPresets} onChange={setCustomPresets} placeholder="0.5,1.0,1.5,2.0" className="w-48" disabled={!customSpeeds} />
+        </SettingItem>
         <SettingItem title={getString('settings_long_press_speed')} description={getString('settings_long_press_speed_desc')}>
           <Select value={longPressSpeed} onChange={setLongPressSpeed} options={[
             { value: '1.5', label: '1.5x' }, { value: '2.0', label: '2.0x' },
@@ -313,6 +321,20 @@ export function PlayerTab() {
         <SettingItem title={getString('settings_paid_promotion')} description={getString('settings_paid_promotion_desc')}>
           <ToggleSwitch checked={paidPromotion} onChange={setPaidPromotion} />
         </SettingItem>
+        <SettingItem title={getString('settings_end_screens')} description={getString('settings_end_screens_desc')}>
+          <ToggleSwitch checked={endScreens} onChange={setEndScreens} />
+        </SettingItem>
+        {hiddenEndScreenChannels > 0 && (
+          <SettingItem
+            title={getString('settings_end_screens_hidden')}
+            description={getPlural('settings_end_screens_hidden_count', hiddenEndScreenChannels)}
+            disabled={!endScreens}
+          >
+            <Button variant="secondary" size="sm" onClick={() => void clearHiddenEndScreenChannels()} disabled={!endScreens}>
+              {getString('clear')}
+            </Button>
+          </SettingItem>
+        )}
         <SettingItem title={getString('settings_description_tint')} description={getString('settings_description_tint_desc')}>
           <ToggleSwitch checked={descriptionTint} onChange={setDescriptionTint} />
         </SettingItem>

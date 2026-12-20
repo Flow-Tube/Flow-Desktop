@@ -3,12 +3,6 @@ use std::fmt;
 
 #[derive(Debug, Clone)]
 pub enum SabrError {
-    // --- extractor-stage problems surfaced into a session ---
-    NoStreamingData,
-    NoDirectUrlsButSabrAvailable,
-    NoPlayableFormats,
-    PoTokenRequired,
-
     // --- protocol-stage problems ---
     HttpStatus(u16),
     UmpDecode(String),
@@ -28,10 +22,6 @@ pub enum SabrError {
 impl SabrError {
     pub fn code(&self) -> &'static str {
         match self {
-            SabrError::NoStreamingData => "NoStreamingData",
-            SabrError::NoDirectUrlsButSabrAvailable => "NoDirectUrlsButSabrAvailable",
-            SabrError::NoPlayableFormats => "NoPlayableFormats",
-            SabrError::PoTokenRequired => "PoTokenRequired",
             SabrError::HttpStatus(_) => "SabrHttpStatus",
             SabrError::UmpDecode(_) => "SabrUmpDecode",
             SabrError::ServerError { .. } => "SabrServerError",
@@ -46,36 +36,37 @@ impl SabrError {
         }
     }
 
-    pub fn is_retryable(&self) -> bool {
-        matches!(
-            self,
-            SabrError::HttpStatus(500..=599)
-                | SabrError::Network(_)
-                | SabrError::RemoteReset
-                | SabrError::SegmentTimeout
-                | SabrError::BackoffExceeded
-        )
+    /// What the session can do about it.
+    #[must_use]
+    pub const fn remedy(&self) -> Remedy {
+        match self {
+            Self::HttpStatus(500..=599) | Self::Network(_) | Self::RemoteReset => Remedy::Retry,
+            Self::AttestationRequired => Remedy::Renew { new_page: true },
+            Self::HttpStatus(_)
+            | Self::ServerError { .. }
+            | Self::RedirectLoop
+            | Self::BackoffExceeded
+            | Self::ReloadRequired => Remedy::Renew { new_page: false },
+            Self::UmpDecode(_) | Self::SegmentTimeout | Self::Cancelled => Remedy::GiveUp,
+        }
     }
+}
 
-    pub fn requires_reload(&self) -> bool {
-        matches!(
-            self,
-            SabrError::ReloadRequired
-                | SabrError::AttestationRequired
-                | SabrError::HttpStatus(401 | 403)
-        )
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Remedy {
+    /// The same request again, once the connection is back.
+    Retry,
+    /// A new player response for the same client, with a token from a new page when the server
+    /// refused this one.
+    Renew {
+        new_page: bool,
+    },
+    GiveUp,
 }
 
 impl fmt::Display for SabrError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SabrError::NoStreamingData => write!(f, "no streaming data in player response"),
-            SabrError::NoDirectUrlsButSabrAvailable => {
-                write!(f, "direct URLs unavailable; SABR metadata present")
-            }
-            SabrError::NoPlayableFormats => write!(f, "no playable formats"),
-            SabrError::PoTokenRequired => write!(f, "a PO token is required for SABR playback"),
             SabrError::HttpStatus(code) => write!(f, "SABR request returned HTTP {code}"),
             SabrError::UmpDecode(msg) => write!(f, "UMP decode error: {msg}"),
             SabrError::ServerError { kind, code } => {
@@ -104,18 +95,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn retryable_classification() {
-        assert!(SabrError::HttpStatus(503).is_retryable());
-        assert!(SabrError::RemoteReset.is_retryable());
-        assert!(!SabrError::HttpStatus(403).is_retryable());
-        assert!(!SabrError::AttestationRequired.is_retryable());
-    }
-
-    #[test]
-    fn reload_classification() {
-        assert!(SabrError::AttestationRequired.requires_reload());
-        assert!(SabrError::HttpStatus(401).requires_reload());
-        assert!(!SabrError::SegmentTimeout.requires_reload());
+    fn each_failure_has_its_remedy() {
+        assert_eq!(SabrError::HttpStatus(503).remedy(), Remedy::Retry);
+        assert_eq!(SabrError::RemoteReset.remedy(), Remedy::Retry);
+        let renew = |new_page| Remedy::Renew { new_page };
+        assert_eq!(SabrError::AttestationRequired.remedy(), renew(true));
+        assert_eq!(SabrError::ReloadRequired.remedy(), renew(false));
+        assert_eq!(SabrError::HttpStatus(403).remedy(), renew(false));
+        assert_eq!(SabrError::Cancelled.remedy(), Remedy::GiveUp);
     }
 
     #[test]

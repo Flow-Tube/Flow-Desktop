@@ -5,6 +5,8 @@ import type { VideoSummary } from "../../types/video";
 vi.mock("../streamResolution", () => ({ prefetchStreamInfo: vi.fn() }));
 
 const { usePlayerStore } = await import("../../store/usePlayerStore");
+const { useAppSettingsStore } = await import("../../store/useAppSettingsStore");
+const { SETTINGS } = await import("../settings/schema");
 const { activeTab, useTabsStore } = await import("../../store/useTabsStore");
 const { createEntry } = await import("./tabHistory");
 const { closeOtherTabs, closeStack, closeTabWithPlayback, expandPlayerInOwnerTab, installTabPlaybackSync, switchToTab } = await import("./tabPlayback");
@@ -75,6 +77,22 @@ describe("tab playback", () => {
     expect(usePlayerStore.getState().pipHandoff).toEqual({ videoId: "p", positionSeconds: 42, playing: true });
     expect(tabs().parked.b).toMatchObject({ videoId: "n", positionSeconds: 7 });
     expect(tabs().parked.a).toBeUndefined();
+  });
+
+  it("resumes a parked video paused when Start videos paused is on", async () => {
+    playFromCard("p");
+    await flush();
+    switchToTab("b");
+    playFromCard("n");
+    await flush();
+    useAppSettingsStore.setState({ values: { [SETTINGS.START_VIDEOS_PAUSED]: "true" } });
+    try {
+      switchToTab("a");
+      expect(usePlayerStore.getState().pipHandoff).toMatchObject({ videoId: "p", playing: false });
+      expect(usePlayerStore.getState()).toMatchObject({ isPlaying: false, startPausedVideoId: null });
+    } finally {
+      useAppSettingsStore.setState({ values: {} });
+    }
   });
 
   it("moves the owner tab's page along when its queue advances in the mini player", async () => {

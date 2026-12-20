@@ -3,6 +3,7 @@ pub mod app_font;
 pub mod app_window;
 pub mod backup;
 pub mod backup_files;
+pub mod browser_history;
 pub mod cache;
 pub mod db;
 pub mod diagnostics;

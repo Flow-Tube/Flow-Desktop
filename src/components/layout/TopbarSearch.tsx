@@ -187,7 +187,7 @@ export function TopbarSearch() {
   const openLink = async (parsed: ParsedYoutubeUrl, query: string): Promise<boolean> => {
     const route = routeForYoutubeUrl(parsed);
     if (route) {
-      if (parsed.kind === 'video' || parsed.kind === 'short') prefetchStreamInfo(parsed.videoId);
+      if (parsed.kind === 'video' || parsed.kind === 'short') prefetchStreamInfo(parsed.videoId, { plainLinks: parsed.kind === 'short' });
       close();
       navigate(route);
       return true;

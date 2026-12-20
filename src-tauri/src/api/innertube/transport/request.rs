@@ -70,7 +70,10 @@ impl RequestSpec<'_> {
         let mut headers = vec![
             ("User-Agent", self.client.user_agent.to_string()),
             ("X-YouTube-Client-Name", self.client.client_id.to_string()),
-            ("X-YouTube-Client-Version", self.client.version.to_string()),
+            (
+                "X-YouTube-Client-Version",
+                self.client.current_version().to_string(),
+            ),
             ("X-Goog-Api-Format-Version", "1".to_string()),
             ("Origin", origin.to_string()),
             ("X-Origin", origin.to_string()),

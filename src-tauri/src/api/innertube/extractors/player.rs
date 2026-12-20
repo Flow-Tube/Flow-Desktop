@@ -1,18 +1,23 @@
 use crate::api::innertube::InnertubeClient;
-use crate::api::innertube::core::botguard::generate_po_token;
+use crate::api::innertube::core::botguard::{forget_po_token, generate_po_token};
+use crate::api::innertube::core::client_versions;
 use crate::api::innertube::core::clients;
 use crate::api::innertube::core::gate_tracker::{self, is_gated};
+use crate::api::innertube::core::page_token;
 use crate::api::innertube::core::playback_session::{
     new_cpn, take_reload_token, with_session_params,
 };
 use crate::api::innertube::core::player_js;
 use crate::api::innertube::core::player_requests::{PlaybackPriority, PlayerFlights};
 use crate::api::innertube::core::remote_decoder;
+use crate::api::innertube::core::signatures::{SOLVERS, Solver};
+use crate::api::innertube::core::stream_client::{self, StreamClient, StreamUse};
 use crate::api::innertube::core::utils::watch_next_body;
 use crate::api::innertube::extractors::playability::{
     LadderReport, Refusal, check_playability_status, ends_the_ladder, is_better_report,
     is_bot_wall, map_playability_error,
 };
+use crate::api::innertube::extractors::sabr::{build_sabr_metadata, has_session, server_abr_url};
 use crate::api::innertube::extractors::watch_next;
 use crate::api::innertube::json::loudness::loudness_db;
 use crate::api::innertube::json::text::text_of;
@@ -20,12 +25,9 @@ use crate::api::innertube::json::thumbnail::thumbnail_url_from_array;
 use crate::api::innertube::json::xtags::decode_xtags;
 use crate::errors::{AppError, AppResult};
 use crate::models::video::{
-    AudioTrack, CaptionTrack, RelatedPage, SabrStreamInfo, StreamInfo, StreamVariant, VideoBasics,
-    VideoDetails,
+    AudioTrack, CaptionTrack, RelatedPage, StreamInfo, StreamVariant, VideoBasics, VideoDetails,
 };
-use crate::streaming::sabr::engine::decode_b64_loose;
-use crate::streaming::sabr::selector::{CodecSupport, SabrFormat, select_formats};
-use crate::streaming::sabr::{ClientProfile, SabrSessionDescriptor};
+use crate::streaming::sabr::{Renewal, SabrSessionDescriptor};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
@@ -106,6 +108,20 @@ fn walk_order(
     order
 }
 
+/// `order` with the client the user picked in front. One googlevideo has just refused keeps the
+/// place its demotion gave it, or every re-resolve would return the links that failed.
+fn chosen_first(
+    mut order: Vec<&'static clients::YouTubeClient>,
+    choice: StreamClient,
+    gated: impl Fn(&str) -> bool,
+) -> Vec<&'static clients::YouTubeClient> {
+    if let Some(chosen) = choice.client().filter(|client| !gated(client.name)) {
+        order.retain(|client| (client.name, client.version) != (chosen.name, chosen.version));
+        order.insert(0, chosen);
+    }
+    order
+}
+
 /// A direct ladder that tops out below this height likely has its higher rungs
 /// served only over SABR, so the web clients are asked too (Flow for Android's
 /// `SabrRoutingPolicy`).
@@ -134,6 +150,8 @@ struct PlayerAttempt {
     visitor_data: Option<String>,
 }
 
+type AttemptKey = (StreamClient, String);
+
 struct CachedPlayerAttempt {
     attempt: PlayerAttempt,
     resolved_at: Instant,
@@ -144,25 +162,26 @@ pub(crate) fn playback_priority() -> &'static PlaybackPriority {
     PRIORITY.get_or_init(PlaybackPriority::default)
 }
 
-/// Successful ladder walks, keyed by video id. Only an `OK` response is stored,
+/// Successful ladder walks, keyed by video and by the client the user wanted first, so a web
+/// answer never reaches a caller that reads plain links. Only an `OK` response is stored,
 /// so a restricted or unplayable video always walks the ladder again and keeps
 /// reporting its own `AppError` variant rather than a cached generic failure.
-fn player_response_cache() -> &'static Mutex<HashMap<String, CachedPlayerAttempt>> {
-    static CACHE: OnceLock<Mutex<HashMap<String, CachedPlayerAttempt>>> = OnceLock::new();
+fn player_response_cache() -> &'static Mutex<HashMap<AttemptKey, CachedPlayerAttempt>> {
+    static CACHE: OnceLock<Mutex<HashMap<AttemptKey, CachedPlayerAttempt>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn cached_player_attempt(video_id: &str) -> Option<PlayerAttempt> {
+fn cached_player_attempt(key: &AttemptKey) -> Option<PlayerAttempt> {
     let mut cache = player_response_cache().lock().ok()?;
-    let entry = cache.get(video_id)?;
+    let entry = cache.get(key)?;
     if entry.resolved_at.elapsed() >= PLAYER_RESPONSE_TTL {
-        cache.remove(video_id);
+        cache.remove(key);
         return None;
     }
     Some(entry.attempt.clone())
 }
 
-fn store_player_attempt(video_id: &str, attempt: &PlayerAttempt) {
+fn store_player_attempt(key: AttemptKey, attempt: &PlayerAttempt) {
     let Ok(mut cache) = player_response_cache().lock() else {
         return;
     };
@@ -177,7 +196,7 @@ fn store_player_attempt(video_id: &str, attempt: &PlayerAttempt) {
         }
     }
     cache.insert(
-        video_id.to_string(),
+        key,
         CachedPlayerAttempt {
             attempt: attempt.clone(),
             resolved_at: Instant::now(),
@@ -185,9 +204,9 @@ fn store_player_attempt(video_id: &str, attempt: &PlayerAttempt) {
     );
 }
 
-fn invalidate_player_response(video_id: &str) {
+fn invalidate_player_response(key: &AttemptKey) {
     if let Ok(mut cache) = player_response_cache().lock() {
-        cache.remove(video_id);
+        cache.remove(key);
     }
 }
 
@@ -345,7 +364,7 @@ fn quality_height(format: &Value) -> Option<u64> {
     })
 }
 
-fn parse_range_value(range: &Value) -> (Option<u64>, Option<u64>) {
+pub(super) fn parse_range_value(range: &Value) -> (Option<u64>, Option<u64>) {
     (
         range["start"]
             .as_str()
@@ -356,13 +375,13 @@ fn parse_range_value(range: &Value) -> (Option<u64>, Option<u64>) {
     )
 }
 
-fn parse_approx_duration_ms(format: &Value) -> Option<u64> {
+pub(super) fn parse_approx_duration_ms(format: &Value) -> Option<u64> {
     format["approxDurationMs"]
         .as_str()
         .and_then(|value| value.parse::<u64>().ok())
 }
 
-fn parse_content_length(format: &Value) -> Option<u64> {
+pub(super) fn parse_content_length(format: &Value) -> Option<u64> {
     format["contentLength"]
         .as_str()
         .and_then(|value| value.parse::<u64>().ok())
@@ -481,7 +500,7 @@ fn build_stream_variant_from_format(
     }))
 }
 
-fn collect_stream_variants(
+pub(super) fn collect_stream_variants(
     streaming_data: &Value,
     video_id: &str,
 ) -> (Vec<StreamVariant>, Option<AppError>) {
@@ -1000,73 +1019,6 @@ fn extract_duration_seconds_from_player_response(response: &Value) -> Option<u64
         })
 }
 
-// ---------------------------------------------------------------------------
-// SABR metadata extraction
-// ---------------------------------------------------------------------------
-
-fn parse_sabr_formats(streaming_data: &Value) -> Vec<SabrFormat> {
-    let mut formats = Vec::new();
-    let Some(adaptive) = streaming_data["adaptiveFormats"].as_array() else {
-        return formats;
-    };
-    for format in adaptive {
-        let Some(itag) = format["itag"].as_i64() else {
-            continue;
-        };
-        let mime_type = format["mimeType"].as_str().unwrap_or_default().to_string();
-        if mime_type.is_empty() {
-            continue;
-        }
-        let is_audio = mime_type.starts_with("audio/");
-        let last_modified = format["lastModified"]
-            .as_str()
-            .and_then(|v| v.parse::<u64>().ok())
-            .or_else(|| format["lastModified"].as_u64())
-            .unwrap_or(0);
-        let xtags = format["xtags"].as_str().map(ToOwned::to_owned);
-        let bitrate = format["bitrate"]
-            .as_u64()
-            .or_else(|| format["averageBitrate"].as_u64())
-            .unwrap_or(0);
-        let approx_duration_ms = format["approxDurationMs"]
-            .as_str()
-            .and_then(|v| v.parse::<u64>().ok())
-            .unwrap_or(0);
-
-        let audio_track = &format["audioTrack"];
-        let audio_track_id = audio_track["id"].as_str().map(ToOwned::to_owned);
-        let audio_track_name = audio_track["displayName"].as_str().map(ToOwned::to_owned);
-        let audio_is_default = audio_track["audioIsDefault"]
-            .as_bool()
-            .unwrap_or(audio_track.is_null() && is_audio);
-
-        formats.push(SabrFormat {
-            itag: itag as i32,
-            last_modified,
-            xtags,
-            mime_type,
-            bitrate,
-            width: format["width"].as_u64().unwrap_or(0),
-            height: format["height"].as_u64().unwrap_or(0),
-            fps: format["fps"].as_u64().unwrap_or(0),
-            approx_duration_ms,
-            is_audio,
-            audio_track_id,
-            audio_track_name,
-            audio_is_default,
-        });
-    }
-    formats
-}
-
-// `streamingData.serverAbrStreamingUrl`, if present and non-empty.
-fn extract_server_abr_url(streaming_data: &Value) -> Option<String> {
-    streaming_data["serverAbrStreamingUrl"]
-        .as_str()
-        .filter(|v| !v.is_empty())
-        .map(ToOwned::to_owned)
-}
-
 /// The uploader's tags, without repeats.
 fn keyword_tags(details: &Value) -> Vec<String> {
     let mut tags: Vec<String> = Vec::new();
@@ -1111,124 +1063,6 @@ fn video_channel(details: &Value, owner: &watch_next::WatchOwner) -> (String, Op
     (name.to_owned(), channel_id.map(ToOwned::to_owned))
 }
 
-// Decode `playerConfig.mediaCommonConfig.mediaUstreamerRequestConfig
-// .videoPlaybackUstreamerConfig` (URL-safe base64) into raw protobuf bytes.
-fn extract_ustreamer_config(res: &Value) -> Vec<u8> {
-    res["playerConfig"]["mediaCommonConfig"]["mediaUstreamerRequestConfig"]
-        ["videoPlaybackUstreamerConfig"]
-        .as_str()
-        .filter(|v| !v.is_empty())
-        .and_then(decode_b64_loose)
-        .unwrap_or_default()
-}
-
-// Build the frontend-facing `SabrStreamInfo` and the internal session
-// descriptor from a successful player response. Returns `(None, None)` when no
-// SABR metadata is present at all.
-fn build_sabr_metadata(
-    res: &Value,
-    streaming_data: &Value,
-    video_id: &str,
-    visitor_data: Option<String>,
-    po_token: Option<String>,
-    client: &clients::YouTubeClient,
-    duration_seconds: Option<u64>,
-) -> (Option<SabrStreamInfo>, Option<SabrSessionDescriptor>) {
-    let server_url = extract_server_abr_url(streaming_data);
-    let formats = parse_sabr_formats(streaming_data);
-    let ustreamer_config = extract_ustreamer_config(res);
-
-    let has_audio = formats.iter().any(|f| f.is_audio);
-    let has_video = formats.iter().any(|f| !f.is_audio);
-    let selectable = select_formats(&formats, None, CodecSupport::default());
-
-    // Observability: one structured line capturing SABR-capability inputs.
-    info!(
-        video_id = %video_id,
-        client = %client.name,
-        sabr_url_present = server_url.is_some(),
-        ustreamer_config_present = !ustreamer_config.is_empty(),
-        po_token_present = po_token.is_some(),
-        adaptive_format_count = formats.len(),
-        has_audio,
-        has_video,
-        selectable = selectable.is_some(),
-        "sabr_capability_probe"
-    );
-
-    // No SABR endpoint at all: nothing to expose.
-    let Some(server_url) = server_url else {
-        return (None, None);
-    };
-
-    let has_po_token = po_token.as_deref().map(|t| !t.is_empty()).unwrap_or(false);
-    let has_visitor_data = visitor_data
-        .as_deref()
-        .map(|v| !v.is_empty())
-        .unwrap_or(false);
-    let requires_po_token = !has_po_token;
-    let (selected_audio_itag, selected_video_itag) = match &selectable {
-        Some(sel) => (Some(sel.audio.itag), Some(sel.video.itag)),
-        None => (None, None),
-    };
-
-    let available =
-        has_audio && has_video && selectable.is_some() && has_po_token && has_visitor_data;
-    let reason_unavailable = if available {
-        None
-    } else if !has_po_token {
-        Some("SABR requires a PO token, which is unavailable for this client".to_string())
-    } else if !has_visitor_data {
-        Some("SABR requires visitor data, which is unavailable".to_string())
-    } else if !has_audio || !has_video {
-        Some("missing audio or video adaptive formats".to_string())
-    } else {
-        Some("no playable format pair under codec constraints".to_string())
-    };
-
-    let duration_ms = duration_seconds
-        .map(|s| s * 1000)
-        .or_else(|| {
-            formats
-                .iter()
-                .map(|f| f.approx_duration_ms)
-                .filter(|d| *d > 0)
-                .max()
-        })
-        .unwrap_or(0);
-
-    let info = SabrStreamInfo {
-        available,
-        manifest_url: None,
-        audio_url: None,
-        video_url: None,
-        selected_audio_itag,
-        selected_video_itag,
-        expires_in_seconds: streaming_data["expiresInSeconds"]
-            .as_str()
-            .and_then(|s| s.parse::<u64>().ok()),
-        requires_po_token,
-        reason_unavailable,
-    };
-
-    let descriptor = if available {
-        Some(SabrSessionDescriptor {
-            video_id: video_id.to_string(),
-            server_abr_streaming_url: server_url,
-            visitor_data,
-            po_token,
-            ustreamer_config,
-            client_profile: ClientProfile::from_client(client),
-            duration_ms,
-            formats,
-        })
-    } else {
-        None
-    };
-
-    (Some(info), descriptor)
-}
-
 /// What one client's `player` request came back with.
 enum ClientOutcome {
     /// Playable, with streams Flow can actually fetch.
@@ -1241,6 +1075,12 @@ enum ClientOutcome {
     Unusable,
     /// Google's unusual-traffic page. Every client shares the blocked address.
     Blocked(String),
+}
+
+impl ClientOutcome {
+    fn is_bot_wall(&self) -> bool {
+        matches!(self, Self::Refused(refusal) if is_bot_wall(&refusal.playability))
+    }
 }
 
 /// What a failed `player` request means for the client that sent it.
@@ -1287,10 +1127,10 @@ fn preroll_wait(ad_placements: &Value) -> Duration {
 }
 
 /// Rewrite every format of `response` into a URL googlevideo serves: signed
-/// formats get their solved signature, and every URL its `n` solved, both by the
-/// remote decoder. A format either step could not solve is left as it was, which
-/// the stream collector then skips.
-async fn solve_formats(response: &mut Value, player: &remote_decoder::DecoderPlayer) {
+/// formats get their solved signature, and every URL its `n` solved. A format
+/// either step could not solve is left as it was, which the stream collector
+/// then skips.
+async fn solve_formats(response: &mut Value, solver: &Solver) {
     let streaming = &mut response["streamingData"];
     let formats = || {
         ["formats", "adaptiveFormats"]
@@ -1302,24 +1142,24 @@ async fn solve_formats(response: &mut Value, player: &remote_decoder::DecoderPla
         .filter_map(signed_format)
         .map(|cipher| cipher.signature)
         .collect();
-    let solved_signatures =
-        remote_decoder::decode(player, remote_decoder::Challenge::Signature, &signatures).await;
+    let challenges: Vec<String> = formats()
+        .filter_map(|format| match signed_format(format) {
+            Some(cipher) => query_param(&cipher.base_url, "n"),
+            None => query_param(format["url"].as_str()?, "n"),
+        })
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    let solved = solver.solve(&signatures, &challenges).await;
     let urls: Vec<Option<String>> = formats()
         .map(|format| match signed_format(format) {
-            Some(cipher) => solved_signatures
+            Some(cipher) => solved
+                .signatures
                 .get(&cipher.signature)
                 .and_then(|signature| cipher.signed_url(signature)),
             None => format["url"].as_str().map(ToOwned::to_owned),
         })
         .collect();
-    let challenges: Vec<String> = urls
-        .iter()
-        .flatten()
-        .filter_map(|url| query_param(url, "n"))
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-    let solved_n = remote_decoder::decode(player, remote_decoder::Challenge::N, &challenges).await;
 
     let mut urls = urls.into_iter();
     for key in ["formats", "adaptiveFormats"] {
@@ -1330,7 +1170,7 @@ async fn solve_formats(response: &mut Value, player: &remote_decoder::DecoderPla
             let Some(url) = urls.next().flatten() else {
                 continue;
             };
-            let Some(url) = with_solved_n(&url, &solved_n) else {
+            let Some(url) = with_solved_n(&url, &solved.n) else {
                 continue;
             };
             format["url"] = Value::String(url);
@@ -1340,6 +1180,17 @@ async fn solve_formats(response: &mut Value, player: &remote_decoder::DecoderPla
             }
         }
     }
+}
+
+/// What one `player` request carries besides the client's own profile.
+#[derive(Clone, Copy)]
+struct PlayerAsk<'a> {
+    visitor_data: Option<&'a str>,
+    po_token: Option<&'a str>,
+    referer: Option<&'a str>,
+    cpn: Option<&'a str>,
+    /// That of the player the answer's signatures will be solved with.
+    signature_timestamp: Option<i64>,
 }
 
 struct SignedFormat {
@@ -1414,14 +1265,22 @@ fn with_solved_n(url: &str, solved_n: &HashMap<String, String>) -> Option<String
     Some(parsed.into())
 }
 
+/// The manifest under `key`. One whose URL still has its `n` to solve is left out: googlevideo
+/// refuses every segment it lists, as with the web clients' and `TVHTML5_SIMPLY`'s.
+fn playable_manifest<'a>(streaming_data: &'a Value, key: &str) -> Option<&'a str> {
+    streaming_data[key]
+        .as_str()
+        .filter(|url| !url.contains("/n/"))
+}
+
 /// Whether a response is a live or just-ended stream played from its manifest:
 /// it says it is live or post-live DVR, carries live streamability, or offers a
 /// manifest with no adaptive formats beside it. Clients such as `VISIONOS` also
 /// send an HLS manifest for plain videos, which keep their adaptive formats.
 fn has_live_manifest(response: &Value) -> bool {
     let streaming_data = &response["streamingData"];
-    let has_manifest = streaming_data["hlsManifestUrl"].is_string()
-        || streaming_data["dashManifestUrl"].is_string();
+    let has_manifest = playable_manifest(streaming_data, "hlsManifestUrl").is_some()
+        || playable_manifest(streaming_data, "dashManifestUrl").is_some();
     let says_live = is_live_response(response);
     let no_adaptive = streaming_data["adaptiveFormats"]
         .as_array()
@@ -1437,6 +1296,23 @@ fn is_on_air(response: &Value) -> bool {
         || response["microformat"]["playerMicroformatRenderer"]["liveBroadcastDetails"]["isLiveNow"]
             .as_bool()
             .unwrap_or(false)
+}
+
+/// A broadcast on air reports how long it has run so far as its length, which
+/// would make it a finished upload; it has no length until it ends.
+fn basics_from_player(response: &Value) -> VideoBasics {
+    let details = &response["videoDetails"];
+    let is_live = is_on_air(response);
+    let duration_seconds = details["lengthSeconds"]
+        .as_str()
+        .and_then(|seconds| seconds.parse().ok())
+        .filter(|_| !is_live);
+    VideoBasics {
+        channel_id: details["channelId"].as_str().map(ToOwned::to_owned),
+        duration_seconds,
+        is_short: is_short_by_frame(&response["streamingData"], duration_seconds),
+        is_live,
+    }
 }
 
 /// A response to play as live: on air, or just ended and still served as live.
@@ -1458,6 +1334,7 @@ impl InnertubeClient {
     async fn resolve_player_attempt(
         &self,
         video_id: &str,
+        stream_use: StreamUse,
         deferred_restriction: &mut Option<AppError>,
         refresh: bool,
     ) -> Option<PlayerAttempt> {
@@ -1465,19 +1342,18 @@ impl InnertubeClient {
             OnceLock::new();
         // A refresh replaces URLs that already failed, so it must never be
         // answered by a normal walk that started before them.
-        let flight_key = if refresh {
-            format!("refresh:{video_id}")
-        } else {
-            video_id.to_string()
-        };
+        let choice = stream_client::chosen(stream_use);
+        let key: AttemptKey = (choice, video_id.to_string());
+        let kind = if refresh { "refresh" } else { "resolve" };
+        let flight_key = format!("{kind}:{choice:?}:{video_id}");
         let flight = FLIGHTS
             .get_or_init(PlayerFlights::default)
             .for_video(&flight_key);
         let outcome = flight
             .get_or_init(|| async {
                 if refresh {
-                    invalidate_player_response(video_id);
-                } else if let Some(cached) = cached_player_attempt(video_id) {
+                    invalidate_player_response(&key);
+                } else if let Some(cached) = cached_player_attempt(&key) {
                     debug!(
                         video_id,
                         client = cached.client.name,
@@ -1491,7 +1367,7 @@ impl InnertubeClient {
                 let attempt = self
                     .try_player_ladder(
                         video_id,
-                        PLAYER_CLIENT_LADDER,
+                        chosen_first(walk_order(PLAYER_CLIENT_LADDER, is_gated), choice, is_gated),
                         visitor_data,
                         &mut restriction,
                     )
@@ -1501,7 +1377,7 @@ impl InnertubeClient {
                     None => None,
                 };
                 if let Some(attempt) = attempt.as_ref() {
-                    store_player_attempt(video_id, attempt);
+                    store_player_attempt(key, attempt);
                 }
                 (attempt, restriction)
             })
@@ -1568,7 +1444,7 @@ impl InnertubeClient {
         }
     }
 
-    /// Walk `ladder` in order, returning the first client that answers with
+    /// Walk `order`, returning the first client that answers with
     /// streams Flow can fetch.
     ///
     /// The first bot wall gets one retry of that client under a freshly issued
@@ -1581,20 +1457,19 @@ impl InnertubeClient {
     async fn try_player_ladder(
         &self,
         video_id: &str,
-        ladder: &[&'static clients::YouTubeClient],
+        order: Vec<&'static clients::YouTubeClient>,
         visitor_data: Option<String>,
         deferred_restriction: &mut Option<LadderReport>,
     ) -> Option<PlayerAttempt> {
         let mut visitor_data = visitor_data;
         let mut identity_refreshed = false;
         let mut fresh_identity_walled = false;
-        for client in walk_order(ladder, is_gated) {
+        for client in order {
             let mut outcome = self
                 .attempt_client(video_id, client, visitor_data.as_deref())
                 .await;
-            if !identity_refreshed
-                && matches!(&outcome, ClientOutcome::Refused(refusal) if is_bot_wall(&refusal.playability))
-            {
+            // A web client is asked as its own page's visitor, already renewed once.
+            if !identity_refreshed && !client.is_web_sabr() && outcome.is_bot_wall() {
                 identity_refreshed = true;
                 if let Some(fresh) = self.refresh_visitor_data(visitor_data.as_deref()).await {
                     info!(video_id = %video_id, client = client.name, "Bot wall; retrying under a fresh visitor identity");
@@ -1602,23 +1477,20 @@ impl InnertubeClient {
                     outcome = self
                         .attempt_client(video_id, client, visitor_data.as_deref())
                         .await;
-                    fresh_identity_walled = matches!(
-                        &outcome,
-                        ClientOutcome::Refused(refusal) if is_bot_wall(&refusal.playability)
-                    );
+                    fresh_identity_walled = outcome.is_bot_wall();
                 }
             }
 
             match outcome {
                 ClientOutcome::Won(attempt) => {
-                    info!(video_id = %video_id, client = client.name, version = client.version, "Player ladder resolved");
+                    info!(video_id = %video_id, client = client.name, version = client.current_version(), "Player ladder resolved");
                     return Some(attempt);
                 }
                 ClientOutcome::Refused(refusal) => {
                     warn!(
                         video_id = %video_id,
                         client = client.name,
-                        version = client.version,
+                        version = client.current_version(),
                         reason = %map_playability_error(&refusal.playability),
                         "Player client refused, trying the next one"
                     );
@@ -1649,49 +1521,145 @@ impl InnertubeClient {
         None
     }
 
-    /// One client's turn on the ladder: request, then judge the answer by what
-    /// Flow can actually play rather than by its status alone.
+    /// One client's turn on the ladder.
+    ///
+    /// Web clients are only served with a `BotGuard` token on the request. One
+    /// from the site's own page lasts the whole video, and is used with the
+    /// visitor that page was served for; a walled page is replaced once. Without
+    /// one, a token for the session's visitor still buys the first minute. Every
+    /// other family is attested by a runtime Flow cannot run, and a `BotGuard`
+    /// token on those is a claim googlevideo validates and refuses.
     async fn attempt_client(
         &self,
         video_id: &str,
         client: &'static clients::YouTubeClient,
         visitor_data: Option<&str>,
     ) -> ClientOutcome {
-        let web_client = client.is_web_sabr();
-        // Web clients are only served with a BotGuard token on the request, bound
-        // to the video id as Flow for Android binds it. Every other family is
-        // attested by a runtime Flow cannot run, and a BotGuard token on those is
-        // a claim googlevideo validates and refuses.
-        let po_token = if web_client {
-            let Some(token) = generate_po_token(video_id).await else {
-                warn!(video_id = %video_id, client = client.name, "No PO token; skipping web client");
-                return ClientOutcome::Unusable;
+        if !client.is_web_sabr() {
+            return self.ask_client(video_id, client, visitor_data, None).await;
+        }
+        // Read while the page opens; the request below waits for it.
+        client_versions::read_soon(client);
+        let mut walled = None;
+        for _ in 0..2 {
+            let Some(page) = page_token::mint(client.name, video_id).await else {
+                break;
             };
-            Some(token)
-        } else {
-            None
+            let outcome = self
+                .ask_client(
+                    video_id,
+                    client,
+                    Some(&page.visitor_data),
+                    Some(page.po_token),
+                )
+                .await;
+            if !outcome.is_bot_wall() {
+                return outcome;
+            }
+            info!(video_id = %video_id, client = client.name, "Bot wall; the next token comes from a new page");
+            page_token::discard(client.name);
+            walled = Some(outcome);
+        }
+        if let Some(walled) = walled {
+            return walled;
+        }
+        let Some(token) = generate_po_token(video_id).await else {
+            warn!(video_id = %video_id, client = client.name, "No PO token; skipping web client");
+            return ClientOutcome::Unusable;
         };
-
-        let decoder_player = if client.remote_signed {
-            let Some(player) = remote_decoder::latest_player().await else {
-                debug!(video_id = %video_id, client = client.name, "Remote decoder off or unreachable; skipping");
-                return ClientOutcome::Unusable;
-            };
-            Some(player)
-        } else {
-            None
-        };
-        let cpn = web_client.then(new_cpn);
-        let mut response = match self
-            .first_player_request(
-                video_id,
-                client,
-                visitor_data,
-                po_token.as_deref(),
-                cpn.as_deref(),
-            )
+        self.ask_client(video_id, client, visitor_data, Some(token))
             .await
-        {
+    }
+
+    /// A new answer for a SABR session the server won't go on with, from the client that opened
+    /// it. It also replaces the kept one, whose links the session has used up.
+    pub async fn renew_sabr(&self, renewal: &Renewal) -> Option<SabrSessionDescriptor> {
+        let client = clients::by_name(renewal.client_name).filter(|client| client.is_web_sabr())?;
+        let video_id = &renewal.video_id;
+        if renewal.new_page {
+            page_token::discard(client.name);
+            forget_po_token(video_id).await;
+        }
+        let visitor_data = self.fetch_visitor_data().await;
+        let ClientOutcome::Won(attempt) = self
+            .attempt_client(video_id, client, visitor_data.as_deref())
+            .await
+        else {
+            return None;
+        };
+        store_player_attempt(
+            (stream_client::chosen(StreamUse::Watch), video_id.to_owned()),
+            &attempt,
+        );
+        build_sabr_metadata(
+            &attempt.response,
+            video_id,
+            attempt.visitor_data,
+            attempt.po_token,
+            client,
+        )
+        .1
+    }
+
+    /// One client's answer. A client whose formats are signed is asked again for
+    /// the next solver when one can't solve them, since each solver is tied to
+    /// its own version of the player.
+    async fn ask_client(
+        &self,
+        video_id: &str,
+        client: &'static clients::YouTubeClient,
+        visitor_data: Option<&str>,
+        po_token: Option<String>,
+    ) -> ClientOutcome {
+        if !client.signed_formats {
+            return self
+                .ask_with(video_id, client, visitor_data, po_token, None)
+                .await;
+        }
+        for kind in SOLVERS {
+            let Some(solver) = Solver::open(kind).await else {
+                debug!(video_id = %video_id, client = client.name, ?kind, "Signature solver unavailable");
+                continue;
+            };
+            let outcome = self
+                .ask_with(
+                    video_id,
+                    client,
+                    visitor_data,
+                    po_token.clone(),
+                    Some(&solver),
+                )
+                .await;
+            if !matches!(outcome, ClientOutcome::Unusable) {
+                return outcome;
+            }
+        }
+        ClientOutcome::Unusable
+    }
+
+    /// One `player` request, its answer judged by what Flow can actually play
+    /// rather than by its status alone.
+    async fn ask_with(
+        &self,
+        video_id: &str,
+        client: &'static clients::YouTubeClient,
+        visitor_data: Option<&str>,
+        po_token: Option<String>,
+        solver: Option<&Solver>,
+    ) -> ClientOutcome {
+        let web_client = client.is_web_sabr();
+        if web_client {
+            client_versions::ready(client).await;
+        }
+        let cpn = web_client.then(new_cpn);
+        let ask = PlayerAsk {
+            visitor_data,
+            po_token: po_token.as_deref(),
+            cpn: cpn.as_deref(),
+            signature_timestamp: solver.and_then(Solver::signature_timestamp),
+            referer: None,
+        };
+        let mut response = match self.first_player_request(video_id, client, ask).await {
             Ok(value) => value,
             Err(error) => return failed_request(error),
         };
@@ -1700,17 +1668,11 @@ impl InnertubeClient {
         // from the short link rather than the watch page.
         if check_needs_reload(&response) {
             let referer = format!("https://youtu.be/{video_id}");
-            match self
-                .request_player(
-                    video_id,
-                    client,
-                    visitor_data,
-                    po_token.as_deref(),
-                    Some(&referer),
-                    cpn.as_deref(),
-                )
-                .await
-            {
+            let ask = PlayerAsk {
+                referer: Some(&referer),
+                ..ask
+            };
+            match self.request_player(video_id, client, ask).await {
                 Ok(retry) => response = retry,
                 Err(error) => return failed_request(error),
             }
@@ -1723,15 +1685,19 @@ impl InnertubeClient {
             return ClientOutcome::Refused(Refusal::of(&response));
         }
 
-        if let Some(player) = decoder_player.as_ref() {
-            solve_formats(&mut response, player).await;
+        if let Some(solver) = solver {
+            solve_formats(&mut response, solver).await;
         }
 
-        let playable = if has_live_manifest(&response) {
+        // A broadcast plays from its manifest, and a web client's can't be played. The clients
+        // after it have one that can.
+        let playable = if web_client {
+            !is_live_response(&response)
+                && self
+                    .prepare_sabr_endpoint(video_id, client, &mut response, cpn.as_deref())
+                    .await
+        } else if has_live_manifest(&response) {
             true
-        } else if web_client {
-            self.prepare_sabr_endpoint(video_id, client, &mut response, cpn.as_deref())
-                .await
         } else {
             has_playable_direct_streams(&response["streamingData"], video_id)
         };
@@ -1759,20 +1725,15 @@ impl InnertubeClient {
         &self,
         video_id: &str,
         client: &'static clients::YouTubeClient,
-        visitor_data: Option<&str>,
-        po_token: Option<&str>,
-        cpn: Option<&str>,
+        ask: PlayerAsk<'_>,
     ) -> AppResult<Value> {
-        let first = self
-            .request_player(video_id, client, visitor_data, po_token, None, cpn)
-            .await;
+        let first = self.request_player(video_id, client, ask).await;
         match first {
             Err(error)
                 if !matches!(error, AppError::NetworkWall(_))
                     && std::ptr::eq(client, PLAYER_CLIENT_LADDER[0]) =>
             {
-                self.request_player(video_id, client, visitor_data, po_token, None, cpn)
-                    .await
+                self.request_player(video_id, client, ask).await
             }
             result => result,
         }
@@ -1788,18 +1749,10 @@ impl InnertubeClient {
         response: &mut Value,
         cpn: Option<&str>,
     ) -> bool {
-        let streaming_data = &response["streamingData"];
-        let Some(server_url) = extract_server_abr_url(streaming_data) else {
+        let Some(server_url) = server_abr_url(&response["streamingData"]) else {
             return false;
         };
-        if extract_ustreamer_config(response).is_empty()
-            || select_formats(
-                &parse_sabr_formats(streaming_data),
-                None,
-                CodecSupport::default(),
-            )
-            .is_none()
-        {
+        if !has_session(response) {
             return false;
         }
         let Some(solved) = player_js::solve_n_in_url(&server_url).await else {
@@ -1817,23 +1770,18 @@ impl InnertubeClient {
         &self,
         video_id: &str,
         client: &clients::YouTubeClient,
-        visitor_data: Option<&str>,
-        po_token: Option<&str>,
-        referer: Option<&str>,
-        cpn: Option<&str>,
+        ask: PlayerAsk<'_>,
     ) -> AppResult<Value> {
+        let PlayerAsk {
+            visitor_data,
+            po_token,
+            referer,
+            cpn,
+            signature_timestamp,
+        } = ask;
         let mut payload = client.player_body(video_id, visitor_data, po_token);
         if client.use_signature_timestamp {
-            // A remote-signed client's signatures are solved against the
-            // decoder's player, so the request must name that player's timestamp.
-            let remote_timestamp = if client.remote_signed {
-                remote_decoder::latest_player()
-                    .await
-                    .and_then(|player| player.signature_timestamp)
-            } else {
-                None
-            };
-            let timestamp = match remote_timestamp {
+            let timestamp = match signature_timestamp {
                 Some(timestamp) => timestamp,
                 None => player_js::signature_timestamp()
                     .await
@@ -1867,7 +1815,7 @@ impl InnertubeClient {
             payload["cpn"] = serde_json::json!(cpn);
         }
 
-        let budget = if client.is_web_sabr() || client.remote_signed {
+        let budget = if client.is_web_sabr() || client.signed_formats {
             WEB_PLAYER_TIMEOUT
         } else {
             PER_CLIENT_TIMEOUT
@@ -1920,15 +1868,7 @@ impl InnertubeClient {
         .map_err(|_| AppError::Extractor(format!("Basics lookup timed out for {video_id}")))??;
 
         check_playability_status(&response["playabilityStatus"])?;
-        let details = &response["videoDetails"];
-        let duration_seconds = details["lengthSeconds"]
-            .as_str()
-            .and_then(|seconds| seconds.parse().ok());
-        Ok(VideoBasics {
-            channel_id: details["channelId"].as_str().map(ToOwned::to_owned),
-            duration_seconds,
-            is_short: is_short_by_frame(&response["streamingData"], duration_seconds),
-        })
+        Ok(basics_from_player(&response))
     }
 
     pub async fn get_video_details(&self, video_id: &str) -> AppResult<VideoDetails> {
@@ -1940,9 +1880,23 @@ impl InnertubeClient {
         let _priority = playback_priority().start_metadata().await;
 
         let mut deferred_restriction: Option<AppError> = None;
-        let attempt = self
-            .resolve_player_attempt(video_id_trimmed, &mut deferred_restriction, false)
-            .await;
+        // Details need no streams, so they never wait for a web client's token.
+        let watched = (
+            stream_client::chosen(StreamUse::Watch),
+            video_id_trimmed.to_owned(),
+        );
+        let attempt = match cached_player_attempt(&watched) {
+            Some(attempt) => Some(attempt),
+            None => {
+                self.resolve_player_attempt(
+                    video_id_trimmed,
+                    StreamUse::PlainLinks,
+                    &mut deferred_restriction,
+                    false,
+                )
+                .await
+            }
+        };
 
         let res = match attempt {
             Some(attempt) => attempt.response,
@@ -2066,7 +2020,12 @@ impl InnertubeClient {
         Ok(watch_next::related_page(&next))
     }
 
-    pub async fn get_stream_info(&self, video_id: &str, refresh: bool) -> AppResult<StreamInfo> {
+    pub async fn get_stream_info(
+        &self,
+        video_id: &str,
+        stream_use: StreamUse,
+        refresh: bool,
+    ) -> AppResult<StreamInfo> {
         let video_id_trimmed = video_id.trim();
         if video_id_trimmed.is_empty() {
             return Err(AppError::Validation("Video ID cannot be empty".into()));
@@ -2077,7 +2036,12 @@ impl InnertubeClient {
         // Walk the client ladder; the first playable response wins.
         let mut deferred_restriction: Option<AppError> = None;
         let attempt = self
-            .resolve_player_attempt(video_id_trimmed, &mut deferred_restriction, refresh)
+            .resolve_player_attempt(
+                video_id_trimmed,
+                stream_use,
+                &mut deferred_restriction,
+                refresh,
+            )
             .await;
         let visitor_data_for_sabr = attempt
             .as_ref()
@@ -2121,12 +2085,10 @@ impl InnertubeClient {
         // it fetched as that client. The direct streams stay the winner's.
         let mut manifest_client = winning_client;
         let is_live = is_live_response(&res);
-        let mut hls_manifest_url = streaming_data["hlsManifestUrl"]
-            .as_str()
-            .map(ToOwned::to_owned);
-        let mut dash_manifest_url = streaming_data["dashManifestUrl"]
-            .as_str()
-            .map(ToOwned::to_owned);
+        let mut hls_manifest_url =
+            playable_manifest(streaming_data, "hlsManifestUrl").map(ToOwned::to_owned);
+        let mut dash_manifest_url =
+            playable_manifest(streaming_data, "dashManifestUrl").map(ToOwned::to_owned);
 
         // Live broadcasts play from the HLS/DASH manifest, not a progressive variant.
         // When the winning client exposed none, ask the clients that reliably do.
@@ -2137,18 +2099,22 @@ impl InnertubeClient {
             if let Some(live) = self
                 .try_player_ladder(
                     video_id_trimmed,
-                    LIVE_MANIFEST_CLIENTS,
+                    walk_order(LIVE_MANIFEST_CLIENTS, is_gated),
                     visitor_data_for_sabr.clone(),
                     &mut discarded,
                 )
                 .await
             {
-                if let Some(hls) = live.response["streamingData"]["hlsManifestUrl"].as_str() {
+                if let Some(hls) =
+                    playable_manifest(&live.response["streamingData"], "hlsManifestUrl")
+                {
                     hls_manifest_url = Some(hls.to_string());
                     manifest_client = live.client;
                 }
                 if dash_manifest_url.is_none() {
-                    if let Some(dash) = live.response["streamingData"]["dashManifestUrl"].as_str() {
+                    if let Some(dash) =
+                        playable_manifest(&live.response["streamingData"], "dashManifestUrl")
+                    {
                         dash_manifest_url = Some(dash.to_string());
                         manifest_client = live.client;
                     }
@@ -2230,12 +2196,10 @@ impl InnertubeClient {
         let duration_seconds = extract_duration_seconds_from_player_response(&res);
         let (sabr, sabr_descriptor) = build_sabr_metadata(
             &res,
-            streaming_data,
             video_id_trimmed,
             visitor_data_for_sabr,
             po_token_used,
             winning_client,
-            duration_seconds,
         );
 
         Ok(StreamInfo {
@@ -2258,195 +2222,6 @@ impl InnertubeClient {
     }
 }
 
-// Live network smoke test for the SABR stack. Ignored by default; run with:
-//   FLOW_SABR_VIDEO=3RmOvxilbPM cargo test -p flow sabr_live_smoke -- --ignored --nocapture
-#[cfg(test)]
-mod sabr_live_smoke {
-    use super::*;
-    use crate::streaming::sabr::engine::{SabrEngine, SabrEngineConfig};
-    use crate::streaming::sabr::selector::{CodecSupport, select_formats};
-    use crate::streaming::sabr::session::RequestMode;
-    use crate::streaming::sabr::{ClientProfile, SabrSessionDescriptor, SabrTrack};
-    use std::sync::Arc;
-
-    fn ipados_profile() -> ClientProfile {
-        ClientProfile::from_client(&clients::IPADOS)
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    #[ignore = "hits the network + botguard sidecar"]
-    async fn sabr_live_smoke() {
-        let _ = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::DEBUG)
-            .with_test_writer()
-            .try_init();
-        let video_id =
-            std::env::var("FLOW_SABR_VIDEO").unwrap_or_else(|_| "3RmOvxilbPM".to_string());
-        let client = InnertubeClient::new();
-
-        let visitor_data = client.fetch_visitor_data().await;
-        let po_token = match visitor_data.as_deref() {
-            Some(vd) if !vd.is_empty() => {
-                crate::api::innertube::core::botguard::generate_po_token(vd).await
-            }
-            _ => None,
-        };
-        println!(
-            "visitor_data present={} po_token present={}",
-            visitor_data.is_some(),
-            po_token.is_some()
-        );
-
-        let mut payload =
-            clients::IPADOS.player_body(&video_id, visitor_data.as_deref(), po_token.as_deref());
-        payload["playbackContext"] =
-            serde_json::json!({ "contentPlaybackContext": { "signatureTimestamp": 19550 } });
-        let res = client
-            .post_innertube("player", &clients::IPADOS, &mut payload)
-            .await
-            .expect("ipados player request");
-        let streaming_data = &res["streamingData"];
-
-        let server_url = extract_server_abr_url(streaming_data).expect("serverAbrStreamingUrl");
-        let ustreamer_config = extract_ustreamer_config(&res);
-        let formats = parse_sabr_formats(streaming_data);
-        let dubbed = formats
-            .iter()
-            .filter(|f| f.is_audio && f.xtags.as_deref().is_some_and(|x| x.contains("dubbed")))
-            .count();
-        println!(
-            "formats={} (dubbed audio={}) ustreamer_cfg={}B",
-            formats.len(),
-            dubbed,
-            ustreamer_config.len()
-        );
-        let selected = select_formats(&formats, None, CodecSupport::default()).expect("selectable");
-        println!(
-            "selected audio itag={} video itag={} ({}x{})",
-            selected.audio.itag, selected.video.itag, selected.video.width, selected.video.height
-        );
-
-        let duration_ms = extract_duration_seconds_from_player_response(&res)
-            .map(|s| s * 1000)
-            .unwrap_or(0);
-        let descriptor = SabrSessionDescriptor {
-            video_id: video_id.clone(),
-            server_abr_streaming_url: server_url,
-            visitor_data: visitor_data.clone(),
-            po_token,
-            ustreamer_config,
-            client_profile: ipados_profile(),
-            duration_ms,
-            formats,
-        };
-
-        // Audio-only: video keeps using the range-friendly ANDROID_VR DASH path;
-        // SABR carries only the (dubbed-capable) audio. Small segments, no 3MB
-        // video blocking the stream.
-        let config = SabrEngineConfig {
-            mode: RequestMode::AudioOnly,
-            segment_wait: std::time::Duration::from_secs(30),
-            ..Default::default()
-        };
-        let engine = Arc::new(SabrEngine::new(
-            video_id.clone(),
-            descriptor,
-            selected,
-            config,
-        ));
-        engine.clone().spawn();
-
-        let timing = match engine.wait_timing(std::time::Duration::from_secs(15)).await {
-            Ok(t) => t,
-            Err(e) => {
-                let st = engine.debug_state().await;
-                panic!(
-                    "wait_timing failed: {e}; debug_state: req_count={} redirects={} bytes={} \
-                     last_error={:?} protection={} a_init={} v_init={} effective_url={}",
-                    st.request_count,
-                    st.redirect_count,
-                    st.bytes_used,
-                    st.last_error,
-                    st.last_protection_status,
-                    st.audio_initialized,
-                    st.video_initialized,
-                    st.effective_url
-                );
-            }
-        };
-        println!(
-            "timing: duration_ms={} audio_segs={} video_segs={}",
-            timing.duration_ms, timing.audio_segment_count, timing.video_segment_count
-        );
-
-        let a_init = engine.get_init(SabrTrack::Audio).await.expect("audio init");
-        // Media segments start at sequence 1 (sequence 0 is the init segment).
-        let a_seg1 = engine.get_segment(SabrTrack::Audio, 1).await;
-        let a_seg2 = engine.get_segment(SabrTrack::Audio, 2).await;
-        let a_seg3 = engine.get_segment(SabrTrack::Audio, 3).await;
-        let st = engine.debug_state().await;
-        println!(
-            "FETCHED audio_init={}B audio_seg1={:?} audio_seg2={:?} audio_seg3={:?}",
-            a_init.len(),
-            a_seg1.as_ref().map(|b| b.len()),
-            a_seg2.as_ref().map(|b| b.len()),
-            a_seg3.as_ref().map(|b| b.len()),
-        );
-        println!(
-            "debug_state: reqs={} bytes={} a_segs={} a_max={} err={:?}",
-            st.request_count, st.bytes_used, st.audio_segments, st.audio_max_seq, st.last_error
-        );
-        assert!(!a_init.is_empty(), "audio init segment");
-        assert!(
-            a_seg1.is_ok() && a_seg2.is_ok(),
-            "audio media segments must finalize"
-        );
-        println!("SABR SMOKE OK (audio-only media flowing)");
-
-        // Multi-audio: switch to a dubbed language and verify its audio flows,
-        // including a mid-stream segment (exercises the audio-seek path).
-        let tracks: Vec<_> = engine.audio_tracks().to_vec();
-        println!(
-            "audio tracks ({}): {:?}",
-            tracks.len(),
-            tracks
-                .iter()
-                .map(|t| format!("{}={}", t.key, t.label))
-                .collect::<Vec<_>>()
-        );
-        if let Some(dubbed) = tracks.iter().find(|t| !t.is_default) {
-            println!(
-                "switching to dubbed: key={} lang={} label={}",
-                dubbed.key, dubbed.lang, dubbed.label
-            );
-            assert!(engine.set_active_audio(&dubbed.key).await, "known track");
-            let d_init = engine.get_init(SabrTrack::Audio).await;
-            let d_seg1 = engine.get_segment(SabrTrack::Audio, 1).await;
-            engine.ensure_audio_segment(20).await;
-            let d_seg20 = engine.get_segment(SabrTrack::Audio, 20).await;
-            println!(
-                "dubbed[{}] init={:?} seg1={:?} seg20(seek)={:?}",
-                dubbed.key,
-                d_init.as_ref().map(|b| b.len()),
-                d_seg1.as_ref().map(|b| b.len()),
-                d_seg20.as_ref().map(|b| b.len()),
-            );
-            assert!(
-                d_init.is_ok() && d_seg1.is_ok(),
-                "dubbed audio must flow after switch"
-            );
-            println!("MULTI-AUDIO SWITCH OK");
-        } else {
-            println!("NOTE: no dubbed track found on this video");
-        }
-    }
-}
-
-// Sustained multi-client SABR probe.
-// This probe streams the WHOLE audio track under each candidate client and reports
-// which ones sustain vs. escalate to ATTESTATION_REQUIRED, so we can pick a
-// client whose attestation our (web BotGuard) PO token actually satisfies.
-//   cargo test -p flow sabr_client_probe -- --ignored --nocapture
 #[cfg(test)]
 mod walk_order_tests {
     use super::*;
@@ -2482,254 +2257,44 @@ mod walk_order_tests {
     }
 
     #[test]
+    fn the_picked_client_goes_first_and_is_asked_once() {
+        let order = chosen_first(
+            walk_order(PLAYER_CLIENT_LADDER, |_| false),
+            StreamClient::Web,
+            |_| false,
+        );
+        assert_eq!(&names(&order)[..3], ["WEB", "VISIONOS", "MWEB"]);
+        assert_eq!(order.len(), PLAYER_CLIENT_LADDER.len());
+    }
+
+    #[test]
+    fn a_picked_client_outside_the_ladder_is_added() {
+        let order = chosen_first(
+            walk_order(PLAYER_CLIENT_LADDER, |_| false),
+            StreamClient::VisionOsExperimental,
+            |_| false,
+        );
+        assert_eq!(order[0].version, clients::VISIONOS_1_06.version);
+        assert_eq!(order[1].version, clients::VISIONOS.version);
+    }
+
+    #[test]
+    fn a_picked_client_googlevideo_refused_waits_its_turn() {
+        let refused = |name: &str| name == "ANDROID_VR";
+        let order = chosen_first(
+            walk_order(PLAYER_CLIENT_LADDER, refused),
+            StreamClient::AndroidVr,
+            refused,
+        );
+        assert_eq!(order[0].name, "VISIONOS");
+    }
+
+    #[test]
     fn a_demoted_tv_tizen_isnt_brought_forward() {
         let order = walk_order(PLAYER_CLIENT_LADDER, |name| {
             matches!(name, "VISIONOS" | "TVHTML5")
         });
         assert_eq!(order[0].name, "MWEB");
-    }
-}
-
-#[cfg(test)]
-mod sabr_client_probe {
-    use super::*;
-    use crate::streaming::sabr::engine::{SabrEngine, SabrEngineConfig};
-    use crate::streaming::sabr::selector::{CodecSupport, derive_audio_tracks, select_formats};
-    use crate::streaming::sabr::session::RequestMode;
-    use crate::streaming::sabr::{ClientProfile, SabrSessionDescriptor, SabrTrack};
-    use std::collections::BTreeSet;
-    use std::sync::Arc;
-    use std::time::{Duration, Instant};
-
-    /// Builds the body straight from the registry, so the probe measures the
-    /// same identity the app actually sends rather than a copy of it.
-    ///
-    /// `pot` is passed through `player_body`, which drops it for any client
-    /// whose attestation platform a web PO token is not valid for, so a run
-    /// with `send_pot = true` on an iOS/Android client is the control case
-    /// showing that omitting the token changes nothing for them.
-    fn body_for(
-        video_id: &str,
-        client: &clients::YouTubeClient,
-        visitor: Option<String>,
-        pot: Option<String>,
-    ) -> Value {
-        let mut body = client.player_body(video_id, visitor.as_deref(), pot.as_deref());
-        if let Some(timestamp) = client.signature_timestamp() {
-            body["playbackContext"] = serde_json::json!({
-                "contentPlaybackContext": { "signatureTimestamp": timestamp }
-            });
-        }
-        body
-    }
-
-    async fn raw_player(c: &clients::YouTubeClient, payload: Value) -> Option<Value> {
-        let r = reqwest::Client::new()
-            .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
-            .header(reqwest::header::USER_AGENT, c.user_agent)
-            .header("X-YouTube-Client-Name", c.client_id)
-            .header("X-YouTube-Client-Version", c.version)
-            .header("Origin", "https://www.youtube.com")
-            .header("Referer", "https://www.youtube.com")
-            .header("Cookie", "SOCS=CAE=")
-            .json(&payload)
-            .send()
-            .await
-            .ok()?;
-        r.json::<Value>().await.ok()
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    #[ignore = "hits the network + botguard sidecar"]
-    async fn sabr_client_probe() {
-        let _ = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::INFO)
-            .with_test_writer()
-            .try_init();
-        let video_id =
-            std::env::var("FLOW_SABR_VIDEO").unwrap_or_else(|_| "3RmOvxilbPM".to_string());
-        let client = InnertubeClient::new();
-        // Allow injecting an externally-minted pot+visitor (e.g. from bgutils-js)
-        // to test whether a *fresh, valid* pot sustains where the stale sidecar's
-        // does not: FLOW_VISITOR=… FLOW_POT=… cargo test … sabr_client_probe …
-        let (visitor_data, pot) = match (std::env::var("FLOW_VISITOR"), std::env::var("FLOW_POT")) {
-            (Ok(v), Ok(p)) if !v.is_empty() && !p.is_empty() => {
-                println!("USING injected visitor+pot (bgutils-js)");
-                (Some(v), Some(p))
-            }
-            _ => {
-                let vd = client.fetch_visitor_data().await;
-                let p = match vd.as_deref() {
-                    Some(vd) if !vd.is_empty() => {
-                        crate::api::innertube::core::botguard::generate_po_token(vd).await
-                    }
-                    _ => None,
-                };
-                (vd, p)
-            }
-        };
-        println!(
-            "video={video_id} visitor={} pot={}\n",
-            visitor_data.is_some(),
-            pot.is_some()
-        );
-
-        // (candidate, send_pot) — the GVS/SABR endpoint validates the web pot
-        // regardless of client, so the question is which client+pot combination
-        // sustains a SABR stream past the attestation grace window.
-        // VISIONOS leads the real ladder, so it is the one whose sustain behaviour
-        // matters most here; the other two are the unattested clients it replaced.
-        let candidates: [(&clients::YouTubeClient, bool); 6] = [
-            (&clients::VISIONOS, false),
-            (&clients::VISIONOS, true),
-            (&clients::ANDROID, true),
-            (&clients::ANDROID, false),
-            (&clients::IPADOS, true),
-            (&clients::IPADOS, false),
-        ];
-
-        for (c, send_pot) in candidates {
-            let use_pot = if send_pot { pot.clone() } else { None };
-            println!(
-                "==== {} v{} pot_offered={} pot_sent={} ====",
-                c.name,
-                c.version,
-                send_pot,
-                send_pot && c.accepts_web_po_token()
-            );
-            let body = body_for(&video_id, c, visitor_data.clone(), use_pot.clone());
-            let Some(res) = raw_player(c, body).await else {
-                println!("  player request FAILED\n");
-                continue;
-            };
-            let status = res["playabilityStatus"]["status"].as_str().unwrap_or("?");
-            if !status.eq_ignore_ascii_case("OK") {
-                println!(
-                    "  playability={status} reason={:?}\n",
-                    res["playabilityStatus"]["reason"].as_str()
-                );
-                continue;
-            }
-            let streaming_data = &res["streamingData"];
-            let server_url = match extract_server_abr_url(streaming_data) {
-                Some(u) => u,
-                None => {
-                    println!("  NO serverAbrStreamingUrl (cannot SABR)\n");
-                    continue;
-                }
-            };
-            let has_n = server_url.contains("&n=") || server_url.contains("?n=");
-            let ustreamer_config = extract_ustreamer_config(&res);
-            let formats = parse_sabr_formats(streaming_data);
-            let langs: BTreeSet<String> = formats
-                .iter()
-                .filter(|f| f.is_audio)
-                .filter_map(|f| {
-                    f.audio_track_id
-                        .as_deref()
-                        .map(|id| id.split('.').next().unwrap_or(id).to_string())
-                })
-                .collect();
-            let tracks = derive_audio_tracks(&formats);
-            println!(
-                "  OK formats={} audio_langs={} derived_tracks={} ustreamer={}B sabr_url_has_n={}",
-                formats.len(),
-                langs.len(),
-                tracks.len(),
-                ustreamer_config.len(),
-                has_n
-            );
-
-            let selected = match select_formats(&formats, None, CodecSupport::default()) {
-                Some(s) => s,
-                None => {
-                    println!("  no selectable formats\n");
-                    continue;
-                }
-            };
-            let duration_ms = extract_duration_seconds_from_player_response(&res)
-                .map(|s| s * 1000)
-                .unwrap_or(0);
-            let descriptor = SabrSessionDescriptor {
-                video_id: video_id.clone(),
-                server_abr_streaming_url: server_url,
-                visitor_data: visitor_data.clone(),
-                po_token: use_pot.clone(),
-                ustreamer_config,
-                client_profile: ClientProfile::from_client(c),
-                duration_ms,
-                formats,
-            };
-            let config = SabrEngineConfig {
-                mode: RequestMode::AudioOnly,
-                segment_wait: Duration::from_secs(10),
-                ..Default::default()
-            };
-            let engine = Arc::new(SabrEngine::new(
-                video_id.clone(),
-                descriptor,
-                selected,
-                config,
-            ));
-            engine.clone().spawn();
-
-            // Drive continuous consumption: walk segments forward, ~realtime-ish,
-            // for up to ~25s of wall time — long enough to blow past the grace
-            // window. Stop on completion or a fatal (attestation) error.
-            let start = Instant::now();
-            let _ = engine.wait_timing(Duration::from_secs(12)).await;
-            let mut next_seq = 1;
-            let mut last_seq_ok = 0;
-            loop {
-                if start.elapsed() > Duration::from_secs(25) {
-                    break;
-                }
-                let st = engine.debug_state().await;
-                if st.done {
-                    break;
-                }
-                if let Some(err) = &st.last_error {
-                    if err.contains("Attestation") || st.last_protection_status == 3 {
-                        break;
-                    }
-                }
-                match engine.get_segment(SabrTrack::Audio, next_seq).await {
-                    Ok(_) => {
-                        last_seq_ok = next_seq;
-                        next_seq += 1;
-                    }
-                    Err(_) => {
-                        tokio::time::sleep(Duration::from_millis(300)).await;
-                    }
-                }
-                tokio::time::sleep(Duration::from_millis(120)).await;
-            }
-            let st = engine.debug_state().await;
-            let err = st.last_error.clone().unwrap_or_default();
-            let verdict = if st.last_protection_status == 3 || err.contains("Attestation") {
-                "WALLED (attestation)"
-            } else if err.contains("Reload") {
-                "RELOAD-REQUIRED"
-            } else if last_seq_ok >= 8 {
-                "SUSTAINED"
-            } else if err.is_empty() && st.done {
-                "COMPLETED-EARLY"
-            } else {
-                "STALLED"
-            };
-            println!(
-                "  -> {verdict} | segs_ok={} max_seq={} bytes={} reqs={} protection={} done={} err={:?}",
-                last_seq_ok,
-                st.audio_max_seq,
-                st.bytes_used,
-                st.request_count,
-                st.last_protection_status,
-                st.done,
-                st.last_error
-            );
-            println!();
-            engine.cancel();
-        }
     }
 }
 
@@ -2757,6 +2322,23 @@ mod ladder_decisions {
             "adaptiveFormats": [adaptive("video/mp4; codecs=\"avc1\"", None), adaptive("audio/mp4; codecs=\"mp4a\"", None)],
         });
         assert!(!has_playable_direct_streams(&streaming_data, "video"));
+    }
+
+    #[test]
+    fn a_live_manifest_with_an_unsolved_n_is_not_played() {
+        let live = |url: &str| {
+            json!({
+                "videoDetails": { "isLive": true },
+                "streamingData": { "hlsManifestUrl": url, "adaptiveFormats": [{}] },
+            })
+        };
+        let host = "https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1";
+        assert!(has_live_manifest(&live(&format!(
+            "{host}/id/a/file/index.m3u8"
+        ))));
+        assert!(!has_live_manifest(&live(&format!(
+            "{host}/id/a/n/abc/file/index.m3u8"
+        ))));
     }
 
     #[test]
@@ -2803,6 +2385,18 @@ mod ladder_decisions {
     }
 
     #[test]
+    fn a_stream_on_air_has_no_length_and_an_upload_keeps_its_own() {
+        let on_air = basics_from_player(&json!({
+            "videoDetails": { "isLive": true, "lengthSeconds": "121601512", "channelId": "UC1" }
+        }));
+        assert!(on_air.is_live);
+        assert_eq!(on_air.duration_seconds, None);
+        let upload = basics_from_player(&json!({ "videoDetails": { "lengthSeconds": "213" } }));
+        assert!(!upload.is_live);
+        assert_eq!(upload.duration_seconds, Some(213));
+    }
+
+    #[test]
     fn either_field_means_on_air() {
         assert!(is_on_air(&json!({ "videoDetails": { "isLive": true } })));
         assert!(is_on_air(
@@ -2843,9 +2437,7 @@ mod ladder_decisions {
 #[cfg(test)]
 mod ladder_live {
     use super::*;
-    use crate::streaming::sabr::SabrTrack;
-    use crate::streaming::sabr::engine::{SabrEngine, SabrEngineConfig};
-    use std::sync::Arc;
+    use crate::streaming::sabr::engine::SabrEngine;
 
     fn video_id() -> String {
         std::env::var("FLOW_LADDER_VIDEO").unwrap_or_else(|_| "eWKY0OnPByg".to_string())
@@ -2860,7 +2452,7 @@ mod ladder_live {
     async fn ladder_live_cold_start_resolves() {
         let client = fresh_client();
         let info = client
-            .get_stream_info(&video_id(), false)
+            .get_stream_info(&video_id(), StreamUse::Watch, false)
             .await
             .expect("a cold start must resolve");
         println!(
@@ -2954,38 +2546,22 @@ mod ladder_live {
             if !candidate.is_web_sabr() {
                 continue;
             }
-            let streaming_data = &attempt.response["streamingData"];
             let (_, descriptor) = build_sabr_metadata(
                 &attempt.response,
-                streaming_data,
                 &video_id,
                 attempt.visitor_data.clone(),
                 attempt.po_token.clone(),
                 candidate,
-                extract_duration_seconds_from_player_response(&attempt.response),
             );
             let descriptor = descriptor.expect("a web win carries a SABR session");
-            let selected = select_formats(&descriptor.formats, None, CodecSupport::default())
-                .expect("selectable formats");
-            let engine = Arc::new(SabrEngine::new(
-                video_id.clone(),
-                descriptor,
-                selected,
-                SabrEngineConfig {
-                    segment_wait: std::time::Duration::from_secs(30),
-                    ..Default::default()
-                },
-            ));
-            engine.clone().spawn();
-            engine
-                .wait_timing(std::time::Duration::from_secs(30))
-                .await
-                .expect("SABR session opens");
-            let first = engine.get_segment(SabrTrack::Video, 1).await;
-            println!(
-                "    SABR first video segment: {:?}",
-                first.as_ref().map(Vec::len).map_err(ToString::to_string)
-            );
+            let video = descriptor
+                .formats
+                .iter()
+                .position(|format| !format.is_audio)
+                .expect("a video format");
+            let after_the_head = descriptor.formats[video].head_len;
+            let engine = SabrEngine::start(video_id.clone(), &descriptor, None);
+            let first = engine.read(video, after_the_head).await;
             engine.cancel();
             assert!(first.is_ok(), "{} SABR must deliver media", candidate.name);
         }

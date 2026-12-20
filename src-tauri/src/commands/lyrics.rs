@@ -98,6 +98,44 @@ async fn dir_size(dir: &Path) -> u64 {
     total
 }
 
+/// The lyrics the user wrote or synced for a song, kept in the profile apart from the cache.
+#[tauri::command]
+pub async fn get_own_lyrics(
+    pool: State<'_, SqlitePool>,
+    video_id: String,
+) -> CmdResult<Option<String>> {
+    validate_video_id(&video_id).map_err(ErrorResponse::from)?;
+    crate::db::own_lyrics::get(&pool, video_id.trim())
+        .await
+        .map_err(ErrorResponse::from)
+}
+
+#[tauri::command]
+pub async fn put_own_lyrics(
+    pool: State<'_, SqlitePool>,
+    video_id: String,
+    lrc: String,
+) -> CmdResult<()> {
+    validate_video_id(&video_id).map_err(ErrorResponse::from)?;
+    check_size(&lrc)?;
+    crate::db::own_lyrics::put(
+        &pool,
+        video_id.trim(),
+        &lrc,
+        chrono::Utc::now().timestamp_millis(),
+    )
+    .await
+    .map_err(ErrorResponse::from)
+}
+
+#[tauri::command]
+pub async fn delete_own_lyrics(pool: State<'_, SqlitePool>, video_id: String) -> CmdResult<()> {
+    validate_video_id(&video_id).map_err(ErrorResponse::from)?;
+    crate::db::own_lyrics::delete(&pool, video_id.trim())
+        .await
+        .map_err(ErrorResponse::from)
+}
+
 #[tauri::command]
 pub async fn lyrics_cache_size(app: AppHandle) -> CmdResult<u64> {
     Ok(dir_size(&cache_dir(&app)?).await)

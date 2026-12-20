@@ -24,6 +24,8 @@ mod linux_nvidia;
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod linux_open_files;
 #[cfg(any(target_os = "linux", test))]
+mod linux_page_height;
+#[cfg(any(target_os = "linux", test))]
 mod linux_startup;
 mod linux_system;
 mod local_media;
@@ -108,8 +110,8 @@ use commands::linked::{
 };
 use commands::live::{live_consents, live_now, live_send, live_set_consent, live_status};
 use commands::lyrics::{
-    clear_lyrics_cache, evict_cached_lyrics, get_cached_lyrics, lyrics_cache_size,
-    put_cached_lyrics, save_download_lyrics,
+    clear_lyrics_cache, delete_own_lyrics, evict_cached_lyrics, get_cached_lyrics, get_own_lyrics,
+    lyrics_cache_size, put_cached_lyrics, put_own_lyrics, save_download_lyrics,
 };
 use commands::media_keys::{
     global_media_keys_set, global_media_keys_supported, system_output_watch,
@@ -192,13 +194,12 @@ use commands::youtube::{
     get_channel_page, get_channel_tab, get_comments, get_dearrow_override, get_explore_destination,
     get_explore_grid, get_explore_page, get_live_chat, get_mix_playlist, get_more_related_videos,
     get_non_music_segments, get_original_title, get_paid_promotion, get_playlist_details,
-    get_post_comments, get_related_videos, get_return_youtube_dislike, get_sabr_debug_state,
-    get_search_suggestions, get_short_comments, get_sponsorblock_segments, get_stream_info,
-    get_subscription_rotation_feed, get_subscription_rss_feed, get_timed_comments,
-    get_unplayable_video_ids, get_video_category, get_video_details, get_video_metadata,
-    get_video_storyboard, parse_subscription_export, resolve_channel_id,
-    scan_subscription_collaborations, search_videos, stream_subscription_rss_feed,
-    submit_sponsorblock_segment, warm_search_suggestions,
+    get_post_comments, get_related_videos, get_return_youtube_dislike, get_search_suggestions,
+    get_short_comments, get_sponsorblock_segments, get_stream_info, get_subscription_rotation_feed,
+    get_subscription_rss_feed, get_timed_comments, get_unplayable_video_ids, get_video_category,
+    get_video_details, get_video_end_screen, get_video_metadata, get_video_storyboard,
+    parse_subscription_export, resolve_channel_id, scan_subscription_collaborations, search_videos,
+    stream_subscription_rss_feed, submit_sponsorblock_segment, warm_search_suggestions,
 };
 use services::discord_presence::DiscordPresence;
 use services::music_service::MusicService;
@@ -564,6 +565,7 @@ pub fn run() {
             extractor.keep_identity_in(profile_root.join("visitor_identity.json"));
             let youtube_service = YoutubeService::new(extractor.clone());
             let link_resolver = commands::youtube::link_resolver(youtube_service.clone());
+            let sabr_renewer = commands::youtube::sabr_renewer(extractor.clone());
             app.manage(youtube_service);
             app.manage(extractor.clone());
 
@@ -742,6 +744,7 @@ pub fn run() {
             // Initialize and manage streaming proxy
             let (streaming_manager, proxy_listeners) = streaming::proxy::StreamingManager::new();
             streaming_manager.set_link_resolver(link_resolver);
+            streaming_manager.sabr().set_renewer(sabr_renewer);
             tauri::async_runtime::spawn(streaming::proxy::start_proxy_server(
                 streaming_manager.clone(),
                 proxy_listeners.media,
@@ -799,6 +802,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             if let Some(main_window) = app.get_webview_window("main") {
                 web_process::watch(&main_window);
+                linux_page_height::watch(&main_window);
             }
             #[cfg(target_os = "linux")]
             linux_startup::watch_trial(app.handle().clone());
@@ -818,6 +822,7 @@ pub fn run() {
                         if let Some(pip) = handle.get_webview_window(PIP_WINDOW_LABEL) {
                             let _ = pip.destroy();
                         }
+                        api::innertube::core::page_token::close_for_exit(&handle);
                     }
                 });
             }
@@ -834,6 +839,7 @@ pub fn run() {
             get_more_related_videos,
             get_video_category,
             get_paid_promotion,
+            get_video_end_screen,
             get_video_metadata,
             get_video_storyboard,
             get_stream_info,
@@ -897,6 +903,9 @@ pub fn run() {
             evict_cached_lyrics,
             lyrics_cache_size,
             clear_lyrics_cache,
+            get_own_lyrics,
+            put_own_lyrics,
+            delete_own_lyrics,
             save_download_lyrics,
             export_backup_data,
             commands::cache::cache_usage,
@@ -905,6 +914,10 @@ pub fn run() {
             commands::backup_files::export_backup_file,
             commands::backup_files::read_backup,
             commands::backup_files::import_other_app,
+            commands::browser_history::browser_profiles,
+            commands::browser_history::read_browser_history,
+            commands::browser_history::import_browser_history,
+            commands::browser_history::stop_browser_history_lookup,
             commands::backup_files::auto_backup_register,
             commands::backup_files::auto_backup_status,
             commands::backup_files::auto_backup_run_now,
@@ -1157,7 +1170,6 @@ pub fn run() {
             resolve_channel_id,
             fetch_subtitles,
             read_subtitle_file,
-            get_sabr_debug_state,
             log_frontend_event,
             crash_report_read,
             crash_report_dismiss,

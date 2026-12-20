@@ -1,499 +1,625 @@
-// Per-session SABR protocol state: request building + directive application.
+//! One SABR session: what the server told it to send back, and the media it has received. Builds
+//! requests and applies the parts of an answer, without any I/O.
 
 use std::collections::{HashMap, HashSet};
 
-use super::ClientProfile;
+use tracing::debug;
+
+use super::media::{MediaStore, Part, Plan};
 use super::messages::{
-    ClientAbrState, ClientInfo, FormatId, SabrContext, StreamerContext, VideoPlaybackAbrRequest,
+    ClientAbrState, ClientInfo, FormatId, FormatInitializationMetadata, MediaHeader,
+    NextRequestPolicy, SabrContext, SabrContextSendingPolicy, SabrContextUpdate,
+    SabrError as ServerError, SabrRedirect, StreamProtectionStatus, StreamerContext,
+    VideoPlaybackAbrRequest,
 };
-use super::selector::SelectedFormats;
+use super::pb::PbReader;
+use super::ump::{self, UmpPart};
+use super::{ClientProfile, SabrError, SabrResult, SabrSessionDescriptor, decode_b64_loose};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RequestMode {
-    AudioVideo,
-    AudioOnly,
+const MAX_REDIRECTS: u32 = 8;
+
+/// A request ready to post.
+pub struct Request {
+    pub url: String,
+    pub body: Vec<u8>,
+    pub user_agent: String,
+    pub origin: &'static str,
+    pub visitor_data: Option<String>,
 }
 
-// Mutable progress for one track.
-#[derive(Debug, Clone)]
-pub struct TrackState {
-    pub format_id: FormatId,
-    pub initialized: bool,
-    pub downloaded_ms: i64,
-    // Highest completed segment sequence number, or -1 if none yet.
-    pub max_segment: i32,
-    // Last segment number for the track (0 = unknown), from format init.
-    pub end_segment: i64,
-    // Total media duration in ms (0 = unknown), from format init.
-    pub total_end_ms: i64,
+/// A part on its way in, between its `MEDIA_HEADER` and its `MEDIA_END`.
+struct Incoming {
+    format: usize,
+    part: Part,
+    bytes: Vec<u8>,
 }
 
-impl TrackState {
-    fn new(format_id: FormatId) -> Self {
+/// What one player response opens the session with, and what the server then added to it. A new
+/// response replaces all of it.
+struct Link {
+    url: String,
+    redirects: u32,
+    request_number: u32,
+    playback_cookie: Option<Vec<u8>>,
+    backoff_ms: u64,
+    contexts: HashMap<i32, Vec<u8>>,
+    contexts_to_send: HashSet<i32>,
+    ustreamer_config: Vec<u8>,
+    po_token: Option<Vec<u8>>,
+    visitor_data: Option<String>,
+    client: ClientProfile,
+}
+
+impl Link {
+    fn new(descriptor: &SabrSessionDescriptor) -> Self {
         Self {
-            format_id,
-            initialized: false,
-            downloaded_ms: 0,
-            max_segment: -1,
-            end_segment: 0,
-            total_end_ms: 0,
-        }
-    }
-
-    // True once every segment (by count or by time) has been received.
-    pub fn is_complete(&self) -> bool {
-        if self.end_segment > 0 && i64::from(self.max_segment) >= self.end_segment {
-            return true;
-        }
-        if self.total_end_ms > 0 && self.downloaded_ms >= self.total_end_ms {
-            return true;
-        }
-        false
-    }
-}
-
-// All mutable SABR protocol state for one engine.
-pub struct SabrState {
-    // The original streaming URL; `effective_url` may diverge via redirect.
-    pub effective_url: String,
-    pub request_number: u32,
-    pub playhead_ms: i64,
-    pub playback_cookie: Option<Vec<u8>>,
-    pub backoff_ms: i32,
-
-    pub sabr_contexts: HashMap<i32, Vec<u8>>,
-    pub contexts_to_send: HashSet<i32>,
-    pub contexts_discard: HashSet<i32>,
-
-    pub audio: TrackState,
-    pub video: TrackState,
-
-    pub ustreamer_config: Vec<u8>,
-    pub po_token: Option<Vec<u8>>,
-    pub client: ClientProfile,
-    pub mode: RequestMode,
-    pub bandwidth_estimate: i64,
-}
-
-impl SabrState {
-    pub fn new(
-        server_url: String,
-        selected: &SelectedFormats,
-        ustreamer_config: Vec<u8>,
-        po_token: Option<Vec<u8>>,
-        client: ClientProfile,
-        mode: RequestMode,
-    ) -> Self {
-        let audio_fid = FormatId::new(
-            selected.audio.itag,
-            selected.audio.last_modified,
-            selected.audio.xtags.clone(),
-        );
-        let video_fid = FormatId::new(
-            selected.video.itag,
-            selected.video.last_modified,
-            selected.video.xtags.clone(),
-        );
-        Self {
-            effective_url: server_url,
+            url: descriptor.server_abr_streaming_url.clone(),
+            redirects: 0,
             request_number: 0,
-            playhead_ms: 0,
             playback_cookie: None,
             backoff_ms: 0,
-            sabr_contexts: HashMap::new(),
+            contexts: HashMap::new(),
             contexts_to_send: HashSet::new(),
-            contexts_discard: HashSet::new(),
-            audio: TrackState::new(audio_fid),
-            video: TrackState::new(video_fid),
-            ustreamer_config,
-            po_token,
-            client,
-            mode,
-            bandwidth_estimate: 5_000_000,
+            ustreamer_config: descriptor.ustreamer_config.clone(),
+            po_token: descriptor.po_token.as_deref().and_then(decode_b64_loose),
+            visitor_data: descriptor.visitor_data.clone(),
+            client: descriptor.client_profile.clone(),
+        }
+    }
+}
+
+pub struct SabrSession {
+    video_id: String,
+    link: Link,
+    incoming: HashMap<u32, Incoming>,
+    pub media: MediaStore,
+}
+
+impl SabrSession {
+    #[must_use]
+    pub fn new(descriptor: &SabrSessionDescriptor) -> Self {
+        Self {
+            video_id: descriptor.video_id.clone(),
+            link: Link::new(descriptor),
+            incoming: HashMap::new(),
+            media: MediaStore::new(&descriptor.formats),
         }
     }
 
-    fn effective_player_time(&self) -> i64 {
-        let audio = self.audio.downloaded_ms;
-        match self.mode {
-            RequestMode::AudioVideo => audio.min(self.video.downloaded_ms),
-            RequestMode::AudioOnly => audio,
+    /// Goes on with a new player response, keeping the media and the player's place. False when
+    /// that response no longer has the files being played.
+    pub fn renew(&mut self, descriptor: &SabrSessionDescriptor) -> bool {
+        if !self.media.carries_over(&descriptor.formats) {
+            return false;
         }
-        .max(self.playhead_ms)
+        self.link = Link::new(descriptor);
+        self.incoming.clear();
+        self.media.forget_announcements();
+        true
     }
 
-    // Build the next `VideoPlaybackAbrRequest` from current state.
-    pub fn build_request(&self) -> VideoPlaybackAbrRequest {
-        let client_info = ClientInfo {
-            device_make: self.client.device_make.clone(),
-            device_model: self.client.device_model.clone(),
-            client_name: self.client.client_name_id,
-            client_version: self.client.client_version.clone(),
-            os_name: self.client.os_name.clone(),
-            os_version: self.client.os_version.clone(),
-        };
+    /// The wait the server asked for before the next request, handed out once.
+    pub fn take_backoff_ms(&mut self) -> u64 {
+        std::mem::take(&mut self.link.backoff_ms)
+    }
 
-        let sabr_contexts: Vec<SabrContext> = self
-            .sabr_contexts
-            .iter()
-            .filter(|(t, _)| {
-                self.contexts_to_send.contains(*t) && !self.contexts_discard.contains(*t)
-            })
-            .map(|(t, v)| SabrContext {
-                r#type: *t,
-                value: v.clone(),
-            })
-            .collect();
-
-        let streamer_context = StreamerContext {
-            client_info,
-            po_token: self.po_token.clone(),
-            playback_cookie: self.playback_cookie.clone(),
-            sabr_contexts,
-            unsent_sabr_contexts: Vec::new(),
-        };
-
-        let mut selected_format_ids = Vec::new();
-
-        match self.mode {
-            RequestMode::AudioVideo => {
-                if self.video.initialized {
-                    selected_format_ids.push(self.video.format_id.clone());
-                }
-                if self.audio.initialized {
-                    selected_format_ids.push(self.audio.format_id.clone());
-                }
-            }
-            RequestMode::AudioOnly => {
-                if self.audio.initialized {
-                    selected_format_ids.push(self.audio.format_id.clone());
-                }
-            }
+    pub fn start_request(&mut self, plan: &Plan) -> Request {
+        self.incoming.clear();
+        self.media.request_started();
+        let number = self.link.request_number;
+        self.link.request_number += 1;
+        let link = &self.link;
+        let separator = if link.url.contains('?') { '&' } else { '?' };
+        Request {
+            url: format!("{}{separator}rn={number}", link.url),
+            body: self.build_request(plan).encode(),
+            user_agent: link.client.user_agent.clone(),
+            origin: link.client.origin,
+            visitor_data: link
+                .visitor_data
+                .clone()
+                .filter(|visitor| !visitor.is_empty()),
         }
-        let want_video = self.mode == RequestMode::AudioVideo;
+    }
 
-        let player_time = self.effective_player_time();
+    fn build_request(&self, plan: &Plan) -> VideoPlaybackAbrRequest {
+        let media = &self.media;
+        let link = &self.link;
+        let client = &link.client;
+        let audio = media.audio_format(plan);
+        let video = plan.video.map(|want| want.format);
 
-        let client_abr_state = ClientAbrState {
-            player_time_ms: player_time,
-            bandwidth_estimate: self.bandwidth_estimate,
-            visibility: 0,
-            playback_rate: 1.0,
-            player_state: 0,
-            client_viewport_width: 1280,
-            client_viewport_height: 720,
-            enabled_track_types_bitfield: match self.mode {
-                RequestMode::AudioVideo => None,
-                RequestMode::AudioOnly => Some(1),
-            },
-            drc_enabled: false,
+        let mut buffered_ranges = Vec::new();
+        match plan.audio {
+            Some(want) => buffered_ranges.extend(media.buffered_before(want)),
+            // The server has no video-only mode, so the audio is reported as all here.
+            None => buffered_ranges.extend(
+                audio
+                    .filter(|format| media.is_open(*format))
+                    .map(|format| media.all_of(format)),
+            ),
+        }
+        buffered_ranges.extend(plan.video.and_then(|want| media.buffered_before(want)));
+
+        let mut client_abr_state = ClientAbrState {
+            player_time_ms: plan.player_time_ms,
+            enabled_track_types_bitfield: video.is_none().then_some(1),
+            ..ClientAbrState::default()
         };
+        if let Some(format) = video.and_then(|format| media.format(format)) {
+            client_abr_state.client_viewport_width = i32::try_from(format.width).unwrap_or(0);
+            client_abr_state.client_viewport_height = i32::try_from(format.height).unwrap_or(0);
+        }
 
+        let ids = |format: Option<usize>| -> Vec<FormatId> {
+            format.map(|at| media.format_id(at)).into_iter().collect()
+        };
         VideoPlaybackAbrRequest {
             client_abr_state,
-            selected_format_ids,
-            buffered_ranges: Vec::new(),
-            player_time_ms: player_time,
-            video_playback_ustreamer_config: self.ustreamer_config.clone(),
-            preferred_audio_format_ids: vec![self.audio.format_id.clone()],
-            preferred_video_format_ids: if want_video {
-                vec![self.video.format_id.clone()]
-            } else {
-                Vec::new()
+            selected_format_ids: [video, audio]
+                .into_iter()
+                .flatten()
+                .filter(|format| media.is_open(*format))
+                .map(|format| media.format_id(format))
+                .collect(),
+            buffered_ranges,
+            player_time_ms: plan.player_time_ms,
+            video_playback_ustreamer_config: link.ustreamer_config.clone(),
+            preferred_audio_format_ids: ids(audio),
+            preferred_video_format_ids: ids(video),
+            streamer_context: StreamerContext {
+                client_info: ClientInfo {
+                    device_make: client.device_make.clone(),
+                    device_model: client.device_model.clone(),
+                    client_name: client.client_name_id,
+                    client_version: client.client_version.clone(),
+                    os_name: client.os_name.clone(),
+                    os_version: client.os_version.clone(),
+                },
+                po_token: link.po_token.clone(),
+                playback_cookie: link.playback_cookie.clone(),
+                sabr_contexts: link
+                    .contexts
+                    .iter()
+                    .filter(|(kind, _)| link.contexts_to_send.contains(*kind))
+                    .map(|(kind, value)| SabrContext {
+                        r#type: *kind,
+                        value: value.clone(),
+                    })
+                    .collect(),
+                unsent_sabr_contexts: Vec::new(),
             },
-            streamer_context,
         }
     }
 
-    // --- directive application ------------------------------------------------
+    /// Applies one part of an answer. True when it completed a piece of media.
+    ///
+    /// # Errors
+    /// When the server ends the session: an error, a demand for attestation or a reload, or more
+    /// redirects than a session has any use for.
+    pub fn apply(&mut self, part: &UmpPart) -> SabrResult<bool> {
+        let data = &part.data;
+        match part.part_type {
+            ump::MEDIA_HEADER => self.open_part(&MediaHeader::decode(data)),
+            ump::MEDIA => {
+                if let Some((id, consumed)) = ump::read_varint(data)
+                    && let Some(incoming) = self.incoming.get_mut(&id)
+                {
+                    incoming.bytes.extend_from_slice(&data[consumed..]);
+                }
+            }
+            ump::MEDIA_END => {
+                if let Some((id, _)) = ump::read_varint(data)
+                    && let Some(incoming) = self.incoming.remove(&id)
+                {
+                    return self.finish_part(incoming);
+                }
+            }
+            ump::FORMAT_INITIALIZATION_METADATA => {
+                let id = FormatInitializationMetadata::decode(data).format_id;
+                if let Some(format) = id.and_then(|id| self.media.find(&id)) {
+                    self.media.announce(format);
+                }
+            }
+            ump::NEXT_REQUEST_POLICY => {
+                let policy = NextRequestPolicy::decode(data);
+                self.link.backoff_ms = u64::try_from(policy.backoff_time_ms).unwrap_or(0);
+                if let Some(cookie) = policy.playback_cookie.filter(|cookie| !cookie.is_empty()) {
+                    self.link.playback_cookie = Some(cookie);
+                }
+            }
+            ump::SABR_REDIRECT => {
+                if let Some(url) = SabrRedirect::decode(data).url.filter(|url| !url.is_empty()) {
+                    self.link.redirects += 1;
+                    if self.link.redirects > MAX_REDIRECTS {
+                        return Err(SabrError::RedirectLoop);
+                    }
+                    self.link.url = url;
+                }
+            }
+            ump::SABR_ERROR => {
+                let error = ServerError::decode(data);
+                return Err(SabrError::ServerError {
+                    kind: error.r#type.unwrap_or_else(|| "unknown".into()),
+                    code: error.code,
+                });
+            }
+            ump::SABR_CONTEXT_UPDATE => self.update_context(SabrContextUpdate::decode(data)),
+            ump::SABR_CONTEXT_SENDING_POLICY => {
+                self.apply_sending_policy(&SabrContextSendingPolicy::decode(data));
+            }
+            ump::STREAM_PROTECTION_STATUS => {
+                if StreamProtectionStatus::decode(data).status
+                    == StreamProtectionStatus::ATTESTATION_REQUIRED
+                {
+                    return Err(SabrError::AttestationRequired);
+                }
+            }
+            ump::RELOAD_PLAYER_RESPONSE => {
+                // The next player request sends the token back to keep this session's state.
+                if let Some(token) = reload_token(data) {
+                    crate::api::innertube::core::playback_session::store_reload_token(
+                        &self.video_id,
+                        token,
+                    );
+                }
+                return Err(SabrError::ReloadRequired);
+            }
+            other => debug!(part = ump::part_name(other), "sabr_ump_part_unhandled"),
+        }
+        Ok(false)
+    }
 
-    pub fn apply_next_request_policy(&mut self, backoff_ms: i32, cookie: Option<Vec<u8>>) {
-        self.backoff_ms = backoff_ms.max(0);
-        if let Some(cookie) = cookie {
-            if !cookie.is_empty() {
-                self.playback_cookie = Some(cookie);
+    fn open_part(&mut self, header: &MediaHeader) {
+        let id = header
+            .format_id
+            .clone()
+            .unwrap_or_else(|| FormatId::new(header.itag, header.lmt, None));
+        let Some(format) = self.media.find(&id) else {
+            return;
+        };
+        let part = if header.is_init_seg {
+            Some(Part::Head)
+        } else {
+            u64::try_from(header.start_range)
+                .ok()
+                .and_then(|start| self.media.segment_at(format, start))
+                .map(Part::Segment)
+        };
+        if let Some(part) = part {
+            self.incoming.insert(
+                header.header_id,
+                Incoming {
+                    format,
+                    part,
+                    bytes: Vec::with_capacity(usize::try_from(header.content_length).unwrap_or(0)),
+                },
+            );
+        }
+    }
+
+    fn finish_part(&mut self, incoming: Incoming) -> SabrResult<bool> {
+        let Incoming {
+            format,
+            part,
+            bytes,
+        } = incoming;
+        let length = bytes.len();
+        let stored = self.media.store(format, part, bytes);
+        debug!(format, ?part, length, stored, "sabr_part_received");
+        // Nothing of a format can be placed without its index, so asking again won't help.
+        if !stored && part == Part::Head {
+            return Err(SabrError::UmpDecode("unreadable format index".into()));
+        }
+        Ok(stored)
+    }
+
+    fn update_context(&mut self, update: SabrContextUpdate) {
+        const KEEP_EXISTING: i32 = 2;
+        let kind = update.r#type;
+        if let Some(value) = update.value
+            && !(update.write_policy == KEEP_EXISTING && self.link.contexts.contains_key(&kind))
+        {
+            self.link.contexts.insert(kind, value);
+        }
+        if update.send_by_default {
+            self.link.contexts_to_send.insert(kind);
+        }
+    }
+
+    fn apply_sending_policy(&mut self, policy: &SabrContextSendingPolicy) {
+        self.link.contexts_to_send.extend(&policy.start_policy);
+        for kind in policy.stop_policy.iter().chain(&policy.discard_policy) {
+            self.link.contexts_to_send.remove(kind);
+        }
+        for kind in &policy.discard_policy {
+            self.link.contexts.remove(kind);
+        }
+    }
+}
+
+/// The token in `ReloadPlayerResponse { 1: ReloadPlaybackParams { 1: token } }`.
+fn reload_token(data: &[u8]) -> Option<String> {
+    let mut reader = PbReader::new(data);
+    while let Some(field) = reader.next_field() {
+        if field.number == 1 && field.wire_type == 2 {
+            let mut params = PbReader::new(field.bytes);
+            while let Some(param) = params.next_field() {
+                if param.number == 1 {
+                    return param.as_str().map(ToOwned::to_owned);
+                }
             }
         }
     }
-
-    pub fn apply_redirect(&mut self, url: String) {
-        if !url.is_empty() {
-            self.effective_url = url;
-        }
-    }
-
-    pub fn apply_context_update(
-        &mut self,
-        ctx_type: i32,
-        value: Option<Vec<u8>>,
-        send_by_default: bool,
-        write_policy: i32,
-    ) {
-        if let Some(value) = value {
-            // write_policy: 2 = KEEP_EXISTING
-            let keep_existing = write_policy == 2 && self.sabr_contexts.contains_key(&ctx_type);
-            if !keep_existing {
-                self.sabr_contexts.insert(ctx_type, value);
-            }
-        }
-        if send_by_default {
-            self.contexts_to_send.insert(ctx_type);
-        }
-        self.contexts_discard.remove(&ctx_type);
-    }
-
-    pub fn apply_context_sending_policy(&mut self, start: &[i32], stop: &[i32], discard: &[i32]) {
-        for t in start {
-            self.contexts_to_send.insert(*t);
-        }
-        for t in stop {
-            self.contexts_to_send.remove(t);
-        }
-        for t in discard {
-            self.contexts_discard.insert(*t);
-            self.contexts_to_send.remove(t);
-            self.sabr_contexts.remove(t);
-        }
-    }
-
-    // Update a track's completion bounds from FORMAT_INITIALIZATION_METADATA.
-    pub fn apply_format_init(&mut self, is_audio: bool, end_time_ms: i64, end_segment: i64) {
-        let track = if is_audio {
-            &mut self.audio
-        } else {
-            &mut self.video
-        };
-        track.initialized = true;
-        if end_time_ms > 0 {
-            track.total_end_ms = end_time_ms;
-        }
-        if end_segment > 0 {
-            track.end_segment = end_segment;
-        }
-    }
-
-    // Record a completed media segment.
-    pub fn record_segment(
-        &mut self,
-        is_audio: bool,
-        sequence: i32,
-        start_ms: i64,
-        duration_ms: i64,
-    ) {
-        let track = if is_audio {
-            &mut self.audio
-        } else {
-            &mut self.video
-        };
-        if sequence > track.max_segment {
-            track.max_segment = sequence;
-        }
-        let seg_end = start_ms + duration_ms;
-        if seg_end > track.downloaded_ms {
-            track.downloaded_ms = seg_end;
-        }
-    }
-
-    pub fn both_complete(&self) -> bool {
-        match self.mode {
-            RequestMode::AudioVideo => self.audio.is_complete() && self.video.is_complete(),
-            RequestMode::AudioOnly => self.audio.is_complete(),
-        }
-    }
-
-    // Switch the active audio format (language). Resets only audio progress so the
-    // next request re-initializes and fetches the new track; video is untouched.
-    pub fn set_audio_format(&mut self, format_id: FormatId) {
-        self.audio = TrackState::new(format_id);
-    }
-
-    pub fn seek_audio_to(&mut self, target_ms: i64) {
-        self.playhead_ms = target_ms.max(0);
-        self.audio.max_segment = -1;
-        self.audio.downloaded_ms = target_ms.max(0);
-    }
-
-    // Seek: reset progress so the next request starts fetching at `target_ms`.
-    #[allow(dead_code)]
-    pub fn seek_to(&mut self, target_ms: i64) {
-        self.playhead_ms = target_ms.max(0);
-        self.audio.max_segment = -1;
-        self.video.max_segment = -1;
-        self.audio.downloaded_ms = target_ms;
-        self.video.downloaded_ms = target_ms;
-        self.request_number = self.request_number.saturating_add(1);
-    }
+    None
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
+    use super::super::media::tests::{AUDIO, DUB, VIDEO, formats, head, offset};
+    use super::super::pb::PbWriter;
     use super::*;
-    use crate::streaming::sabr::pb::PbReader;
-    use crate::streaming::sabr::selector::SabrFormat;
 
-    fn selected() -> SelectedFormats {
-        SelectedFormats {
-            audio: SabrFormat {
-                itag: 251,
-                last_modified: 100,
-                mime_type: "audio/webm; codecs=\"opus\"".into(),
-                bitrate: 140_000,
-                is_audio: true,
-                ..Default::default()
-            },
-            video: SabrFormat {
-                itag: 137,
-                last_modified: 200,
-                mime_type: "video/mp4; codecs=\"avc1.640028\"".into(),
-                bitrate: 4_000_000,
-                width: 1920,
-                height: 1080,
-                fps: 30,
-                is_audio: false,
-                ..Default::default()
-            },
+    pub fn descriptor() -> SabrSessionDescriptor {
+        SabrSessionDescriptor {
+            video_id: "video".into(),
+            server_abr_streaming_url: "https://rr1.googlevideo.com/videoplayback?expire=9999999999"
+                .into(),
+            visitor_data: None,
+            po_token: Some("CQk=".into()),
+            ustreamer_config: vec![1, 2, 3],
+            client_profile: ClientProfile::web(),
+            formats: formats(),
+            variants: Vec::new(),
+            audio_tracks: Vec::new(),
         }
     }
 
-    fn count_top_fields(encoded: &[u8]) -> std::collections::HashMap<u32, usize> {
-        let mut r = PbReader::new(encoded);
-        let mut counts = std::collections::HashMap::new();
-        while let Some(f) = r.next_field() {
-            *counts.entry(f.number).or_insert(0) += 1;
+    fn part(part_type: u32, data: Vec<u8>) -> UmpPart {
+        UmpPart { part_type, data }
+    }
+
+    fn header(session: &SabrSession, format: usize, segment: Option<usize>) -> UmpPart {
+        let mut writer = PbWriter::new();
+        writer.write_int32(1, 3);
+        if let Some(segment) = segment {
+            writer.write_int64(6, i64::try_from(offset(segment)).unwrap());
+        } else {
+            writer.write_bool(8, true);
         }
-        counts
+        writer.write_message(13, &session.media.format_id(format).encode());
+        part(ump::MEDIA_HEADER, writer.into_bytes())
+    }
+
+    fn send(session: &mut SabrSession, format: usize, segment: Option<usize>, bytes: &[u8]) {
+        let opening = header(session, format, segment);
+        session.apply(&opening).unwrap();
+        for chunk in bytes.chunks(60) {
+            let body = [&[3], chunk].concat();
+            session.apply(&part(ump::MEDIA, body)).unwrap();
+        }
+        assert!(session.apply(&part(ump::MEDIA_END, vec![3])).unwrap());
+    }
+
+    fn announce(session: &mut SabrSession, format: usize) {
+        let mut writer = PbWriter::new();
+        writer.write_message(2, &session.media.format_id(format).encode());
+        let data = writer.into_bytes();
+        session
+            .apply(&part(ump::FORMAT_INITIALIZATION_METADATA, data))
+            .unwrap();
+    }
+
+    fn open(session: &mut SabrSession, format: usize) {
+        announce(session, format);
+        send(session, format, None, &head());
     }
 
     #[test]
-    fn initial_request_has_no_buffered_ranges() {
-        let state = SabrState::new(
-            "https://example/sabr".into(),
-            &selected(),
-            vec![1, 2, 3],
-            Some(vec![9]),
-            ClientProfile::ios(),
-            RequestMode::AudioVideo,
-        );
-        let encoded = state.build_request().encode();
-        let counts = count_top_fields(&encoded);
+    fn the_opening_request_names_both_formats_and_claims_nothing() {
+        let mut session = SabrSession::new(&descriptor());
+        session.media.demand(VIDEO, Part::Head);
+        session.media.demand(AUDIO, Part::Head);
+        let request = session.build_request(&session.media.plan().unwrap());
         assert_eq!(
-            counts.get(&3).copied().unwrap_or(0),
-            0,
-            "no buffered_ranges initially"
+            request.preferred_video_format_ids,
+            [session.media.format_id(VIDEO)]
         );
         assert_eq!(
-            counts.get(&2).copied().unwrap_or(0),
-            0,
-            "no selected formats until initialized"
+            request.preferred_audio_format_ids,
+            [session.media.format_id(AUDIO)]
         );
-        assert_eq!(
-            counts.get(&16).copied().unwrap_or(0),
-            1,
-            "preferred audio format"
-        );
-        assert_eq!(
-            counts.get(&17).copied().unwrap_or(0),
-            1,
-            "preferred video format"
-        );
-        assert!(counts.contains_key(&5), "ustreamer config present");
-        assert!(counts.contains_key(&19), "streamer context present");
+        assert!(request.selected_format_ids.is_empty());
+        assert!(request.buffered_ranges.is_empty());
+        assert_eq!(request.client_abr_state.enabled_track_types_bitfield, None);
+        assert_eq!(request.streamer_context.po_token, Some(vec![9, 9]));
     }
 
     #[test]
-    fn never_reports_buffered_ranges_and_advances_playhead() {
-        let mut state = SabrState::new(
-            "https://example/sabr".into(),
-            &selected(),
-            vec![],
-            None,
-            ClientProfile::ios(),
-            RequestMode::AudioVideo,
+    fn media_is_read_back_as_byte_ranges() {
+        let mut session = SabrSession::new(&descriptor());
+        open(&mut session, VIDEO);
+        send(&mut session, VIDEO, Some(4), &[7; 100]);
+        let (bytes, skip) = session
+            .media
+            .take(VIDEO, Part::Segment(4), offset(4) + 30)
+            .unwrap();
+        assert_eq!((bytes.len(), skip), (100, 30));
+    }
+
+    #[test]
+    fn one_track_at_a_time_silences_the_other() {
+        let mut session = SabrSession::new(&descriptor());
+        open(&mut session, VIDEO);
+        open(&mut session, AUDIO);
+        session.media.demand(VIDEO, Part::Segment(2));
+        let request = session.build_request(&session.media.plan().unwrap());
+        assert_eq!(request.client_abr_state.enabled_track_types_bitfield, None);
+        assert_eq!(request.selected_format_ids.len(), 2);
+        assert_eq!(request.buffered_ranges.len(), 1);
+        assert_eq!(
+            request.buffered_ranges[0].format_id,
+            session.media.format_id(AUDIO)
         );
-        state.record_segment(true, 0, 0, 5000);
-        state.record_segment(false, 0, 0, 5000);
-        let req = state.build_request();
+        assert_eq!(request.buffered_ranges[0].end_segment_index, i32::MAX);
+
+        let mut session = SabrSession::new(&descriptor());
+        open(&mut session, DUB);
+        session.media.demand(DUB, Part::Segment(2));
+        let request = session.build_request(&session.media.plan().unwrap());
+        assert_eq!(
+            request.client_abr_state.enabled_track_types_bitfield,
+            Some(1)
+        );
+        assert!(request.preferred_video_format_ids.is_empty());
+        assert_eq!(
+            request.preferred_audio_format_ids[0].xtags.as_deref(),
+            Some("dub")
+        );
+    }
+
+    #[test]
+    fn a_format_the_server_described_without_its_head_is_not_claimed() {
+        let mut session = SabrSession::new(&descriptor());
+        announce(&mut session, VIDEO);
+        session.media.demand(VIDEO, Part::Head);
+        let request = session.build_request(&session.media.plan().unwrap());
+        assert!(request.selected_format_ids.is_empty());
+    }
+
+    #[test]
+    fn media_of_an_unknown_format_is_skipped() {
+        let mut session = SabrSession::new(&descriptor());
+        let mut writer = PbWriter::new();
+        writer.write_int32(1, 3);
+        writer.write_int32(3, 999);
+        writer.write_bool(8, true);
+        session
+            .apply(&part(ump::MEDIA_HEADER, writer.into_bytes()))
+            .unwrap();
+        session.apply(&part(ump::MEDIA, vec![3, 1])).unwrap();
+        assert!(!session.apply(&part(ump::MEDIA_END, vec![3])).unwrap());
+    }
+
+    #[test]
+    fn the_backoff_and_the_request_number_advance() {
+        let mut session = SabrSession::new(&descriptor());
+        let mut writer = PbWriter::new();
+        writer.write_int32(4, 4800);
+        session
+            .apply(&part(ump::NEXT_REQUEST_POLICY, writer.into_bytes()))
+            .unwrap();
+        assert_eq!(session.take_backoff_ms(), 4800);
+        assert_eq!(session.take_backoff_ms(), 0);
+        session.media.demand(VIDEO, Part::Head);
+        let plan = session.media.plan().unwrap();
+        assert!(session.start_request(&plan).url.ends_with("&rn=0"));
+        assert!(session.start_request(&plan).url.ends_with("&rn=1"));
+    }
+
+    #[test]
+    fn a_renewal_replaces_the_link_and_keeps_the_media() {
+        let mut session = SabrSession::new(&descriptor());
+        open(&mut session, VIDEO);
+        send(&mut session, VIDEO, Some(0), &[7; 100]);
+        session.media.demand(VIDEO, Part::Segment(1));
+        let plan = session.media.plan().unwrap();
+        session.start_request(&plan);
+        let mut cookie = PbWriter::new();
+        cookie.write_bytes(7, &[1]);
+        session
+            .apply(&part(ump::NEXT_REQUEST_POLICY, cookie.into_bytes()))
+            .unwrap();
+
+        let mut fresh = descriptor();
+        fresh.po_token = Some("CAg=".into());
+        fresh.visitor_data = Some("new visitor".into());
+        fresh.server_abr_streaming_url = "https://rr9.googlevideo.com/videoplayback".into();
+        assert!(session.renew(&fresh));
+        let context = session.build_request(&plan).streamer_context;
+        assert_eq!(context.po_token, Some(vec![8, 8]));
+        assert_eq!(context.playback_cookie, None);
         assert!(
-            req.buffered_ranges.is_empty(),
-            "buffered_ranges always empty"
+            !session.media.is_open(VIDEO),
+            "the new session describes it"
         );
+        let request = session.start_request(&plan);
         assert_eq!(
-            req.player_time_ms, 5000,
-            "playhead follows downloaded duration"
+            request.url,
+            "https://rr9.googlevideo.com/videoplayback?rn=0"
         );
-        let counts = count_top_fields(&req.encode());
+        assert_eq!(request.visitor_data.as_deref(), Some("new visitor"));
+        assert!(
+            session
+                .media
+                .take(VIDEO, Part::Segment(0), offset(0))
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_renewal_without_the_playing_format_is_refused() {
+        let mut session = SabrSession::new(&descriptor());
+        session.media.demand(DUB, Part::Head);
+        let mut fresh = descriptor();
+        fresh.formats.remove(VIDEO);
+        assert!(session.renew(&fresh), "the video isn't being played");
+        fresh.formats.pop();
+        assert!(!session.renew(&fresh));
+    }
+
+    #[test]
+    fn contexts_follow_the_servers_policy() {
+        let mut session = SabrSession::new(&descriptor());
+        let update = |policy: i32, value: u8| SabrContextUpdate {
+            r#type: 5,
+            value: Some(vec![value]),
+            send_by_default: true,
+            write_policy: policy,
+            ..SabrContextUpdate::default()
+        };
+        session.update_context(update(1, 1));
+        session.update_context(update(2, 9));
+        session.media.demand(VIDEO, Part::Head);
+        let plan = session.media.plan().unwrap();
+        let sent = |session: &SabrSession| {
+            let contexts = session.build_request(&plan).streamer_context.sabr_contexts;
+            contexts.iter().map(|c| c.value.clone()).collect::<Vec<_>>()
+        };
+        assert_eq!(sent(&session), [[1]]);
+        session.apply_sending_policy(&SabrContextSendingPolicy {
+            stop_policy: vec![5],
+            ..SabrContextSendingPolicy::default()
+        });
+        assert!(sent(&session).is_empty());
+    }
+
+    #[test]
+    fn redirects_move_the_session_and_stop_at_a_limit() {
+        let mut session = SabrSession::new(&descriptor());
+        let mut writer = PbWriter::new();
+        writer.write_string(1, "https://rr2.googlevideo.com/videoplayback");
+        let redirect = part(ump::SABR_REDIRECT, writer.into_bytes());
+        for _ in 0..MAX_REDIRECTS {
+            session.apply(&redirect).unwrap();
+        }
+        assert!(session.link.url.starts_with("https://rr2."));
+        assert!(matches!(
+            session.apply(&redirect),
+            Err(SabrError::RedirectLoop)
+        ));
+    }
+
+    #[test]
+    fn the_reload_token_is_read_from_the_part() {
+        let mut params = PbWriter::new();
+        params.write_string(1, "reload-token");
+        let mut message = PbWriter::new();
+        message.write_message(1, &params.into_bytes());
         assert_eq!(
-            counts.get(&3).copied().unwrap_or(0),
-            0,
-            "no buffered_ranges on the wire"
+            reload_token(&message.into_bytes()).as_deref(),
+            Some("reload-token")
         );
-    }
-
-    #[test]
-    fn audio_only_requests_audio_only() {
-        let mut state = SabrState::new(
-            "https://example/sabr".into(),
-            &selected(),
-            vec![],
-            None,
-            ClientProfile::ios(),
-            RequestMode::AudioOnly,
-        );
-        state.record_segment(true, 0, 0, 5000);
-        let req = state.build_request();
-        assert!(req.buffered_ranges.is_empty());
-        assert!(req.preferred_video_format_ids.is_empty());
-        assert_eq!(req.preferred_audio_format_ids.len(), 1);
-        assert_eq!(req.client_abr_state.enabled_track_types_bitfield, Some(1));
-    }
-
-    #[test]
-    fn completion_by_segment_count() {
-        let mut state = SabrState::new(
-            "u".into(),
-            &selected(),
-            vec![],
-            None,
-            ClientProfile::ios(),
-            RequestMode::AudioOnly,
-        );
-        state.apply_format_init(true, 60_000, 5);
-        assert!(!state.audio.is_complete());
-        state.record_segment(true, 5, 55_000, 5000);
-        assert!(state.audio.is_complete());
-        assert!(state.both_complete());
-    }
-
-    #[test]
-    fn context_lifecycle() {
-        let mut state = SabrState::new(
-            "u".into(),
-            &selected(),
-            vec![],
-            None,
-            ClientProfile::ios(),
-            RequestMode::AudioVideo,
-        );
-        state.apply_context_update(7, Some(vec![1, 2]), true, 1);
-        assert!(state.contexts_to_send.contains(&7));
-        // Sending policy discards it.
-        state.apply_context_sending_policy(&[], &[], &[7]);
-        assert!(!state.contexts_to_send.contains(&7));
-        assert!(state.contexts_discard.contains(&7));
-        assert!(!state.sabr_contexts.contains_key(&7));
-    }
-
-    #[test]
-    fn redirect_updates_url() {
-        let mut state = SabrState::new(
-            "https://a/sabr".into(),
-            &selected(),
-            vec![],
-            None,
-            ClientProfile::ios(),
-            RequestMode::AudioVideo,
-        );
-        state.apply_redirect("https://b/sabr".into());
-        assert_eq!(state.effective_url, "https://b/sabr");
+        assert_eq!(reload_token(&[]), None);
     }
 }

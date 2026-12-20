@@ -2,12 +2,17 @@ import type { Rgb } from "../useDominantColor";
 
 /**
  * What each CSS colour paints as right now, theme variables included, read through one probe
- * element so custom themes' `color-mix()` values resolve too. `variables` are set on the probe first.
+ * element so custom themes' `color-mix()` values resolve too. `variables` are set on the probe first;
+ * `host` is where it stands, for a part of the window that sets its own.
  */
-export function resolveCssColors(colors: readonly string[], variables: Record<string, string> = {}): string[] {
+export function resolveCssColors(
+  colors: readonly string[],
+  variables: Record<string, string> = {},
+  host: Element = document.body,
+): string[] {
   const probe = document.createElement("div");
   for (const [name, value] of Object.entries(variables)) probe.style.setProperty(name, value);
-  document.body.append(probe);
+  host.append(probe);
   const resolved = colors.map((color) => {
     probe.style.color = color;
     return getComputedStyle(probe).color;

@@ -11,6 +11,7 @@ import { usePlayerStore } from "../../store/usePlayerStore";
 import type { DescriptionExtras as Extras } from "../../types/video";
 import { joinIsolated } from "../../lib/direction";
 import { RichValue } from "./LinkedText";
+import { DescriptionMentions } from "./DescriptionMentions";
 
 const HASHTAG_LIMIT = 5;
 
@@ -123,7 +124,8 @@ interface DescriptionExtrasProps {
 
 /**
  * The expanded description's sections after its text, in Flow for Android's order: hashtags,
- * credited songs, how the video was made, the chapters and transcript, then the channel.
+ * credited songs, how the video was made, the chapters and transcript, the videos and links it
+ * mentions, then the channel.
  */
 export function DescriptionExtras({ videoId, extras, hashtags, chapterCount }: DescriptionExtrasProps) {
   const navigate = useNavigate();
@@ -203,6 +205,8 @@ export function DescriptionExtras({ videoId, extras, hashtags, chapterCount }: D
           )}
         </div>
       )}
+
+      <DescriptionMentions mentions={extras?.mentions ?? []} />
 
       {extras?.channel ? (
         <ChannelCard channel={extras.channel} links={links} />

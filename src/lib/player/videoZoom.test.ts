@@ -7,6 +7,7 @@ import {
   fillScale,
   isAtFill,
   panBy,
+  pictureFillsFrame,
   visibleVideoRect,
   zoomAbout,
   zoomFrame,
@@ -23,6 +24,24 @@ describe("zoomFrame", () => {
     expect(boxed).toEqual({ width: 1600, height: 900, pictureWidth: 1200, pictureHeight: 900 });
     expect(zoomFrame(1600, 900, 1440, 1080, "zoom").pictureWidth).toBe(1600);
     expect(zoomFrame(1600, 900, 1440, 1080, "fill")).toEqual({ width: 1600, height: 900, pictureWidth: 1600, pictureHeight: 900 });
+  });
+});
+
+describe("pictureFillsFrame", () => {
+  it("is true for a 16:9 video in a 16:9 frame, where every Resize choice looks the same", () => {
+    expect(pictureFillsFrame(1280, 720, 1920, 1080)).toBe(true);
+    expect(pictureFillsFrame(1280, 722, 1920, 1080)).toBe(true);
+  });
+
+  it("is false where Resize has room to change the picture", () => {
+    expect(pictureFillsFrame(1280, 720, 1440, 1080)).toBe(false);
+    expect(pictureFillsFrame(1920, 858, 1920, 1080)).toBe(false);
+    expect(pictureFillsFrame(1280, 720, 1080, 1920)).toBe(false);
+  });
+
+  it("is false until the video's size is known", () => {
+    expect(pictureFillsFrame(1280, 720, 0, 0)).toBe(false);
+    expect(pictureFillsFrame(0, 0, 1920, 1080)).toBe(false);
   });
 });
 

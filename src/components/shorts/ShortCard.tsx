@@ -87,7 +87,7 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
     if (openedInBackgroundTab(event, shortRoute, title)) return;
     // Resolution starts on the click rather than after the route has changed and
     // the player has mounted; the surface that plays it joins this request.
-    prefetchStreamInfo(short.id);
+    prefetchStreamInfo(short.id, { plainLinks: !disableShortsPlayer });
     if (disableShortsPlayer) {
       navigate(`/watch/${short.id}`);
       return;

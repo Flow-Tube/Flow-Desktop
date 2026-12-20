@@ -1,1020 +1,573 @@
-//! Async SABR engine: the network loop that POSTs `VideoPlaybackAbrRequest`s,
-//! parses the UMP response, accumulates media into a bounded buffer, and serves
-//! init/segment bytes to the proxy on demand.
-//!
-//! The engine is demand-driven: it fetches ahead until a configurable buffer
-//! ceiling, then pauses until a consumer (the proxy) asks for more. Consumers
-//! call [`SabrEngine::get_init`] / [`SabrEngine::get_segment`], which wait (up to
-//! a timeout) for the bytes to arrive while nudging the loop forward.
+//! The network side of a SABR session: posts requests while the player needs media, feeds the
+//! answers to [`SabrSession`] and serves the player byte ranges out of it.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use futures_util::StreamExt;
-use serde::Serialize;
-use tokio::sync::{Mutex, Notify};
+use tokio::sync::Notify;
+use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tracing::{debug, info, warn};
 
-use super::messages::FormatId;
-use super::messages::{
-    FormatInitializationMetadata, MediaHeader, NextRequestPolicy, SabrContextSendingPolicy,
-    SabrContextUpdate, SabrError as SabrErrorMsg, SabrRedirect, StreamProtectionStatus,
-};
-use super::selector::{SabrAudioTrack, SelectedFormats, derive_audio_tracks};
-use super::session::{RequestMode, SabrState};
-use super::ump::{self, UmpParser};
-use super::{SabrError, SabrResult, SabrSessionDescriptor, SabrTrack};
+use super::errors::Remedy;
+use super::media::Plan;
+use super::session::SabrSession;
+use super::ump::UmpParser;
+use super::{Renewal, SabrError, SabrFormat, SabrRenewer, SabrResult, SabrSessionDescriptor};
 
-const SABR_STREAM_IDLE: Duration = Duration::from_millis(2500);
+/// How long a read waits while nothing comes in, and in all. On a slow line one 1080p segment
+/// took 45 s, so a read goes on while bytes arrive. The player's own limit for a request
+/// (`SABR_REQUEST_TIMEOUT_MS` in `sabrQuality.ts`) is above both.
+const READ_SILENCE: Duration = Duration::from_secs(18);
+const READ_WAIT: Duration = Duration::from_secs(60);
+/// dash.js asks for both tracks within a few milliseconds; one request then serves them.
+const GATHER: Duration = Duration::from_millis(40);
+/// The server ends an answer by itself, so silence this long means a dead connection.
+const ANSWER_IDLE: Duration = Duration::from_secs(10);
+/// The longest wait the server may ask for.
+const MAX_BACKOFF: Duration = Duration::from_secs(10);
+/// The longest pause between tries while the connection is down.
+const MAX_RETRY_PAUSE: Duration = Duration::from_secs(8);
+/// Answers in a row without media before the session counts as stuck.
+const MAX_EMPTY_ANSWERS: u32 = 6;
+/// New player responses a session may ask for in a row (Flow for Android's limit), and how long
+/// it has to play before it may ask again.
+const MAX_RENEWALS: u32 = 2;
+const RENEWALS_REFILL: Duration = Duration::from_secs(10 * 60);
 
-// How many times we re-mint the PO token and retry when the server escalates to
-// ATTESTATION_REQUIRED before giving up on the session.
-const MAX_ATTESTATION_REFRESHES: u32 = 3;
-
-#[derive(Debug, Clone)]
-pub struct SabrEngineConfig {
-    pub mode: RequestMode,
-    // Max bytes held per session before the loop pauses for demand.
-    pub max_buffer_bytes: usize,
-    // How long a consumer waits for a specific init/segment before giving up.
-    pub segment_wait: Duration,
-    // Max consecutive retryable errors before failing the session.
-    pub max_retries: u32,
-}
-
-impl Default for SabrEngineConfig {
-    fn default() -> Self {
-        Self {
-            mode: RequestMode::AudioVideo,
-            max_buffer_bytes: 256 * 1024 * 1024,
-            segment_wait: Duration::from_secs(10),
-            max_retries: 5,
-        }
-    }
-}
-
-// Per-part header info linking MEDIA_HEADER -> MEDIA -> MEDIA_END by header_id.
-#[derive(Clone)]
-struct PendingHeader {
-    is_audio: bool,
-    is_init: bool,
-    sequence: i32,
-    start_ms: i64,
-    duration_ms: i64,
-}
-
+/// Keeps a session YouTube refuses for good from asking for new player responses forever.
 #[derive(Default)]
-struct TrackBuffer {
-    init: Option<Vec<u8>>,
-    segments: BTreeMap<i32, Vec<u8>>,
-    max_seq: i32,
-    end_seq: i64,
-    total_ms: i64,
-    initialized: bool,
+struct RenewalBudget {
+    used: u32,
+    last: Option<Instant>,
 }
 
-impl TrackBuffer {
-    fn new() -> Self {
-        Self {
-            max_seq: -1,
-            ..Default::default()
+impl RenewalBudget {
+    fn spend(&mut self, now: Instant) -> bool {
+        if self
+            .last
+            .is_some_and(|last| now.duration_since(last) > RENEWALS_REFILL)
+        {
+            self.used = 0;
         }
-    }
-    #[cfg(test)]
-    fn done(&self) -> bool {
-        (self.end_seq > 0 && i64::from(self.max_seq) >= self.end_seq)
-            || (self.total_ms > 0 && self.init.is_some() && self.segments_cover_total())
-    }
-    #[cfg(test)]
-    fn segments_cover_total(&self) -> bool {
-        // crude: rely on max_seq vs end_seq; total_ms handled by state
-        self.end_seq > 0 && i64::from(self.max_seq) >= self.end_seq
+        self.last = Some(now);
+        self.used += 1;
+        self.used <= MAX_RENEWALS
     }
 }
 
-#[derive(Default)]
-struct Store {
-    audio: TrackBuffer,
-    video: TrackBuffer,
-    bytes_used: usize,
-    done: bool,
-    last_error: Option<SabrError>,
-    request_count: u64,
-    redirect_count: u32,
-    last_protection_status: i32,
+/// Bytes of a part, from where the read starts to the end of the part.
+pub struct Chunk {
+    part: Arc<Vec<u8>>,
+    skip: usize,
 }
 
-impl Store {
-    fn track(&self, track: SabrTrack) -> &TrackBuffer {
-        match track {
-            SabrTrack::Audio => &self.audio,
-            SabrTrack::Video => &self.video,
-        }
+impl Chunk {
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
+        &self.part[self.skip..]
     }
-    fn track_mut(&mut self, track: SabrTrack) -> &mut TrackBuffer {
-        match track {
-            SabrTrack::Audio => &mut self.audio,
-            SabrTrack::Video => &mut self.video,
-        }
-    }
-}
-
-// Snapshot of engine state for `get_sabr_debug_state`.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SabrDebugState {
-    pub session_id: String,
-    pub video_id: String,
-    pub effective_url: String,
-    pub request_count: u64,
-    pub redirect_count: u32,
-    pub bytes_used: usize,
-    pub done: bool,
-    pub last_error: Option<String>,
-    pub audio_initialized: bool,
-    pub video_initialized: bool,
-    pub audio_segments: usize,
-    pub video_segments: usize,
-    pub audio_max_seq: i32,
-    pub video_max_seq: i32,
-    pub last_protection_status: i32,
-}
-
-// Timing/codec snapshot used to build a local DASH manifest.
-#[derive(Debug, Clone)]
-pub struct SabrTiming {
-    pub duration_ms: u64,
-    pub audio_segment_count: i64,
-    pub video_segment_count: i64,
-    pub audio_segment_duration_ms: u64,
-    pub video_segment_duration_ms: u64,
 }
 
 pub struct SabrEngine {
-    pub session_id: String,
-    pub descriptor: SabrSessionDescriptor,
-    selected: SelectedFormats,
-    audio_tracks: Vec<SabrAudioTrack>,
-    active_audio_key: Mutex<String>,
-    active_audio_itag: AtomicI32,
-    config: SabrEngineConfig,
+    session_id: String,
+    video_id: String,
+    client_name: &'static str,
+    formats: Vec<SabrFormat>,
+    renewer: Option<SabrRenewer>,
     client: reqwest::Client,
-    state: Mutex<SabrState>,
-    store: Mutex<Store>,
-    notify_data: Notify,
-    notify_demand: Notify,
-    format_ready: Notify,
+    session: Mutex<SabrSession>,
+    /// When the server last sent anything.
+    heard: Mutex<Instant>,
+    error: Mutex<Option<SabrError>>,
+    arrived: Notify,
+    wanted: Notify,
     cancelled: AtomicBool,
-    started: AtomicBool,
-    request_counter: AtomicU64,
-    restart_request: AtomicBool,
-    failed: AtomicBool,
 }
 
-/// The web clients whose SABR sessions take Flow's own `BotGuard` token. When that token can't be
-/// refreshed, every one of their sessions stops at the same minute.
-const WEB_SABR_CLIENTS: [&str; 2] = ["MWEB", "WEB"];
+/// A read that is waiting, withdrawn when the player gives up on it.
+struct Waiting<'a> {
+    engine: &'a SabrEngine,
+    id: u64,
+}
 
-/// Attestation ran out with no way to renew it, so a retry under the same web clients stops at the
-/// same point. They go last for a while and the next resolve tries the direct clients first.
-fn bench_web_sabr_clients(session_id: &str) {
-    info!(session = %session_id, "SABR attestation can't be renewed; trying the web clients last for a while");
-    for client in WEB_SABR_CLIENTS {
-        crate::api::innertube::core::gate_tracker::gate(client);
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.engine.session().media.withdraw(self.id);
     }
 }
 
 impl SabrEngine {
-    pub fn new(
+    /// Opens the session's network loop, which idles until something is read.
+    pub fn start(
         session_id: String,
-        descriptor: SabrSessionDescriptor,
-        selected: SelectedFormats,
-        config: SabrEngineConfig,
-    ) -> Self {
-        let po_token = descriptor
-            .po_token
-            .as_ref()
-            .and_then(|t| decode_b64_loose(t));
-        let mut state = SabrState::new(
-            descriptor.server_abr_streaming_url.clone(),
-            &selected,
-            descriptor.ustreamer_config.clone(),
-            po_token,
-            descriptor.client_profile.clone(),
-            config.mode,
-        );
-
-        // Per-language audio tracks; the default (or first) is initially active.
-        let audio_tracks = derive_audio_tracks(&descriptor.formats);
-        let initial = audio_tracks
-            .iter()
-            .find(|t| t.is_default)
-            .or_else(|| audio_tracks.first());
-        let (active_key, active_itag) = match initial {
-            Some(t) => {
-                state.set_audio_format(FormatId::new(
-                    t.format.itag,
-                    t.format.last_modified,
-                    t.format.xtags.clone(),
-                ));
-                (t.key.clone(), t.format.itag)
-            }
-            None => (String::new(), selected.audio.itag),
-        };
-
+        descriptor: &SabrSessionDescriptor,
+        renewer: Option<SabrRenewer>,
+    ) -> Arc<Self> {
         let client = crate::api::app_proxy::with_app_network(reqwest::Client::builder())
             .pool_idle_timeout(Duration::from_secs(60))
+            .connect_timeout(ANSWER_IDLE)
             .build()
             .unwrap_or_default();
-
-        Self {
+        let engine = Arc::new(Self {
+            session: Mutex::new(SabrSession::new(descriptor)),
             session_id,
-            descriptor,
-            selected,
-            audio_tracks,
-            active_audio_key: Mutex::new(active_key),
-            active_audio_itag: AtomicI32::new(active_itag),
-            config,
+            video_id: descriptor.video_id.clone(),
+            client_name: descriptor.client_profile.name,
+            formats: descriptor.formats.clone(),
+            renewer,
             client,
-            state: Mutex::new(state),
-            store: Mutex::new(Store {
-                audio: TrackBuffer::new(),
-                video: TrackBuffer::new(),
-                ..Default::default()
-            }),
-            notify_data: Notify::new(),
-            notify_demand: Notify::new(),
-            format_ready: Notify::new(),
+            heard: Mutex::new(Instant::now()),
+            error: Mutex::new(None),
+            arrived: Notify::new(),
+            wanted: Notify::new(),
             cancelled: AtomicBool::new(false),
-            started: AtomicBool::new(false),
-            request_counter: AtomicU64::new(0),
-            restart_request: AtomicBool::new(false),
-            failed: AtomicBool::new(false),
-        }
-    }
-
-    pub fn selected(&self) -> &SelectedFormats {
-        &self.selected
-    }
-
-    // Start the background fetch loop (idempotent).
-    pub fn spawn(self: Arc<Self>) {
-        if self.started.swap(true, Ordering::SeqCst) {
-            return;
-        }
-        let engine = self.clone();
-        tokio::spawn(async move {
-            engine.run().await;
         });
+        tokio::spawn(engine.clone().run());
+        engine
+    }
+
+    fn session(&self) -> MutexGuard<'_, SabrSession> {
+        self.session.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn heard(&self) -> MutexGuard<'_, Instant> {
+        self.heard.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn error(&self) -> Option<SabrError> {
+        self.error
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The format a media URL's number stands for.
+    pub fn format(&self, at: usize) -> Option<&SabrFormat> {
+        self.formats.get(at)
     }
 
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::SeqCst);
-        self.notify_demand.notify_waiters();
-        self.notify_data.notify_waiters();
+        self.wanted.notify_one();
+        self.arrived.notify_waiters();
     }
 
     /// The session ended on an error, so a new resolve must start a session of its own.
     pub fn has_failed(&self) -> bool {
-        self.failed.load(Ordering::SeqCst)
+        self.error().is_some()
     }
 
-    fn is_cancelled(&self) -> bool {
-        self.cancelled.load(Ordering::SeqCst)
+    // --- the player's side ----------------------------------------------------
+
+    /// The bytes of `format` from `offset` to the end of the part that holds it, waiting for
+    /// them to arrive. `None` past the end of the file.
+    ///
+    /// # Errors
+    /// When the session ended, or the bytes didn't arrive in time.
+    pub async fn read(&self, format: usize, offset: u64) -> SabrResult<Option<Chunk>> {
+        let asked = Instant::now();
+        let mut waiting: Option<Waiting> = None;
+        loop {
+            let arrived = self.arrived.notified();
+            tokio::pin!(arrived);
+            arrived.as_mut().enable();
+            {
+                let mut session = self.session();
+                let Some(part) = session.media.part_at(format, offset) else {
+                    return Ok(None);
+                };
+                if let Some((part, skip)) = session.media.take(format, part, offset) {
+                    drop(session);
+                    self.wanted.notify_one();
+                    return Ok(Some(Chunk { part, skip }));
+                }
+                // Once the head is in, the same read waits for its segment.
+                if let Some(waiting) = &waiting {
+                    session.media.redirect(waiting.id, part);
+                } else {
+                    let id = session.media.demand(format, part);
+                    waiting = Some(Waiting { engine: self, id });
+                }
+            }
+            if let Some(error) = self.error() {
+                return Err(error);
+            }
+            if self.cancelled.load(Ordering::SeqCst) {
+                return Err(SabrError::Cancelled);
+            }
+            self.wanted.notify_one();
+            let limit = |heard: Instant| (asked.max(heard) + READ_SILENCE).min(asked + READ_WAIT);
+            let deadline = limit(*self.heard());
+            if timeout_at(deadline, arrived).await.is_err()
+                && limit(*self.heard()) <= Instant::now()
+            {
+                return Err(SabrError::SegmentTimeout);
+            }
+        }
     }
 
-    // --- background loop ------------------------------------------------------
+    // --- the server's side ----------------------------------------------------
 
     async fn run(self: Arc<Self>) {
-        info!(session = %self.session_id, video = %self.descriptor.video_id, "sabr_session_created");
-        let mut consecutive_errors: u32 = 0;
-        let mut attestation_refreshes: u32 = 0;
+        info!(session = %self.session_id, video = %self.video_id, client = self.client_name, "sabr_session_created");
+        let mut retries = 0;
+        let mut empty_answers = 0;
+        let mut renewals = RenewalBudget::default();
 
-        loop {
-            if self.is_cancelled() {
-                break;
-            }
-
-            // Backpressure: if we're holding a lot of media, wait for demand.
-            let over_cap = {
-                let store = self.store.lock().await;
-                store.bytes_used > self.config.max_buffer_bytes
-            };
-            if over_cap {
-                let _ = tokio::time::timeout(Duration::from_secs(2), self.notify_demand.notified())
-                    .await;
+        while !self.cancelled.load(Ordering::SeqCst) {
+            if self.session().media.plan().is_none() {
+                self.wanted.notified().await;
                 continue;
             }
-
-            match self.request_cycle().await {
-                Ok(should_continue) => {
-                    consecutive_errors = 0;
-                    if !should_continue {
-                        break;
-                    }
+            sleep(GATHER).await;
+            let Some(plan) = self.session().media.plan() else {
+                continue;
+            };
+            let failure = match self.request(&plan).await {
+                Ok(true) => {
+                    retries = 0;
+                    empty_answers = 0;
+                    None
                 }
-                // The server grants a short grace window then demands fresh
-                // attestation. Re-mint the PO token and retry rather than killing
-                // the session (mirrors the reference client's refresh-on-required).
-                Err(SabrError::AttestationRequired)
-                    if attestation_refreshes < MAX_ATTESTATION_REFRESHES =>
-                {
-                    attestation_refreshes += 1;
-                    let refreshed = self.refresh_po_token().await;
-                    warn!(
-                        session = %self.session_id,
-                        attempt = attestation_refreshes,
-                        refreshed,
-                        "sabr_attestation_refresh"
-                    );
-                    if !refreshed {
-                        bench_web_sabr_clients(&self.session_id);
-                        let mut store = self.store.lock().await;
-                        store.last_error = Some(SabrError::AttestationRequired);
-                        self.notify_data.notify_waiters();
-                        break;
-                    }
-                    tokio::time::sleep(Duration::from_millis(300)).await;
-                    continue;
+                Ok(false) => {
+                    empty_answers += 1;
+                    (empty_answers >= MAX_EMPTY_ANSWERS).then_some(SabrError::BackoffExceeded)
                 }
-                Err(err) => {
-                    warn!(session = %self.session_id, code = err.code(), error = %err, "sabr_error");
-                    if !err.is_retryable() || consecutive_errors >= self.config.max_retries {
-                        if matches!(err, SabrError::AttestationRequired) {
-                            bench_web_sabr_clients(&self.session_id);
-                        }
-                        let mut store = self.store.lock().await;
-                        store.last_error = Some(err);
-                        self.notify_data.notify_waiters();
+                Err(error) => Some(error),
+            };
+            if let Some(error) = failure {
+                warn!(session = %self.session_id, code = error.code(), %error, "sabr_error");
+                match error.remedy() {
+                    // Reads give up by themselves, so a connection that is down only pauses this.
+                    Remedy::Retry => {
+                        let pause = Duration::from_millis(500 << retries.min(4));
+                        sleep(pause.min(MAX_RETRY_PAUSE)).await;
+                        retries += 1;
+                    }
+                    Remedy::Renew { new_page }
+                        if renewals.spend(Instant::now()) && self.renew(new_page).await =>
+                    {
+                        empty_answers = 0;
+                    }
+                    Remedy::Renew { .. } | Remedy::GiveUp => {
+                        self.fail(error);
                         break;
                     }
-                    consecutive_errors += 1;
-                    let delay = Duration::from_millis(500 * 2u64.pow(consecutive_errors - 1));
-                    tokio::time::sleep(delay).await;
-                    continue;
                 }
             }
-
-            let backoff = { self.state.lock().await.backoff_ms };
-            if backoff > 0 {
-                debug!(session = %self.session_id, backoff_ms = backoff, "sabr_backoff");
-                tokio::time::sleep(Duration::from_millis(backoff as u64)).await;
+            let backoff = Duration::from_millis(self.session().take_backoff_ms());
+            if !backoff.is_zero() {
+                debug!(session = %self.session_id, ?backoff, "sabr_backoff");
+                sleep(backoff.min(MAX_BACKOFF)).await;
             }
         }
-
-        // Mark done so waiters stop blocking.
-        {
-            let mut store = self.store.lock().await;
-            store.done = true;
-            if store.last_error.is_some() {
-                self.failed.store(true, Ordering::SeqCst);
-            }
-        }
-        self.notify_data.notify_waiters();
         info!(session = %self.session_id, "sabr_session_finished");
     }
 
-    async fn request_cycle(&self) -> SabrResult<bool> {
-        let rn = self.request_counter.fetch_add(1, Ordering::Relaxed);
-        let (url, body, visitor) = {
-            let st = self.state.lock().await;
-            let sep = if st.effective_url.contains('?') {
-                '&'
-            } else {
-                '?'
-            };
-            let url = format!("{}{}rn={}", st.effective_url, sep, rn);
-            (
-                url,
-                st.build_request().encode(),
-                self.descriptor.visitor_data.clone(),
-            )
+    /// Goes on with a new player response. False when there is none, or none that has the files
+    /// being played.
+    async fn renew(&self, new_page: bool) -> bool {
+        let Some(renewer) = &self.renewer else {
+            return false;
         };
+        let descriptor = renewer(Renewal {
+            video_id: self.video_id.clone(),
+            client_name: self.client_name,
+            new_page,
+        })
+        .await;
+        let renewed = descriptor.is_some_and(|descriptor| self.session().renew(&descriptor));
+        info!(session = %self.session_id, new_page, renewed, "sabr_renewal");
+        renewed
+    }
 
-        debug!(session = %self.session_id, rn, bytes = body.len(), "sabr_request_started");
+    fn fail(&self, error: SabrError) {
+        // Even a token from a new page was refused, so the next resolve tries this client last.
+        if matches!(error, SabrError::AttestationRequired) {
+            crate::api::innertube::core::gate_tracker::gate(self.client_name);
+        }
+        *self.error.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
+        self.arrived.notify_waiters();
+    }
 
-        let mut req = self
+    /// Asks for `plan` and stores the answer as it comes in. Whether it brought any media, or
+    /// was cut short because the player moved elsewhere.
+    async fn request(&self, plan: &Plan) -> SabrResult<bool> {
+        let request = self.session().start_request(plan);
+        debug!(session = %self.session_id, ?plan, "sabr_request_started");
+
+        let mut post = self
             .client
-            .post(&url)
-            .header("User-Agent", &self.descriptor.client_profile.user_agent)
+            .post(&request.url)
+            .header("User-Agent", &request.user_agent)
             .header("Content-Type", "application/x-protobuf")
             .header("Accept", "*/*")
             .header("Accept-Encoding", "identity")
-            .header("Origin", "https://www.youtube.com")
-            .header("Referer", "https://www.youtube.com/")
-            .body(body);
-        if let Some(vd) = visitor.as_deref() {
-            if !vd.is_empty() {
-                req = req.header("X-Goog-Visitor-Id", vd);
-            }
+            .header("Origin", request.origin)
+            .header("Referer", format!("{}/", request.origin))
+            .body(request.body);
+        if let Some(visitor) = &request.visitor_data {
+            post = post.header("X-Goog-Visitor-Id", visitor);
         }
-
-        let resp = req
-            .send()
+        let network = |error: reqwest::Error| SabrError::Network(error.without_url().to_string());
+        let response = timeout(2 * ANSWER_IDLE, post.send())
             .await
-            .map_err(|e| SabrError::Network(e.to_string()))?;
-        let status = resp.status();
-        if !status.is_success() {
-            return Err(SabrError::HttpStatus(status.as_u16()));
-        }
-
-        {
-            let mut store = self.store.lock().await;
-            store.request_count += 1;
+            .map_err(|_| SabrError::RemoteReset)?
+            .map_err(network)?;
+        if !response.status().is_success() {
+            return Err(SabrError::HttpStatus(response.status().as_u16()));
         }
 
         let mut parser = UmpParser::new();
-        let mut headers: std::collections::HashMap<u32, PendingHeader> =
-            std::collections::HashMap::new();
-        let mut accums: std::collections::HashMap<u32, Vec<u8>> = std::collections::HashMap::new();
-        let mut stream = resp.bytes_stream();
-
-        let mut chunk_count = 0u64;
-        let mut byte_count = 0u64;
+        let mut stream = response.bytes_stream();
+        let mut brought_media = false;
+        // Counted from the last bytes: the player asking again says nothing about the connection.
+        let mut silent_until = Instant::now() + ANSWER_IDLE;
         loop {
-            let over_cap = { self.store.lock().await.bytes_used > self.config.max_buffer_bytes };
-            if over_cap {
-                debug!(session = %self.session_id, rn, byte_count, "sabr_buffer_full");
-                break;
-            }
-            // An audio-language switch ends this cycle so the next one re-requests
-            // with the newly-selected track.
-            if self.restart_request.swap(false, Ordering::SeqCst) {
-                debug!(session = %self.session_id, rn, "sabr_restart_for_audio_switch");
-                break;
-            }
-            let next = tokio::time::timeout(SABR_STREAM_IDLE, stream.next()).await;
-            let chunk = match next {
-                Ok(Some(chunk)) => chunk,
-                Ok(None) => {
-                    debug!(session = %self.session_id, rn, chunk_count, byte_count, "sabr_stream_eof");
-                    break;
-                }
-                Err(_) => {
-                    debug!(session = %self.session_id, rn, chunk_count, byte_count, "sabr_idle_break");
-                    break;
+            let chunk = tokio::select! {
+                chunk = timeout_at(silent_until, stream.next()) => chunk.map_err(|_| SabrError::RemoteReset)?,
+                () = self.wanted.notified() => {
+                    if self.cancelled.load(Ordering::SeqCst) || self.session().media.outruns(plan) {
+                        debug!(session = %self.session_id, "sabr_request_outrun");
+                        return Ok(true);
+                    }
+                    continue;
                 }
             };
-            if self.is_cancelled() {
-                return Ok(false);
-            }
-            let chunk = chunk.map_err(|_| SabrError::RemoteReset)?;
-            chunk_count += 1;
-            byte_count += chunk.len() as u64;
-            parser.push(&chunk);
-            while let Some(part) = parser.next_part() {
-                if let Some(action) = self
-                    .dispatch_part(part.part_type, &part.data, &mut headers, &mut accums)
-                    .await?
-                {
-                    match action {
-                        CycleAction::Reload => return Err(SabrError::ReloadRequired),
-                    }
-                }
-            }
-        }
-
-        let done = { self.state.lock().await.both_complete() };
-        debug!(
-            session = %self.session_id,
-            rn, byte_count, done,
-            "sabr_request_stream_ended"
-        );
-        if done {
-            return Ok(false);
-        }
-        Ok(true)
-    }
-
-    async fn dispatch_part(
-        &self,
-        part_type: u32,
-        data: &[u8],
-        headers: &mut std::collections::HashMap<u32, PendingHeader>,
-        accums: &mut std::collections::HashMap<u32, Vec<u8>>,
-    ) -> SabrResult<Option<CycleAction>> {
-        match part_type {
-            ump::MEDIA_HEADER => {
-                let mh = MediaHeader::decode(data);
-                let (audio_itag, video_itag) = self.track_itags();
-                let is_audio = mh.itag == audio_itag;
-                let is_video = mh.itag == video_itag;
-                if is_audio || is_video {
-                    headers.insert(
-                        mh.header_id,
-                        PendingHeader {
-                            is_audio,
-                            is_init: mh.is_init_seg,
-                            sequence: mh.sequence_number,
-                            start_ms: mh.effective_start_ms(),
-                            duration_ms: mh.effective_duration_ms(),
-                        },
-                    );
-                    accums.entry(mh.header_id).or_default();
-                }
-            }
-            ump::MEDIA => {
-                if let Some((header_id, consumed)) = ump::read_varint(data) {
-                    let payload = &data[consumed..];
-                    if headers.contains_key(&header_id) {
-                        accums
-                            .entry(header_id)
-                            .or_default()
-                            .extend_from_slice(payload);
-                    }
-                }
-            }
-            ump::MEDIA_END => {
-                if let Some((header_id, _)) = ump::read_varint(data) {
-                    if let (Some(info), Some(bytes)) =
-                        (headers.remove(&header_id), accums.remove(&header_id))
-                    {
-                        self.finalize_segment(info, bytes).await;
-                    }
-                }
-            }
-            ump::FORMAT_INITIALIZATION_METADATA => {
-                let meta = FormatInitializationMetadata::decode(data);
-                self.handle_format_init(&meta).await;
-            }
-            ump::NEXT_REQUEST_POLICY => {
-                let policy = NextRequestPolicy::decode(data);
-                let mut st = self.state.lock().await;
-                st.apply_next_request_policy(policy.backoff_time_ms, policy.playback_cookie);
-            }
-            ump::SABR_REDIRECT => {
-                let redirect = SabrRedirect::decode(data);
-                if let Some(url) = redirect.url {
-                    let mut store = self.store.lock().await;
-                    store.redirect_count += 1;
-                    if store.redirect_count > 8 {
-                        return Err(SabrError::RedirectLoop);
-                    }
-                    drop(store);
-                    info!(session = %self.session_id, "sabr_redirect");
-                    self.state.lock().await.apply_redirect(url);
-                }
-            }
-            ump::SABR_ERROR => {
-                let err = SabrErrorMsg::decode(data);
-                return Err(SabrError::ServerError {
-                    kind: err.r#type.unwrap_or_else(|| "unknown".into()),
-                    code: err.code,
-                });
-            }
-            ump::SABR_CONTEXT_UPDATE => {
-                let update = SabrContextUpdate::decode(data);
-                let mut st = self.state.lock().await;
-                st.apply_context_update(
-                    update.r#type,
-                    update.value,
-                    update.send_by_default,
-                    update.write_policy,
-                );
-            }
-            ump::SABR_CONTEXT_SENDING_POLICY => {
-                let policy = SabrContextSendingPolicy::decode(data);
-                let mut st = self.state.lock().await;
-                st.apply_context_sending_policy(
-                    &policy.start_policy,
-                    &policy.stop_policy,
-                    &policy.discard_policy,
-                );
-            }
-            ump::STREAM_PROTECTION_STATUS => {
-                let status = StreamProtectionStatus::decode(data);
-                {
-                    let mut store = self.store.lock().await;
-                    store.last_protection_status = status.status;
-                }
-                if status.status == StreamProtectionStatus::ATTESTATION_REQUIRED {
-                    return Err(SabrError::AttestationRequired);
-                }
-            }
-            ump::RELOAD_PLAYER_RESPONSE => {
-                // ReloadPlayerResponse { 1: ReloadPlaybackParams { 1: token } }: the
-                // next player request sends it back to keep this session's state.
-                if let Some(token) = reload_token(data) {
-                    crate::api::innertube::core::playback_session::store_reload_token(
-                        &self.descriptor.video_id,
-                        token,
-                    );
-                }
-                return Ok(Some(CycleAction::Reload));
-            }
-            ump::END_OF_TRACK => {
-                debug!(session = %self.session_id, "sabr end_of_track");
-            }
-            other => {
-                debug!(session = %self.session_id, part = ump::part_name(other), "sabr_ump_part_unhandled");
-            }
-        }
-        Ok(None)
-    }
-
-    async fn handle_format_init(&self, meta: &FormatInitializationMetadata) {
-        let (audio_itag, _video_itag) = self.track_itags();
-        let is_audio = meta.itag() == audio_itag;
-        {
-            let mut st = self.state.lock().await;
-            st.apply_format_init(is_audio, meta.end_time_ms, meta.end_segment_number);
-        }
-        {
-            let mut store = self.store.lock().await;
-            let track = store.track_mut(if is_audio {
-                SabrTrack::Audio
-            } else {
-                SabrTrack::Video
-            });
-            track.initialized = true;
-            if meta.end_segment_number > 0 {
-                track.end_seq = meta.end_segment_number;
-            }
-            if meta.end_time_ms > 0 {
-                track.total_ms = meta.end_time_ms;
-            }
-        }
-        debug!(session = %self.session_id, itag = meta.itag(), is_audio, "sabr_format_init");
-        self.format_ready.notify_waiters();
-    }
-
-    async fn finalize_segment(&self, info: PendingHeader, bytes: Vec<u8>) {
-        if bytes.is_empty() {
-            return;
-        }
-        let track = if info.is_audio {
-            SabrTrack::Audio
-        } else {
-            SabrTrack::Video
-        };
-
-        {
-            let mut st = self.state.lock().await;
-            if !info.is_init {
-                st.record_segment(
-                    info.is_audio,
-                    info.sequence,
-                    info.start_ms,
-                    info.duration_ms,
-                );
-            }
-        }
-
-        {
-            let mut store = self.store.lock().await;
-            let added = bytes.len();
-            {
-                let tb = store.track_mut(track);
-                if info.is_init {
-                    tb.init = Some(bytes);
-                } else {
-                    if info.sequence > tb.max_seq {
-                        tb.max_seq = info.sequence;
-                    }
-                    tb.segments.insert(info.sequence, bytes);
-                }
-            }
-            store.bytes_used = store.bytes_used.saturating_add(added);
-            self.evict_if_needed(&mut store);
-        }
-
-        debug!(session = %self.session_id, track = ?track, seq = info.sequence, init = info.is_init, "sabr_segment_ready");
-        self.notify_data.notify_waiters();
-    }
-
-    // Evict oldest non-init segments when over the buffer ceiling. Never evicts
-    // init segments or the most recent segment of a track.
-    fn evict_if_needed(&self, store: &mut Store) {
-        while store.bytes_used > self.config.max_buffer_bytes {
-            // Find the track with the most segments and drop its lowest-seq one.
-            let drop_audio = store.audio.segments.len() >= store.video.segments.len();
-            let track = if drop_audio {
-                SabrTrack::Audio
-            } else {
-                SabrTrack::Video
+            let Some(chunk) = chunk else {
+                return Ok(brought_media);
             };
-            let removed = {
-                let tb = store.track_mut(track);
-                if tb.segments.len() <= 1 {
-                    None
-                } else if let Some((&seq, _)) = tb.segments.iter().next() {
-                    tb.segments.remove(&seq).map(|b| b.len())
-                } else {
-                    None
-                }
-            };
-            match removed {
-                Some(len) => store.bytes_used = store.bytes_used.saturating_sub(len),
-                None => break,
-            }
-        }
-    }
-
-    fn track_itags(&self) -> (i32, i32) {
-        (
-            self.active_audio_itag.load(Ordering::Relaxed),
-            self.selected.video.itag,
-        )
-    }
-
-    // The selectable audio languages for this session (for manifest generation).
-    pub fn audio_tracks(&self) -> &[SabrAudioTrack] {
-        &self.audio_tracks
-    }
-
-    // Mint a new PO token, bound to the video id like the one the session opened
-    // with (Flow for Android's binding), and install it for subsequent requests.
-    // Returns whether a token was obtained.
-    async fn refresh_po_token(&self) -> bool {
-        match crate::api::innertube::core::botguard::remint_po_token(&self.descriptor.video_id)
-            .await
-        {
-            Some(token) => match decode_b64_loose(&token) {
-                Some(bytes) => {
-                    self.state.lock().await.po_token = Some(bytes);
-                    true
-                }
-                None => false,
-            },
-            None => false,
-        }
-    }
-
-    // Switch the active audio language. Resets audio progress + buffer so the new
-    // track re-initializes; video is untouched. No-op if `key` is already active
-    // or unknown. Returns whether `key` is a known track.
-    pub async fn set_active_audio(&self, key: &str) -> bool {
-        let Some(track) = self.audio_tracks.iter().find(|t| t.key == key).cloned() else {
-            return false;
-        };
-        {
-            let mut cur = self.active_audio_key.lock().await;
-            if *cur == key {
-                return true;
-            }
-            *cur = key.to_string();
-        }
-        self.active_audio_itag
-            .store(track.format.itag, Ordering::Relaxed);
-        {
-            let mut st = self.state.lock().await;
-            st.set_audio_format(FormatId::new(
-                track.format.itag,
-                track.format.last_modified,
-                track.format.xtags.clone(),
-            ));
-        }
-        {
-            let mut store = self.store.lock().await;
-            let freed = store.audio.init.as_ref().map_or(0, Vec::len)
-                + store.audio.segments.values().map(Vec::len).sum::<usize>();
-            store.audio = TrackBuffer::new();
-            store.bytes_used = store.bytes_used.saturating_sub(freed);
-        }
-        self.restart_request.store(true, Ordering::SeqCst);
-        info!(session = %self.session_id, key, itag = track.format.itag, "sabr_audio_switched");
-        self.notify_demand.notify_one();
-        true
-    }
-
-    pub async fn ensure_audio_segment(&self, segment: i32) {
-        let (needs_seek, seg_dur) = {
-            let store = self.store.lock().await;
-            let a = &store.audio;
-            let have = a.segments.contains_key(&segment);
-            let far_ahead = segment > a.max_seq.saturating_add(4) || (a.max_seq < 0 && segment > 2);
-            let seg_dur = if a.end_seq > 0 && a.total_ms > 0 {
-                a.total_ms / a.end_seq
-            } else if self.descriptor.duration_ms > 0 {
-                // Fall back to the audio segment cadence from the descriptor duration.
-                (self.descriptor.duration_ms as i64 / 300).max(1000)
-            } else {
-                5000
-            };
-            (!have && far_ahead, seg_dur)
-        };
-        if needs_seek {
-            let target = i64::from(segment.saturating_sub(1)).max(0) * seg_dur;
+            parser.push(&chunk.map_err(network)?);
+            let now = Instant::now();
+            *self.heard() = now;
+            silent_until = now + ANSWER_IDLE;
+            let mut arrived = false;
             {
-                let mut st = self.state.lock().await;
-                st.seek_audio_to(target);
-            }
-            // Interrupt the in-flight cycle so the next request fetches from the
-            // seek target instead of continuing the sequential stream.
-            self.restart_request.store(true, Ordering::SeqCst);
-            debug!(session = %self.session_id, segment, target_ms = target, "sabr_audio_seek");
-            self.notify_demand.notify_one();
-        }
-    }
-
-    // --- consumer API ---------------------------------------------------------
-
-    // Wait for a track's init segment.
-    pub async fn get_init(&self, track: SabrTrack) -> SabrResult<Vec<u8>> {
-        let deadline = Instant::now() + self.config.segment_wait;
-        loop {
-            {
-                let store = self.store.lock().await;
-                if let Some(bytes) = store.track(track).init.clone() {
-                    return Ok(bytes);
-                }
-                if let Some(err) = &store.last_error {
-                    return Err(err.clone());
-                }
-                if store.done {
-                    return Err(SabrError::SegmentTimeout);
+                let mut session = self.session();
+                while let Some(part) = parser.next_part() {
+                    arrived |= session.apply(&part)?;
                 }
             }
-            self.notify_demand.notify_one();
-            match deadline.checked_duration_since(Instant::now()) {
-                None => return Err(SabrError::SegmentTimeout),
-                Some(rem) => {
-                    let _ = tokio::time::timeout(rem, self.notify_data.notified()).await;
-                }
+            if arrived {
+                brought_media = true;
+                self.arrived.notify_waiters();
             }
         }
     }
-
-    // Wait for a specific segment by sequence number.
-    pub async fn get_segment(&self, track: SabrTrack, sequence: i32) -> SabrResult<Vec<u8>> {
-        let deadline = Instant::now() + self.config.segment_wait;
-        loop {
-            {
-                let store = self.store.lock().await;
-                let tb = store.track(track);
-                if let Some(bytes) = tb.segments.get(&sequence).cloned() {
-                    return Ok(bytes);
-                }
-                if let Some(err) = &store.last_error {
-                    if !err.is_retryable() {
-                        return Err(err.clone());
-                    }
-                }
-                // Past the end of the track: this segment will never arrive.
-                if tb.end_seq > 0 && i64::from(sequence) > tb.end_seq {
-                    return Err(SabrError::SegmentTimeout);
-                }
-                if store.done && tb.segments.get(&sequence).is_none() {
-                    return Err(SabrError::SegmentTimeout);
-                }
-            }
-            self.notify_demand.notify_one();
-            match deadline.checked_duration_since(Instant::now()) {
-                None => return Err(SabrError::SegmentTimeout),
-                Some(rem) => {
-                    let _ = tokio::time::timeout(rem, self.notify_data.notified()).await;
-                }
-            }
-        }
-    }
-
-    // Wait until both tracks report format-initialization metadata (so a
-    // manifest can be built), or time out.
-    pub async fn wait_timing(&self, timeout: Duration) -> SabrResult<SabrTiming> {
-        let deadline = Instant::now() + timeout;
-        loop {
-            {
-                let store = self.store.lock().await;
-                if let Some(err) = &store.last_error {
-                    return Err(err.clone());
-                }
-                let a = &store.audio;
-                let v = &store.video;
-                let want_video = self.config.mode == RequestMode::AudioVideo;
-                if a.initialized && (!want_video || v.initialized) {
-                    return Ok(self.build_timing(&store));
-                }
-            }
-            match deadline.checked_duration_since(Instant::now()) {
-                None => return Err(SabrError::SegmentTimeout),
-                Some(rem) => {
-                    let _ = tokio::time::timeout(rem, self.format_ready.notified()).await;
-                }
-            }
-        }
-    }
-
-    fn build_timing(&self, store: &Store) -> SabrTiming {
-        let duration_ms = if self.descriptor.duration_ms > 0 {
-            self.descriptor.duration_ms
-        } else {
-            store.audio.total_ms.max(store.video.total_ms).max(0) as u64
-        };
-        let seg_dur = |count: i64| -> u64 {
-            if count > 0 && duration_ms > 0 {
-                (duration_ms / count as u64).max(1000)
-            } else {
-                5000
-            }
-        };
-        SabrTiming {
-            duration_ms,
-            audio_segment_count: store.audio.end_seq,
-            video_segment_count: store.video.end_seq,
-            audio_segment_duration_ms: seg_dur(store.audio.end_seq),
-            video_segment_duration_ms: seg_dur(store.video.end_seq),
-        }
-    }
-
-    // Request a seek; takes effect at the next request cycle boundary.
-    pub async fn seek_to(&self, target_ms: i64) {
-        {
-            let mut st = self.state.lock().await;
-            st.seek_to(target_ms);
-        }
-        self.notify_demand.notify_one();
-    }
-
-    pub async fn debug_state(&self) -> SabrDebugState {
-        let store = self.store.lock().await;
-        let effective_url = { self.state.lock().await.effective_url.clone() };
-        SabrDebugState {
-            session_id: self.session_id.clone(),
-            video_id: self.descriptor.video_id.clone(),
-            effective_url,
-            request_count: store.request_count,
-            redirect_count: store.redirect_count,
-            bytes_used: store.bytes_used,
-            done: store.done,
-            last_error: store.last_error.as_ref().map(|e| e.code().to_string()),
-            audio_initialized: store.audio.initialized,
-            video_initialized: store.video.initialized,
-            audio_segments: store.audio.segments.len(),
-            video_segments: store.video.segments.len(),
-            audio_max_seq: store.audio.max_seq,
-            video_max_seq: store.video.max_seq,
-            last_protection_status: store.last_protection_status,
-        }
-    }
-}
-
-enum CycleAction {
-    Reload,
-}
-
-// Decode standard or URL-safe base64 (with or without padding).
-pub fn decode_b64_loose(input: &str) -> Option<Vec<u8>> {
-    use base64::Engine;
-    let normalized = input.replace('-', "+").replace('_', "/");
-    let trimmed = normalized.trim_end_matches('=');
-    base64::engine::general_purpose::STANDARD_NO_PAD
-        .decode(trimmed)
-        .ok()
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::media::tests::{VIDEO, head, offset};
+    use super::super::pb::PbWriter;
+    use super::super::session::tests::descriptor;
+    use super::super::ump;
     use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
 
-    #[test]
-    fn b64_loose_handles_urlsafe_and_padding() {
-        // "hi" -> standard "aGk=", urlsafe-nopad "aGk"
-        assert_eq!(decode_b64_loose("aGk=").unwrap(), b"hi");
-        assert_eq!(decode_b64_loose("aGk").unwrap(), b"hi");
+    fn part(part_type: u32, data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        ump::write_varint(&mut out, part_type);
+        ump::write_varint(&mut out, u32::try_from(data.len()).unwrap());
+        out.extend(data);
+        out
     }
 
-    #[test]
-    fn track_buffer_done_by_segment_count() {
-        let mut tb = TrackBuffer::new();
-        tb.end_seq = 3;
-        tb.max_seq = 3;
-        assert!(tb.done());
+    fn message(write: impl FnOnce(&mut PbWriter)) -> Vec<u8> {
+        let mut writer = PbWriter::new();
+        write(&mut writer);
+        writer.into_bytes()
     }
-}
 
-/// The token inside a `RELOAD_PLAYER_RESPONSE` part.
-fn reload_token(data: &[u8]) -> Option<String> {
-    let mut reader = super::pb::PbReader::new(data);
-    while let Some(field) = reader.next_field() {
-        if field.number == 1 && field.wire_type == 2 {
-            let mut params = super::pb::PbReader::new(field.bytes);
-            while let Some(param) = params.next_field() {
-                if param.number == 1 {
-                    return param.as_str().map(ToOwned::to_owned);
-                }
+    /// The video's head, or one of its segments, as the server sends it.
+    fn media(segment: Option<usize>) -> Vec<u8> {
+        let header = message(|w| {
+            w.write_int32(1, 1);
+            match segment {
+                Some(at) => w.write_int64(6, i64::try_from(offset(at)).unwrap()),
+                None => w.write_bool(8, true),
             }
+            let format = &descriptor().formats[VIDEO];
+            let id = super::super::messages::FormatId::new(format.itag, format.last_modified, None);
+            w.write_message(13, &id.encode());
+        });
+        let bytes = segment.map_or_else(head, |at| vec![u8::try_from(at).unwrap(); 100]);
+        [
+            part(ump::MEDIA_HEADER, &header),
+            part(ump::MEDIA, &[vec![1], bytes].concat()),
+            part(ump::MEDIA_END, &[1]),
+        ]
+        .concat()
+    }
+
+    fn attestation_required() -> Vec<u8> {
+        part(
+            ump::STREAM_PROTECTION_STATUS,
+            &message(|w| w.write_int32(1, 3)),
+        )
+    }
+
+    /// Serves each answer once, in order, and the last one from then on.
+    async fn serve(answers: Vec<(u16, Vec<u8>)>) -> SabrSessionDescriptor {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/videoplayback", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            for at in 0.. {
+                let (status, body) = &answers[at.min(answers.len() - 1)];
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = vec![0; 8192];
+                let _ = socket.read(&mut request).await.unwrap();
+                let head = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all(&[head.as_bytes(), body].concat()).await;
+            }
+        });
+        SabrSessionDescriptor {
+            server_abr_streaming_url: url,
+            ..descriptor()
         }
     }
-    None
-}
 
-#[cfg(test)]
-mod reload_tests {
-    use super::*;
-    use crate::streaming::sabr::pb::PbWriter;
+    /// Hands out `renewed` each time, and keeps what was asked for.
+    fn renewer(renewed: SabrSessionDescriptor) -> (SabrRenewer, Arc<Mutex<Vec<Renewal>>>) {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = asked.clone();
+        let renewer: SabrRenewer = Arc::new(move |renewal| {
+            log.lock().unwrap().push(renewal);
+            let renewed = renewed.clone();
+            Box::pin(async move { Some(renewed) })
+        });
+        (renewer, asked)
+    }
+
+    async fn first_segment(engine: &SabrEngine) -> SabrResult<Vec<u8>> {
+        let chunk = engine.read(VIDEO, offset(0)).await?;
+        Ok(chunk.expect("inside the file").bytes().to_vec())
+    }
+
+    #[tokio::test]
+    async fn a_read_waits_for_its_bytes() {
+        let wait = part(ump::NEXT_REQUEST_POLICY, &message(|w| w.write_int32(4, 5)));
+        let descriptor = serve(vec![
+            (200, wait),
+            (503, Vec::new()),
+            (200, [media(None), media(Some(0))].concat()),
+        ])
+        .await;
+        let engine = SabrEngine::start("s".into(), &descriptor, None);
+        assert_eq!(first_segment(&engine).await.unwrap(), [0; 100]);
+        assert!(!engine.has_failed());
+        engine.cancel();
+    }
+
+    #[tokio::test]
+    async fn a_refused_token_is_replaced_from_a_new_page_and_playback_goes_on() {
+        let good = serve(vec![(200, [media(None), media(Some(0))].concat())]).await;
+        let (renewer, asked) = renewer(good);
+        let refused = serve(vec![(200, attestation_required())]).await;
+        let engine = SabrEngine::start("s".into(), &refused, Some(renewer));
+        assert_eq!(first_segment(&engine).await.unwrap(), [0; 100]);
+        engine.cancel();
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 1);
+        assert!(asked[0].new_page);
+        assert_eq!(asked[0].client_name, "WEB");
+    }
+
+    #[tokio::test]
+    async fn a_session_refused_again_and_again_fails() {
+        let refused = serve(vec![(403, Vec::new())]).await;
+        let (renewer, asked) = renewer(refused.clone());
+        let engine = SabrEngine::start("s".into(), &refused, Some(renewer));
+        let error = first_segment(&engine).await.unwrap_err();
+        assert!(matches!(error, SabrError::HttpStatus(403)));
+        assert!(engine.has_failed());
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), MAX_RENEWALS as usize);
+        assert!(asked.iter().all(|renewal| !renewal.new_page));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_read_waits_for_as_long_as_bytes_come_in() {
+        let engine = SabrEngine::start("s".into(), &descriptor(), None);
+        engine.cancelled.store(true, Ordering::SeqCst);
+        tokio::task::yield_now().await;
+        engine.cancelled.store(false, Ordering::SeqCst);
+
+        let silent = Instant::now();
+        assert!(engine.read(VIDEO, 0).await.is_err());
+        assert_eq!(silent.elapsed().as_secs(), READ_SILENCE.as_secs());
+
+        let trickling = Instant::now();
+        let feed = engine.clone();
+        let trickle = tokio::spawn(async move {
+            loop {
+                sleep(Duration::from_secs(10)).await;
+                *feed.heard() = Instant::now();
+            }
+        });
+        assert!(engine.read(VIDEO, 0).await.is_err());
+        assert_eq!(trickling.elapsed().as_secs(), READ_WAIT.as_secs());
+        trickle.abort();
+    }
+
+    #[tokio::test]
+    async fn a_silent_answer_is_dropped_even_while_the_player_keeps_asking() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let descriptor = SabrSessionDescriptor {
+            server_abr_streaming_url: format!("http://{}/", listener.local_addr().unwrap()),
+            ..descriptor()
+        };
+        let engine = SabrEngine::start("s".into(), &descriptor, None);
+        let reader = engine.clone();
+        let reads = tokio::spawn(async move {
+            loop {
+                let _ = reader.read(VIDEO, 0).await;
+            }
+        });
+        let (mut silent, _) = listener.accept().await.unwrap();
+        let head = b"HTTP/1.1 200 X\r\nContent-Length: 999\r\n\r\n";
+        silent.write_all(head).await.unwrap();
+        // A paused clock runs ahead of real sockets, so the answer has to be open first.
+        sleep(Duration::from_millis(200)).await;
+        tokio::time::pause();
+
+        let asker = engine.clone();
+        let asks = tokio::spawn(async move {
+            loop {
+                sleep(Duration::from_secs(4)).await;
+                asker.wanted.notify_one();
+            }
+        });
+        let next = timeout(Duration::from_secs(60), listener.accept()).await;
+        assert!(next.is_ok(), "the silent answer was never dropped");
+        asks.abort();
+        reads.abort();
+        engine.cancel();
+    }
+
+    #[tokio::test]
+    async fn a_read_the_player_gave_up_on_asks_for_nothing() {
+        let descriptor = serve(vec![(200, Vec::new())]).await;
+        let engine = SabrEngine::start("s".into(), &descriptor, None);
+        let read = engine.read(VIDEO, 0);
+        assert!(timeout(Duration::from_millis(1), read).await.is_err());
+        assert_eq!(engine.session().media.plan(), None);
+        engine.cancel();
+    }
 
     #[test]
-    fn reads_the_reload_token() {
-        let mut params = PbWriter::new();
-        params.write_string(1, "reload-token");
-        let mut message = PbWriter::new();
-        message.write_message(1, params.as_slice());
-        assert_eq!(
-            reload_token(message.as_slice()).as_deref(),
-            Some("reload-token")
-        );
-        assert_eq!(reload_token(&[]), None);
+    fn renewals_run_out_and_come_back_after_a_while() {
+        let mut budget = RenewalBudget::default();
+        let start = Instant::now();
+        assert!(budget.spend(start));
+        assert!(budget.spend(start));
+        assert!(!budget.spend(start));
+        assert!(budget.spend(start + RENEWALS_REFILL + Duration::from_secs(1)));
     }
 }

@@ -63,6 +63,7 @@ pub fn install_hook(dir: PathBuf, version: String) {
                 message: &message,
                 location: &info.location().map(ToString::to_string).unwrap_or_default(),
                 backtrace: &std::backtrace::Backtrace::force_capture().to_string(),
+                frames: &super::crash_frames::module_offsets(),
             });
             if std::fs::create_dir_all(&dir).is_ok() {
                 let _ = std::fs::write(dir.join(PENDING_FILE), report);
@@ -79,11 +80,14 @@ struct ReportParts<'a> {
     message: &'a str,
     location: &'a str,
     backtrace: &'a str,
+    /// Module and offset per frame, where the backtrace can't name functions (Windows).
+    frames: &'a str,
 }
 
 fn build_report(parts: &ReportParts) -> String {
-    let report = format!(
-        "Flow crash report\nVersion: {}\nOS: {} {}\nTime: {}\nThread: {}\nMessage: {}\nWhere: {}\n\nBacktrace:\n{}\n",
+    let home = dirs::home_dir();
+    let head = format!(
+        "Flow crash report\nVersion: {}\nOS: {} {}\nTime: {}\nThread: {}\nMessage: {}\nWhere: {}\n",
         parts.version,
         std::env::consts::OS,
         std::env::consts::ARCH,
@@ -91,9 +95,18 @@ fn build_report(parts: &ReportParts) -> String {
         parts.thread,
         parts.message,
         parts.location,
-        parts.backtrace,
     );
-    truncate(scrub(&report, dirs::home_dir().as_deref()))
+    // Frames hold only code: function names, source paths and offsets. Token redaction would take
+    // out long mangled names, which are what make a report traceable (#1025).
+    let mut report = scrub(&head, home.as_deref());
+    report.push_str("\nBacktrace:\n");
+    report.push_str(&hide_home(parts.backtrace, home.as_deref()));
+    report.push('\n');
+    if !parts.frames.is_empty() {
+        report.push_str("\nFrames:\n");
+        report.push_str(&hide_home(parts.frames, home.as_deref()));
+    }
+    truncate(report)
 }
 
 fn truncate(mut text: String) -> String {
@@ -110,11 +123,14 @@ fn truncate(mut text: String) -> String {
 /// Takes out what could identify someone or unlock something: the home folder, named secrets
 /// and anything shaped like a token.
 pub fn scrub(text: &str, home: Option<&Path>) -> String {
-    let without_home = match home.and_then(Path::to_str).filter(|home| !home.is_empty()) {
+    redact_tokens(&redact_named_secrets(&hide_home(text, home)))
+}
+
+fn hide_home(text: &str, home: Option<&Path>) -> String {
+    match home.and_then(Path::to_str).filter(|home| !home.is_empty()) {
         Some(home) => text.replace(home, "~"),
         None => text.to_owned(),
-    };
-    redact_tokens(&redact_named_secrets(&without_home))
+    }
 }
 
 fn is_name_char(character: char) -> bool {
@@ -297,10 +313,46 @@ mod tests {
             message: "index out of bounds",
             location: "src/lib.rs:1:2",
             backtrace: &"é".repeat(MAX_REPORT_BYTES),
+            frames: "",
         });
         assert!(report.starts_with("Flow crash report\nVersion: 1.2.3\n"));
         assert!(report.contains("Message: index out of bounds\nWhere: src/lib.rs:1:2\n"));
         assert!(report.len() <= MAX_REPORT_BYTES);
+    }
+
+    #[test]
+    fn frames_keep_their_names_while_the_message_is_still_scrubbed() {
+        let mangled = "_ZN4core6option13unwrap_failed17h0a1b2c3d4e5f6a7bE";
+        let token = "CgtYaW5kR0JTc2xOayiAkq3YBjIKCgJVUxIEGgAgOQ";
+        let report = build_report(&ReportParts {
+            version: "1.2.3",
+            time: "2026-12-16T13:33:22Z",
+            thread: "tokio-rt-worker",
+            message: &format!("bad token {token}"),
+            location: "navigate.rs:621:48",
+            backtrace: &format!("   7: {mangled}\n"),
+            frames: "   7: flow.exe+0x345678\n",
+        });
+        assert!(!report.contains(token), "{report}");
+        assert!(report.contains(&format!("   7: {mangled}")), "{report}");
+        assert!(
+            report.ends_with("\nFrames:\n   7: flow.exe+0x345678\n"),
+            "{report}"
+        );
+    }
+
+    #[test]
+    fn a_report_without_frames_has_no_frames_section() {
+        let report = build_report(&ReportParts {
+            version: "1.2.3",
+            time: "2026-12-16T13:33:22Z",
+            thread: "main",
+            message: "boom",
+            location: "src/lib.rs:1:2",
+            backtrace: "   0: flow::run\n",
+            frames: "",
+        });
+        assert!(!report.contains("Frames:"), "{report}");
     }
 
     #[test]

@@ -140,6 +140,25 @@ pub struct DescriptionExtras {
     pub disclosure: Option<Disclosure>,
     /// The site's own AI summary of the video, which only some videos have.
     pub summary: Option<AiSummary>,
+    /// The videos and links the creator points to from the video, listed under the description.
+    #[serde(default)]
+    pub mentions: Vec<DescriptionMention>,
+}
+
+/// A video or link the creator mentions: one of the video's info cards, listed without its timing.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DescriptionMention {
+    pub title: String,
+    /// "by The Engineering Mindset", or a link's "Sign up".
+    pub subtitle: Option<String>,
+    /// "672K views · 4 years ago".
+    pub detail: Option<String>,
+    /// "10:44".
+    pub length_text: Option<String>,
+    /// The picture of a link; a video's thumbnail comes from its id.
+    pub image_url: Option<String>,
+    pub target: crate::models::rich_text::RichTarget,
 }
 
 /// The summary of a video the site writes with its AI, with the words it shows around it.
@@ -235,6 +254,7 @@ pub struct VideoBasics {
     pub duration_seconds: Option<u64>,
     /// Whether it is a Short, told by its frame; `None` when no format says.
     pub is_short: Option<bool>,
+    pub is_live: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -354,10 +374,6 @@ pub struct StoryboardLevel {
 pub struct SabrStreamInfo {
     pub available: bool,
     pub manifest_url: Option<String>,
-    pub audio_url: Option<String>,
-    pub video_url: Option<String>,
-    pub selected_audio_itag: Option<i32>,
-    pub selected_video_itag: Option<i32>,
     pub expires_in_seconds: Option<u64>,
     pub requires_po_token: bool,
     pub reason_unavailable: Option<String>,
@@ -368,10 +384,6 @@ impl Default for SabrStreamInfo {
         Self {
             available: false,
             manifest_url: None,
-            audio_url: None,
-            video_url: None,
-            selected_audio_itag: None,
-            selected_video_itag: None,
             expires_in_seconds: None,
             requires_po_token: false,
             reason_unavailable: None,

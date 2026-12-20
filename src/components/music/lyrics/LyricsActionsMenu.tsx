@@ -34,6 +34,8 @@ import { lyricsBackgroundOptions, useLyricsBackground, type LyricsBackground } f
 import { CAN_CHOOSE_GLOW, lyricsAnimationOptions, lyricsGlowOptions, useLyricsAnimation, useLyricsGlow } from "../../../lib/lyrics/useLyricsLook";
 import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { LyricsSourcesDialog } from "./LyricsSourcesDialog";
+import { LyricsSyncDialog } from "./LyricsSyncDialog";
+import { cleanTitle } from "../../../lib/lyrics/matching";
 import { LyricsEditDialog } from "./LyricsEditDialog";
 import { LyricsShareDialog } from "./LyricsShareDialog";
 
@@ -124,16 +126,18 @@ const seconds = (ms: number): string => `${ms > 0 ? "+" : ""}${(ms / 1000).toFix
  */
 export function LyricsActionsMenu({ track, className }: { track: SongItem | null; className: string }) {
   const [open, setOpen] = useState(false);
-  const [sourcesOpen, setSourcesOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const [editText, setEditText] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<string[] | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const providerName = useLyricsStore((s) => s.providerName);
   const hasLyrics = useLyricsStore((s) => s.entries.length > 0 || !!s.plain?.trim());
   const syncOffsetMs = useLyricsStore((s) => s.syncOffsetMs);
   const candidates = useLyricsStore((s) => s.candidates);
   const isBrowsing = useLyricsStore((s) => s.isBrowsing);
-  const { refresh, browseCandidates, cancelBrowse, applyCandidate, applyEdited, setShowSyncControls } = useLyricsStore.getState();
+  const sourcesOpen = useLyricsStore((s) => s.sourcesOpen);
+  const request = useLyricsStore((s) => s.request);
+  const { refresh, browseCandidates, openSources, closeSources, applyCandidate, applyEdited, deleteOwn, resetSyncOffset, setShowSyncControls } = useLyricsStore.getState();
   const [align, setAlign] = usePreference(SETTINGS.LYRICS_TEXT_ALIGN);
   const [showTranslation, setShowTranslation] = useBoolPref(SETTINGS.LYRICS_SHOW_TRANSLATION);
   const [showRomanization, setShowRomanization] = useBoolPref(SETTINGS.LYRICS_SHOW_ROMANIZATION);
@@ -148,7 +152,7 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
   const { copy, save } = useLyricsActions(track);
 
   // The lyrics hold still under these dialogs, as Android's do under a sheet.
-  const dialogOpen = sourcesOpen || shareOpen || editText !== null;
+  const dialogOpen = sourcesOpen || shareOpen || editText !== null || syncing !== null;
   useEffect(() => {
     if (!dialogOpen) return;
     useLyricsStore.getState().setCovered(true);
@@ -188,13 +192,11 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
         icon={<SearchCheck className="h-5 w-5" />}
         label={getString("lyrics_tile_source")}
         title={getString("lyrics_choose_source")}
-        onClick={run(() => {
-          setSourcesOpen(true);
-          browseCandidates();
-        })}
+        onClick={run(openSources)}
       />
     ),
     hasLyrics && <Tile key="edit" icon={<Pencil className="h-5 w-5" />} label={getString("lyrics_tile_edit")} title={getString("lyrics_edit")} onClick={run(() => setEditText(currentLyricsText()))} />,
+    !hasLyrics && canLookUp && <Tile key="write" icon={<Pencil className="h-5 w-5" />} label={getString("lyrics_tile_write")} title={getString("lyrics_write")} onClick={run(() => setEditText(""))} />,
     hasLyrics && <Tile key="copy" icon={<Copy className="h-5 w-5" />} label={getString("lyrics_tile_copy")} title={getString("lyrics_copy")} onClick={run(() => void copy())} />,
     hasLyrics && <Tile key="save" icon={<Save className="h-5 w-5" />} label={getString("save")} title={getString("lyrics_save_file")} onClick={run(() => void save())} />,
     hasLyrics && <Tile key="share" icon={<Share2 className="h-5 w-5" />} label={getString("lyrics_tile_share")} title={getString("lyrics_share_card")} onClick={run(() => setShareOpen(true))} />,
@@ -317,22 +319,41 @@ export function LyricsActionsMenu({ track, className }: { track: SongItem | null
         )}
       </AnimatePresence>
 
-      {sourcesOpen && (
+      {sourcesOpen && request && (
         <LyricsSourcesDialog
           candidates={candidates}
           isBrowsing={isBrowsing}
           currentProviderName={providerName}
+          initialTitle={cleanTitle(request.title)}
+          initialArtist={request.artist}
+          onSearch={browseCandidates}
+          onDeleteOwn={deleteOwn}
           onSelect={(candidate) => {
             applyCandidate(candidate);
-            setSourcesOpen(false);
+            closeSources();
           }}
-          onClose={() => {
-            cancelBrowse();
-            setSourcesOpen(false);
-          }}
+          onClose={closeSources}
         />
       )}
-      {editText !== null && <LyricsEditDialog initialText={editText} onApply={applyEdited} onClose={() => setEditText(null)} />}
+      {editText !== null && (
+        <LyricsEditDialog
+          initialText={editText}
+          onApply={applyEdited}
+          onSync={canLookUp ? setSyncing : null}
+          onClose={() => setEditText(null)}
+        />
+      )}
+      {syncing !== null && (
+        <LyricsSyncDialog
+          lines={syncing}
+          onSave={(lrc) => {
+            // The taps were made against the song itself, so no nudge belongs on top of them.
+            applyEdited(lrc);
+            resetSyncOffset();
+          }}
+          onClose={() => setSyncing(null)}
+        />
+      )}
       {shareOpen && <LyricsShareDialog track={track} initialAlign={isAlign(align) ? align : "center"} onClose={() => setShareOpen(false)} />}
     </div>
   );

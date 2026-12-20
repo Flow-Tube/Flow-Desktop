@@ -50,7 +50,8 @@ pub enum AttestationPlatform {
 #[derive(Clone, Copy, Debug)]
 pub struct YouTubeClient {
     pub name: &'static str,
-    /// Sent as `context.client.clientVersion` and `X-YouTube-Client-Version`.
+    /// Sent as `context.client.clientVersion` and `X-YouTube-Client-Version`, unless
+    /// [`super::client_versions`] has read a newer one from the client's own site.
     pub version: &'static str,
     /// Sent as `X-YouTube-Client-Name`, and as SABR's `streamer_context.client_name`.
     pub client_id: &'static str,
@@ -77,12 +78,18 @@ pub struct YouTubeClient {
     /// Whether the User-Agent is repeated inside `context.client`. Only MWEB does this;
     /// sending it for any other client is a fingerprint inconsistency.
     pub send_ua_in_context: bool,
-    /// Its formats are all signed, solvable only by the remote decoder, whose
-    /// player's signature timestamp the request must carry.
-    pub remote_signed: bool,
+    /// Its formats are all signed, so the request must carry the signature
+    /// timestamp of the player they are solved with (`super::signatures`).
+    pub signed_formats: bool,
 }
 
 impl YouTubeClient {
+    /// The version requests carry: the live one for the web clients once it is read.
+    #[must_use]
+    pub fn current_version(&self) -> &'static str {
+        super::client_versions::current(self)
+    }
+
     /// Build the `context` object for this client.
     ///
     /// `gl` overrides the region for a request that names its own; everything else
@@ -103,7 +110,7 @@ impl YouTubeClient {
     pub fn context_in(&self, visitor_data: Option<&str>, gl: Option<&str>, hl: &str) -> Value {
         let mut client = json!({
             "clientName": self.name,
-            "clientVersion": self.version,
+            "clientVersion": self.current_version(),
             "hl": hl,
             "gl": gl.unwrap_or("US"),
             // Times YouTube writes out ("Scheduled for 7:00 PM") are rendered in
@@ -227,7 +234,17 @@ pub const VISIONOS: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
+};
+
+/// A newer build of the same app, as Flow for Android's "visionOS Experimental" asks. Used only
+/// when the user picks it.
+pub const VISIONOS_1_06: YouTubeClient = YouTubeClient {
+    version: "1.06",
+    user_agent: "com.google.visionosyoutube/1.06 (RealityDevice14,1; U; CPU visionOS 27_2 like Mac OS X; en_US) gzip",
+    os_version: Some("27.2"),
+    device_model: Some("RealityDevice14,1"),
+    ..VISIONOS
 };
 
 pub const ANDROID_VR: YouTubeClient = YouTubeClient {
@@ -247,7 +264,7 @@ pub const ANDROID_VR: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 /// Newest VR build, leading the gated fallbacks the way it does on Android:
@@ -291,7 +308,7 @@ pub const ANDROID: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 /// YouTube Music's Android client, the one that gets timed lyrics. Metadata only, never streams.
@@ -322,7 +339,7 @@ pub const ANDROID_CREATOR: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 pub const IOS: YouTubeClient = YouTubeClient {
@@ -342,7 +359,7 @@ pub const IOS: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 pub const IPADOS: YouTubeClient = YouTubeClient {
@@ -357,7 +374,7 @@ pub const IPADOS: YouTubeClient = YouTubeClient {
 
 pub const WEB: YouTubeClient = YouTubeClient {
     name: "WEB",
-    version: "2.20260710.06.00",
+    version: "2.20261217.11.00",
     client_id: "1",
     user_agent: USER_AGENT_WEB,
     os_name: None,
@@ -372,7 +389,7 @@ pub const WEB: YouTubeClient = YouTubeClient {
     platform: Some("DESKTOP"),
     original_url: Some("https://www.youtube.com"),
     send_ua_in_context: false,
-    remote_signed: false,
+    signed_formats: false,
 };
 
 /// Mobile web. With a `BotGuard` token on the request it is served the same SABR
@@ -380,7 +397,7 @@ pub const WEB: YouTubeClient = YouTubeClient {
 /// video every direct-URL client is bot-walled on.
 pub const MWEB: YouTubeClient = YouTubeClient {
     name: "MWEB",
-    version: "2.20250122.04.00",
+    version: "2.20261218.00.00",
     client_id: "2",
     user_agent: "Mozilla/5.0 (iPad; CPU OS 16_7_10 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1,gzip(gfe)",
     os_name: None,
@@ -393,7 +410,7 @@ pub const MWEB: YouTubeClient = YouTubeClient {
 
 pub const WEB_REMIX: YouTubeClient = YouTubeClient {
     name: "WEB_REMIX",
-    version: "1.20260213.01.00",
+    version: "1.20261213.16.00",
     client_id: "67",
     os_name: None,
     os_version: None,
@@ -429,7 +446,7 @@ pub const TVHTML5_SIMPLY_EMBEDDED_PLAYER: YouTubeClient = YouTubeClient {
 
 /// The Samsung Tizen TV app, asked anonymously. Flow for Android measured it
 /// serving visitors the app clients had walled (#921). Its formats are all
-/// signed, so it needs the remote decoder, and the Tizen device fields: without
+/// signed, so it needs a signature solver, and the Tizen device fields: without
 /// them `player` answers "The page needs to be reloaded".
 pub const TV_TIZEN: YouTubeClient = YouTubeClient {
     name: "TVHTML5",
@@ -448,7 +465,22 @@ pub const TV_TIZEN: YouTubeClient = YouTubeClient {
     platform: None,
     original_url: None,
     send_ua_in_context: false,
-    remote_signed: true,
+    signed_formats: true,
+};
+
+/// The games console TV app. Its formats are signed, as the Tizen one's are. Used only when the
+/// user picks it.
+pub const TVHTML5_SIMPLY: YouTubeClient = YouTubeClient {
+    name: "TVHTML5_SIMPLY",
+    version: "1.1",
+    client_id: "75",
+    user_agent: "Mozilla/5.0 (PS4; Leanback Shell) Gecko/20100101 Firefox/65.0 LeanbackShell/01.00.01.75 Sony PS4/ (PS4, , no, CH)",
+    os_name: Some("PlayStation 4"),
+    os_version: None,
+    device_make: Some("Sony"),
+    device_model: Some("PS4"),
+    platform: Some("GAME_CONSOLE"),
+    ..TV_TIZEN
 };
 
 /// Every client the registry knows, for reverse lookup by name.
@@ -465,6 +497,7 @@ const ALL: &[YouTubeClient] = &[
     WEB_MUSIC_ANALYTICS,
     TVHTML5_SIMPLY_EMBEDDED_PLAYER,
     TV_TIZEN,
+    TVHTML5_SIMPLY,
 ];
 
 /// Resolve a client by its InnerTube `clientName`.

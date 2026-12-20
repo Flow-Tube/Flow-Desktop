@@ -465,6 +465,7 @@ async fn apply_subscriptions_unions_groups_and_channels() {
             hlc: peer_hlc.parse().unwrap(),
             members: Vec::new(),
             name: "Tech".to_string(),
+            parent: None,
             sort_order: 0,
         },
         SubscriptionGroup {
@@ -473,6 +474,7 @@ async fn apply_subscriptions_unions_groups_and_channels() {
             hlc: peer_hlc.parse().unwrap(),
             members: Vec::new(),
             name: "News".to_string(),
+            parent: None,
             sort_order: 2,
         },
     ];

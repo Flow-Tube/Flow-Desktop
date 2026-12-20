@@ -12,33 +12,62 @@
 //!   - `ump`      — UMP varint + streaming frame parser
 //!   - `messages` — typed SABR request/response messages
 //!   - `errors`   — error taxonomy + retry/reload classification
-//!   - `selector` — codec/browser-aware format selection
-//!   - `session`  — per-request state machine + request builder + part dispatch
-//!   - `engine`   — async network loop, bounded segment buffer, lifecycle
-//!   - `manifest` — local DASH manifest generation
-
-pub mod errors;
-pub mod messages;
-pub mod pb;
-pub mod selector;
-pub mod ump;
+//!   - `index`    — a format's segment index (`sidx` / `Cues`)
+//!   - `media`    — the media held per format, and what to ask for next
+//!   - `session`  — request building and answer handling, without I/O
+//!   - `engine`   — the network loop, and byte-range reads for the proxy
 
 pub mod engine;
-pub mod manifest;
+pub mod errors;
+pub mod index;
+pub mod media;
+pub mod messages;
+pub mod pb;
 pub mod session;
+pub mod ump;
 
 pub use errors::{SabrError, SabrResult};
-pub use selector::{CodecSupport, SabrFormat};
 
 use std::collections::HashMap;
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicU64, Ordering},
-};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
-use crate::api::innertube::core::clients;
-use engine::{SabrEngine, SabrEngineConfig};
+use futures_util::future::BoxFuture;
+
+use crate::api::innertube::core::{clients, page_token};
+use crate::models::video::{AudioTrack, StreamVariant};
+use engine::SabrEngine;
+
+/// One of a player response's adaptive formats, as a SABR session addresses it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SabrFormat {
+    pub itag: i32,
+    pub last_modified: u64,
+    pub xtags: Option<String>,
+    pub mime_type: String,
+    pub width: u64,
+    pub height: u64,
+    pub approx_duration_ms: u64,
+    pub is_audio: bool,
+    pub audio_is_default: bool,
+    /// Bytes before the first segment: the init data and the index.
+    pub head_len: u64,
+    /// Bytes in the whole file.
+    pub content_length: u64,
+}
+
+impl SabrFormat {
+    /// The same encode of the same track, whichever response it came in.
+    #[must_use]
+    pub fn same_file(&self, other: &Self) -> bool {
+        (self.itag, self.last_modified, self.content_length)
+            == (other.itag, other.last_modified, other.content_length)
+            && self.xtags == other.xtags
+    }
+}
+
+/// Stands before a format's number in a [`SabrSessionDescriptor`]'s choices.
+pub const FORMAT_ADDRESS: &str = "sabr:";
 
 // Immutable inputs needed to drive a SABR session, assembled by extraction.
 #[derive(Debug, Clone)]
@@ -50,14 +79,30 @@ pub struct SabrSessionDescriptor {
     // Base64-decoded `videoPlaybackUstreamerConfig`.
     pub ustreamer_config: Vec<u8>,
     pub client_profile: ClientProfile,
-    pub duration_ms: u64,
     pub formats: Vec<SabrFormat>,
+    /// What the player can choose from. Each `local_url` is a [`FORMAT_ADDRESS`] with the place
+    /// of its format in `formats`, until the session has an address of its own.
+    pub variants: Vec<StreamVariant>,
+    pub audio_tracks: Vec<AudioTrack>,
+}
+
+/// Decodes standard or URL-safe base64, padded or not.
+#[must_use]
+pub fn decode_b64_loose(input: &str) -> Option<Vec<u8>> {
+    use base64::Engine;
+    let normalized = input.replace('-', "+").replace('_', "/");
+    base64::engine::general_purpose::STANDARD_NO_PAD
+        .decode(normalized.trim_end_matches('='))
+        .ok()
 }
 
 // The InnerTube client identity that produced the player response, echoed back
 // in SABR requests so the server keeps serving the same session.
 #[derive(Debug, Clone)]
 pub struct ClientProfile {
+    pub name: &'static str,
+    /// The site whose page the client's requests come from.
+    pub origin: &'static str,
     pub client_name_id: i32,
     pub client_version: String,
     pub user_agent: String,
@@ -73,8 +118,10 @@ impl ClientProfile {
     #[must_use]
     pub fn from_client(client: &clients::YouTubeClient) -> Self {
         Self {
+            name: client.name,
+            origin: page_token::origin(client.name),
             client_name_id: client.client_name_id(),
-            client_version: client.version.to_string(),
+            client_version: client.current_version().to_string(),
             user_agent: client.user_agent.to_string(),
             device_make: client.device_make.unwrap_or_default().to_string(),
             device_model: client.device_model.unwrap_or_default().to_string(),
@@ -83,330 +130,242 @@ impl ClientProfile {
         }
     }
 
-    /// Resolve by InnerTube client name, for callers that only have the name a
-    /// media URL carries. Unknown names fall back to WEB, which is what an
-    /// unrecognized `c=` parameter most likely is.
-    #[must_use]
-    pub fn from_client_name(client_name: &str) -> Self {
-        Self::from_client(clients::by_name(client_name).unwrap_or(&clients::WEB))
-    }
-
     #[cfg(test)]
-    pub fn ios() -> Self {
-        Self::from_client(&clients::IOS)
+    pub fn web() -> Self {
+        Self::from_client(&clients::WEB)
     }
 }
 
-// Which track a proxy route refers to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SabrTrack {
-    Audio,
-    Video,
+const IDLE_TTL: Duration = Duration::from_secs(10 * 60);
+const MAX_ACTIVE: usize = 4;
+const MAX_PREPARED: usize = 32;
+
+struct Entry {
+    descriptor: SabrSessionDescriptor,
+    /// Running once the player has read something; a session left idle is started again.
+    engine: Option<Arc<SabrEngine>>,
+    used: Instant,
 }
 
-impl SabrTrack {
-    pub fn parse(s: &str) -> Option<Self> {
-        match s {
-            "audio" => Some(SabrTrack::Audio),
-            "video" => Some(SabrTrack::Video),
-            _ => None,
+impl Entry {
+    fn stop(&mut self) {
+        if let Some(engine) = self.engine.take() {
+            engine.cancel();
         }
     }
 }
 
-// A live SABR session: handle to its engine plus bookkeeping.
-pub struct SabrSessionHandle {
-    pub session_id: String,
+/// What a session asks for when the server refuses to go on with it.
+#[derive(Debug, Clone)]
+pub struct Renewal {
     pub video_id: String,
-    pub engine: Arc<SabrEngine>,
-    last_access: Mutex<Instant>,
-    /// When the streaming URL stops working, in seconds since the epoch.
-    expires_at: u64,
+    pub client_name: &'static str,
+    /// The token was refused, so the next one has to come from a new page.
+    pub new_page: bool,
 }
 
-impl SabrSessionHandle {
-    fn touch(&self) {
-        if let Ok(mut last) = self.last_access.lock() {
-            *last = Instant::now();
-        }
-    }
+/// A new player response for a session, as the same client, or `None` when it can't be had.
+pub type SabrRenewer =
+    Arc<dyn Fn(Renewal) -> BoxFuture<'static, Option<SabrSessionDescriptor>> + Send + Sync>;
 
-    fn is_expired(&self, idle_ttl: Duration, now: u64) -> bool {
-        let idle = self
-            .last_access
-            .lock()
-            .map_or(Duration::ZERO, |last| last.elapsed());
-        session_expired(self.expires_at, now, idle, idle_ttl)
-    }
-}
-
-/// A session ends when its streaming URL expires or nothing has read it for a
-/// while. A fixed hour from creation cut off every video still playing then.
-fn session_expired(expires_at: u64, now: u64, idle: Duration, idle_ttl: Duration) -> bool {
-    now >= expires_at || idle > idle_ttl
-}
-
-fn now_secs() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs())
-}
-
-// Owns SABR sessions. Descriptors are *prepared* cheaply (no network) when a
-// stream is resolved, then *activated* lazily — the engine only starts hitting
-// YouTube once the player actually fetches the manifest/segments. This keeps
-// SABR a zero-cost fallback until it is genuinely used.
-#[derive(Clone)]
+/// Owns the SABR sessions. Preparing one costs nothing: it only starts asking `YouTube` for media
+/// once the player reads from it.
+#[derive(Clone, Default)]
 pub struct SabrSessionManager {
-    sessions: Arc<Mutex<HashMap<String, Arc<SabrSessionHandle>>>>,
-    prepared: Arc<Mutex<HashMap<String, (SabrSessionDescriptor, CodecSupport)>>>,
-    counter: Arc<AtomicU64>,
-    config: SabrEngineConfig,
-    idle_ttl: Duration,
-    max_active: usize,
-    max_prepared: usize,
-}
-
-impl Default for SabrSessionManager {
-    fn default() -> Self {
-        Self::new()
-    }
+    entries: Arc<Mutex<HashMap<String, Entry>>>,
+    renewer: Arc<OnceLock<SabrRenewer>>,
 }
 
 impl SabrSessionManager {
+    #[must_use]
     pub fn new() -> Self {
-        Self {
-            sessions: Arc::new(Mutex::new(HashMap::new())),
-            prepared: Arc::new(Mutex::new(HashMap::new())),
-            counter: Arc::new(AtomicU64::new(1)),
-            config: SabrEngineConfig::default(),
-            idle_ttl: Duration::from_secs(10 * 60),
-            max_active: 4,
-            max_prepared: 32,
-        }
+        Self::default()
     }
 
-    // Register a descriptor for lazy activation. Returns the session id to embed
-    // in the manifest URL. No engine is started yet.
-    pub fn prepare(&self, descriptor: SabrSessionDescriptor, support: CodecSupport) -> String {
-        self.prune_expired();
-        // Reuse an existing session for the same video. The frontend may resolve a
-        // stream more than once (re-mount / double-fetch); two concurrent SABR
-        // sessions for one video share a pot/visitor and trip YouTube's attestation.
-        {
-            let prepared = self.prepared.lock().unwrap();
-            if let Some((id, _)) = prepared
-                .iter()
-                .find(|(_, (d, _))| d.video_id == descriptor.video_id)
-            {
-                return id.clone();
-            }
-        }
-        {
-            let mut sessions = self.sessions.lock().unwrap();
-            // A session that ended on an error can't serve again: reusing it fails the new
-            // resolve's manifest and wastes the player's one automatic retry.
-            sessions.retain(|_, h| h.video_id != descriptor.video_id || !h.engine.has_failed());
-            if let Some(handle) = sessions
-                .values()
-                .find(|h| h.video_id == descriptor.video_id)
-            {
-                return handle.session_id.clone();
-            }
-        }
+    pub fn set_renewer(&self, renewer: SabrRenewer) {
+        let _ = self.renewer.set(renewer);
+    }
 
-        let id = format!("s{}", self.counter.fetch_add(1, Ordering::Relaxed));
-        let mut prepared = self.prepared.lock().unwrap();
-        if prepared.len() >= self.max_prepared {
-            // Drop an arbitrary stale prepared descriptor (bounded memory).
-            if let Some(k) = prepared.keys().next().cloned() {
-                prepared.remove(&k);
+    fn entries(&self) -> MutexGuard<'_, HashMap<String, Entry>> {
+        self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Registers a session and returns its id. The same video with the same formats keeps its
+    /// id: the player may resolve a stream twice, and its first media URLs stay valid.
+    pub fn prepare(&self, descriptor: SabrSessionDescriptor) -> String {
+        let mut entries = self.entries();
+        let known = entries.iter_mut().find(|(_, entry)| {
+            entry.descriptor.video_id == descriptor.video_id
+                && entry.descriptor.formats == descriptor.formats
+        });
+        if let Some((id, entry)) = known {
+            // A running session keeps what it opened with. One that failed starts over.
+            if entry.engine.as_ref().is_none_or(|e| e.has_failed()) {
+                entry.stop();
+                entry.descriptor = descriptor;
             }
+            entry.used = Instant::now();
+            return id.clone();
         }
-        prepared.insert(id.clone(), (descriptor, support));
+        if entries.len() >= MAX_PREPARED {
+            drop_oldest(&mut entries);
+        }
+        // Unguessable, so a web page can't read what is playing from the local server.
+        let id = uuid::Uuid::new_v4().to_string();
+        entries.insert(
+            id.clone(),
+            Entry {
+                descriptor,
+                engine: None,
+                used: Instant::now(),
+            },
+        );
         id
     }
 
-    // Get a live session, or lazily create + spawn its engine from a prepared
-    // descriptor on first access.
-    pub fn activate(&self, session_id: &str) -> SabrResult<Arc<SabrSessionHandle>> {
-        self.prune_expired();
-
-        if let Some(handle) = self.get(session_id) {
-            return Ok(handle);
+    /// The running session behind `id`, started on its first read.
+    #[must_use]
+    pub fn activate(&self, id: &str) -> Option<Arc<SabrEngine>> {
+        let mut entries = self.entries();
+        let entry = entries.get_mut(id)?;
+        entry.used = Instant::now();
+        if let Some(engine) = &entry.engine {
+            return Some(engine.clone());
         }
-
-        let (descriptor, support) = {
-            let prepared = self.prepared.lock().unwrap();
-            prepared.get(session_id).cloned()
-        }
-        .ok_or(SabrError::Cancelled)?;
-
-        let selected = selector::select_formats(&descriptor.formats, Some(480), support)
-            .ok_or(SabrError::NoPlayableFormats)?;
-
-        let engine = Arc::new(SabrEngine::new(
-            session_id.to_string(),
-            descriptor.clone(),
-            selected,
-            self.config.clone(),
-        ));
-        engine.clone().spawn();
-
-        let handle = Arc::new(SabrSessionHandle {
-            session_id: session_id.to_string(),
-            video_id: descriptor.video_id.clone(),
-            engine,
-            last_access: Mutex::new(Instant::now()),
-            expires_at: crate::streaming::proxy::remote_session_expiry(
-                &descriptor.server_abr_streaming_url,
-                now_secs(),
-            ),
-        });
-
-        let mut sessions = self.sessions.lock().unwrap();
-        if sessions.len() >= self.max_active {
-            if let Some(oldest) = sessions
-                .values()
-                .min_by_key(|h| *h.last_access.lock().unwrap())
-                .map(|h| h.session_id.clone())
-            {
-                if let Some(removed) = sessions.remove(&oldest) {
-                    removed.engine.cancel();
-                }
+        let engine = SabrEngine::start(
+            id.to_string(),
+            &entry.descriptor,
+            self.renewer.get().cloned(),
+        );
+        entry.engine = Some(engine.clone());
+        let running = entries.values().filter(|e| e.engine.is_some()).count();
+        if running > MAX_ACTIVE {
+            let oldest = entries
+                .values_mut()
+                .filter(|e| e.engine.is_some())
+                .min_by_key(|e| e.used);
+            if let Some(oldest) = oldest {
+                oldest.stop();
             }
         }
-        sessions.insert(session_id.to_string(), handle.clone());
-        Ok(handle)
-    }
-
-    pub fn get(&self, session_id: &str) -> Option<Arc<SabrSessionHandle>> {
-        let sessions = self.sessions.lock().unwrap();
-        let handle = sessions.get(session_id).cloned();
-        if let Some(h) = &handle {
-            h.touch();
-        }
-        handle
-    }
-
-    pub fn remove(&self, session_id: &str) {
-        if let Some(removed) = self.sessions.lock().unwrap().remove(session_id) {
-            removed.engine.cancel();
-        }
-        self.prepared.lock().unwrap().remove(session_id);
+        Some(engine)
     }
 
     /// Drops every session of `video_id`. A refresh asks for fresh links
     /// because the old ones stopped working, and `prepare` would otherwise hand
     /// back the session built on them.
     pub fn discard_video(&self, video_id: &str) {
-        let mut sessions = self.sessions.lock().unwrap();
-        let mut prepared = self.prepared.lock().unwrap();
-        let ids: Vec<String> = sessions
-            .values()
-            .filter(|h| h.video_id == video_id)
-            .map(|h| h.session_id.clone())
-            .chain(
-                prepared
-                    .iter()
-                    .filter(|(_, (d, _))| d.video_id == video_id)
-                    .map(|(id, _)| id.clone()),
-            )
-            .collect();
-        for id in ids {
-            if let Some(removed) = sessions.remove(&id) {
-                removed.engine.cancel();
+        self.entries().retain(|_, entry| {
+            let keep = entry.descriptor.video_id != video_id;
+            if !keep {
+                entry.stop();
             }
-            prepared.remove(&id);
-        }
+            keep
+        });
     }
 
-    /// Cancels sessions nobody has asked for lately, which frees their buffers. An idle one
-    /// can start again from its descriptor.
-    pub(crate) fn prune_expired(&self) {
-        let mut sessions = self.sessions.lock().unwrap();
-        let idle_ttl = self.idle_ttl;
-        let now = now_secs();
-        let expired: Vec<(String, bool)> = sessions
-            .iter()
-            .filter(|(_, h)| h.is_expired(idle_ttl, now))
-            .map(|(k, h)| (k.clone(), now >= h.expires_at))
-            .collect();
-        let mut prepared = self.prepared.lock().unwrap();
-        for (key, links_expired) in expired {
-            if let Some(removed) = sessions.remove(&key) {
-                removed.engine.cancel();
-            }
-            // An idle session can start again from its descriptor; one whose
-            // links expired cannot.
-            if links_expired {
-                prepared.remove(&key);
+    /// Stops sessions nobody has read lately, which frees their buffers. A session renews its own
+    /// links, so it has no other end: a fixed life cut off every video still playing then.
+    pub(crate) fn stop_idle(&self) {
+        for entry in self.entries().values_mut() {
+            if entry.used.elapsed() > IDLE_TTL {
+                entry.stop();
             }
         }
     }
 }
 
+fn drop_oldest(entries: &mut HashMap<String, Entry>) {
+    let oldest = entries
+        .iter()
+        .min_by_key(|(_, entry)| (entry.engine.is_some(), entry.used))
+        .map(|(id, _)| id.clone());
+    if let Some(mut entry) = oldest.and_then(|id| entries.remove(&id)) {
+        entry.stop();
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::session::tests::descriptor;
     use super::*;
 
-    fn descriptor(video_id: &str) -> SabrSessionDescriptor {
+    fn video(video_id: &str) -> SabrSessionDescriptor {
         SabrSessionDescriptor {
-            video_id: video_id.to_string(),
-            server_abr_streaming_url: "https://rr1.googlevideo.com/videoplayback?expire=9999999999"
-                .to_string(),
-            visitor_data: None,
-            po_token: None,
-            ustreamer_config: Vec::new(),
-            client_profile: ClientProfile::ios(),
-            duration_ms: 0,
-            formats: Vec::new(),
+            video_id: video_id.into(),
+            ..descriptor()
         }
     }
 
     #[test]
-    fn a_session_outlives_an_hour_while_its_url_is_valid() {
-        let idle_ttl = Duration::from_secs(600);
-        let issued = 1_000_000;
-        let expires_at = issued + 6 * 3600;
-        let two_hours_in = issued + 2 * 3600;
-        assert!(!session_expired(
-            expires_at,
-            two_hours_in,
-            Duration::from_secs(5),
-            idle_ttl
-        ));
-        assert!(session_expired(
-            expires_at,
-            expires_at,
-            Duration::ZERO,
-            idle_ttl
-        ));
-        assert!(session_expired(
-            expires_at,
-            two_hours_in,
-            Duration::from_secs(601),
-            idle_ttl
-        ));
+    fn b64_loose_handles_urlsafe_and_padding() {
+        assert_eq!(decode_b64_loose("aGk=").unwrap(), b"hi");
+        assert_eq!(decode_b64_loose("aGk").unwrap(), b"hi");
+        assert_eq!(decode_b64_loose("-_8").unwrap(), [0xFB, 0xFF]);
     }
 
     #[test]
     fn a_refresh_gets_a_new_session() {
         let manager = SabrSessionManager::new();
-        let first = manager.prepare(descriptor("video"), CodecSupport::default());
-        assert_eq!(
-            manager.prepare(descriptor("video"), CodecSupport::default()),
-            first
-        );
-        let other = manager.prepare(descriptor("other"), CodecSupport::default());
+        let first = manager.prepare(video("video"));
+        assert_eq!(manager.prepare(video("video")), first);
+        let other = manager.prepare(video("other"));
         manager.discard_video("video");
-        assert_ne!(
-            manager.prepare(descriptor("video"), CodecSupport::default()),
-            first
-        );
-        assert_eq!(
-            manager.prepare(descriptor("other"), CodecSupport::default()),
-            other
-        );
+        assert_ne!(manager.prepare(video("video")), first);
+        assert_eq!(manager.prepare(video("other")), other);
+    }
+
+    #[test]
+    fn a_second_resolve_replaces_the_links_but_not_the_address() {
+        let manager = SabrSessionManager::new();
+        let id = manager.prepare(video("video"));
+        let mut fresh = video("video");
+        fresh.ustreamer_config = vec![9];
+        assert_eq!(manager.prepare(fresh), id);
+        assert_eq!(manager.entries()[&id].descriptor.ustreamer_config, [9]);
+
+        let mut other_formats = video("video");
+        other_formats.formats.pop();
+        assert_ne!(manager.prepare(other_formats), id);
+    }
+
+    #[tokio::test]
+    async fn a_running_session_keeps_its_links_and_stops_when_idle() {
+        let manager = SabrSessionManager::new();
+        let id = manager.prepare(video("video"));
+        assert!(manager.activate("unknown").is_none());
+        let engine = manager.activate(&id).unwrap();
+        assert!(Arc::ptr_eq(&engine, &manager.activate(&id).unwrap()));
+        let mut fresh = video("video");
+        fresh.ustreamer_config = vec![9];
+        manager.prepare(fresh);
+        assert_ne!(manager.entries()[&id].descriptor.ustreamer_config, [9]);
+
+        let long_ago = Instant::now().checked_sub(2 * IDLE_TTL);
+        if let Some(long_ago) = long_ago {
+            manager.entries().get_mut(&id).unwrap().used = long_ago;
+            manager.stop_idle();
+            assert!(manager.entries()[&id].engine.is_none());
+            assert!(manager.activate(&id).is_some(), "it starts again when read");
+        }
+    }
+
+    #[tokio::test]
+    async fn only_a_few_sessions_run_at_once() {
+        let manager = SabrSessionManager::new();
+        for n in 0..=MAX_ACTIVE {
+            let id = manager.prepare(video(&format!("video{n}")));
+            assert!(manager.activate(&id).is_some());
+        }
+        let running = |manager: &SabrSessionManager| {
+            let entries = manager.entries();
+            entries.values().filter(|e| e.engine.is_some()).count()
+        };
+        assert_eq!(running(&manager), MAX_ACTIVE);
+        for n in 0..2 * MAX_PREPARED {
+            manager.prepare(video(&format!("more{n}")));
+        }
+        assert_eq!(manager.entries().len(), MAX_PREPARED);
+        assert_eq!(running(&manager), MAX_ACTIVE);
     }
 }

@@ -1,7 +1,7 @@
 import { IS_MACOS_RUNTIME } from "./platform";
 import type { KeyLike } from "./shortcuts/chord";
 import { DIGIT_CHORDS, findShortcut, type ShortcutCommand } from "./shortcuts/command";
-import { keyBelongsToTarget } from "./shortcuts/target";
+import { keyBelongsToTarget, modalDialogOpen } from "./shortcuts/target";
 import type { WatchCommand } from "./watchCommands";
 
 export type ShortsKeyAction =
@@ -49,7 +49,7 @@ export function shortsKeyAction(event: KeyLike, isMac = IS_MACOS_RUNTIME): Short
 export function listenForShortsKeys(handle: (action: ShortsKeyAction, event: KeyboardEvent) => boolean): () => void {
   const onKey = (event: KeyboardEvent) => {
     if (keyBelongsToTarget(event.target, event.key)) return;
-    if (document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])')) return;
+    if (modalDialogOpen()) return;
     const action = shortsKeyAction(event);
     if (!action || !handle(action, event)) return;
     event.preventDefault();

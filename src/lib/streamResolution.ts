@@ -1,6 +1,9 @@
 import { normalizeBackendError } from "./api/errors";
 import { getStreamInfo } from "./api/youtube";
+import { streamClientFor } from "./player/streamClient";
+import { SETTINGS } from "./settings/schema";
 import { isNonYoutubeId } from "./titleId";
+import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import type { StreamInfo } from "../types/video";
 
 /**
@@ -30,25 +33,32 @@ type CacheEntry = { info: StreamInfo; resolvedAt: number };
 
 const cache = new Map<string, CacheEntry>();
 const inFlight = new Map<string, Promise<StreamInfo>>();
-/** Ids whose in-flight request is background work, which the backend holds
+/** Slots whose in-flight request is background work, which the backend holds
  * while YouTube blocks the network. */
 const backgroundFlights = new Set<string>();
 
-const prefetchQueue: string[] = [];
+const prefetchQueue: { videoId: string; plainLinks: boolean }[] = [];
 let activePrefetches = 0;
 
-function readCache(videoId: string): StreamInfo | null {
-  const entry = cache.get(videoId);
-  if (!entry) return null;
-  if (Date.now() - entry.resolvedAt >= STREAM_INFO_TTL_MS) {
-    cache.delete(videoId);
-    return null;
-  }
-  return entry.info;
+/** Where an answer is kept: by the client it was asked of first, so picking another client asks
+ * again and a surface that needs plain links never gets a web client's answer. */
+function slotOf(videoId: string, plainLinks: boolean): string {
+  const chosen = useAppSettingsStore.getState().values[SETTINGS.STREAM_CLIENT];
+  return `${streamClientFor(chosen, plainLinks)}:${videoId}`;
 }
 
-function writeCache(videoId: string, info: StreamInfo, resolvedAt = Date.now()) {
-  cache.set(videoId, { info, resolvedAt });
+function readEntry(slot: string): CacheEntry | null {
+  const entry = cache.get(slot);
+  if (!entry) return null;
+  if (Date.now() - entry.resolvedAt >= STREAM_INFO_TTL_MS) {
+    cache.delete(slot);
+    return null;
+  }
+  return entry;
+}
+
+function writeCache(slot: string, info: StreamInfo, resolvedAt = Date.now()) {
+  cache.set(slot, { info, resolvedAt });
   for (const [key, entry] of cache) {
     if (Date.now() - entry.resolvedAt >= STREAM_INFO_TTL_MS) cache.delete(key);
   }
@@ -60,30 +70,31 @@ function writeCache(videoId: string, info: StreamInfo, resolvedAt = Date.now()) 
 }
 
 /** The underlying request, shared by every caller asking for the same video. */
-function requestStreamInfo(videoId: string, background = false): Promise<StreamInfo> {
-  const existing = inFlight.get(videoId);
+function requestStreamInfo(videoId: string, plainLinks: boolean, background = false): Promise<StreamInfo> {
+  const slot = slotOf(videoId, plainLinks);
+  const existing = inFlight.get(slot);
   if (existing) {
-    if (background || !backgroundFlights.has(videoId)) return existing;
+    if (background || !backgroundFlights.has(slot)) return existing;
     // A held background request never reached YouTube, so the viewer's own
     // request still asks once.
     return existing.catch((error: unknown) => {
       if (normalizeBackendError(error).kind !== "networkWall") throw error;
-      return requestStreamInfo(videoId);
+      return requestStreamInfo(videoId, plainLinks);
     });
   }
 
-  const request = (background ? getStreamInfo(videoId, false, true) : getStreamInfo(videoId)).then((info) => {
-    writeCache(videoId, info);
+  const request = getStreamInfo(videoId, { background, plainLinks }).then((info) => {
+    writeCache(slot, info);
     return info;
   });
   const tracked = request.finally(() => {
-    if (inFlight.get(videoId) !== tracked) return;
-    inFlight.delete(videoId);
-    backgroundFlights.delete(videoId);
+    if (inFlight.get(slot) !== tracked) return;
+    inFlight.delete(slot);
+    backgroundFlights.delete(slot);
   });
-  inFlight.set(videoId, tracked);
-  if (background) backgroundFlights.add(videoId);
-  else backgroundFlights.delete(videoId);
+  inFlight.set(slot, tracked);
+  if (background) backgroundFlights.add(slot);
+  else backgroundFlights.delete(slot);
   return tracked;
 }
 
@@ -96,23 +107,27 @@ export interface ResolveStreamOptions {
   /** Nobody waits on it yet, as with a hover preview: held while YouTube
    * blocks the network. */
   background?: boolean;
+  /** The surface plays links it opens itself, as Shorts and hover previews do. The web clients
+   * hand out none, so one the viewer picked is not asked. */
+  plainLinks?: boolean;
 }
 
 export function resolveStreamInfo(
   videoId: string,
-  { timeoutMs, refresh = false, background = false }: ResolveStreamOptions = {},
+  { timeoutMs, refresh = false, background = false, plainLinks = false }: ResolveStreamOptions = {},
 ): Promise<StreamInfo> {
   if (refresh) invalidateStreamInfo(videoId);
 
-  const cached = refresh ? null : readCache(videoId);
-  if (cached) return Promise.resolve(cached);
+  const slot = slotOf(videoId, plainLinks);
+  const cached = refresh ? null : readEntry(slot) ?? (plainLinks ? null : readEntry(videoId));
+  if (cached) return Promise.resolve(cached.info);
 
   const request = refresh
-    ? getStreamInfo(videoId, true).then((info) => {
-        writeCache(videoId, info);
+    ? getStreamInfo(videoId, { refresh: true, plainLinks }).then((info) => {
+        writeCache(slot, info);
         return info;
       })
-    : requestStreamInfo(videoId, background);
+    : requestStreamInfo(videoId, plainLinks, background);
   if (!timeoutMs) return request;
 
   return Promise.race([
@@ -123,12 +138,17 @@ export function resolveStreamInfo(
   ]);
 }
 
+function isWarm(videoId: string, plainLinks: boolean): boolean {
+  const slot = slotOf(videoId, plainLinks);
+  return Boolean(readEntry(slot) ?? (plainLinks ? null : readEntry(videoId))) || inFlight.has(slot);
+}
+
 function drainPrefetchQueue() {
   while (activePrefetches < MAX_CONCURRENT_PREFETCH && prefetchQueue.length > 0) {
-    const videoId = prefetchQueue.shift();
-    if (!videoId || readCache(videoId) || inFlight.has(videoId)) continue;
+    const next = prefetchQueue.shift();
+    if (!next || isWarm(next.videoId, next.plainLinks)) continue;
     activePrefetches += 1;
-    void requestStreamInfo(videoId, true)
+    void requestStreamInfo(next.videoId, next.plainLinks, true)
       .catch(() => {
         // A speculative resolve that fails costs nothing — the surface that
         // actually needs the video will resolve it again and report the error.
@@ -147,14 +167,17 @@ function drainPrefetchQueue() {
  * dropped, and the player's own resolve joins whatever this started rather than
  * paying for a second one.
  */
-export function prefetchStreamInfo(videoId: string | null | undefined) {
+export function prefetchStreamInfo(
+  videoId: string | null | undefined,
+  { plainLinks = false }: Pick<ResolveStreamOptions, "plainLinks"> = {},
+) {
   if (isNonYoutubeId(videoId)) return;
   if (!videoId) return;
-  if (readCache(videoId) || inFlight.has(videoId)) return;
-  if (prefetchQueue.includes(videoId)) return;
+  if (isWarm(videoId, plainLinks)) return;
+  if (prefetchQueue.some((queued) => queued.videoId === videoId && queued.plainLinks === plainLinks)) return;
   // Only the most recent intent is worth warming — an abandoned one would
   // compete for bandwidth with the video actually being opened.
-  prefetchQueue.unshift(videoId);
+  prefetchQueue.unshift({ videoId, plainLinks });
   if (prefetchQueue.length > MAX_CONCURRENT_PREFETCH * 2) prefetchQueue.length = MAX_CONCURRENT_PREFETCH * 2;
   drainPrefetchQueue();
 }
@@ -162,9 +185,7 @@ export function prefetchStreamInfo(videoId: string | null | undefined) {
 /** The cached resolve for [videoId], with the age needed to hand it to another
  * window without resetting its TTL. */
 export function readStreamInfoEntry(videoId: string): CacheEntry | null {
-  const entry = cache.get(videoId);
-  if (!entry) return null;
-  return Date.now() - entry.resolvedAt >= STREAM_INFO_TTL_MS ? null : entry;
+  return readEntry(slotOf(videoId, false)) ?? readEntry(videoId);
 }
 
 /**
@@ -172,7 +193,8 @@ export function readStreamInfoEntry(videoId: string): CacheEntry | null {
  * own JS context with a cold cache, and re-resolving would walk the whole client
  * ladder again for a stream the main window already holds. The original
  * `resolvedAt` travels with it so an inherited entry expires on schedule instead
- * of being revived.
+ * of being revived. It is kept under the bare id, because this window may not have read the
+ * chosen client yet.
  */
 export function primeStreamInfo(videoId: string, info: StreamInfo, resolvedAt: number) {
   if (!Number.isFinite(resolvedAt)) return;
@@ -181,8 +203,10 @@ export function primeStreamInfo(videoId: string, info: StreamInfo, resolvedAt: n
 }
 
 export function invalidateStreamInfo(videoId: string) {
-  cache.delete(videoId);
-  inFlight.delete(videoId);
+  for (const slot of [videoId, slotOf(videoId, false), slotOf(videoId, true)]) {
+    cache.delete(slot);
+    inFlight.delete(slot);
+  }
 }
 
 export function clearStreamInfoCache() {

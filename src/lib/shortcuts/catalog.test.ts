@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import { MUSIC_COMMANDS, musicPlayerKeyAction } from "../musicPlayerKeys";
+import { TAB_COMMANDS } from "../tabs/tabShortcuts";
 import { VIDEO_COMMANDS, videoPlayerKeyAction } from "../videoPlayerKeys";
 import { SHORTCUT_GROUPS } from "./catalog";
 import { parseChord, pressedChord, type KeyLike } from "./chord";
 import { chordIds, commandKeys, findShortcut } from "./command";
-import { chordCaption, shortcutRows } from "./format";
+import { chordCaption, digitRunCaption, shortcutRows } from "./format";
 
 const sources = import.meta.glob(["../../components/player/Player.tsx", "../musicKeyActions.ts"], {
   query: "?raw",
@@ -84,6 +85,16 @@ describe("shortcutRows", () => {
   it("names shift", () => {
     const rows = shortcutRows(MUSIC_COMMANDS, false);
     expect(rows.find((row) => row.label === "Next")?.caps).toEqual(["Shift + N"]);
+  });
+
+  it("prints a run of digits as one cap", () => {
+    const caps = (isMac: boolean) => shortcutRows(TAB_COMMANDS, isMac).find((row) => row.id === "tabs.select")?.caps;
+    expect(caps(false)).toEqual(["Ctrl + 1 to 8"]);
+    expect(caps(true)).toEqual(["⌘1 to 8"]);
+    expect(digitRunCaption(["1", "2", "4"], false)).toBeNull();
+    expect(digitRunCaption(["Ctrl+1", "Alt+2", "Ctrl+3"], false)).toBeNull();
+    expect(digitRunCaption(["8", "9"], false)).toBeNull();
+    expect(digitRunCaption(["F1", "F2", "F3"], false)).toBeNull();
   });
 
   it("writes modifiers the way each platform prints them", () => {

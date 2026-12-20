@@ -7,7 +7,9 @@ import { TextInput } from "../ui/TextInput";
 import { channelCountLabel } from "../../lib/channelGroupLabels";
 import { groupChannelsWith } from "../../lib/channelGroups";
 import { getString } from "../../lib/i18n/index";
+import { groupTree } from "../../lib/subscriptionGroupTree";
 import { useSubscriptionStore } from "../../store/useSubscriptionStore";
+import { groupIndent } from "./groupIndent";
 
 interface AddToGroupDialogProps {
   channelId: string;
@@ -41,14 +43,14 @@ export function AddToGroupDialog({ channelId, channelName, onClose }: AddToGroup
 
         {groups.length > 0 ? (
           <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-chrome-neutral-800 bg-surface-container-low">
-            {groups.map((group) => {
+            {groupTree(groups).map(({ group, depth }) => {
               const member = group.channelIds.includes(channelId);
               return (
                 <Checkbox
                   key={group.name}
                   checked={member}
                   onChange={() => void updateGroup(group.name, group.name, groupChannelsWith(group, channelId, !member))}
-                  className="px-3 py-2 transition-colors duration-200 ease-out hover:bg-surface-container"
+                  className={`py-2 pe-3 ${groupIndent(depth)} transition-colors duration-200 ease-out hover:bg-surface-container`}
                 >
                   <span className="min-w-0 flex-1">
                     <span dir="auto" className="line-clamp-1 text-sm font-medium text-chrome-neutral-100">{group.name}</span>

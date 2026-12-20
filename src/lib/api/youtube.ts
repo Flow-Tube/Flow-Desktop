@@ -1,4 +1,5 @@
 import type {
+  EndScreen,
   SearchSuggestion,
   SearchVideosRequest,
   SearchVideosResponse,
@@ -149,6 +150,11 @@ export interface PaidPromotionLabel {
   durationMs: number;
 }
 
+export async function getVideoEndScreen(videoId: string): Promise<EndScreen | null> {
+  if (!(await isTauriEnv())) return null;
+  return invokeBackend<EndScreen | null>("get_video_end_screen", { videoId });
+}
+
 export async function getPaidPromotion(videoId: string): Promise<PaidPromotionLabel | null> {
   if (!(await isTauriEnv())) return null;
   return invokeBackend<PaidPromotionLabel | null>("get_paid_promotion", { videoId });
@@ -165,9 +171,20 @@ export async function getVideoStoryboard(videoId: string): Promise<StoryboardLev
   return invokeBackend<StoryboardLevel[]>("get_video_storyboard", { videoId });
 }
 
-/** `background` marks a resolve nobody is waiting on yet (a prefetch, a hover
- * preview). The backend holds it while YouTube blocks the network. */
-export async function getStreamInfo(videoId: string, refresh = false, background = false): Promise<StreamInfo> {
+export interface StreamRequestOptions {
+  /** Walk a fresh client ladder instead of reusing a cached response. */
+  refresh?: boolean;
+  /** Nobody waits on it yet (a prefetch, a hover preview): the backend holds it while YouTube
+   * blocks the network. */
+  background?: boolean;
+  /** The caller plays links it opens itself, which the web clients don't hand out. */
+  plainLinks?: boolean;
+}
+
+export async function getStreamInfo(
+  videoId: string,
+  { refresh = false, background = false, plainLinks = false }: StreamRequestOptions = {},
+): Promise<StreamInfo> {
   if (!(await isTauriEnv())) {
     console.warn("Tauri not detected. Returning public fallback stream link.");
     return {
@@ -209,32 +226,7 @@ export async function getStreamInfo(videoId: string, refresh = false, background
       dashManifestUrl: null,
     };
   }
-  return invokeBackend<StreamInfo>("get_stream_info", { videoId, refresh, background });
-}
-
-export interface SabrDebugState {
-  sessionId: string;
-  videoId: string;
-  effectiveUrl: string;
-  requestCount: number;
-  redirectCount: number;
-  bytesUsed: number;
-  done: boolean;
-  lastError?: string | null;
-  audioInitialized: boolean;
-  videoInitialized: boolean;
-  audioSegments: number;
-  videoSegments: number;
-  audioMaxSeq: number;
-  videoMaxSeq: number;
-  lastProtectionStatus: number;
-}
-
-export async function getSabrDebugState(
-  sessionId: string,
-): Promise<SabrDebugState | null> {
-  if (!(await isTauriEnv())) return null;
-  return invokeBackend<SabrDebugState | null>("get_sabr_debug_state", { sessionId });
+  return invokeBackend<StreamInfo>("get_stream_info", { videoId, refresh, background, plainLinks });
 }
 
 export async function getChannelDetails(channelId: string): Promise<ChannelDetails> {

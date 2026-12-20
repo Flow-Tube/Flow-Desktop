@@ -1,3 +1,11 @@
+/**
+ * A dialog on top keeps every key, even while focus is still outside it, so a player behind it never
+ * acts on a key meant for the dialog.
+ */
+export function modalDialogOpen(): boolean {
+  return document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])') !== null;
+}
+
 /** Typing in a field, or a focused control that owns the key itself, keeps the key. */
 export function keyBelongsToTarget(target: EventTarget | null, key: string): boolean {
   if (!(target instanceof HTMLElement)) return false;

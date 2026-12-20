@@ -129,6 +129,36 @@ export interface RichText {
   highlights?: RichHighlight[];
 }
 
+/** The cards a creator places over the last seconds of a video. */
+export interface EndScreen {
+  elements: EndScreenElement[];
+}
+
+export type EndScreenStyle = "video" | "playlist" | "channel" | "website";
+
+/** One end screen card, placed on the picture by fractions of its width and height. */
+export interface EndScreenElement {
+  style: EndScreenStyle;
+  left: number;
+  top: number;
+  width: number;
+  /** The card's own width over its height. */
+  aspectRatio: number;
+  startMs: number;
+  endMs: number;
+  title: string;
+  /** "1,589,846 views", "by 3Blue1Brown", a channel's blurb or a site's name. */
+  metadata?: string | null;
+  imageUrl?: string | null;
+  /** A video's "33:33". */
+  lengthText?: string | null;
+  /** A playlist's "16 videos". */
+  playlistLength?: string | null;
+  /** The channel card that asks the viewer to subscribe. */
+  isSubscribe: boolean;
+  target: RichTarget;
+}
+
 export interface DescriptionExtras {
   /** Headline numbers: "19M" "Likes". */
   factoids: { value: string; label: string }[];
@@ -142,6 +172,21 @@ export interface DescriptionExtras {
   disclosure?: { title?: string | null; header?: string | null; body?: RichText | null } | null;
   /** YouTube's own AI summary of the video, which only some videos have. */
   summary?: AiSummary | null;
+  /** The videos and links the creator mentions: the video's info cards, without their timing. */
+  mentions?: DescriptionMention[];
+}
+
+export interface DescriptionMention {
+  title: string;
+  /** "by The Engineering Mindset", or a link's "Sign up". */
+  subtitle?: string | null;
+  /** "672K views · 4 years ago". */
+  detail?: string | null;
+  /** "10:44". */
+  lengthText?: string | null;
+  /** The picture of a link; a video's thumbnail comes from its id. */
+  imageUrl?: string | null;
+  target: RichTarget;
 }
 
 /** The summary of a video YouTube writes with its AI, with the words it shows around it. */
@@ -293,10 +338,6 @@ export interface LiveChatResponse {
 export interface SabrStreamInfo {
   available: boolean;
   manifestUrl?: string | null;
-  audioUrl?: string | null;
-  videoUrl?: string | null;
-  selectedAudioItag?: number | null;
-  selectedVideoItag?: number | null;
   expiresInSeconds?: number | null;
   requiresPoToken: boolean;
   reasonUnavailable?: string | null;

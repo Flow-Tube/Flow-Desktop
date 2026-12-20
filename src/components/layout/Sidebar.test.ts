@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Sidebar } from "./Sidebar";
 import { SETTINGS } from "../../lib/settings/schema";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
+import { useSubscriptionStore } from "../../store/useSubscriptionStore";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,5 +49,26 @@ describe("Sidebar", () => {
     const links = renderSidebar(true, false);
     expect(links).not.toContain("/music");
     expect(links).not.toContain("/albums");
+  });
+
+  it("lists the groups as a tree once its setting is on, and picks one", () => {
+    useSubscriptionStore.setState({
+      subscriptionGroupsLoaded: true,
+      subscriptionGroups: [
+        { name: "Science", channelIds: [], sortOrder: 0 },
+        { name: "Physics", channelIds: [], sortOrder: 1, parent: "Science" },
+      ],
+    });
+    renderSidebar(true);
+    expect(host.textContent).not.toContain("Science");
+
+    act(() => useAppSettingsStore.setState({ values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_SIDEBAR_GROUPS]: "true" } }));
+    expect(host.textContent).toContain("Science");
+    expect(host.textContent).not.toContain("Physics");
+
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Show the groups in Science"]')!.click());
+    const physics = [...host.querySelectorAll("a")].find((link) => link.textContent === "Physics")!;
+    act(() => physics.click());
+    expect(useAppSettingsStore.getState().values[SETTINGS.SUBS_SELECTED_GROUP]).toBe("Physics");
   });
 });

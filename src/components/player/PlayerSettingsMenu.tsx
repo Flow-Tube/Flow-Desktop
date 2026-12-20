@@ -15,6 +15,7 @@ import {
   SunDim,
   Move3d,
   Rotate3d,
+  ZoomIn,
 } from "lucide-react";
 import { usePlayerStore, type PlaybackRate } from "../../store/usePlayerStore";
 import type { AudioTrack, CaptionTrack, StreamVariant } from "../../types/video";
@@ -127,6 +128,14 @@ interface PlayerSettingsMenuProps {
   spherical?: { shown: boolean; onToggle: (shown: boolean) => void } | null;
   /** The player's session loop; null where a video can't loop (live streams). */
   loop?: { on: boolean; onToggle: () => void } | null;
+  /** What the Resize pane needs from the frame; null in the mini player, which always fits. */
+  resize?: ResizeMenu | null;
+}
+
+export interface ResizeMenu {
+  fillsFrame: () => boolean;
+  /** Null where the video can't be zoomed (a 360 view). */
+  onZoomIn: (() => void) | null;
 }
 
 export function PlayerSettingsMenu({
@@ -151,6 +160,7 @@ export function PlayerSettingsMenu({
   onSelectPlaybackRate,
   spherical = null,
   loop = null,
+  resize = null,
 }: PlayerSettingsMenuProps) {
   const [lookSpeed, setLookSpeed] = useLookSpeed();
   const eqActive = useEqActive();
@@ -554,6 +564,21 @@ export function PlayerSettingsMenu({
                 {check(videoFit === fit)}
               </button>
             ))}
+            {resize?.fillsFrame() && (
+              <>
+                <p className="px-3 pb-1 pt-2 text-xs font-normal text-chrome-zinc-400">{getString("player_resize_fills_frame")}</p>
+                {resize.onZoomIn && (
+                  <button
+                    type="button"
+                    onClick={() => pick(resize.onZoomIn!, true)}
+                    className={cx(ROW, "justify-start text-chrome-zinc-100 hover:bg-chrome-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary")}
+                  >
+                    <ZoomIn size={18} className="shrink-0 text-chrome-zinc-300" />
+                    <span>{getString("player_menu_zoom_in")}</span>
+                  </button>
+                )}
+              </>
+            )}
           </MenuScrollBox>
         )}
 

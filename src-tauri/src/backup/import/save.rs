@@ -58,7 +58,7 @@ fn watch_record(watch: &Watch) -> WatchHistoryRecord {
         progress,
         duration_seconds: (watch.duration_seconds > 0).then_some(watch.duration_seconds),
         is_music: watch.is_music,
-        is_short: false,
+        is_short: watch.is_short,
         thumbnail_url: Some(video_thumbnail(&watch.video_id)),
         // The watch's own time, so an import never overrides a newer watch here.
         hlc: Hlc::new(watch.watched_at, 0, IMPORT_DEVICE),
@@ -238,6 +238,44 @@ async fn remove_imported_ads(pool: &SqlitePool, found: &Found) -> Result<usize, 
     Ok(usize::try_from(removed).unwrap_or(usize::MAX))
 }
 
+/// Gives each imported watch what its row here already knows. The newer record replaces the older
+/// one whole, blanks included, so a watch that came without a channel or a length would erase them.
+/// A title that came without a channel is only a page title, so the one here stays.
+async fn keep_known_details(
+    pool: &SqlitePool,
+    records: &mut [WatchHistoryRecord],
+) -> Result<(), ImportError> {
+    let ids: Vec<String> = records.iter().map(|r| r.video_id.clone()).collect();
+    let known: HashMap<String, watch_history::WatchHistoryRecord> =
+        watch_history::get_watch_records(pool, &ids)
+            .await
+            .map_err(|error| ImportError::Failed(error.to_string()))?
+            .into_iter()
+            .map(|row| (row.video_id.clone(), row))
+            .collect();
+    for record in records {
+        let Some(row) = known.get(&record.video_id) else {
+            continue;
+        };
+        if (record.title.is_empty() || record.channel_name.is_none()) && !row.title.is_empty() {
+            record.title.clone_from(&row.title);
+        }
+        if record.channel_name.is_none() {
+            record.channel_name.clone_from(&row.channel_name);
+        }
+        if record.channel_id.is_none() {
+            record.channel_id.clone_from(&row.channel_id);
+        }
+        if record.duration_seconds.is_none() {
+            record.duration_seconds = row
+                .total_duration_seconds
+                .and_then(|seconds| seconds.try_into().ok())
+                .filter(|seconds| *seconds > 0);
+        }
+    }
+    Ok(())
+}
+
 /// Writes everything found. Nothing has reached the engines yet when this returns.
 pub async fn save_found(pool: &SqlitePool, found: &Found, now: u64) -> Result<Saved, ImportError> {
     let mut collections = Map::new();
@@ -246,8 +284,9 @@ pub async fn save_found(pool: &SqlitePool, found: &Found, now: u64) -> Result<Sa
     let watches = deduped_watches(&found.watches);
     report.history = watches.len();
     if !watches.is_empty() {
-        let records: Vec<WatchHistoryRecord> =
+        let mut records: Vec<WatchHistoryRecord> =
             watches.iter().map(|watch| watch_record(watch)).collect();
+        keep_known_details(pool, &mut records).await?;
         collections.insert("watch_history".into(), json!(records));
     }
 

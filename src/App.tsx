@@ -139,7 +139,6 @@ import { showsTitleBar, titleBarHeight, useLaidOutWindowButtonsPlace, useWindowB
 import { useWindowFullscreenTracking } from "./lib/windowFullscreenKey";
 import { useWindowFullscreenStore } from "./store/useWindowFullscreenStore";
 import { useMusicPlayerStore } from "./store/useMusicPlayerStore";
-import { armStartPausedFor } from "./lib/startPaused";
 import type { CSSProperties } from "react";
 import "./App.css";
 
@@ -265,7 +264,6 @@ function App() {
     a fresh closure per render defeats `React.memo(VideoCard)` for the whole feed.
   */
   const handlePlayVideo = useCallback((video: VideoSummary) => {
-    armStartPausedFor(video.id);
     setQueue([video], 0);
     navigate(`/watch/${video.id}`);
   }, [setQueue, navigate]);

@@ -9,6 +9,7 @@ import { SidebarItem } from '../ui/SidebarItem';
 import { SidebarNavIcon, type SidebarNavIconName } from '../ui/SidebarNavIcon';
 import { ShortsIcon, ShortsAIcon } from '../ui/ShortsIcon';
 import { SectionHeader, SubscriptionsNav } from './SidebarSections';
+import { SidebarGroups } from './SidebarGroups';
 import { SidebarTabs } from './SidebarTabs';
 import { getString } from '../../lib/i18n/index';
 import { announceHomeReselected } from '../../lib/homeReselect';
@@ -67,6 +68,7 @@ export function Sidebar({ mode = 'normal' }: SidebarProps) {
   const musicNavEnabled = useAppSettingsStore((state) => state.values[SETTINGS.MUSIC_NAVIGATION_ENABLED] !== 'false');
   const showMusicNav = musicEnabled && musicNavEnabled;
   const showCategoriesNav = useAppSettingsStore((state) => state.values[SETTINGS.CATEGORIES_NAV_TAB_ENABLED] !== 'false');
+  const showGroups = useAppSettingsStore((state) => state.values[SETTINGS.SUBS_SIDEBAR_GROUPS] === 'true');
   const notesEnabled = useNotesEnabled();
   const titlesEnabled = useTitlesEnabled();
 
@@ -128,6 +130,7 @@ export function Sidebar({ mode = 'normal' }: SidebarProps) {
                 collapsed={isSubsSectionCollapsed}
                 onToggleCollapse={toggleSubsSection}
               />
+              {!isSubsSectionCollapsed && showGroups && <SidebarGroups closeOverlay={closeOverlay} />}
               {!isSubsSectionCollapsed && (
                 <SubscriptionsNav
                   subscriptions={subscriptions}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SubscriptionGroup } from "../store/useSubscriptionStore";
-import { selectedSubscriptionGroup, ungroupedChannelIds, UNGROUPED_GROUP_KEY } from "./subscriptionGroupSelection";
+import { selectedSubscriptionGroup, subgroupChips, ungroupedChannelIds, UNGROUPED_GROUP_KEY } from "./subscriptionGroupSelection";
+import { groupTree } from "./subscriptionGroupTree";
 
 const groups: SubscriptionGroup[] = [
   { name: "Music", channelIds: ["a", "b"], sortOrder: 0 },
@@ -49,5 +50,38 @@ describe("selectedSubscriptionGroup", () => {
   it("does not mistake a group named Ungrouped for the chip", () => {
     const named = [{ name: "Ungrouped", channelIds: ["a"], sortOrder: 0 }];
     expect(selectedSubscriptionGroup("Ungrouped", named, ["d"])).toBe(named[0]);
+  });
+});
+
+describe("nested groups", () => {
+  const nested: SubscriptionGroup[] = [
+    { name: "Science", channelIds: ["a"], sortOrder: 0 },
+    { name: "Physics", channelIds: ["b", "a"], sortOrder: 1, parent: "Science" },
+    { name: "Particles", channelIds: ["c"], sortOrder: 2, parent: "Physics" },
+    { name: "Maths", channelIds: ["b"], sortOrder: 3, parent: "Science" },
+    { name: "News", channelIds: ["d"], sortOrder: 4 },
+  ];
+  const rows = groupTree(nested);
+
+  it("shows a parent's channels with those of every group inside it, each once", () => {
+    expect(selectedSubscriptionGroup("Science", nested, null)?.channelIds).toEqual(["a", "b", "c"]);
+    expect(selectedSubscriptionGroup("Physics", nested, null)?.channelIds).toEqual(["b", "a", "c"]);
+    expect(selectedSubscriptionGroup("Particles", nested, null)).toBe(nested[2]);
+  });
+
+  it("lists the groups of each level down to the picked one", () => {
+    expect(subgroupChips(rows, "Physics")).toEqual({
+      top: "Science",
+      levels: [
+        { parent: "Science", names: ["Physics", "Maths"], active: "Physics" },
+        { parent: "Physics", names: ["Particles"], active: null },
+      ],
+    });
+  });
+
+  it("has no extra line for a group without subgroups, All or Ungrouped", () => {
+    expect(subgroupChips(rows, "News")).toEqual({ top: "News", levels: [] });
+    expect(subgroupChips(rows, null)).toEqual({ top: null, levels: [] });
+    expect(subgroupChips(rows, UNGROUPED_GROUP_KEY)).toEqual({ top: null, levels: [] });
   });
 });

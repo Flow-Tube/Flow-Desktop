@@ -197,6 +197,7 @@ fn freetube_watch(line: &str, index: usize, now: u64) -> Option<Watch> {
             .and_then(Value::as_u64)
             .unwrap_or_else(|| now.saturating_sub(index as u64)),
         is_music: false,
+        is_short: false,
         duration_seconds,
         position_seconds: position as u64,
     })

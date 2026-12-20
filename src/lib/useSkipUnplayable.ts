@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { getString } from "./i18n/index";
+import { recordPlayerEvent } from "./playerDiagnostics";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useUiStore } from "../store/useUiStore";
 
@@ -36,6 +37,7 @@ export function useSkipUnplayable(videoId: string, streamError: string | null): 
     if (playbackStartedVideoId === videoId) return;
     if (!queue[currentIndex + 1] || skipsRef.current >= MAX_UNPLAYABLE_SKIPS_IN_A_ROW) return;
     skipsRef.current += 1;
+    recordPlayerEvent(`queue skipped ${videoId}: ${streamError}`);
     useUiStore.getState().showToast({ variant: "info", message: getString("player_skipped_unplayable") });
     playNext();
   }, [streamError, videoId]);

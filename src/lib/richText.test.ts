@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkifyPlain, markFound, richSegments, sliceRich } from "./richText";
+import { linkifyPlain, markFound, richSegments, sameWording, sliceRich } from "./richText";
 import type { RichText as RichTextValue } from "../types/video";
 
 describe("linkifyPlain", () => {
@@ -134,5 +134,51 @@ describe("markFound", () => {
   it("leaves the pieces alone without finds", () => {
     const value = rich("plain");
     expect(markFound(richSegments(value), [])).toEqual(richSegments(value));
+  });
+});
+
+describe("sameWording", () => {
+  const NBSP = "\u00a0";
+  /** `text` with a video link span over each piece of `linked`, found by its first occurrence. */
+  const formatted = (text: string, linked: string[]): RichTextValue => ({
+    text,
+    spans: linked.map((piece) => ({
+      start: text.indexOf(piece),
+      length: piece.length,
+      target: { kind: "url", url: "https://example.com" },
+    })),
+    emojis: [],
+  });
+
+  it("matches when YouTube only rewrote the links into chips", () => {
+    const video = `${NBSP}${NBSP}${NBSP}•${NBSP}Water+Wool=Heat${NBSP}by${NBSP}TrustinTimber${NBSP}${NBSP}`;
+    const profile = `${NBSP}${NBSP}/${NBSP}mylifeoutdoors${NBSP}${NBSP}`;
+    const rich = formatted(`Watch this:${video}\nFacebook:${profile}`, [video, profile]);
+    const plain = "Watch this: https://youtu.be/wMdgLNn1S4U?si=abc\nFacebook: https://www.facebook.com/MyLifeOutdoors/";
+    expect(sameWording(rich, plain)).toBe(true);
+  });
+
+  it("matches a handle chip against the plain @handle", () => {
+    const chip = `${NBSP}${NBSP}/${NBSP}@silencecamp${NBSP}${NBSP}`;
+    expect(sameWording(formatted(`Youtube:${chip}`, [chip]), "Youtube: @silencecamp")).toBe(true);
+  });
+
+  it("matches timestamps and hashtags linked on one side and plain on the other", () => {
+    const text = "0:00 Intro, 1:20 the build #diy";
+    expect(sameWording(formatted(text, ["0:00", "1:20", "#diy"]), text)).toBe(true);
+  });
+
+  it("tells a translated description from the original", () => {
+    const chip = `${NBSP}/${NBSP}example`;
+    expect(sameWording(formatted(`Hola mundo${chip}`, [chip]), "Hello world https://example.com/example")).toBe(false);
+  });
+
+  it("matches a link the plain pattern misses, such as one with a capital Http", () => {
+    const chip = `${NBSP}theengineeringmindset.com`;
+    expect(sameWording(formatted(`WEBSITE:${chip} Links`, [chip]), "WEBSITE: Http://TheEngineeringMindset.com Links")).toBe(true);
+  });
+
+  it("matches a description with no links", () => {
+    expect(sameWording(formatted("Just words.", []), "Just words.")).toBe(true);
   });
 });

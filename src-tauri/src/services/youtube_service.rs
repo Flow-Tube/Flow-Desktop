@@ -1,10 +1,12 @@
 use std::sync::Arc;
 
 use crate::api::innertube::InnertubeClient;
+use crate::api::innertube::core::stream_client::StreamUse;
 use crate::api::innertube::extractors::resolve::ResolvedEndpoint;
 use crate::errors::AppResult;
 use crate::models::channel::{ChannelAbout, ChannelDetails, ChannelPage, ChannelTabResponse};
 use crate::models::comment::{Comment, CommentsResponse};
+use crate::models::end_screen::EndScreen;
 use crate::models::explore::{ExploreGrid, ExplorePage, ExploreTarget};
 use crate::models::live_chat::LiveChatResponse;
 use crate::models::playlist::PlaylistDetailsResponse;
@@ -49,6 +51,10 @@ impl YoutubeService {
         self.extractor.get_video_metadata(video_id).await
     }
 
+    pub async fn get_video_end_screen(&self, video_id: &str) -> AppResult<Option<EndScreen>> {
+        self.extractor.get_video_end_screen(video_id).await
+    }
+
     pub async fn get_paid_promotion(
         &self,
         video_id: &str,
@@ -72,8 +78,15 @@ impl YoutubeService {
         self.extractor.get_more_related_videos(continuation).await
     }
 
-    pub async fn get_stream_info(&self, video_id: &str, refresh: bool) -> AppResult<StreamInfo> {
-        self.extractor.get_stream_info(video_id, refresh).await
+    pub async fn get_stream_info(
+        &self,
+        video_id: &str,
+        stream_use: StreamUse,
+        refresh: bool,
+    ) -> AppResult<StreamInfo> {
+        self.extractor
+            .get_stream_info(video_id, stream_use, refresh)
+            .await
     }
 
     pub async fn get_channel_page(&self, channel_id: &str) -> AppResult<ChannelPage> {

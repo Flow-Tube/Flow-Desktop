@@ -329,7 +329,7 @@ async fn note_playlist_merge(
     Ok(())
 }
 
-/// [`note_merge`] for a group and each of its channels that the merge changed.
+/// [`note_merge`] for a group, where it sits, and each of its channels that the merge changed.
 async fn note_group_merge(
     tx: &mut Transaction<'_, Sqlite>,
     rec: &SubscriptionGroup,
@@ -337,6 +337,7 @@ async fn note_group_merge(
 ) -> Result<(), SyncError> {
     let header = |g: &SubscriptionGroup| SubscriptionGroup {
         members: Vec::new(),
+        parent: None,
         ..g.clone()
     };
     if before.map(header) != Some(header(rec)) {
@@ -347,6 +348,19 @@ async fn note_group_merge(
             &header(rec),
             rec.deleted,
             &rec.hlc,
+        )
+        .await?;
+    }
+    if let Some(parent) = &rec.parent
+        && before.and_then(|b| b.parent.as_ref()) != Some(parent)
+    {
+        note_merge(
+            tx,
+            changes::GROUP_PARENTS,
+            &rec.name,
+            parent,
+            false,
+            &parent.hlc,
         )
         .await?;
     }
@@ -722,7 +736,14 @@ async fn apply_subscriptions(
     };
     let stamps = changes::load(tx, changes::GROUPS, now_ms()).await?;
     let member_stamps = changes::load(tx, changes::GROUP_MEMBERS, now_ms()).await?;
-    tombstones::stamp_groups(&mut local, &stamps, &member_stamps, device_id);
+    let parent_stamps = changes::load(tx, changes::GROUP_PARENTS, now_ms()).await?;
+    tombstones::stamp_groups(
+        &mut local,
+        &stamps,
+        &member_stamps,
+        &parent_stamps,
+        device_id,
+    );
     let live: BTreeSet<String> = local.iter().map(|g| g.name.clone()).collect();
     local.extend(tombstones::groups(&stamps, &live, device_id));
     let local_map: BTreeMap<String, SubscriptionGroup> =
@@ -739,7 +760,9 @@ async fn apply_subscriptions(
         note_group_merge(tx, rec, before).await?;
         match before {
             Some(existing)
-                if existing.channel_ids == rec.channel_ids && existing.deleted == rec.deleted =>
+                if existing.channel_ids == rec.channel_ids
+                    && existing.deleted == rec.deleted
+                    && existing.parent_name() == rec.parent_name() =>
             {
                 stat.skipped += 1;
             }

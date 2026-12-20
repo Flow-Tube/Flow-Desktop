@@ -47,6 +47,15 @@ function webpThenJpeg(videoId: string, names: readonly string[]): string[] {
 }
 
 /**
+ * The files for a video's poster in the player, best first. The player grows from a mini player
+ * to full screen without reloading its poster, so it starts from the largest file, 1280 wide for
+ * almost every video. hqdefault comes last: every video has it.
+ */
+export function posterSources(videoId: string): string[] {
+  return webpThenJpeg(videoId, ["maxresdefault", HQ720.name, "sddefault", HQ.name]);
+}
+
+/**
  * YouTube's automatic frame from the middle of the video, from `tier` down to hq2, for a card that
  * wants a frame rather than the uploader's thumbnail. hqdefault comes last: live and upcoming
  * videos have no frames yet.

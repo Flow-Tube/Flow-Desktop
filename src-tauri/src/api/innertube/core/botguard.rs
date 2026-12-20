@@ -276,12 +276,9 @@ pub async fn generate_po_token(content_binding: &str) -> Option<String> {
         .map(|token| token.po_token)
 }
 
-/// Mint a new token for `content_binding`, replacing any cached one. For a SABR
-/// session the server has escalated to `ATTESTATION_REQUIRED`: handing back the
-/// cached token it just refused would only be refused again.
-pub async fn remint_po_token(content_binding: &str) -> Option<String> {
+/// Drops the token kept for `content_binding`, once the server has refused it.
+pub async fn forget_po_token(content_binding: &str) {
     token_cache().lock().await.remove(content_binding);
-    generate_po_token(content_binding).await
 }
 
 #[cfg(test)]

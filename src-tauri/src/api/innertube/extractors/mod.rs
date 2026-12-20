@@ -1,6 +1,7 @@
 pub mod audio_preference;
 pub mod channel;
 pub mod comments;
+pub mod end_screen;
 pub mod explore;
 pub mod live_chat;
 pub mod mix;
@@ -9,6 +10,7 @@ pub mod player;
 pub mod playlist;
 pub mod reel_comments;
 pub mod resolve;
+pub mod sabr;
 pub mod search;
 pub mod shorts;
 pub mod storyboard;

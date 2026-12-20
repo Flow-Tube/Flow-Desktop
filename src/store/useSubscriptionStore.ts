@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { getSetting, setSetting } from "../lib/api/db";
 import { noteSubscription } from "../lib/api/recommendation";
+import { placeGroup, placeGroupLast, type GroupPlace } from "../lib/subscriptionGroupTree";
 
 export interface SubscribedChannel {
   id: string;
@@ -20,6 +21,8 @@ export interface SubscriptionGroup {
   name: string;
   channelIds: string[];
   sortOrder: number;
+  /** The group this one is in; none at the top level. It can name a group another device removed. */
+  parent?: string;
 }
 
 interface FollowOptions {
@@ -49,10 +52,11 @@ interface SubscriptionState {
   updateSubscription: (channelId: string, updates: Partial<Omit<SubscribedChannel, "id">>) => Promise<void>;
   mergeSubscriptions: (updates: Record<string, Partial<Omit<SubscribedChannel, "id">>>) => Promise<void>;
   loadSubscriptionGroups: () => Promise<void>;
-  createSubscriptionGroup: (name: string, channelIds: string[]) => Promise<void>;
-  updateSubscriptionGroup: (oldName: string, name: string, channelIds: string[]) => Promise<void>;
+  createSubscriptionGroup: (name: string, channelIds: string[], parent?: string | null) => Promise<void>;
+  /** Leaves the group where it is unless `parent` says otherwise; null is the top level. */
+  updateSubscriptionGroup: (oldName: string, name: string, channelIds: string[], parent?: string | null) => Promise<void>;
   deleteSubscriptionGroup: (name: string) => Promise<void>;
-  moveSubscriptionGroup: (name: string, direction: -1 | 1) => Promise<void>;
+  placeSubscriptionGroup: (name: string, place: GroupPlace) => Promise<void>;
   isSubscribed: (channelId: string) => boolean;
 }
 
@@ -69,10 +73,13 @@ function cleanChannelId(channelId: string) {
 }
 
 function cleanGroup(group: SubscriptionGroup, sortOrder: number): SubscriptionGroup {
+  const name = group.name.trim();
+  const parent = group.parent?.trim();
   return {
-    name: group.name.trim(),
+    name,
     channelIds: Array.from(new Set(group.channelIds.map(cleanChannelId).filter(Boolean))),
     sortOrder,
+    ...(parent && parent !== name ? { parent } : {}),
   };
 }
 
@@ -281,21 +288,19 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
     }
   },
 
-  createSubscriptionGroup: async (name, channelIds) => {
+  createSubscriptionGroup: async (name, channelIds, parent = null) => {
     const trimmedName = name.trim();
     if (!trimmedName) return;
 
     const groups = get().subscriptionGroups;
     const withoutDuplicate = groups.filter((group) => group.name !== trimmedName);
-    const updated = [
-      ...withoutDuplicate,
-      cleanGroup({ name: trimmedName, channelIds, sortOrder: withoutDuplicate.length }, withoutDuplicate.length),
-    ];
+    const created = cleanGroup({ name: trimmedName, channelIds, sortOrder: withoutDuplicate.length }, withoutDuplicate.length);
+    const updated = placeGroupLast([...withoutDuplicate, created], trimmedName, parent);
     set({ subscriptionGroups: updated });
     await persistGroups(updated);
   },
 
-  updateSubscriptionGroup: async (oldName, name, channelIds) => {
+  updateSubscriptionGroup: async (oldName, name, channelIds, parent) => {
     const trimmedName = name.trim();
     if (!trimmedName) return;
 
@@ -305,36 +310,32 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       .filter((group) => group.name !== trimmedName || group.name === oldName)
       .map((group, index) => (
         group.name === oldName
-          ? cleanGroup({ name: trimmedName, channelIds, sortOrder: group.sortOrder }, index)
-          : cleanGroup(group, index)
+          ? cleanGroup({ ...group, name: trimmedName, channelIds }, index)
+          : cleanGroup(group.parent === oldName ? { ...group, parent: trimmedName } : group, index)
       ));
 
-    const updated = existingIndex >= 0
+    const saved = existingIndex >= 0
       ? nextGroups
       : [...nextGroups, cleanGroup({ name: trimmedName, channelIds, sortOrder: nextGroups.length }, nextGroups.length)];
+    const updated = parent === undefined ? saved : placeGroupLast(saved, trimmedName, parent);
 
     set({ subscriptionGroups: updated });
     await persistGroups(updated);
   },
 
   deleteSubscriptionGroup: async (name) => {
-    const updated = get().subscriptionGroups
+    const groups = get().subscriptionGroups;
+    // Its subgroups move up to where it was.
+    const parent = groups.find((group) => group.name === name)?.parent;
+    const updated = groups
       .filter((group) => group.name !== name)
-      .map((group, index) => cleanGroup(group, index));
+      .map((group, index) => cleanGroup(group.parent === name ? { ...group, parent } : group, index));
     set({ subscriptionGroups: updated });
     await persistGroups(updated);
   },
 
-  moveSubscriptionGroup: async (name, direction) => {
-    const groups = [...get().subscriptionGroups].sort((a, b) => a.sortOrder - b.sortOrder);
-    const currentIndex = groups.findIndex((group) => group.name === name);
-    const targetIndex = Math.max(0, Math.min(groups.length - 1, currentIndex + direction));
-    if (currentIndex < 0 || currentIndex === targetIndex) return;
-
-    const [moved] = groups.splice(currentIndex, 1);
-    if (!moved) return;
-    groups.splice(targetIndex, 0, moved);
-    const updated = groups.map((group, index) => cleanGroup(group, index));
+  placeSubscriptionGroup: async (name, place) => {
+    const updated = placeGroup(get().subscriptionGroups, name, place);
     set({ subscriptionGroups: updated });
     await persistGroups(updated);
   },

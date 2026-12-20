@@ -3,15 +3,33 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LyricsResult } from "../lib/lyrics/types";
 
 let answer: (onAnswer?: (result: LyricsResult) => void) => Promise<LyricsResult | null> = async () => null;
+const browsed: unknown[] = [];
 
 vi.mock("../lib/lyrics/lyricsHelper", () => ({
   getLyrics: (_request: unknown, _signal: unknown, onAnswer?: (result: LyricsResult) => void) => answer(onAnswer),
   forceRefresh: () => {},
-  getAllLyrics: async () => {},
+  getAllLyrics: async (request: unknown) => {
+    browsed.push(request);
+  },
   applyManualLyrics: () => {},
 }));
 
+const own = vi.hoisted(() => ({ texts: new Map<string, string>(), failWrites: false }));
+vi.mock("../lib/api/lyrics", () => ({
+  getOwnLyrics: async (id: string) => own.texts.get(id) ?? null,
+  putOwnLyrics: async (id: string, lrc: string) => {
+    if (own.failWrites) throw new Error("disk full");
+    own.texts.set(id, lrc);
+  },
+  deleteOwnLyrics: async (id: string) => {
+    own.texts.delete(id);
+  },
+}));
+
 const { useLyricsStore } = await import("./useLyricsStore");
+const { forgetOwnLyrics } = await import("../lib/lyrics/ownLyrics");
+const { getLyricsSourceChoice } = await import("../lib/lyrics/sourceChoice");
+const { useUiStore } = await import("./useUiStore");
 const { LOCAL_FILE_LYRICS_PROVIDER, lyricsSourceLabel, seedOfflineLyrics } = await import("../lib/lyrics/offline");
 
 let id = 0;
@@ -21,6 +39,9 @@ const timed = Array.from({ length: 6 }, (_, i) => `[00:${String(10 + i * 5).padS
 
 beforeEach(() => {
   answer = async () => null;
+  own.texts.clear();
+  own.failWrites = false;
+  forgetOwnLyrics();
   useLyricsStore.getState().clear();
 });
 
@@ -247,5 +268,101 @@ describe("a library song's lyrics", () => {
     expect(state.entries.map((entry) => entry.text)).toEqual(["Hello"]);
     expect(state.providerName).toBe(LOCAL_FILE_LYRICS_PROVIDER);
     expect(lyricsSourceLabel(state.providerName)).toBe("Lyrics file");
+  });
+});
+
+describe("choosing lyrics by hand", () => {
+  it("searches every source with the title and artist the user typed, keeping the song's length", () => {
+    const req = { ...request(), album: "Album" };
+    answer = () => new Promise(() => {});
+    useLyricsStore.getState().load(req);
+    browsed.length = 0;
+    useLyricsStore.getState().browseCandidates("  Real Title ", " Real Artist ");
+    expect(browsed).toEqual([{ ...req, title: "Real Title", artist: "Real Artist", album: null }]);
+  });
+
+  it("searches with the song's own names when nothing is typed", () => {
+    const req = request();
+    answer = () => new Promise(() => {});
+    useLyricsStore.getState().load(req);
+    browsed.length = 0;
+    useLyricsStore.getState().browseCandidates("   ", "Someone");
+    expect(browsed).toEqual([req]);
+  });
+
+  it("opens Choose lyrics source and closes it for the next song", () => {
+    answer = () => new Promise(() => {});
+    useLyricsStore.getState().load(request());
+    useLyricsStore.getState().openSources();
+    expect(useLyricsStore.getState().sourcesOpen).toBe(true);
+    expect(useLyricsStore.getState().isBrowsing).toBe(true);
+    useLyricsStore.getState().load(request());
+    expect(useLyricsStore.getState().sourcesOpen).toBe(false);
+  });
+
+  it("never opens the search for a library file", () => {
+    useLyricsStore.getState().load({ ...request(), videoId: "local_0123456789abcdef" });
+    useLyricsStore.getState().openSources();
+    expect(useLyricsStore.getState().sourcesOpen).toBe(false);
+  });
+});
+
+describe("the user's own lyrics", () => {
+  it("saves an edit as the song's own lyrics", async () => {
+    const req = request();
+    answer = () => new Promise(() => {});
+    useLyricsStore.getState().load(req);
+    useLyricsStore.getState().applyEdited(timed);
+    expect(useLyricsStore.getState().providerName).toBe("Own");
+    expect(lyricsSourceLabel("Own")).toBe("Your lyrics");
+    await flush();
+    expect(own.texts.get(req.videoId)).toBe(timed);
+  });
+
+  it("puts the lyrics back and says so when saving fails", async () => {
+    const req = request();
+    answer = async () => ({ entries: [{ time: 0, text: "Theirs" }], provider: "LrcLib" });
+    useLyricsStore.getState().load(req);
+    await flush();
+    own.failWrites = true;
+    useLyricsStore.getState().applyEdited("Mine");
+    expect(useLyricsStore.getState().providerName).toBe("Own");
+    await flush();
+    expect(useLyricsStore.getState().providerName).toBe("LrcLib");
+    expect(useLyricsStore.getState().plain).toBe("Theirs");
+    expect(useUiStore.getState().toast?.variant).toBe("error");
+  });
+
+  it("lists them first, and keeps them when another source is picked", async () => {
+    const req = request();
+    own.texts.set(req.videoId, "Mine");
+    answer = () => new Promise(() => {});
+    useLyricsStore.getState().load(req);
+    useLyricsStore.getState().browseCandidates();
+    await flush();
+    expect(useLyricsStore.getState().candidates[0]?.providerName).toBe("Own");
+    useLyricsStore.getState().applyCandidate({ providerName: "LrcLib", entries: [{ time: 0, text: "Theirs" }], synced: false });
+    expect(getLyricsSourceChoice(req.videoId)).toBe("online");
+    expect(own.texts.get(req.videoId)).toBe("Mine");
+    useLyricsStore.getState().applyCandidate(useLyricsStore.getState().candidates[0]!);
+    expect(useLyricsStore.getState().providerName).toBe("Own");
+    expect(getLyricsSourceChoice(req.videoId)).toBeNull();
+  });
+
+  it("deletes them and asks the sources again", async () => {
+    const req = request();
+    own.texts.set(req.videoId, "Mine");
+    answer = () => new Promise(() => {});
+    useLyricsStore.getState().load(req);
+    useLyricsStore.getState().applyEdited("Mine");
+    useLyricsStore.getState().browseCandidates();
+    await flush();
+    answer = async () => ({ entries: [{ time: 0, text: "Theirs" }], provider: "LrcLib" });
+    useLyricsStore.getState().deleteOwn();
+    await flush();
+    await flush();
+    expect(own.texts.has(req.videoId)).toBe(false);
+    expect(useLyricsStore.getState().candidates.some((c) => c.providerName === "Own")).toBe(false);
+    expect(useLyricsStore.getState().providerName).toBe("LrcLib");
   });
 });

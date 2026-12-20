@@ -185,6 +185,8 @@ export interface PlayerState {
   ) => void;
   /** Replaces the queue around the video playing, which carries on; it goes first when `videos` leaves it out. */
   replaceQueue: (videos: VideoSummary[]) => void;
+  /** Adds a playlist's later pages to its queue; does nothing once another queue has replaced it. */
+  extendPlaylistQueue: (context: PlaylistContext, videos: VideoSummary[]) => void;
   addToQueue: (video: VideoSummary) => QueueAddResult;
   /** Puts the video right after the current one, moving it there if it is already queued. */
   playVideoNext: (video: VideoSummary) => QueueAddResult;
@@ -462,6 +464,28 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     // stream from this one place lets resolution overlap with the route change
     // and the watch page's own mount instead of following them.
     if (nextVideo) prefetchStreamInfo(nextVideo.id);
+  },
+
+  extendPlaylistQueue: (context, videos) => {
+    const { playlistContext, queue, currentIndex, isShuffle, unshuffledQueue, manualQueueIds } = get();
+    if (playlistContext !== context) return;
+    const queued = new Set(queue.map((item) => item.id));
+    const added = appendUniqueVideos([], videos).filter((item) => !queued.has(item.id));
+    if (added.length === 0) return;
+    if (!isShuffle) {
+      set({ queue: [...queue, ...added] });
+      return;
+    }
+    // Mixed into what is still to come, after anything the viewer queued by hand.
+    const upcoming = queue.slice(currentIndex + 1);
+    set({
+      queue: [
+        ...queue.slice(0, currentIndex + 1),
+        ...upcoming.filter((item) => manualQueueIds.has(item.id)),
+        ...fisherYates([...upcoming.filter((item) => !manualQueueIds.has(item.id)), ...added]),
+      ],
+      unshuffledQueue: unshuffledQueue && appendUniqueVideos(unshuffledQueue, added),
+    });
   },
 
   addToQueue: (video) => {

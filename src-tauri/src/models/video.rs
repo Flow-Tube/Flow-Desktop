@@ -374,10 +374,6 @@ pub struct StoryboardLevel {
 pub struct SabrStreamInfo {
     pub available: bool,
     pub manifest_url: Option<String>,
-    pub audio_url: Option<String>,
-    pub video_url: Option<String>,
-    pub selected_audio_itag: Option<i32>,
-    pub selected_video_itag: Option<i32>,
     pub expires_in_seconds: Option<u64>,
     pub requires_po_token: bool,
     pub reason_unavailable: Option<String>,
@@ -388,10 +384,6 @@ impl Default for SabrStreamInfo {
         Self {
             available: false,
             manifest_url: None,
-            audio_url: None,
-            video_url: None,
-            selected_audio_itag: None,
-            selected_video_itag: None,
             expires_in_seconds: None,
             requires_po_token: false,
             reason_unavailable: None,

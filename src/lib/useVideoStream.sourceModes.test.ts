@@ -41,4 +41,15 @@ describe("computeAvailableSourceModes", () => {
     expect(computeAvailableSourceModes(info({ isLive: true }), false)).toEqual(["hls", "dash-native"]);
     expect(computeAvailableSourceModes(info({ isLive: true }), true)).toEqual(["hls", "dash-native"]);
   });
+
+  it("plays a SABR session through its manifest only", () => {
+    const session = info({
+      dashManifestUrl: null,
+      hlsManifestUrl: null,
+      sabr: { available: true, manifestUrl: "manifest", requiresPoToken: false },
+    });
+    expect(computeAvailableSourceModes(session, false)).toEqual(["sabr-dash"]);
+    const unavailable = { ...session, sabr: { available: false, requiresPoToken: true } };
+    expect(computeAvailableSourceModes(unavailable, false)).toEqual(["direct"]);
+  });
 });

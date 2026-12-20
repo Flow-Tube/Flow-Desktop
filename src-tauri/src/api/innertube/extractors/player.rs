@@ -15,6 +15,7 @@ use crate::api::innertube::extractors::playability::{
     LadderReport, Refusal, check_playability_status, ends_the_ladder, is_better_report,
     is_bot_wall, map_playability_error,
 };
+use crate::api::innertube::extractors::sabr::{build_sabr_metadata, has_session, server_abr_url};
 use crate::api::innertube::extractors::watch_next;
 use crate::api::innertube::json::loudness::loudness_db;
 use crate::api::innertube::json::text::text_of;
@@ -22,12 +23,8 @@ use crate::api::innertube::json::thumbnail::thumbnail_url_from_array;
 use crate::api::innertube::json::xtags::decode_xtags;
 use crate::errors::{AppError, AppResult};
 use crate::models::video::{
-    AudioTrack, CaptionTrack, RelatedPage, SabrStreamInfo, StreamInfo, StreamVariant, VideoBasics,
-    VideoDetails,
+    AudioTrack, CaptionTrack, RelatedPage, StreamInfo, StreamVariant, VideoBasics, VideoDetails,
 };
-use crate::streaming::sabr::engine::decode_b64_loose;
-use crate::streaming::sabr::selector::{CodecSupport, SabrFormat, select_formats};
-use crate::streaming::sabr::{ClientProfile, SabrSessionDescriptor};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
@@ -347,7 +344,7 @@ fn quality_height(format: &Value) -> Option<u64> {
     })
 }
 
-fn parse_range_value(range: &Value) -> (Option<u64>, Option<u64>) {
+pub(super) fn parse_range_value(range: &Value) -> (Option<u64>, Option<u64>) {
     (
         range["start"]
             .as_str()
@@ -358,13 +355,13 @@ fn parse_range_value(range: &Value) -> (Option<u64>, Option<u64>) {
     )
 }
 
-fn parse_approx_duration_ms(format: &Value) -> Option<u64> {
+pub(super) fn parse_approx_duration_ms(format: &Value) -> Option<u64> {
     format["approxDurationMs"]
         .as_str()
         .and_then(|value| value.parse::<u64>().ok())
 }
 
-fn parse_content_length(format: &Value) -> Option<u64> {
+pub(super) fn parse_content_length(format: &Value) -> Option<u64> {
     format["contentLength"]
         .as_str()
         .and_then(|value| value.parse::<u64>().ok())
@@ -483,7 +480,7 @@ fn build_stream_variant_from_format(
     }))
 }
 
-fn collect_stream_variants(
+pub(super) fn collect_stream_variants(
     streaming_data: &Value,
     video_id: &str,
 ) -> (Vec<StreamVariant>, Option<AppError>) {
@@ -1002,73 +999,6 @@ fn extract_duration_seconds_from_player_response(response: &Value) -> Option<u64
         })
 }
 
-// ---------------------------------------------------------------------------
-// SABR metadata extraction
-// ---------------------------------------------------------------------------
-
-fn parse_sabr_formats(streaming_data: &Value) -> Vec<SabrFormat> {
-    let mut formats = Vec::new();
-    let Some(adaptive) = streaming_data["adaptiveFormats"].as_array() else {
-        return formats;
-    };
-    for format in adaptive {
-        let Some(itag) = format["itag"].as_i64() else {
-            continue;
-        };
-        let mime_type = format["mimeType"].as_str().unwrap_or_default().to_string();
-        if mime_type.is_empty() {
-            continue;
-        }
-        let is_audio = mime_type.starts_with("audio/");
-        let last_modified = format["lastModified"]
-            .as_str()
-            .and_then(|v| v.parse::<u64>().ok())
-            .or_else(|| format["lastModified"].as_u64())
-            .unwrap_or(0);
-        let xtags = format["xtags"].as_str().map(ToOwned::to_owned);
-        let bitrate = format["bitrate"]
-            .as_u64()
-            .or_else(|| format["averageBitrate"].as_u64())
-            .unwrap_or(0);
-        let approx_duration_ms = format["approxDurationMs"]
-            .as_str()
-            .and_then(|v| v.parse::<u64>().ok())
-            .unwrap_or(0);
-
-        let audio_track = &format["audioTrack"];
-        let audio_track_id = audio_track["id"].as_str().map(ToOwned::to_owned);
-        let audio_track_name = audio_track["displayName"].as_str().map(ToOwned::to_owned);
-        let audio_is_default = audio_track["audioIsDefault"]
-            .as_bool()
-            .unwrap_or(audio_track.is_null() && is_audio);
-
-        formats.push(SabrFormat {
-            itag: itag as i32,
-            last_modified,
-            xtags,
-            mime_type,
-            bitrate,
-            width: format["width"].as_u64().unwrap_or(0),
-            height: format["height"].as_u64().unwrap_or(0),
-            fps: format["fps"].as_u64().unwrap_or(0),
-            approx_duration_ms,
-            is_audio,
-            audio_track_id,
-            audio_track_name,
-            audio_is_default,
-        });
-    }
-    formats
-}
-
-// `streamingData.serverAbrStreamingUrl`, if present and non-empty.
-fn extract_server_abr_url(streaming_data: &Value) -> Option<String> {
-    streaming_data["serverAbrStreamingUrl"]
-        .as_str()
-        .filter(|v| !v.is_empty())
-        .map(ToOwned::to_owned)
-}
-
 /// The uploader's tags, without repeats.
 fn keyword_tags(details: &Value) -> Vec<String> {
     let mut tags: Vec<String> = Vec::new();
@@ -1111,124 +1041,6 @@ fn video_channel(details: &Value, owner: &watch_next::WatchOwner) -> (String, Op
         .filter(|id| !id.is_empty())
         .or(owner.channel_id.as_deref());
     (name.to_owned(), channel_id.map(ToOwned::to_owned))
-}
-
-// Decode `playerConfig.mediaCommonConfig.mediaUstreamerRequestConfig
-// .videoPlaybackUstreamerConfig` (URL-safe base64) into raw protobuf bytes.
-fn extract_ustreamer_config(res: &Value) -> Vec<u8> {
-    res["playerConfig"]["mediaCommonConfig"]["mediaUstreamerRequestConfig"]
-        ["videoPlaybackUstreamerConfig"]
-        .as_str()
-        .filter(|v| !v.is_empty())
-        .and_then(decode_b64_loose)
-        .unwrap_or_default()
-}
-
-// Build the frontend-facing `SabrStreamInfo` and the internal session
-// descriptor from a successful player response. Returns `(None, None)` when no
-// SABR metadata is present at all.
-fn build_sabr_metadata(
-    res: &Value,
-    streaming_data: &Value,
-    video_id: &str,
-    visitor_data: Option<String>,
-    po_token: Option<String>,
-    client: &clients::YouTubeClient,
-    duration_seconds: Option<u64>,
-) -> (Option<SabrStreamInfo>, Option<SabrSessionDescriptor>) {
-    let server_url = extract_server_abr_url(streaming_data);
-    let formats = parse_sabr_formats(streaming_data);
-    let ustreamer_config = extract_ustreamer_config(res);
-
-    let has_audio = formats.iter().any(|f| f.is_audio);
-    let has_video = formats.iter().any(|f| !f.is_audio);
-    let selectable = select_formats(&formats, None, CodecSupport::default());
-
-    // Observability: one structured line capturing SABR-capability inputs.
-    info!(
-        video_id = %video_id,
-        client = %client.name,
-        sabr_url_present = server_url.is_some(),
-        ustreamer_config_present = !ustreamer_config.is_empty(),
-        po_token_present = po_token.is_some(),
-        adaptive_format_count = formats.len(),
-        has_audio,
-        has_video,
-        selectable = selectable.is_some(),
-        "sabr_capability_probe"
-    );
-
-    // No SABR endpoint at all: nothing to expose.
-    let Some(server_url) = server_url else {
-        return (None, None);
-    };
-
-    let has_po_token = po_token.as_deref().map(|t| !t.is_empty()).unwrap_or(false);
-    let has_visitor_data = visitor_data
-        .as_deref()
-        .map(|v| !v.is_empty())
-        .unwrap_or(false);
-    let requires_po_token = !has_po_token;
-    let (selected_audio_itag, selected_video_itag) = match &selectable {
-        Some(sel) => (Some(sel.audio.itag), Some(sel.video.itag)),
-        None => (None, None),
-    };
-
-    let available =
-        has_audio && has_video && selectable.is_some() && has_po_token && has_visitor_data;
-    let reason_unavailable = if available {
-        None
-    } else if !has_po_token {
-        Some("SABR requires a PO token, which is unavailable for this client".to_string())
-    } else if !has_visitor_data {
-        Some("SABR requires visitor data, which is unavailable".to_string())
-    } else if !has_audio || !has_video {
-        Some("missing audio or video adaptive formats".to_string())
-    } else {
-        Some("no playable format pair under codec constraints".to_string())
-    };
-
-    let duration_ms = duration_seconds
-        .map(|s| s * 1000)
-        .or_else(|| {
-            formats
-                .iter()
-                .map(|f| f.approx_duration_ms)
-                .filter(|d| *d > 0)
-                .max()
-        })
-        .unwrap_or(0);
-
-    let info = SabrStreamInfo {
-        available,
-        manifest_url: None,
-        audio_url: None,
-        video_url: None,
-        selected_audio_itag,
-        selected_video_itag,
-        expires_in_seconds: streaming_data["expiresInSeconds"]
-            .as_str()
-            .and_then(|s| s.parse::<u64>().ok()),
-        requires_po_token,
-        reason_unavailable,
-    };
-
-    let descriptor = if available {
-        Some(SabrSessionDescriptor {
-            video_id: video_id.to_string(),
-            server_abr_streaming_url: server_url,
-            visitor_data,
-            po_token,
-            ustreamer_config,
-            client_profile: ClientProfile::from_client(client),
-            duration_ms,
-            formats,
-        })
-    } else {
-        None
-    };
-
-    (Some(info), descriptor)
 }
 
 /// What one client's `player` request came back with.
@@ -1849,18 +1661,10 @@ impl InnertubeClient {
         response: &mut Value,
         cpn: Option<&str>,
     ) -> bool {
-        let streaming_data = &response["streamingData"];
-        let Some(server_url) = extract_server_abr_url(streaming_data) else {
+        let Some(server_url) = server_abr_url(&response["streamingData"]) else {
             return false;
         };
-        if extract_ustreamer_config(response).is_empty()
-            || select_formats(
-                &parse_sabr_formats(streaming_data),
-                None,
-                CodecSupport::default(),
-            )
-            .is_none()
-        {
+        if !has_session(response) {
             return false;
         }
         let Some(solved) = player_js::solve_n_in_url(&server_url).await else {
@@ -2283,12 +2087,10 @@ impl InnertubeClient {
         let duration_seconds = extract_duration_seconds_from_player_response(&res);
         let (sabr, sabr_descriptor) = build_sabr_metadata(
             &res,
-            streaming_data,
             video_id_trimmed,
             visitor_data_for_sabr,
             po_token_used,
             winning_client,
-            duration_seconds,
         );
 
         Ok(StreamInfo {
@@ -2311,195 +2113,6 @@ impl InnertubeClient {
     }
 }
 
-// Live network smoke test for the SABR stack. Ignored by default; run with:
-//   FLOW_SABR_VIDEO=3RmOvxilbPM cargo test -p flow sabr_live_smoke -- --ignored --nocapture
-#[cfg(test)]
-mod sabr_live_smoke {
-    use super::*;
-    use crate::streaming::sabr::engine::{SabrEngine, SabrEngineConfig};
-    use crate::streaming::sabr::selector::{CodecSupport, select_formats};
-    use crate::streaming::sabr::session::RequestMode;
-    use crate::streaming::sabr::{ClientProfile, SabrSessionDescriptor, SabrTrack};
-    use std::sync::Arc;
-
-    fn ipados_profile() -> ClientProfile {
-        ClientProfile::from_client(&clients::IPADOS)
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    #[ignore = "hits the network + botguard sidecar"]
-    async fn sabr_live_smoke() {
-        let _ = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::DEBUG)
-            .with_test_writer()
-            .try_init();
-        let video_id =
-            std::env::var("FLOW_SABR_VIDEO").unwrap_or_else(|_| "3RmOvxilbPM".to_string());
-        let client = InnertubeClient::new();
-
-        let visitor_data = client.fetch_visitor_data().await;
-        let po_token = match visitor_data.as_deref() {
-            Some(vd) if !vd.is_empty() => {
-                crate::api::innertube::core::botguard::generate_po_token(vd).await
-            }
-            _ => None,
-        };
-        println!(
-            "visitor_data present={} po_token present={}",
-            visitor_data.is_some(),
-            po_token.is_some()
-        );
-
-        let mut payload =
-            clients::IPADOS.player_body(&video_id, visitor_data.as_deref(), po_token.as_deref());
-        payload["playbackContext"] =
-            serde_json::json!({ "contentPlaybackContext": { "signatureTimestamp": 19550 } });
-        let res = client
-            .post_innertube("player", &clients::IPADOS, &mut payload)
-            .await
-            .expect("ipados player request");
-        let streaming_data = &res["streamingData"];
-
-        let server_url = extract_server_abr_url(streaming_data).expect("serverAbrStreamingUrl");
-        let ustreamer_config = extract_ustreamer_config(&res);
-        let formats = parse_sabr_formats(streaming_data);
-        let dubbed = formats
-            .iter()
-            .filter(|f| f.is_audio && f.xtags.as_deref().is_some_and(|x| x.contains("dubbed")))
-            .count();
-        println!(
-            "formats={} (dubbed audio={}) ustreamer_cfg={}B",
-            formats.len(),
-            dubbed,
-            ustreamer_config.len()
-        );
-        let selected = select_formats(&formats, None, CodecSupport::default()).expect("selectable");
-        println!(
-            "selected audio itag={} video itag={} ({}x{})",
-            selected.audio.itag, selected.video.itag, selected.video.width, selected.video.height
-        );
-
-        let duration_ms = extract_duration_seconds_from_player_response(&res)
-            .map(|s| s * 1000)
-            .unwrap_or(0);
-        let descriptor = SabrSessionDescriptor {
-            video_id: video_id.clone(),
-            server_abr_streaming_url: server_url,
-            visitor_data: visitor_data.clone(),
-            po_token,
-            ustreamer_config,
-            client_profile: ipados_profile(),
-            duration_ms,
-            formats,
-        };
-
-        // Audio-only: video keeps using the range-friendly ANDROID_VR DASH path;
-        // SABR carries only the (dubbed-capable) audio. Small segments, no 3MB
-        // video blocking the stream.
-        let config = SabrEngineConfig {
-            mode: RequestMode::AudioOnly,
-            segment_wait: std::time::Duration::from_secs(30),
-            ..Default::default()
-        };
-        let engine = Arc::new(SabrEngine::new(
-            video_id.clone(),
-            descriptor,
-            selected,
-            config,
-        ));
-        engine.clone().spawn();
-
-        let timing = match engine.wait_timing(std::time::Duration::from_secs(15)).await {
-            Ok(t) => t,
-            Err(e) => {
-                let st = engine.debug_state().await;
-                panic!(
-                    "wait_timing failed: {e}; debug_state: req_count={} redirects={} bytes={} \
-                     last_error={:?} protection={} a_init={} v_init={} effective_url={}",
-                    st.request_count,
-                    st.redirect_count,
-                    st.bytes_used,
-                    st.last_error,
-                    st.last_protection_status,
-                    st.audio_initialized,
-                    st.video_initialized,
-                    st.effective_url
-                );
-            }
-        };
-        println!(
-            "timing: duration_ms={} audio_segs={} video_segs={}",
-            timing.duration_ms, timing.audio_segment_count, timing.video_segment_count
-        );
-
-        let a_init = engine.get_init(SabrTrack::Audio).await.expect("audio init");
-        // Media segments start at sequence 1 (sequence 0 is the init segment).
-        let a_seg1 = engine.get_segment(SabrTrack::Audio, 1).await;
-        let a_seg2 = engine.get_segment(SabrTrack::Audio, 2).await;
-        let a_seg3 = engine.get_segment(SabrTrack::Audio, 3).await;
-        let st = engine.debug_state().await;
-        println!(
-            "FETCHED audio_init={}B audio_seg1={:?} audio_seg2={:?} audio_seg3={:?}",
-            a_init.len(),
-            a_seg1.as_ref().map(|b| b.len()),
-            a_seg2.as_ref().map(|b| b.len()),
-            a_seg3.as_ref().map(|b| b.len()),
-        );
-        println!(
-            "debug_state: reqs={} bytes={} a_segs={} a_max={} err={:?}",
-            st.request_count, st.bytes_used, st.audio_segments, st.audio_max_seq, st.last_error
-        );
-        assert!(!a_init.is_empty(), "audio init segment");
-        assert!(
-            a_seg1.is_ok() && a_seg2.is_ok(),
-            "audio media segments must finalize"
-        );
-        println!("SABR SMOKE OK (audio-only media flowing)");
-
-        // Multi-audio: switch to a dubbed language and verify its audio flows,
-        // including a mid-stream segment (exercises the audio-seek path).
-        let tracks: Vec<_> = engine.audio_tracks().to_vec();
-        println!(
-            "audio tracks ({}): {:?}",
-            tracks.len(),
-            tracks
-                .iter()
-                .map(|t| format!("{}={}", t.key, t.label))
-                .collect::<Vec<_>>()
-        );
-        if let Some(dubbed) = tracks.iter().find(|t| !t.is_default) {
-            println!(
-                "switching to dubbed: key={} lang={} label={}",
-                dubbed.key, dubbed.lang, dubbed.label
-            );
-            assert!(engine.set_active_audio(&dubbed.key).await, "known track");
-            let d_init = engine.get_init(SabrTrack::Audio).await;
-            let d_seg1 = engine.get_segment(SabrTrack::Audio, 1).await;
-            engine.ensure_audio_segment(20).await;
-            let d_seg20 = engine.get_segment(SabrTrack::Audio, 20).await;
-            println!(
-                "dubbed[{}] init={:?} seg1={:?} seg20(seek)={:?}",
-                dubbed.key,
-                d_init.as_ref().map(|b| b.len()),
-                d_seg1.as_ref().map(|b| b.len()),
-                d_seg20.as_ref().map(|b| b.len()),
-            );
-            assert!(
-                d_init.is_ok() && d_seg1.is_ok(),
-                "dubbed audio must flow after switch"
-            );
-            println!("MULTI-AUDIO SWITCH OK");
-        } else {
-            println!("NOTE: no dubbed track found on this video");
-        }
-    }
-}
-
-// Sustained multi-client SABR probe.
-// This probe streams the WHOLE audio track under each candidate client and reports
-// which ones sustain vs. escalate to ATTESTATION_REQUIRED, so we can pick a
-// client whose attestation our (web BotGuard) PO token actually satisfies.
-//   cargo test -p flow sabr_client_probe -- --ignored --nocapture
 #[cfg(test)]
 mod walk_order_tests {
     use super::*;
@@ -2540,249 +2153,6 @@ mod walk_order_tests {
             matches!(name, "VISIONOS" | "TVHTML5")
         });
         assert_eq!(order[0].name, "MWEB");
-    }
-}
-
-#[cfg(test)]
-mod sabr_client_probe {
-    use super::*;
-    use crate::streaming::sabr::engine::{SabrEngine, SabrEngineConfig};
-    use crate::streaming::sabr::selector::{CodecSupport, derive_audio_tracks, select_formats};
-    use crate::streaming::sabr::session::RequestMode;
-    use crate::streaming::sabr::{ClientProfile, SabrSessionDescriptor, SabrTrack};
-    use std::collections::BTreeSet;
-    use std::sync::Arc;
-    use std::time::{Duration, Instant};
-
-    /// Builds the body straight from the registry, so the probe measures the
-    /// same identity the app actually sends rather than a copy of it.
-    ///
-    /// `pot` is passed through `player_body`, which drops it for any client
-    /// whose attestation platform a web PO token is not valid for, so a run
-    /// with `send_pot = true` on an iOS/Android client is the control case
-    /// showing that omitting the token changes nothing for them.
-    fn body_for(
-        video_id: &str,
-        client: &clients::YouTubeClient,
-        visitor: Option<String>,
-        pot: Option<String>,
-    ) -> Value {
-        let mut body = client.player_body(video_id, visitor.as_deref(), pot.as_deref());
-        if let Some(timestamp) = client.signature_timestamp() {
-            body["playbackContext"] = serde_json::json!({
-                "contentPlaybackContext": { "signatureTimestamp": timestamp }
-            });
-        }
-        body
-    }
-
-    async fn raw_player(c: &clients::YouTubeClient, payload: Value) -> Option<Value> {
-        let r = reqwest::Client::new()
-            .post("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
-            .header(reqwest::header::USER_AGENT, c.user_agent)
-            .header("X-YouTube-Client-Name", c.client_id)
-            .header("X-YouTube-Client-Version", c.version)
-            .header("Origin", "https://www.youtube.com")
-            .header("Referer", "https://www.youtube.com")
-            .header("Cookie", "SOCS=CAE=")
-            .json(&payload)
-            .send()
-            .await
-            .ok()?;
-        r.json::<Value>().await.ok()
-    }
-
-    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    #[ignore = "hits the network + botguard sidecar"]
-    async fn sabr_client_probe() {
-        let _ = tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::INFO)
-            .with_test_writer()
-            .try_init();
-        let video_id =
-            std::env::var("FLOW_SABR_VIDEO").unwrap_or_else(|_| "3RmOvxilbPM".to_string());
-        let client = InnertubeClient::new();
-        // Allow injecting an externally-minted pot+visitor (e.g. from bgutils-js)
-        // to test whether a *fresh, valid* pot sustains where the stale sidecar's
-        // does not: FLOW_VISITOR=… FLOW_POT=… cargo test … sabr_client_probe …
-        let (visitor_data, pot) = match (std::env::var("FLOW_VISITOR"), std::env::var("FLOW_POT")) {
-            (Ok(v), Ok(p)) if !v.is_empty() && !p.is_empty() => {
-                println!("USING injected visitor+pot (bgutils-js)");
-                (Some(v), Some(p))
-            }
-            _ => {
-                let vd = client.fetch_visitor_data().await;
-                let p = match vd.as_deref() {
-                    Some(vd) if !vd.is_empty() => {
-                        crate::api::innertube::core::botguard::generate_po_token(vd).await
-                    }
-                    _ => None,
-                };
-                (vd, p)
-            }
-        };
-        println!(
-            "video={video_id} visitor={} pot={}\n",
-            visitor_data.is_some(),
-            pot.is_some()
-        );
-
-        // (candidate, send_pot) — the GVS/SABR endpoint validates the web pot
-        // regardless of client, so the question is which client+pot combination
-        // sustains a SABR stream past the attestation grace window.
-        // VISIONOS leads the real ladder, so it is the one whose sustain behaviour
-        // matters most here; the other two are the unattested clients it replaced.
-        let candidates: [(&clients::YouTubeClient, bool); 6] = [
-            (&clients::VISIONOS, false),
-            (&clients::VISIONOS, true),
-            (&clients::ANDROID, true),
-            (&clients::ANDROID, false),
-            (&clients::IPADOS, true),
-            (&clients::IPADOS, false),
-        ];
-
-        for (c, send_pot) in candidates {
-            let use_pot = if send_pot { pot.clone() } else { None };
-            println!(
-                "==== {} v{} pot_offered={} pot_sent={} ====",
-                c.name,
-                c.version,
-                send_pot,
-                send_pot && c.accepts_web_po_token()
-            );
-            let body = body_for(&video_id, c, visitor_data.clone(), use_pot.clone());
-            let Some(res) = raw_player(c, body).await else {
-                println!("  player request FAILED\n");
-                continue;
-            };
-            let status = res["playabilityStatus"]["status"].as_str().unwrap_or("?");
-            if !status.eq_ignore_ascii_case("OK") {
-                println!(
-                    "  playability={status} reason={:?}\n",
-                    res["playabilityStatus"]["reason"].as_str()
-                );
-                continue;
-            }
-            let streaming_data = &res["streamingData"];
-            let server_url = match extract_server_abr_url(streaming_data) {
-                Some(u) => u,
-                None => {
-                    println!("  NO serverAbrStreamingUrl (cannot SABR)\n");
-                    continue;
-                }
-            };
-            let has_n = server_url.contains("&n=") || server_url.contains("?n=");
-            let ustreamer_config = extract_ustreamer_config(&res);
-            let formats = parse_sabr_formats(streaming_data);
-            let langs: BTreeSet<String> = formats
-                .iter()
-                .filter(|f| f.is_audio)
-                .filter_map(|f| {
-                    f.audio_track_id
-                        .as_deref()
-                        .map(|id| id.split('.').next().unwrap_or(id).to_string())
-                })
-                .collect();
-            let tracks = derive_audio_tracks(&formats);
-            println!(
-                "  OK formats={} audio_langs={} derived_tracks={} ustreamer={}B sabr_url_has_n={}",
-                formats.len(),
-                langs.len(),
-                tracks.len(),
-                ustreamer_config.len(),
-                has_n
-            );
-
-            let selected = match select_formats(&formats, None, CodecSupport::default()) {
-                Some(s) => s,
-                None => {
-                    println!("  no selectable formats\n");
-                    continue;
-                }
-            };
-            let duration_ms = extract_duration_seconds_from_player_response(&res)
-                .map(|s| s * 1000)
-                .unwrap_or(0);
-            let descriptor = SabrSessionDescriptor {
-                video_id: video_id.clone(),
-                server_abr_streaming_url: server_url,
-                visitor_data: visitor_data.clone(),
-                po_token: use_pot.clone(),
-                ustreamer_config,
-                client_profile: ClientProfile::from_client(c),
-                duration_ms,
-                formats,
-            };
-            let config = SabrEngineConfig {
-                mode: RequestMode::AudioOnly,
-                segment_wait: Duration::from_secs(10),
-                ..Default::default()
-            };
-            let engine = Arc::new(SabrEngine::new(
-                video_id.clone(),
-                descriptor,
-                selected,
-                config,
-            ));
-            engine.clone().spawn();
-
-            // Drive continuous consumption: walk segments forward, ~realtime-ish,
-            // for up to ~25s of wall time — long enough to blow past the grace
-            // window. Stop on completion or a fatal (attestation) error.
-            let start = Instant::now();
-            let _ = engine.wait_timing(Duration::from_secs(12)).await;
-            let mut next_seq = 1;
-            let mut last_seq_ok = 0;
-            loop {
-                if start.elapsed() > Duration::from_secs(25) {
-                    break;
-                }
-                let st = engine.debug_state().await;
-                if st.done {
-                    break;
-                }
-                if let Some(err) = &st.last_error {
-                    if err.contains("Attestation") || st.last_protection_status == 3 {
-                        break;
-                    }
-                }
-                match engine.get_segment(SabrTrack::Audio, next_seq).await {
-                    Ok(_) => {
-                        last_seq_ok = next_seq;
-                        next_seq += 1;
-                    }
-                    Err(_) => {
-                        tokio::time::sleep(Duration::from_millis(300)).await;
-                    }
-                }
-                tokio::time::sleep(Duration::from_millis(120)).await;
-            }
-            let st = engine.debug_state().await;
-            let err = st.last_error.clone().unwrap_or_default();
-            let verdict = if st.last_protection_status == 3 || err.contains("Attestation") {
-                "WALLED (attestation)"
-            } else if err.contains("Reload") {
-                "RELOAD-REQUIRED"
-            } else if last_seq_ok >= 8 {
-                "SUSTAINED"
-            } else if err.is_empty() && st.done {
-                "COMPLETED-EARLY"
-            } else {
-                "STALLED"
-            };
-            println!(
-                "  -> {verdict} | segs_ok={} max_seq={} bytes={} reqs={} protection={} done={} err={:?}",
-                last_seq_ok,
-                st.audio_max_seq,
-                st.bytes_used,
-                st.request_count,
-                st.last_protection_status,
-                st.done,
-                st.last_error
-            );
-            println!();
-            engine.cancel();
-        }
     }
 }
 
@@ -2908,9 +2278,7 @@ mod ladder_decisions {
 #[cfg(test)]
 mod ladder_live {
     use super::*;
-    use crate::streaming::sabr::SabrTrack;
-    use crate::streaming::sabr::engine::{SabrEngine, SabrEngineConfig};
-    use std::sync::Arc;
+    use crate::streaming::sabr::engine::SabrEngine;
 
     fn video_id() -> String {
         std::env::var("FLOW_LADDER_VIDEO").unwrap_or_else(|_| "eWKY0OnPByg".to_string())
@@ -3019,38 +2387,22 @@ mod ladder_live {
             if !candidate.is_web_sabr() {
                 continue;
             }
-            let streaming_data = &attempt.response["streamingData"];
             let (_, descriptor) = build_sabr_metadata(
                 &attempt.response,
-                streaming_data,
                 &video_id,
                 attempt.visitor_data.clone(),
                 attempt.po_token.clone(),
                 candidate,
-                extract_duration_seconds_from_player_response(&attempt.response),
             );
             let descriptor = descriptor.expect("a web win carries a SABR session");
-            let selected = select_formats(&descriptor.formats, None, CodecSupport::default())
-                .expect("selectable formats");
-            let engine = Arc::new(SabrEngine::new(
-                video_id.clone(),
-                descriptor,
-                selected,
-                SabrEngineConfig {
-                    segment_wait: std::time::Duration::from_secs(30),
-                    ..Default::default()
-                },
-            ));
-            engine.clone().spawn();
-            engine
-                .wait_timing(std::time::Duration::from_secs(30))
-                .await
-                .expect("SABR session opens");
-            let first = engine.get_segment(SabrTrack::Video, 1).await;
-            println!(
-                "    SABR first video segment: {:?}",
-                first.as_ref().map(Vec::len).map_err(ToString::to_string)
-            );
+            let video = descriptor
+                .formats
+                .iter()
+                .position(|format| !format.is_audio)
+                .expect("a video format");
+            let after_the_head = descriptor.formats[video].head_len;
+            let engine = SabrEngine::start(video_id.clone(), descriptor);
+            let first = engine.read(video, after_the_head).await;
             engine.cancel();
             assert!(first.is_ok(), "{} SABR must deliver media", candidate.name);
         }

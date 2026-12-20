@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use crate::api::innertube::InnertubeClient;
+use crate::api::innertube::core::stream_client::StreamUse;
 use crate::api::innertube::extractors::resolve::ResolvedEndpoint;
 use crate::errors::AppResult;
 use crate::models::channel::{ChannelAbout, ChannelDetails, ChannelPage, ChannelTabResponse};
@@ -77,8 +78,15 @@ impl YoutubeService {
         self.extractor.get_more_related_videos(continuation).await
     }
 
-    pub async fn get_stream_info(&self, video_id: &str, refresh: bool) -> AppResult<StreamInfo> {
-        self.extractor.get_stream_info(video_id, refresh).await
+    pub async fn get_stream_info(
+        &self,
+        video_id: &str,
+        stream_use: StreamUse,
+        refresh: bool,
+    ) -> AppResult<StreamInfo> {
+        self.extractor
+            .get_stream_info(video_id, stream_use, refresh)
+            .await
     }
 
     pub async fn get_channel_page(&self, channel_id: &str) -> AppResult<ChannelPage> {

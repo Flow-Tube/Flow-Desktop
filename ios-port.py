@@ -190,6 +190,22 @@ replace("services/shell_pages.rs", "use crate::security::validation::is_openable
         COMPAT_USE + "use crate::security::validation::is_openable_link;\n")
 replace("api/innertube/core/hidden_webview.rs", "use tracing::{debug, warn};\n",
         "use tracing::{debug, warn};\n\n" + COMPAT_USE)
+replace("api/innertube/core/page_token/minter.rs", "use tracing::warn;\n",
+        "use tracing::warn;\n\n" + COMPAT_USE)
+replace(
+    "api/innertube/core/page_token/minter.rs",
+    "pub fn can_open() -> bool {\n    app_handle().is_some() && !CLOSING.load(Ordering::SeqCst)\n}\n",
+    "pub fn can_open() -> bool {\n"
+    "    #[cfg(target_os = \"ios\")]\n"
+    "    {\n"
+    "        return false;\n"
+    "    }\n"
+    "    #[cfg(not(target_os = \"ios\"))]\n"
+    "    {\n"
+    "        app_handle().is_some() && !CLOSING.load(Ordering::SeqCst)\n"
+    "    }\n"
+    "}\n",
+)
 
 # On iOS, `WebviewWindowBuilder::new(...).visible(false)` ignores `visible(false)` and flashes a
 # full-screen white WKWebView over the app. Use a true 1x1 hidden WKWebView behind root_view instead.

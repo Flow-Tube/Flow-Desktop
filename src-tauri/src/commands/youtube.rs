@@ -4,7 +4,9 @@ use std::sync::Arc;
 use tauri::State;
 use tracing::{debug, info};
 
+use crate::api::innertube::InnertubeClient;
 use crate::api::innertube::core::clients;
+use crate::api::innertube::core::stream_client::StreamUse;
 use crate::api::innertube::extractors::resolve::ResolvedEndpoint;
 use crate::api::innertube::transport::block::in_background;
 use crate::errors::ErrorResponse;
@@ -28,6 +30,7 @@ use crate::services::youtube_service::YoutubeService;
 use crate::streaming::codec::VideoCodecFamily;
 
 use crate::streaming::proxy::StreamingManager;
+use crate::streaming::sabr::{FORMAT_ADDRESS, SabrRenewer};
 use crate::streaming::swap::{LinkResolver, StreamLink};
 
 /// The channel a handle, `/c/` or `/user/` link names, through the site's own
@@ -102,6 +105,61 @@ fn escape_xml_attr(value: &str) -> String {
         .replace('"', "&quot;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
+}
+
+fn serve_manifest(streaming_manager: &StreamingManager, manifest: String) -> String {
+    let token = uuid::Uuid::new_v4().to_string();
+    let url = format!(
+        "http://127.0.0.1:{}/stream/{token}",
+        streaming_manager.get_port()
+    );
+    streaming_manager.register_inline_session(
+        token,
+        manifest.into_bytes(),
+        "application/dash+xml".to_string(),
+    );
+    url
+}
+
+/// Registers the SABR session of a web client's answer and puts what it offers in `stream_info`,
+/// each track at a local address that reads like a file.
+fn open_sabr_session(
+    stream_info: &mut StreamInfo,
+    streaming_manager: &StreamingManager,
+    refresh: bool,
+) {
+    let Some(mut descriptor) = stream_info.sabr_descriptor.take() else {
+        return;
+    };
+    stream_info.variants = std::mem::take(&mut descriptor.variants);
+    stream_info.audio_tracks = std::mem::take(&mut descriptor.audio_tracks);
+    if refresh {
+        streaming_manager.sabr().discard_video(&descriptor.video_id);
+    }
+    let session_id = streaming_manager.sabr().prepare(descriptor);
+    let base = format!(
+        "http://127.0.0.1:{}/sabr/{session_id}/",
+        streaming_manager.get_port()
+    );
+    let urls = stream_info
+        .variants
+        .iter_mut()
+        .map(|variant| &mut variant.local_url)
+        .chain(
+            stream_info
+                .audio_tracks
+                .iter_mut()
+                .map(|track| &mut track.local_url),
+        );
+    for url in urls {
+        *url = url.replacen(FORMAT_ADDRESS, &base, 1);
+    }
+    let manifest = build_synthetic_dash_manifest(stream_info)
+        .map(|manifest| serve_manifest(streaming_manager, manifest));
+    if let Some(sabr) = stream_info.sabr.as_mut() {
+        sabr.manifest_url = manifest;
+    }
+    info!(session = %session_id, "Prepared SABR session");
 }
 
 /// Build a DASH manifest for responses YouTube serves without one.
@@ -487,9 +545,19 @@ pub fn link_resolver(youtube_service: YoutubeService) -> LinkResolver {
     Arc::new(move |video_id: String| {
         let youtube_service = youtube_service.clone();
         Box::pin(async move {
-            let info = youtube_service.get_stream_info(&video_id, true).await;
+            let info = youtube_service
+                .get_stream_info(&video_id, StreamUse::PlainLinks, true)
+                .await;
             info.ok().map(|info| stream_links(&info))
         })
+    })
+}
+
+/// New player responses for SABR sessions the server won't go on with.
+pub fn sabr_renewer(extractor: Arc<InnertubeClient>) -> SabrRenewer {
+    Arc::new(move |renewal| {
+        let extractor = extractor.clone();
+        Box::pin(async move { extractor.renew_sabr(&renewal).await })
     })
 }
 
@@ -499,6 +567,7 @@ pub async fn get_stream_info(
     video_id: String,
     refresh: Option<bool>,
     background: Option<bool>,
+    plain_links: Option<bool>,
     youtube_service: State<'_, YoutubeService>,
     streaming_manager: State<'_, StreamingManager>,
     pool: State<'_, sqlx::SqlitePool>,
@@ -506,7 +575,12 @@ pub async fn get_stream_info(
     validate_video_id(&video_id).map_err(ErrorResponse::from)?;
 
     let refresh = refresh.unwrap_or(false);
-    let resolve = youtube_service.get_stream_info(&video_id, refresh);
+    let stream_use = if plain_links.unwrap_or(false) {
+        StreamUse::PlainLinks
+    } else {
+        StreamUse::Watch
+    };
+    let resolve = youtube_service.get_stream_info(&video_id, stream_use, refresh);
     // A prefetch or hover preview waits out a network block; a play does not.
     let resolved = if background.unwrap_or(false) {
         in_background(resolve).await
@@ -663,41 +737,17 @@ pub async fn get_stream_info(
         audio_track.local_url = format!("http://127.0.0.1:{}/stream/{}", proxy_port, audio_token);
     }
 
-    if let Some(descriptor) = stream_info.sabr_descriptor.take() {
-        if refresh {
-            streaming_manager.sabr().discard_video(&descriptor.video_id);
-        }
-        let session_id = streaming_manager
-            .sabr()
-            .prepare(descriptor, crate::streaming::sabr::CodecSupport::default());
-        if let Some(sabr) = stream_info.sabr.as_mut() {
-            sabr.manifest_url = Some(format!(
-                "http://127.0.0.1:{}/sabr/{}/manifest.mpd",
-                proxy_port, session_id
-            ));
-        }
-        info!(video_id = %video_id, session = %session_id, "Prepared lazy SABR session (debug/future use)");
-    }
-
-    if stream_info
+    if stream_info.sabr_descriptor.is_some() {
+        open_sabr_session(&mut stream_info, &streaming_manager, refresh);
+    } else if stream_info
         .dash_manifest_url
         .as_deref()
         .unwrap_or_default()
         .is_empty()
+        && let Some(manifest) = build_synthetic_dash_manifest(&stream_info)
     {
-        if let Some(manifest) = build_synthetic_dash_manifest(&stream_info) {
-            let manifest_token = uuid::Uuid::new_v4().to_string();
-            streaming_manager.register_inline_session(
-                manifest_token.clone(),
-                manifest.into_bytes(),
-                "application/dash+xml".to_string(),
-            );
-            stream_info.dash_manifest_url = Some(format!(
-                "http://127.0.0.1:{}/stream/{}",
-                proxy_port, manifest_token
-            ));
-            info!(video_id = %video_id, "Generated synthetic DASH manifest for fallback playback");
-        }
+        stream_info.dash_manifest_url = Some(serve_manifest(&streaming_manager, manifest));
+        info!(video_id = %video_id, "Generated synthetic DASH manifest for fallback playback");
     }
 
     // Rewrite to clean expires_at for frontend consumption
@@ -709,17 +759,6 @@ pub async fn get_stream_info(
     }
 
     Ok(stream_info)
-}
-
-#[tauri::command]
-pub async fn get_sabr_debug_state(
-    session_id: String,
-    streaming_manager: State<'_, StreamingManager>,
-) -> Result<Option<crate::streaming::sabr::engine::SabrDebugState>, ErrorResponse> {
-    match streaming_manager.sabr().get(&session_id) {
-        Some(handle) => Ok(Some(handle.engine.debug_state().await)),
-        None => Ok(None),
-    }
 }
 
 /// A channel's landing page: header, tabs and Home in one request.

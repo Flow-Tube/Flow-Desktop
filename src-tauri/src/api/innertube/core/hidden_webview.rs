@@ -30,6 +30,11 @@ pub fn set_app_handle(handle: tauri::AppHandle) {
     let _ = APP_HANDLE.set(handle);
 }
 
+/// The app handle, or None without a GUI.
+pub fn app_handle() -> Option<&'static tauri::AppHandle> {
+    APP_HANDLE.get()
+}
+
 /// Resolve a job from the query its page sent to [`RESULT_PATH`]. A query with
 /// an `error` fails the job.
 pub fn resolve(mut query: JobResult) {
@@ -105,7 +110,7 @@ pub async fn run(
     params: &[(&str, &str)],
     timeout: Duration,
 ) -> Option<JobResult> {
-    let app = APP_HANDLE.get()?.clone();
+    let app = app_handle()?.clone();
     let port = app
         .try_state::<crate::streaming::proxy::StreamingManager>()?
         .get_port();

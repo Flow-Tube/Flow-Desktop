@@ -27,7 +27,11 @@ import { useLyricsCover } from "../../../lib/lyrics/useLyricsCover";
 import { LyricsCoverBackground } from "../lyrics/LyricsCoverBackground";
 import { ClassicDockBody } from "../dock/ClassicDockBody";
 import { PillDockBody } from "../dock/PillDockBody";
-import type { DockModel } from "../dock/dockModel";
+import type { DockModel, DockPopover } from "../dock/dockModel";
+import { DockMenu } from "../dock/DockMenu";
+import { SLEEP_TIMER_MENU } from "../MusicSleepTimerButton";
+import { SleepTimerPanel } from "../../sleep/SleepTimerPanel";
+import { PlayOnPopover } from "../../playon/PlayOnPopover";
 
 /** The Pill's widths, never wider than 90% of the window. */
 const PILL_WIDTH = {
@@ -51,7 +55,7 @@ export function useMiniPlayer() {
   const look = useMiniPlayerLook();
   const pill = look.style === "pill";
   const error = useMusicPlayerError();
-  const [popover, setPopover] = useState<null | "eq" | "vol">(null);
+  const [popover, setPopover] = useState<DockPopover>(null);
   const [hovered, setHovered] = useState(false);
   const menu = useMusicContextMenu(Boolean(currentTrack));
   const menuActions = useNowPlayingMenuActions(currentTrack);
@@ -159,6 +163,7 @@ export function MiniBar({ mini }: { mini: MiniPlayer }) {
 export function MiniChrome({ mini }: { mini: MiniPlayer }) {
   const dismiss = useMusicPlayerStore((s) => s.dismiss);
   const { away, pill, look, error, popover, setPopover, volumeFeedback, hovered } = mini;
+  const closeMenu = () => setPopover(() => null);
   return (
     <>
       {/* Dismiss: appears on hover at the corner, unless the Pill already shows Close. */}
@@ -191,6 +196,16 @@ export function MiniChrome({ mini }: { mini: MiniPlayer }) {
 
       <div className="pointer-events-auto absolute bottom-full end-2 mb-3">
         <EqPanel open={popover === "eq"} onClose={() => setPopover(() => null)} placement="top" />
+      </div>
+      <div className="pointer-events-auto absolute bottom-full end-2 mb-3">
+        <DockMenu open={popover === "sleep"} onClose={closeMenu} className={SLEEP_TIMER_MENU}>
+          <SleepTimerPanel tone="music" onDone={closeMenu} />
+        </DockMenu>
+      </div>
+      <div className="pointer-events-auto absolute bottom-full end-2 mb-3">
+        <DockMenu open={popover === "playOn"} onClose={closeMenu}>
+          <PlayOnPopover onClose={closeMenu} />
+        </DockMenu>
       </div>
       <div className="pointer-events-auto absolute bottom-full end-2 mb-3">
         {volumeFeedback && popover !== "vol" && <VolumeFeedbackPill feedback={volumeFeedback} tone="surface" />}

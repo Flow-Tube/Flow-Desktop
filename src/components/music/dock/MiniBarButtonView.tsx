@@ -5,6 +5,7 @@ import {
   ListPlus,
   Loader2,
   Mic2,
+  Moon,
   Pause,
   Play,
   Repeat,
@@ -31,7 +32,9 @@ import { useMusicPlayerStore } from "../../../store/useMusicPlayerStore";
 import type { SongItem } from "../../../types/music";
 import { PlayOnButton } from "../../playon/PlayOnButton";
 import { HapticButton } from "../HapticButton";
-import { MusicSleepTimerButton } from "../MusicSleepTimerButton";
+import { useSleepTimerStatus } from "../../../lib/useSleepTimerStatus";
+import { DOCK_MENU_TRIGGER } from "./DockMenu";
+import type { DockPopover } from "./dockModel";
 import { GHOST, GHOST_IDLE } from "./dockStyles";
 
 const SKIP_SECONDS = 10;
@@ -43,8 +46,8 @@ export interface MiniBarButtonContext {
   busy: boolean;
   muted: boolean;
   eqActive: boolean;
-  popover: null | "eq" | "vol";
-  setPopover: (update: (current: null | "eq" | "vol") => null | "eq" | "vol") => void;
+  popover: DockPopover;
+  setPopover: (update: (current: DockPopover) => DockPopover) => void;
   accentActive: CSSProperties;
   volumeRef: Ref<HTMLButtonElement>;
 }
@@ -64,6 +67,27 @@ function LikeButton({ track }: { track: SongItem }) {
       className={liked ? `${GHOST} text-[var(--color-primary)]` : GHOST_IDLE}
     >
       <Heart className={ICON} fill={liked ? "currentColor" : "none"} />
+    </HapticButton>
+  );
+}
+
+/** The sleep timer: its menu hangs above the bar, and the moon fills while a timer runs. */
+function SleepTimerButton({ ctx }: { ctx: MiniBarButtonContext }) {
+  const status = useSleepTimerStatus();
+  const open = ctx.popover === "sleep";
+  const active = status.mode !== "off";
+  return (
+    <HapticButton
+      {...DOCK_MENU_TRIGGER}
+      data-sheet-drag-ignore
+      onClick={() => ctx.setPopover((p) => (p === "sleep" ? null : "sleep"))}
+      title={status.detail ?? getString("sleep_timer")}
+      aria-label={getString("sleep_timer")}
+      aria-haspopup="menu"
+      aria-expanded={open}
+      className={active ? `${GHOST} text-[var(--color-primary)]` : open ? `${GHOST} text-chrome-neutral-100` : GHOST_IDLE}
+    >
+      <Moon className={ICON} fill={active ? "currentColor" : "none"} />
     </HapticButton>
   );
 }
@@ -152,7 +176,7 @@ export function MiniBarButtonView({ button, ctx }: { button: MiniBarButton; ctx:
     case "lyrics":
       return plain(<Mic2 className={ICON} />, () => store().openOverlay("lyrics"), getString("music_lyrics"));
     case "sleep_timer":
-      return <MusicSleepTimerButton always className={GHOST_IDLE} activeClassName={`${GHOST} text-[var(--color-primary)]`} iconClassName={ICON} />;
+      return <SleepTimerButton ctx={ctx} />;
     case "back_10":
       return plain(<SkipIcon forward={false} />, () => store().seek(Math.max(0, store().progress - SKIP_SECONDS)));
     case "forward_10":
@@ -188,7 +212,7 @@ export function MiniBarButtonView({ button, ctx }: { button: MiniBarButton; ctx:
       );
     }
     case "play_on":
-      return <PlayOnButton className={GHOST_IDLE} />;
+      return <PlayOnButton className={GHOST_IDLE} dock={{ open: ctx.popover === "playOn", onToggle: () => ctx.setPopover((p) => (p === "playOn" ? null : "playOn")) }} />;
     case "close":
       return plain(<X className={ICON} />, () => store().dismiss(), getString("music_dismiss"));
   }

@@ -1742,7 +1742,7 @@
   "settings_music_resume_long_tracks": "Resume long tracks",
   "settings_music_resume_long_tracks_desc": "Mixes, podcasts and episodes of 10 minutes or more start where you left them",
   "settings_music_sleep_timer_button": "Sleep timer button",
-  "settings_music_sleep_timer_button_desc": "Show a sleep timer button next to Like in the full music player",
+  "settings_music_sleep_timer_button_desc": "Show a sleep timer button with the full music player's top buttons",
   "settings_open_music_player_on_play": "Open the full player for new songs",
   "settings_open_music_player_on_play_desc": "Off keeps a new song in the music bar",
   "settings_pause_when_muted": "Pause music when muted",

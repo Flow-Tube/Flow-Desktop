@@ -16,7 +16,6 @@ import { ArtistLinks } from "../ArtistLinks";
 import { MusicArtwork } from "../MusicArtwork";
 import { MusicCardMenu, useMusicContextMenu } from "../MusicCardMenu";
 import { MusicScrubber } from "../MusicScrubber";
-import { MusicSleepTimerButton } from "../MusicSleepTimerButton";
 import { useNowPlayingMenuActions } from "../useNowPlayingMenuActions";
 import { AnimatedArtworkLoop } from "./AnimatedArtworkLoop";
 import { HiddenArtworkPlate } from "./HiddenArtworkPlate";
@@ -115,7 +114,6 @@ export function NowPlayingColumn({ track, compact, artworkHidden, onOpenEqualize
             />
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <MusicSleepTimerButton className={META_BTN} activeClassName={`${META_BTN} text-[var(--color-primary)]`} />
             {!isLocalMediaId(videoId) && (
               <HapticButton
                 onClick={() => void handleLike()}

@@ -79,6 +79,26 @@ const saveSubsSectionCollapsed = (collapsed: boolean) => {
   }
 };
 
+const SIDEBAR_OPEN_GROUPS_KEY = "flow_sidebar_open_groups";
+
+const getSavedOpenGroups = (): string[] => {
+  try {
+    const saved: unknown = JSON.parse(profileStorage.getItem(SIDEBAR_OPEN_GROUPS_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((name): name is string => typeof name === "string") : [];
+  } catch (error) {
+    console.warn("Failed to load the side rail's open groups", error);
+    return [];
+  }
+};
+
+const saveOpenGroups = (names: string[]) => {
+  try {
+    profileStorage.setItem(SIDEBAR_OPEN_GROUPS_KEY, JSON.stringify(names));
+  } catch (error) {
+    console.warn("Failed to save the side rail's open groups", error);
+  }
+};
+
 interface UiState {
   activeTab: ActiveTab;
   searchQuery: string;
@@ -86,6 +106,8 @@ interface UiState {
   isSidebarExpanded: boolean;
   isWatchSidebarOpen: boolean;
   isSubsSectionCollapsed: boolean;
+  /** Subscription groups whose subgroups show in the side rail. */
+  openSidebarGroups: string[];
   isTabSearchOpen: boolean;
   toast: ToastState | null;
   setActiveTab: (tab: ActiveTab) => void;
@@ -99,6 +121,7 @@ interface UiState {
   toggleSidebar: () => void;
   toggleWatchSidebar: () => void;
   toggleSubsSection: () => void;
+  toggleSidebarGroup: (name: string) => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -108,6 +131,7 @@ export const useUiStore = create<UiState>((set) => ({
   isSidebarExpanded: getSavedSidebarExpanded(),
   isWatchSidebarOpen: false,
   isSubsSectionCollapsed: getSavedSubsSectionCollapsed(),
+  openSidebarGroups: getSavedOpenGroups(),
   isTabSearchOpen: false,
   toast: null,
 
@@ -133,6 +157,13 @@ export const useUiStore = create<UiState>((set) => ({
     const isSubsSectionCollapsed = !state.isSubsSectionCollapsed;
     saveSubsSectionCollapsed(isSubsSectionCollapsed);
     return { isSubsSectionCollapsed };
+  }),
+  toggleSidebarGroup: (name) => set((state) => {
+    const openSidebarGroups = state.openSidebarGroups.includes(name)
+      ? state.openSidebarGroups.filter((open) => open !== name)
+      : [...state.openSidebarGroups, name];
+    saveOpenGroups(openSidebarGroups);
+    return { openSidebarGroups };
   }),
   toggleSidebar: () => set((state) => {
     const isSidebarExpanded = !state.isSidebarExpanded;

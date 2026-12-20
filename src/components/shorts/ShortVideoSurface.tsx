@@ -19,7 +19,6 @@ import {
   ThumbsUp,
 } from "lucide-react";
 import type { PlaybackRate } from "../../store/usePlayerStore";
-import { usePlayerStore } from "../../store/usePlayerStore";
 import { SETTINGS } from "../../lib/settings/schema";
 import { useSubtitlesByDefault } from "../../lib/settings/useSubtitlesByDefault";
 import { youtubeShortsUrl, youtubeWatchUrl } from "../../lib/youtubeUrl";
@@ -161,8 +160,6 @@ export function ShortVideoSurface({
   const [statsVisible, setStatsVisible] = useState(false);
   const [isBoosting, setIsBoosting] = useState(false);
 
-  const playbackRate = usePlayerStore((state) => state.playbackRate);
-  const setPlaybackRate = usePlayerStore((state) => state.setPlaybackRate);
   const rememberPlaybackSpeed = useAppSettingsStore((state) => state.values[SETTINGS.REMEMBER_PLAYBACK_SPEED] === "true");
   const playbackSpeedSetting = useAppSettingsStore((state) => state.values[SETTINGS.PLAYBACK_SPEED] ?? "1.0");
   const customSpeedsEnabled = useAppSettingsStore((state) => state.values[SETTINGS.CUSTOM_SPEEDS_ENABLED] === "true");
@@ -175,6 +172,8 @@ export function ShortVideoSurface({
   useSubtitleSettingsSync();
 
   const defaultPlaybackRate = normalizePlaybackRate(playbackSpeedSetting);
+  // Kept here, not in the player store: a video in the mini player plays at the store's speed.
+  const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(defaultPlaybackRate);
   const longPressPlaybackRate = longPressRate(longPressSpeedSetting);
   const speedOptions = parseCustomSpeedPresets(customSpeedPresets, customSpeedsEnabled);
   const selectedCaption = captions.find((caption) => caption.id === selectedCaptionId) ?? null;
@@ -252,9 +251,8 @@ export function ShortVideoSurface({
     return () => {
       if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
       if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
-      if (previousRateRef.current !== null) setPlaybackRate(previousRateRef.current);
     };
-  }, [setPlaybackRate]);
+  }, []);
 
   useEffect(() => {
     const video = videoRef.current;

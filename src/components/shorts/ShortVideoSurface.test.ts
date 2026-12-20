@@ -108,6 +108,17 @@ describe("changing the audio language of a Short", () => {
   });
 });
 
+const button = (label: string) =>
+  [...host.querySelectorAll("button")].find(
+    (element) => element.getAttribute("aria-label") === label || element.textContent?.includes(label),
+  );
+
+async function pickSpeed(label: string) {
+  await act(async () => button("Short settings")?.click());
+  await act(async () => button("Playback speed")?.click());
+  await act(async () => button(label)?.click());
+}
+
 describe("the speed of a Short", () => {
   beforeEach(() => {
     // What a browser does on every load, and what jsdom leaves out.
@@ -126,5 +137,14 @@ describe("the speed of a Short", () => {
     expect([video().playbackRate, audio().playbackRate]).toEqual([2, 2]);
     await render({ videoUrl: "http://127.0.0.1/other", audioUrl: "http://127.0.0.1/other-audio" });
     expect([video().playbackRate, audio().playbackRate]).toEqual([2, 2]);
+  });
+
+  it("leaves the video player's speed alone, so a video in the mini player keeps its own", async () => {
+    usePlayerStore.getState().setPlaybackRate(1.75);
+    await render({});
+    expect(video().playbackRate).toBe(2);
+    await pickSpeed("1.5x");
+    expect(video().playbackRate).toBe(1.5);
+    expect(usePlayerStore.getState().playbackRate).toBe(1.75);
   });
 });

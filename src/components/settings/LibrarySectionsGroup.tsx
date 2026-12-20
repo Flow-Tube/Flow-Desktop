@@ -16,15 +16,18 @@ export function LibrarySectionsGroup() {
   const sections = LIBRARY_SECTIONS.filter((section) => titlesEnabled || section.id !== "TITLES_WATCHLIST");
 
   return (
-    <SettingsGroup title={getString("settings_group_library_sections")}>
-      {sections.map((section) => (
-        <SettingItem key={section.id} title={getString(section.title)}>
-          <ToggleSwitch
-            checked={!hidden.has(section.id)}
-            onChange={(shown) => setRaw(toggledHiddenSections(hidden, section.id, !shown))}
-          />
-        </SettingItem>
-      ))}
-    </SettingsGroup>
+    // Search finds this group by its title, as its rows are named after the Library's sections.
+    <div data-setting-title={getString("settings_group_library_sections")}>
+      <SettingsGroup title={getString("settings_group_library_sections")}>
+        {sections.map((section) => (
+          <SettingItem key={section.id} title={getString(section.title)}>
+            <ToggleSwitch
+              checked={!hidden.has(section.id)}
+              onChange={(shown) => setRaw(toggledHiddenSections(hidden, section.id, !shown))}
+            />
+          </SettingItem>
+        ))}
+      </SettingsGroup>
+    </div>
   );
 }

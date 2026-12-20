@@ -186,6 +186,7 @@
   "eq_remove_band": "移除頻段",
   "eq_rename": "重新命名",
   "eq_revert": "還原",
+  "eq_reset_done": "已重設曲線",
   "eq_save": "儲存",
   "eq_save_as": "另存為",
   "eq_state_off": "關閉",

@@ -43,7 +43,7 @@ export function ShortcutSettingsList() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center" data-setting-title={getString("settings_shortcuts_search")}>
         <SearchInput
           containerClassName="flex-1"
           value={query}

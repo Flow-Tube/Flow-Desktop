@@ -37,6 +37,8 @@ SEARCH
 - Going back to a search keeps its tab, filters and the results you had scrolled through (#912).
 - The result tabs stay at the top while you scroll, and switching tabs, sorting or filtering starts from the top of the new results (#952).
 - Search, channels, Explore, Home and the music pages load again by themselves when the connection comes back. The music pages say when you are offline, rate limited or stopped by a bot check.
+- A Settings search result that is hidden behind a switch names that switch and opens it, even when it is on another page (#1083). Speed Values stays in the Player settings, greyed out until Custom speed presets is on. Results leave out settings this computer does not have.
+- Settings search also points at section titles such as Built-in themes and App icon, the About links and the shortcut search, and opens the Blocked view of Your taste for its blocking results.
 
 EXPLORE
 - Music and Gaming show the shelves YouTube shows for your country (#885). Music has YouTube's mixes and playlists, and Gaming adds featured videos, Shorts and top live games around its trending videos. A shelf whose See all is a playlist opens that playlist.
@@ -124,6 +126,8 @@ MUSIC
 - Fixed the full music player sliding under the title bar on Windows and Linux (#693).
 - A paused song or video no longer starts again by itself when you come back to Flow or wake your computer (#890, #944).
 - The equalizer graph puts each point on the curve and keeps it under the pointer while you drag, also for narrow filters (#1085). When the curve gets taller than the graph, the graph zooms out to fit it.
+- Revert in the equalizer also works on a Custom curve, in Graphic and Parametric, taking it back to flat. Undo brings the curve back (#1084).
+- Auto preamp now measures the top of narrow equalizer boosts, so imported presets with sharp filters get the headroom they need.
 
 RECAP
 - The recap story is restaged: each page stands on a stage that fits it, with new faces for figures and labels, title-card animations, rolling digits and quick cuts between pages. Nothing moves with reduced motion on.
@@ -212,6 +216,7 @@ FIXES
 - Default speed and Remember speed apply to every video and Short you open, instead of showing the speed while playing at 1x (#1062).
 - The Font setting changes the whole window, not only menus and dialogs, for every choice including your own font file (#1054).
 - When a queued video ends, Flow no longer starts it again for a moment, and a next video that can't play is skipped instead of stopping the playlist (#1089). A shuffled playlist starts its first video from the beginning, and Flow says so when the system refuses to start a video.
+- English text uses one spelling throughout, so "equalizer", "color" and "favorites" read the same everywhere (#1086).
 
 UNDER THE HOOD
 - While Google blocks your network, Flow pauses the requests you didn't ask for and waits 15 minutes, then 30, then an hour before trying again (#770).

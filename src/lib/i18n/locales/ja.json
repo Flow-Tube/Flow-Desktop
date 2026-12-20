@@ -182,6 +182,7 @@
   "eq_remove_band": "バンドを外す",
   "eq_rename": "名前の変更",
   "eq_revert": "元に戻す",
+  "eq_reset_done": "カーブリセット",
   "eq_save": "保存",
   "eq_save_as": "名前を付けて保存",
   "eq_state_off": "オフ",

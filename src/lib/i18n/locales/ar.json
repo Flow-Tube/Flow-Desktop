@@ -188,6 +188,7 @@
   "eq_remove_band": "إزالة النطاق الترددي",
   "eq_rename": "إعادة التسمية",
   "eq_revert": "‌التراجع",
+  "eq_reset_done": "تمت إعادة ضبط المنحنى",
   "eq_save": "حفظ",
   "eq_save_as": "حفظ باسم",
   "eq_state_off": "معطل",

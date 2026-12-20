@@ -17,7 +17,7 @@ import { SUBTITLE_FONT_SCALES } from '../../../store/usePlayerStore';
 import { LONG_PRESS_OFF } from '../../../lib/pointerGesture';
 import { PLAYER_BUTTON_ROWS, type PlayerButtonRow } from '../../../lib/playerButtons';
 import { audioLanguageOptions } from '../../../lib/audioLanguages';
-import { NO_PREFERRED_LANGUAGE } from '../../../lib/settings/playerRuntime';
+import { NO_PREFERRED_LANGUAGE, defaultSpeedChoices } from '../../../lib/settings/playerRuntime';
 import { APP_LOCALE } from '../../../lib/i18n/index';
 import { useCanPinWindows } from '../../../lib/graphicsReport';
 import { IS_LINUX_RUNTIME } from '../../../lib/platform';
@@ -152,13 +152,9 @@ export function PlayerTab() {
           <ToggleSwitch checked={musicNormalSpeed} onChange={setMusicNormalSpeed} />
         </SettingItem>
         <SettingItem title={getString('settings_default_speed')}>
-          <Select value={playbackSpeed} onChange={setPlaybackSpeed} options={[
-            { value: '0.25', label: '0.25x' }, { value: '0.5', label: '0.5x' },
-            { value: '0.75', label: '0.75x' }, { value: '1.0', label: '1.0x' },
-            { value: '1.25', label: '1.25x' }, { value: '1.5', label: '1.5x' },
-            { value: '1.75', label: '1.75x' }, { value: '2.0', label: '2.0x' },
-            { value: '2.5', label: '2.5x' }, { value: '3.0', label: '3.0x' }, { value: '4.0', label: '4.0x' },
-          ]} />
+          <Select value={playbackSpeed} onChange={setPlaybackSpeed} options={defaultSpeedChoices(playbackSpeed).map((speed) => (
+            { value: speed, label: `${speed}x` }
+          ))} />
         </SettingItem>
         <SettingItem title={getString('settings_custom_speed_presets')} description={getString('settings_custom_speed_presets_desc')}>
           <ToggleSwitch checked={customSpeeds} onChange={setCustomSpeeds} />

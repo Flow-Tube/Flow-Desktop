@@ -6,6 +6,7 @@ import { AUTOMATIC_STREAM_CLIENT, STREAM_CLIENTS } from "../player/streamClient"
 import { PLAYER_WHEEL_ACTIONS } from "../player/wheelAction";
 import { CONTROLS_SHADES } from "../player/controlsShade";
 import { CONTROLS_HIDE_DELAYS } from "../playerChrome";
+import { formatPlaybackRate } from "./playerRuntime";
 
 export type SettingValueType = "boolean" | "number" | "string" | "json";
 export type SettingArea =
@@ -799,7 +800,9 @@ const json = (
   noteKey,
 });
 
-const SPEED_VALUES = ["0.25", "0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0", "2.5", "3.0", "4.0"] as const;
+// Every speed the player plays, written the way it saves them: the slider and custom presets go in
+// hundredths between 0.25x and 4x, not only the speeds Settings lists.
+const SPEED_VALUES = Array.from({ length: 376 }, (_, step) => formatPlaybackRate((25 + step) / 100));
 const QUALITY_VALUES = ["Auto", "4320p", "2160p", "1440p", "1080p", "720p", "480p", "360p", "240p", "144p"] as const;
 
 export const SETTING_DEFINITIONS = [

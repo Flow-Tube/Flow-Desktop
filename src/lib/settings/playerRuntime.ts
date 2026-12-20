@@ -15,6 +15,14 @@ export function formatPlaybackRate(value: PlaybackRate): string {
   return Number.isInteger(normalized) ? `${normalized}.0` : String(normalized);
 }
 
+const DEFAULT_SPEED_CHOICES = ["0.25", "0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0", "2.5", "3.0", "4.0"];
+
+/** The speeds Settings offers to start at, plus a saved one from the slider or a custom preset. */
+export function defaultSpeedChoices(saved: string): string[] {
+  if (DEFAULT_SPEED_CHOICES.includes(saved)) return DEFAULT_SPEED_CHOICES;
+  return [...DEFAULT_SPEED_CHOICES, saved].sort((left, right) => Number(left) - Number(right));
+}
+
 export function parseCustomSpeedPresets(rawValue: string, enabled: boolean): PlaybackRate[] {
   if (!enabled) return DEFAULT_PLAYBACK_RATES;
 

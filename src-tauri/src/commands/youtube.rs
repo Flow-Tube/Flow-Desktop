@@ -6,6 +6,7 @@ use tracing::{debug, info};
 
 use crate::api::innertube::InnertubeClient;
 use crate::api::innertube::core::clients;
+use crate::api::innertube::core::stream_client::StreamUse;
 use crate::api::innertube::extractors::resolve::ResolvedEndpoint;
 use crate::api::innertube::transport::block::in_background;
 use crate::errors::ErrorResponse;
@@ -544,7 +545,9 @@ pub fn link_resolver(youtube_service: YoutubeService) -> LinkResolver {
     Arc::new(move |video_id: String| {
         let youtube_service = youtube_service.clone();
         Box::pin(async move {
-            let info = youtube_service.get_stream_info(&video_id, true).await;
+            let info = youtube_service
+                .get_stream_info(&video_id, StreamUse::PlainLinks, true)
+                .await;
             info.ok().map(|info| stream_links(&info))
         })
     })
@@ -564,6 +567,7 @@ pub async fn get_stream_info(
     video_id: String,
     refresh: Option<bool>,
     background: Option<bool>,
+    plain_links: Option<bool>,
     youtube_service: State<'_, YoutubeService>,
     streaming_manager: State<'_, StreamingManager>,
     pool: State<'_, sqlx::SqlitePool>,
@@ -571,7 +575,12 @@ pub async fn get_stream_info(
     validate_video_id(&video_id).map_err(ErrorResponse::from)?;
 
     let refresh = refresh.unwrap_or(false);
-    let resolve = youtube_service.get_stream_info(&video_id, refresh);
+    let stream_use = if plain_links.unwrap_or(false) {
+        StreamUse::PlainLinks
+    } else {
+        StreamUse::Watch
+    };
+    let resolve = youtube_service.get_stream_info(&video_id, stream_use, refresh);
     // A prefetch or hover preview waits out a network block; a play does not.
     let resolved = if background.unwrap_or(false) {
         in_background(resolve).await

@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 
 use super::{DownloadMediaKind, MusicSelection, StartDownloadRequest, VideoSelection};
+use crate::api::innertube::core::stream_client::StreamUse;
 use crate::api::innertube::download::{
     DownloadContainer, DownloadableFormat, container_from_mime, pair_downloadable_formats_with,
     video_codec_name,
@@ -129,7 +130,7 @@ async fn resolve(
                 .inner()
                 .clone();
             let info = service
-                .get_stream_info(&request.video_id, refresh)
+                .get_stream_info(&request.video_id, StreamUse::PlainLinks, refresh)
                 .await
                 .map_err(|error| error.to_string())?;
             resolve_video(&info, selection)

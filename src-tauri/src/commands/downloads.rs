@@ -9,6 +9,7 @@ use tauri::{AppHandle, State};
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 use uuid::Uuid;
 
+use crate::api::innertube::core::stream_client::StreamUse;
 use crate::api::innertube::download::{
     DownloadAudioOption, DownloadContainer, DownloadableFormat, download_audio_options,
     pair_downloadable_formats,
@@ -71,7 +72,7 @@ pub async fn get_download_formats(
 ) -> Result<DownloadOptions, ErrorResponse> {
     validate_video_id(&video_id).map_err(ErrorResponse::from)?;
     let stream_info = youtube_service
-        .get_stream_info(&video_id, false)
+        .get_stream_info(&video_id, StreamUse::PlainLinks, false)
         .await
         .map_err(ErrorResponse::from)?;
     Ok(DownloadOptions {

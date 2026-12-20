@@ -11,6 +11,7 @@ import { useBoolPref, usePreference, useNumberPref } from '../../../lib/usePrefe
 import { getPlural, getString } from '../../../lib/i18n/index';
 import { SETTINGS } from '../../../lib/settings/schema';
 import { VolumeBoostSetting } from './VolumeBoostSetting';
+import { StreamClientSetting } from './StreamClientSetting';
 import { isSettingDisabledUntilWired } from '../../../lib/settings/values';
 import { SUBTITLE_FONT_SCALES } from '../../../store/usePlayerStore';
 import { LONG_PRESS_OFF } from '../../../lib/pointerGesture';
@@ -137,6 +138,7 @@ export function PlayerTab() {
         <SettingItem title={getString('settings_play_several_windows')} description={getString('settings_play_several_windows_desc')}>
           <ToggleSwitch checked={severalWindows} onChange={setSeveralWindows} />
         </SettingItem>
+        <StreamClientSetting />
       </SettingsGroup>
 
       <SettingsGroup title={getString('settings_group_speed')}>

@@ -5,7 +5,7 @@
 
 /// Device settings defined in `src/lib/settings/schema.ts` (`SETTING_SCOPES`); a test keeps the
 /// two lists equal.
-pub const SCHEMA_DEVICE_KEYS: [&str; 83] = [
+pub const SCHEMA_DEVICE_KEYS: [&str; 84] = [
     "allow_volume_boost",
     "player_volume",
     "player_volume_boost",
@@ -15,6 +15,7 @@ pub const SCHEMA_DEVICE_KEYS: [&str; 83] = [
     "spherical_drag_speed",
     "double_click_seek_enabled",
     "seek_frame_hold_enabled",
+    "stream_client",
     "player_wheel_action",
     "idle_progress_strip_enabled",
     "player_controls_shade",

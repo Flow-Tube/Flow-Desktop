@@ -22,7 +22,7 @@ import { noteWatchLaterFinished, noteWatchLaterProgress } from "../../lib/watchL
 import { seekToTime } from "../../lib/playerSeek";
 import { progressTickBelongsTo } from "../../lib/playerProgress";
 import { classifyPlayerError } from "../../lib/playerError";
-import { copyPlayerReport } from "../../lib/playerDiagnostics";
+import { copyPlayerReport, recordPlayerEvent } from "../../lib/playerDiagnostics";
 import { openExternalOrOfferCopy } from "../../lib/openExternal";
 import { youtubeWatchUrl } from "../../lib/youtubeUrl";
 import { getString } from "../../lib/i18n/index";
@@ -281,6 +281,9 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
       autoplay: autoplayEnabled,
       queueAutoplay: queueAutoplayEnabled,
     });
+    recordPlayerEvent(
+      `video ended: ${currentVideo.id}, next=${upcoming?.id ?? "none"}${upcoming && autoplayDelaySeconds > 0 ? ` in ${autoplayDelaySeconds}s` : ""}`,
+    );
     if (upcoming && autoplayDelaySeconds <= 0) {
       advanceWithoutAutoDownload(() => playNext(true));
     } else {
@@ -376,6 +379,7 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
       selectedQualityId={stream.selectedQualityId}
       resumeTime={stream.resumeTime}
       sourceMode={stream.sourceMode}
+      sourceVideoId={stream.streamVideoId}
       chapters={videoDetails?.chapters}
       heatmap={videoDetails?.heatmap}
       storyboard={stream.storyboard}

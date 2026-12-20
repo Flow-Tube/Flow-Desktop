@@ -45,6 +45,7 @@ function LinkRow({ icon, label, value, href, onSelect }: { icon: ReactNode; labe
   return (
     <Row
       {...(select ? { type: 'button' as const, onClick: select } : {})}
+      data-setting-title={label}
       className={`flex w-full items-center justify-between px-5 py-4 text-start hover:bg-surface-row-hover transition-colors duration-200 ease-out group ${select ? 'cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary' : ''}`}
     >
       <div className="flex items-center gap-3 shrink-0 pe-4">

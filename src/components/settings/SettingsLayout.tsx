@@ -103,6 +103,7 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
 
   const openResult = (entry: SettingEntry) => {
     clearQuery();
+    useSettingsSearchStore.getState().setOpening(entry.title);
     const chain = revealChain(entry);
     if (entry.category === 'extensions') {
       const state: SettingRowRouteState = { settingTitle: chain.map((step) => getString(step.title)) };
@@ -127,7 +128,10 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
       setHighlight(revealers);
       return;
     }
-    return highlightSettingRow(paneRef.current, title, () => setHighlight(null));
+    return highlightSettingRow(paneRef.current, title, () => {
+      setHighlight(null);
+      useSettingsSearchStore.getState().setOpening(null);
+    });
   }, [highlight, searching, activeTab]);
 
   return (
@@ -140,6 +144,7 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
             onClick={() => {
               setActiveTab(cat.id);
               clearQuery();
+              useSettingsSearchStore.getState().setOpening(null);
             }}
             className={`px-4 py-2.5 rounded-full flex items-center gap-3 text-sm font-medium transition-colors cursor-pointer ${
               !searching && activeTab === cat.id

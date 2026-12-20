@@ -32,7 +32,7 @@ export function AppIconSection() {
   };
 
   return (
-    <section className="mt-8 rounded-2xl surface-panel p-5">
+    <section className="mt-8 rounded-2xl surface-panel p-5" data-setting-title={getString("settings_app_icon")}>
       <h2 id="settings-app-icon" className="text-base font-medium text-chrome-neutral-200">
         {getString("settings_app_icon")}
       </h2>

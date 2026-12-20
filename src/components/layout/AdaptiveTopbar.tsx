@@ -7,6 +7,7 @@ import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { useNotificationStore } from "../../store/useNotificationStore";
 import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
 import { useSettingsSearchStore } from "../../store/useSettingsSearchStore";
+import { useWatchSheetStore } from "../../store/useWatchSheetStore";
 import { useRunSearch } from "../../lib/useRunSearch";
 import { parseYoutubeUrl, routeForYoutubeUrl } from "../../lib/youtubeUrl";
 import Logo from "../common/Logo";
@@ -110,8 +111,11 @@ export function AdaptiveTopbar() {
     if (routeQuery !== null) setSearchQuery(routeQuery);
   }, [routeQuery]);
 
-  // Running a search, or any other navigation, exits search mode.
-  useEffect(() => setSearching(false), [location.pathname, location.search]);
+  // Running a search, or any other navigation, exits search mode and closes watch sheets.
+  useEffect(() => {
+    setSearching(false);
+    useWatchSheetStore.getState().closeSheet();
+  }, [location.pathname, location.search]);
   useEffect(() => {
     if (!searching || nativeGlass) return;
     const frame = requestAnimationFrame(() => window.dispatchEvent(new Event(FOCUS_SEARCH_EVENT)));
@@ -141,7 +145,8 @@ export function AdaptiveTopbar() {
   const showBack = isDetailRoute(location.pathname);
   const showMenu = !showBack && (!usesRail || navigationHiddenOn(location.pathname));
   const modalOpen = useModalDialogOpen(nativeGlass);
-  const nativeTopBarVisible = !isFullscreen && !drawerOpen && !musicFullOpen && !modalOpen && !isShortsPage;
+  const nativeTopBarVisible =
+    !isFullscreen && !drawerOpen && !musicFullOpen && !modalOpen && !isShortsPage && !isWatchPage;
 
   const handleTopBarAction = useCallback(
     (action: NativeTopBarAction) => {
@@ -308,6 +313,8 @@ export function AdaptiveTopbar() {
       </>
     );
   }
+
+  if (isWatchPage) return null;
 
   const shell = `sticky top-0 z-40 flex h-14 items-center border-b border-transparent px-3 ${
     seeThrough ? "bg-transparent transition-colors duration-200 ease-out" : "bg-background"

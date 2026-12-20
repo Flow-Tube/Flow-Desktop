@@ -858,7 +858,25 @@ def replace_between(rel, start, end, new):
     print(f"patched {rel} (block)")
 
 
-replace(PLAYER_FILE, "  ChevronDown,\n  Pause,\n", "  Airplay,\n  ChevronDown,\n  Pause,\n")
+replace(
+    PLAYER_FILE,
+    'import { useTabsStore } from "../../store/useTabsStore";\n',
+    'import { invoke } from "@tauri-apps/api/core";\n'
+    'import { useTabsStore } from "../../store/useTabsStore";\n'
+    'import { useSleepTimerStore } from "../../store/useSleepTimerStore";\n'
+    'import { useWatchSheetStore } from "../../store/useWatchSheetStore";\n',
+)
+replace(
+    PLAYER_FILE,
+    "  ChevronDown,\n  Pause,\n",
+    "  Cast,\n  ChevronDown,\n  MonitorSmartphone,\n  Moon,\n  Pause,\n",
+)
+replace(
+    PLAYER_FILE,
+    "  const [showRemaining, setShowRemaining] = useState(false);\n",
+    '  const [showRemaining, setShowRemaining] = useState(false);\n'
+    '  const sleepTimerActive = useSleepTimerStore((s) => s.mode !== "off");\n',
+)
 replace_between(
     PLAYER_FILE,
     '      {IS_MOBILE_RUNTIME && (\n        <div\n          className={cx(\n            "pointer-events-none absolute inset-x-0 top-0 z-20',
@@ -888,48 +906,90 @@ replace_between(
               else useTabsStore.getState().go(-1);
             }}
             className={cx(
-              "grid h-11 w-11 place-items-center text-chrome-white drop-shadow-md transition-transform active:scale-90",
+              "grid h-10 w-10 place-items-center text-chrome-white drop-shadow-md transition-transform active:scale-90",
               shouldShowControls ? "pointer-events-auto" : "pointer-events-none",
             )}
           >
-            <ChevronDown size={30} />
+            <ChevronDown size={28} />
           </button>
-          <div className="flex items-center">
-            {"webkitShowPlaybackTargetPicker" in HTMLVideoElement.prototype && (
-              <button
-                type="button"
-                title="AirPlay"
-                aria-label="AirPlay"
-                onClick={() => {
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              title="SponsorBlock"
+              aria-label="SponsorBlock"
+              aria-pressed={sponsorBlockEnabled}
+              onClick={() => void useSettingsStore.getState().setSponsorBlockEnabled(!sponsorBlockEnabled)}
+              className={cx(
+                "relative grid h-10 w-10 place-items-center drop-shadow-md transition-all active:scale-90",
+                sponsorBlockEnabled ? "text-[#ef4444]" : "text-chrome-white/45 opacity-55",
+                shouldShowControls ? "pointer-events-auto" : "pointer-events-none",
+              )}
+            >
+              <SponsorBlockIcon className="h-[22px] w-[22px]" />
+              {!sponsorBlockEnabled && (
+                <span
+                  aria-hidden
+                  className="pointer-events-none absolute h-[2px] w-6 -rotate-45 rounded-full bg-chrome-white/85"
+                />
+              )}
+            </button>
+            <button
+              type="button"
+              title="Cast to device"
+              aria-label="Cast to device"
+              onClick={() => {
+                void invoke("show_airplay_picker").catch(() => {
                   const video = containerRef.current?.querySelector("video") as
                     | (HTMLVideoElement & { webkitShowPlaybackTargetPicker?: () => void })
                     | null
                     | undefined;
                   video?.webkitShowPlaybackTargetPicker?.();
-                }}
-                className={cx(
-                  "grid h-11 w-11 place-items-center text-chrome-white drop-shadow-md transition-transform active:scale-90",
-                  shouldShowControls ? "pointer-events-auto" : "pointer-events-none",
-                )}
-              >
-                <Airplay size={24} />
-              </button>
-            )}
+                });
+              }}
+              className={cx(
+                "grid h-10 w-10 place-items-center text-chrome-white drop-shadow-md transition-transform active:scale-90",
+                shouldShowControls ? "pointer-events-auto" : "pointer-events-none",
+              )}
+            >
+              <Cast size={22} />
+            </button>
+            <button
+              type="button"
+              title={getString("sleep_timer")}
+              aria-label={getString("sleep_timer")}
+              onClick={() => useWatchSheetStore.getState().toggleSheet("sleep")}
+              className={cx(
+                "grid h-10 w-10 place-items-center drop-shadow-md transition-transform active:scale-90",
+                sleepTimerActive ? "text-primary" : "text-chrome-white",
+                shouldShowControls ? "pointer-events-auto" : "pointer-events-none",
+              )}
+            >
+              <Moon size={21} fill="currentColor" />
+            </button>
+            <button
+              type="button"
+              title={getString("play_on_title")}
+              aria-label={getString("play_on_title")}
+              onClick={() => useWatchSheetStore.getState().toggleSheet("playon")}
+              className={cx(
+                "grid h-10 w-10 place-items-center text-chrome-white drop-shadow-md transition-transform active:scale-90",
+                shouldShowControls ? "pointer-events-auto" : "pointer-events-none",
+              )}
+            >
+              <MonitorSmartphone size={21} />
+            </button>
             <button
               type="button"
               {...{ [PLAYER_MENU_OWNER_ATTR]: "" }}
               title={getString("player_menu_settings")}
               aria-label={getString("player_menu_settings")}
-              onClick={() => {
-                setSettingsOpen((value) => !value);
-                setSettingsPane("root");
-              }}
+              onClick={() => useWatchSheetStore.getState().toggleSheet("settings", "root")}
               className={cx(
-                "grid h-11 w-11 place-items-center text-chrome-white drop-shadow-md transition-transform active:scale-90",
+                "grid h-10 w-10 place-items-center text-chrome-white drop-shadow-md transition-transform active:scale-90",
                 shouldShowControls ? "pointer-events-auto" : "pointer-events-none",
               )}
             >
-              <SettingsIcon size={24} />
+              <SettingsIcon size={23} />
             </button>
           </div>
         </div>
@@ -1042,15 +1102,7 @@ replace(
                   type="button"
                   {...{ [PLAYER_MENU_OWNER_ATTR]: "" }}
                   title={getString("player_menu_quality")}
-                  onClick={() => {
-                    if (settingsOpen && settingsPane === "quality") {
-                      setSettingsOpen(false);
-                      setSettingsPane("root");
-                    } else {
-                      setSettingsOpen(true);
-                      setSettingsPane("quality");
-                    }
-                  }}
+                  onClick={() => useWatchSheetStore.getState().toggleSheet("settings", "quality")}
                   className="rounded-full bg-chrome-black/55 px-3 py-1 text-xs font-bold text-chrome-white"
                 >
                   {qualityLabel(selectedQualityId || "auto", supportedQualities, activeQualityLabel)}
@@ -1504,34 +1556,6 @@ replace(
     "        />\n"
     "      )}\n"
     "      <PlayerGestureOverlay\n        onTapToggleControls={toggleControlsOnTap}\n",
-)
-# the button, among the touch controls' top-right icons
-replace(
-    PLAYER_FILE,
-    'import { FILMSTRIP_NOMINAL_FRAME_WIDTH, SeekFilmstrip, type SeekFilmstripHandle } from "./SeekFilmstrip";\n',
-    'import { FILMSTRIP_NOMINAL_FRAME_WIDTH, SeekFilmstrip, type SeekFilmstripHandle } from "./SeekFilmstrip";\n'
-    'import { nativePipPlatform } from "../../lib/nativePip";\n',
-)
-replace(
-    PLAYER_FILE,
-    '          <div className="flex items-center">\n'
-    '            {"webkitShowPlaybackTargetPicker" in HTMLVideoElement.prototype && (\n',
-    '          <div className="flex items-center">\n'
-    "            {nativePipPlatform() && (\n"
-    "              <button\n"
-    '                type="button"\n'
-    '                title="Picture in picture"\n'
-    '                aria-label="Picture in picture"\n'
-    "                onClick={togglePictureInPicture}\n"
-    "                className={cx(\n"
-    '                  "grid h-11 w-11 place-items-center text-chrome-white drop-shadow-md transition-transform active:scale-90",\n'
-    '                  shouldShowControls ? "pointer-events-auto" : "pointer-events-none",\n'
-    "                )}\n"
-    "              >\n"
-    "                <PictureInPicture2 size={24} />\n"
-    "              </button>\n"
-    "            )}\n"
-    '            {"webkitShowPlaybackTargetPicker" in HTMLVideoElement.prototype && (\n',
 )
 # the long-press menu names it for what it now does
 replace(

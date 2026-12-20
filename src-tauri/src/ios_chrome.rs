@@ -775,3 +775,100 @@ pub(crate) fn open_folder_on_ios(app: &AppHandle, dir: &Path) -> Result<(), Stri
         share_file_on_ios(app, dir)
     }
 }
+
+/// Opens the native iOS AirPlay / Cast audio-video route picker (`AVRoutePickerView`) by
+/// programmatically triggering its internal route button on the main thread.
+#[tauri::command]
+pub fn show_airplay_picker(app: AppHandle) {
+    let _ = app.run_on_main_thread(|| unsafe {
+        let Some(picker_cls) = AnyClass::get(c"AVRoutePickerView") else {
+            return;
+        };
+        let alloc: Allocated<AnyObject> = msg_send![picker_cls, alloc];
+        let created: Option<Retained<AnyObject>> = msg_send![alloc, init];
+        let Some(picker) = created else {
+            return;
+        };
+        let root = root_view_controller();
+        if !root.is_null() {
+            let root_view: *mut AnyObject = msg_send![root, view];
+            if !root_view.is_null() {
+                let _: () = msg_send![&*picker, setHidden: Bool::YES];
+                let _: () = msg_send![root_view, addSubview: &*picker];
+            }
+        }
+        let subviews: *mut AnyObject = msg_send![&*picker, subviews];
+        let count: usize = msg_send![subviews, count];
+        for i in 0..count {
+            let sub: *mut AnyObject = msg_send![subviews, objectAtIndex: i];
+            let is_btn: Bool = msg_send![sub, isKindOfClass: class!(UIButton)];
+            if is_btn.as_bool() {
+                // UIControlEventTouchUpInside = 1 << 6
+                let _: () = msg_send![sub, sendActionsForControlEvents: (1usize << 6)];
+                break;
+            }
+        }
+        let _: () = msg_send![&*picker, removeFromSuperview];
+    });
+}
+
+/// Presents the native iOS Share Sheet (`UIActivityViewController`) for a URL (AirDrop, Messages,
+/// WhatsApp, Copy, Safari, etc.). Popover-anchored on iPad so it never crashes.
+#[tauri::command]
+pub fn share_link_ios(app: AppHandle, title: String, url: String) -> Result<(), String> {
+    let c_url = CString::new(url.clone()).map_err(|_| "invalid share url".to_string())?;
+    let c_title = CString::new(title).unwrap_or_else(|_| CString::new("").unwrap());
+    on_main_thread(&app, Duration::from_secs(3), move || unsafe {
+        let root = root_view_controller();
+        if root.is_null() {
+            return Err("no root view controller".to_string());
+        }
+        let mut presenter = root;
+        while !presenter.is_null() {
+            let presented: *mut AnyObject = msg_send![presenter, presentedViewController];
+            if presented.is_null() {
+                break;
+            }
+            presenter = presented;
+        }
+        let ns_url_str: *mut AnyObject =
+            msg_send![class!(NSString), stringWithUTF8String: c_url.as_ptr()];
+        let ns_url: *mut AnyObject = msg_send![class!(NSURL), URLWithString: ns_url_str];
+        let item: *mut AnyObject = if !ns_url.is_null() {
+            ns_url
+        } else {
+            msg_send![class!(NSString), stringWithUTF8String: c_title.as_ptr()]
+        };
+        let items: *mut AnyObject = msg_send![class!(NSArray), arrayWithObject: item];
+        let alloc: Allocated<AnyObject> = msg_send![class!(UIActivityViewController), alloc];
+        let nil: *mut AnyObject = std::ptr::null_mut();
+        let activity_vc: Option<Retained<AnyObject>> =
+            msg_send![alloc, initWithActivityItems: items, applicationActivities: nil];
+        let Some(activity_vc) = activity_vc else {
+            return Err("could not create share sheet".to_string());
+        };
+        let popover: *mut AnyObject = msg_send![&*activity_vc, popoverPresentationController];
+        if !popover.is_null() {
+            let view: *mut AnyObject = msg_send![presenter, view];
+            if !view.is_null() {
+                let bounds: ChromeRect = msg_send![view, bounds];
+                let source_rect = ChromeRect {
+                    origin: ChromePoint {
+                        x: bounds.size.width / 2.0,
+                        y: bounds.size.height / 2.0,
+                    },
+                    size: ChromeSize { width: 1.0, height: 1.0 },
+                };
+                let _: () = msg_send![popover, setSourceView: view];
+                let _: () = msg_send![popover, setSourceRect: source_rect];
+            }
+        }
+        let _: () = msg_send![
+            presenter,
+            presentViewController: &*activity_vc,
+            animated: Bool::YES,
+            completion: nil
+        ];
+        Ok(())
+    })?
+}

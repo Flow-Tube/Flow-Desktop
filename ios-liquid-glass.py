@@ -79,9 +79,10 @@ replace(
 # 3. Edge-to-edge top scrolling under the floating Liquid Glass Top Bar:
 #    - On normal pages, pad `<main>` by `--ios-topbar-height` so the first item starts clear of the
 #      floating pills while scrolled content flows smoothly behind them.
-#    - On `/watch/`, offset `<main>` with `mt-[var(--ios-topbar-height,0px)]` instead of padding-top
-#      so `WatchLayout`'s `sticky top-0` player stays pinned directly beneath the Back pill with
-#      zero dead black gap and zero WebKit double-sticky offset.
+#    - On `/watch/`, the top bar is completely hidden (matching Flow Android and the official
+#      YouTube app), so `<main>` starts directly below the iOS status bar safe area.
+#    - On `/search`, offset `<main>` with `mt-[var(--ios-topbar-height,0px)]` so the sticky filter
+#      tabs sit flush below the Back/Search pill with zero blank band.
 #    - On `/shorts`, stay 100% full-bleed edge-to-edge (zero top padding) for the mobile Shorts player.
 replace_optional(
     "src/components/layout/PageWrapper.tsx",
@@ -101,9 +102,11 @@ replace_optional(
     '              : IS_ADAPTIVE_LAYOUT\n'
     '                ? isShortsPage\n'
     '                  ? "flex min-h-0 flex-1 flex-col overflow-hidden"\n'
-    '                  : (isWatchPage || isSearchPage)\n'
-    '                    ? "flex-1 overflow-y-auto pb-app-chrome mt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
-    '                    : "flex-1 overflow-y-auto pb-app-chrome pt-[var(--ios-topbar-height,0px)] scroll-pt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
+    '                  : isWatchPage\n'
+    '                    ? "flex-1 overflow-y-auto pb-app-chrome mt-[env(safe-area-inset-top,0px)] overflow-x-hidden"\n'
+    '                    : isSearchPage\n'
+    '                      ? "flex-1 overflow-y-auto pb-app-chrome mt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
+    '                      : "flex-1 overflow-y-auto pb-app-chrome pt-[var(--ios-topbar-height,0px)] scroll-pt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
     '                : "flex-1 overflow-y-auto pb-app-chrome"\n',
     "edge-to-edge main top padding under floating glass top bar",
 )
@@ -471,24 +474,26 @@ replace_optional(
 )
 
 # 7b. Lift ContinueWatchingMini above the floating Liquid Glass tab bar and music mini-player so
-#     it never bleeds behind the tab bar on launch, and hide it on full-bleed Shorts.
+#     it never bleeds behind the tab bar on launch, hide it on full-bleed Shorts, and hide it
+#     while a toast is showing so toasts never stack on top of it as a double box.
 replace_optional(
     "src/components/player/ContinueWatchingMini.tsx",
     'import { useNavigate } from "react-router-dom";\n',
-    'import { useLocation, useNavigate } from "react-router-dom";\n',
-    "import useLocation in ContinueWatchingMini",
+    'import { useLocation, useNavigate } from "react-router-dom";\n'
+    'import { useUiStore } from "../../store/useUiStore";\n',
+    "import useLocation and useUiStore in ContinueWatchingMini",
 )
 replace_optional(
     "src/components/player/ContinueWatchingMini.tsx",
     "  const navigate = useNavigate();\n",
-    "  const navigate = useNavigate();\n  const location = useLocation();\n",
-    "read location in ContinueWatchingMini",
+    "  const navigate = useNavigate();\n  const location = useLocation();\n  const hasToast = useUiStore((s) => s.toast !== null);\n",
+    "read location and toast state in ContinueWatchingMini",
 )
 replace_optional(
     "src/components/player/ContinueWatchingMini.tsx",
     "  if (!video || elsewhere) return null;\n",
-    '  if (!video || elsewhere || location.pathname.startsWith("/shorts")) return null;\n',
-    "hide ContinueWatchingMini on Shorts",
+    '  if (!video || elsewhere || location.pathname.startsWith("/shorts") || hasToast) return null;\n',
+    "hide ContinueWatchingMini on Shorts and while toast is shown",
 )
 replace_optional(
     "src/components/player/ContinueWatchingMini.tsx",
@@ -583,6 +588,426 @@ replace_optional(
     '          <div className="min-h-0 lg:flex-1">\n'
     '            <h1 dir="auto" className="text-2xl sm:text-3xl font-bold tracking-tight text-chrome-neutral-100">',
     "PlaylistAmbientHeader prevent title/button collision",
+)
+
+# 7f. Flow Android-style Watch Description (`...more` under title + bottom sheet below video)
+#     and Flow Android-style Player Settings / Sleep Timer / Play On bottom sheet with mutual
+#     closing (`useWatchSheetStore`) + Stats-for-nerds event listener.
+replace_optional(
+    "src/components/watch/WatchMetadata.tsx",
+    'import { toggleWatchLaterWithToast } from "../../lib/watchLaterToggle";\n',
+    'import { toggleWatchLaterWithToast } from "../../lib/watchLaterToggle";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n'
+    'import { MobileDescriptionSheet, MobileDescriptionTrigger } from "./MobileDescriptionSheet";\n',
+    "import MobileDescriptionSheet and trigger in WatchMetadata",
+)
+replace_optional(
+    "src/components/watch/WatchMetadata.tsx",
+    '        {showBadge && (\n'
+    '          <span title={getString("watch_dearrow_badge_hint")} className="mt-1 shrink-0 text-primary/70">\n'
+    '            <WandSparkles size={16} />\n'
+    '          </span>\n'
+    '        )}\n'
+    '      </div>\n'
+    '\n'
+    '      {badges.length > 0 && (\n',
+    '        {showBadge && (\n'
+    '          <span title={getString("watch_dearrow_badge_hint")} className="mt-1 shrink-0 text-primary/70">\n'
+    '            <WandSparkles size={16} />\n'
+    '          </span>\n'
+    '        )}\n'
+    '      </div>\n'
+    '\n'
+    '      {IS_ADAPTIVE_LAYOUT && (\n'
+    '        <MobileDescriptionTrigger currentVideo={currentVideo} videoData={videoData} />\n'
+    '      )}\n'
+    '\n'
+    '      {badges.length > 0 && (\n',
+    "render MobileDescriptionTrigger under title on WatchMetadata",
+)
+replace_optional(
+    "src/components/watch/WatchMetadata.tsx",
+    '          <Button variant="tonal" onClick={() => openVideoDownload(saveTarget)}>\n'
+    '            {isDownloaded ? <Check size={18} /> : <Download size={18} />}\n'
+    '            {getString(isDownloaded ? "downloaded" : "download")}\n'
+    '          </Button>\n'
+    '        </div>\n'
+    '      </div>\n'
+    '    </div>\n'
+    '  );\n'
+    '}\n',
+    '          <Button variant="tonal" onClick={() => openVideoDownload(saveTarget)}>\n'
+    '            {isDownloaded ? <Check size={18} /> : <Download size={18} />}\n'
+    '            {getString(isDownloaded ? "downloaded" : "download")}\n'
+    '          </Button>\n'
+    '        </div>\n'
+    '      </div>\n'
+    '      {IS_ADAPTIVE_LAYOUT && (\n'
+    '        <MobileDescriptionSheet currentVideo={currentVideo} videoData={videoData} rydData={rydData} />\n'
+    '      )}\n'
+    '    </div>\n'
+    '  );\n'
+    '}\n',
+    "mount MobileDescriptionSheet in WatchMetadata",
+)
+replace_optional(
+    "src/pages/Watch.tsx",
+    '      description={tabsLayout ? null : description}\n',
+    '      description={tabsLayout ? null : isLocalFile ? null : IS_ADAPTIVE_LAYOUT ? <WatchNote video={currentVideo} videoData={videoDetails} /> : description}\n',
+    "replace inline DescriptionCard with mobile ...more description sheet on Watch",
+)
+replace_optional(
+    "src/components/player/PlayerSettingsMenu.tsx",
+    'import { interfaceDir } from "../../lib/direction";\n',
+    'import { interfaceDir } from "../../lib/direction";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n'
+    'import { MobilePlayerSettingsSheet } from "./MobilePlayerSettingsSheet";\n',
+    "import MobilePlayerSettingsSheet in PlayerSettingsMenu",
+)
+replace_optional(
+    "src/components/player/PlayerSettingsMenu.tsx",
+    "}: PlayerSettingsMenuProps) {\n"
+    "  const [lookSpeed, setLookSpeed] = useLookSpeed();\n",
+    "}: PlayerSettingsMenuProps) {\n"
+    "  if (IS_ADAPTIVE_LAYOUT) {\n"
+    "    return (\n"
+    "      <MobilePlayerSettingsSheet\n"
+    "        qualities={qualities}\n"
+    "        selectedQualityId={selectedQualityId}\n"
+    "        activeQualityLabel={activeQualityLabel}\n"
+    "        isDashPlayback={isDashPlayback}\n"
+    "        onSelectQuality={onSelectQuality}\n"
+    "        captions={captions}\n"
+    "        selectedCaptionId={selectedCaptionId}\n"
+    "        setSelectedCaptionId={setSelectedCaptionId}\n"
+    "        audioTracks={audioTracks}\n"
+    "        selectedAudioTrackId={selectedAudioTrackId}\n"
+    "        setSelectedAudioTrackId={setSelectedAudioTrackId}\n"
+    "        speedOptions={speedOptions}\n"
+    "        speedSliderEnabled={speedSliderEnabled}\n"
+    "        playbackRate={playbackRate}\n"
+    "        onSelectPlaybackRate={onSelectPlaybackRate}\n"
+    "        spherical={spherical}\n"
+    "        loop={loop}\n"
+    "        resize={resize}\n"
+    "      />\n"
+    "    );\n"
+    "  }\n"
+    "  const [lookSpeed, setLookSpeed] = useLookSpeed();\n",
+    "render MobilePlayerSettingsSheet on mobile adaptive layouts",
+)
+replace_optional(
+    "src/components/player/gesture/overlay.tsx",
+    'import {\n'
+    '  PLAYER_VIDEO_LAYER_ATTR,\n'
+    '  classifyPlayerPress,\n'
+    '  dismissForPress,\n'
+    '} from "../../../lib/playerMenuDismiss";\n',
+    'import {\n'
+    '  PLAYER_VIDEO_LAYER_ATTR,\n'
+    '  classifyPlayerPress,\n'
+    '  dismissForPress,\n'
+    '} from "../../../lib/playerMenuDismiss";\n'
+    'import { FLOW_TOGGLE_STATS_EVENT } from "../../../store/useWatchSheetStore";\n',
+    "import FLOW_TOGGLE_STATS_EVENT in PlayerGestureOverlay",
+)
+replace_optional(
+    "src/components/player/gesture/overlay.tsx",
+    "  // Opening the settings menu closes this one: one player menu at a time.\n"
+    "  useEffect(() => {\n"
+    "    if (settingsOpen) setContextMenu(null);\n"
+    "  }, [settingsOpen]);\n",
+    "  // Opening the settings menu closes this one: one player menu at a time.\n"
+    "  useEffect(() => {\n"
+    "    if (settingsOpen) setContextMenu(null);\n"
+    "  }, [settingsOpen]);\n"
+    "\n"
+    "  useEffect(() => {\n"
+    "    const handler = () => onToggleStats();\n"
+    "    window.addEventListener(FLOW_TOGGLE_STATS_EVENT, handler);\n"
+    "    return () => window.removeEventListener(FLOW_TOGGLE_STATS_EVENT, handler);\n"
+    "  }, [onToggleStats]);\n",
+    "listen for FLOW_TOGGLE_STATS_EVENT in PlayerGestureOverlay",
+)
+
+# 7g. Mobile-first polish for ALL 3-dot menus, submenus, Share, popovers, dialogs, and toasts:
+#     - Native iOS Share Sheet (`share_link_ios`) for every Share button in the app.
+#     - Remove desktop-only "Open in new window" / "Open in new tab" on iOS.
+#     - Render `MediaMenu` (all 3-dot card menus) as a full-width slide-up bottom sheet (`MobileMediaSheet`).
+#     - Safe-area-aware clamping + touch-outside dismissal in `AnchoredPortalMenu` (Subscribe,
+#       Notifications, Profile, Select, FilterSelect, Playlist header, WatchOwner, etc.).
+#     - Safe-area framing & mobile spacing in `InfoDialog`, `ConfirmDialog`, `AddToPlaylistModal`,
+#       `NotificationsBell`, and centered elevated `ToastHost`/`Toast` above native bottom chrome.
+replace_optional(
+    "src/lib/clipboard.ts",
+    "export async function copyText(text: string): Promise<boolean> {\n",
+    'import { invoke } from "@tauri-apps/api/core";\n'
+    'import { IS_MOBILE_RUNTIME } from "./platform";\n'
+    "\n"
+    "export async function copyText(text: string): Promise<boolean> {\n",
+    "import invoke and IS_MOBILE_RUNTIME in clipboard",
+)
+replace_optional(
+    "src/lib/clipboard.ts",
+    '    const textarea = document.createElement("textarea");\n'
+    "    textarea.value = text;\n"
+    '    textarea.style.position = "fixed";\n'
+    '    textarea.style.opacity = "0";\n',
+    '    const textarea = document.createElement("textarea");\n'
+    "    textarea.value = text;\n"
+    "    textarea.readOnly = true;\n"
+    '    textarea.style.position = "fixed";\n'
+    '    textarea.style.fontSize = "16px";\n'
+    '    textarea.style.opacity = "0";\n',
+    "prevent iOS keyboard/zoom during clipboard textarea fallback",
+)
+replace_optional(
+    "src/lib/clipboard.ts",
+    'export async function shareLink(title: string, url: string): Promise<"shared" | "copied" | "failed"> {\n'
+    "  if (navigator.share) {\n",
+    'export async function shareLink(title: string, url: string): Promise<"shared" | "copied" | "failed"> {\n'
+    "  if (IS_MOBILE_RUNTIME) {\n"
+    "    try {\n"
+    '      await invoke("share_link_ios", { title, url });\n'
+    '      return "shared";\n'
+    "    } catch {\n"
+    "      // Fall through to web share / copy fallback if native share sheet fails.\n"
+    "    }\n"
+    "  }\n"
+    "  if (navigator.share) {\n",
+    "native iOS UIActivityViewController share sheet in shareLink",
+)
+replace_optional(
+    "src/components/common/openActions.tsx",
+    "import { tabsEnabled } from '../../lib/tabs/tabsEnabled';\n",
+    "import { tabsEnabled } from '../../lib/tabs/tabsEnabled';\n"
+    "import { IS_ADAPTIVE_LAYOUT } from '../../lib/adaptive/runtime';\n",
+    "import IS_ADAPTIVE_LAYOUT in openActions",
+)
+replace_optional(
+    "src/components/common/openActions.tsx",
+    "export function openActions(route: string, title?: string): MediaMenuAction[] {\n",
+    "export function openActions(route: string, title?: string): MediaMenuAction[] {\n"
+    "  if (IS_ADAPTIVE_LAYOUT) return [];\n",
+    "hide desktop open-in-new-window/tab actions on iOS",
+)
+replace_optional(
+    "src/components/ui/MediaMenu.tsx",
+    'import { moveMenuFocus } from "./menuFocus";\n',
+    'import { moveMenuFocus } from "./menuFocus";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n'
+    'import { MobileMediaSheet } from "./MobileMediaSheet";\n',
+    "import MobileMediaSheet in MediaMenu",
+)
+replace_optional(
+    "src/components/ui/MediaMenu.tsx",
+    'export function MediaMenu({ anchor, onClose, actions, header, note, groupLabels, className = "z-50" }: MediaMenuProps) {\n'
+    "  const panelRef = useRef<HTMLDivElement>(null);\n",
+    'export function MediaMenu({ anchor, onClose, actions, header, note, groupLabels, className = "z-50" }: MediaMenuProps) {\n'
+    "  if (IS_ADAPTIVE_LAYOUT) {\n"
+    "    return (\n"
+    "      <MobileMediaSheet\n"
+    "        onClose={onClose}\n"
+    "        actions={actions}\n"
+    "        header={header}\n"
+    "        note={note}\n"
+    "        groupLabels={groupLabels}\n"
+    "      />\n"
+    "    );\n"
+    "  }\n"
+    "  const panelRef = useRef<HTMLDivElement>(null);\n",
+    "render MobileMediaSheet on mobile adaptive layouts",
+)
+replace_optional(
+    "src/components/ui/AnchoredPortalMenu.tsx",
+    'import { useExitGhost } from "../../lib/useExitGhost";\n',
+    'import { useExitGhost } from "../../lib/useExitGhost";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n',
+    "import IS_ADAPTIVE_LAYOUT in AnchoredPortalMenu",
+)
+replace_optional(
+    "src/components/ui/AnchoredPortalMenu.tsx",
+    "    let left = anchor.right != null ? anchor.right - width : anchor.left ?? 0;\n"
+    "    left = Math.max(VIEWPORT_MARGIN, Math.min(left, vw - width - VIEWPORT_MARGIN));\n"
+    "\n"
+    "    let top = anchor.top;\n"
+    "    if (top + height > vh - VIEWPORT_MARGIN) {\n"
+    "      top = Math.max(VIEWPORT_MARGIN, (anchor.flipBottom ?? top) - height);\n"
+    "    }\n"
+    "    top = Math.max(VIEWPORT_MARGIN, Math.min(top, vh - height - VIEWPORT_MARGIN));\n"
+    "\n"
+    "    // Grows from the corner nearest the button: the side it was anchored by, and above when flipped.\n"
+    '    const vertical = top < anchor.top ? "bottom" : "top";\n'
+    '    const horizontal = anchor.right != null ? "right" : "left";\n'
+    '    setStyle({ position: "fixed", top, left, visibility: "visible", transformOrigin: `${vertical} ${horizontal}` });\n',
+    "    const rootStyle = IS_ADAPTIVE_LAYOUT ? getComputedStyle(document.documentElement) : null;\n"
+    '    const topBarPx = rootStyle ? Number.parseFloat(rootStyle.getPropertyValue("--ios-topbar-height")) || 0 : 0;\n'
+    '    const tabBarPx = rootStyle ? Number.parseFloat(rootStyle.getPropertyValue("--ios-tabbar-height")) || 0 : 0;\n'
+    '    const miniPx = rootStyle ? Number.parseFloat(rootStyle.getPropertyValue("--ios-mini-player-height")) || 0 : 0;\n'
+    "    const margin = IS_ADAPTIVE_LAYOUT ? 12 : VIEWPORT_MARGIN;\n"
+    "    const minTop = IS_ADAPTIVE_LAYOUT ? Math.max(margin, topBarPx > 0 ? topBarPx + 6 : 56) : VIEWPORT_MARGIN;\n"
+    "    const minBottom = IS_ADAPTIVE_LAYOUT ? Math.max(margin, tabBarPx, miniPx, 24) + 8 : VIEWPORT_MARGIN;\n"
+    "    const availHeight = Math.max(160, vh - minTop - minBottom);\n"
+    "    const clampedHeight = Math.min(height, availHeight);\n"
+    "    const clampedWidth = Math.min(width, vw - margin * 2);\n"
+    "\n"
+    "    let left = anchor.right != null ? anchor.right - clampedWidth : anchor.left ?? 0;\n"
+    "    left = Math.max(margin, Math.min(left, vw - clampedWidth - margin));\n"
+    "\n"
+    "    let top = anchor.top;\n"
+    "    if (top + clampedHeight > vh - minBottom) {\n"
+    "      top = Math.max(minTop, (anchor.flipBottom ?? top) - clampedHeight);\n"
+    "    }\n"
+    "    top = Math.max(minTop, Math.min(top, vh - clampedHeight - minBottom));\n"
+    "\n"
+    "    // Grows from the corner nearest the button: the side it was anchored by, and above when flipped.\n"
+    '    const vertical = top < anchor.top ? "bottom" : "top";\n'
+    '    const horizontal = anchor.right != null ? "right" : "left";\n'
+    "    setStyle({\n"
+    '      position: "fixed",\n'
+    "      top,\n"
+    "      left,\n"
+    "      maxWidth: `calc(100vw - ${margin * 2}px)`,\n"
+    "      maxHeight: IS_ADAPTIVE_LAYOUT ? `${availHeight}px` : undefined,\n"
+    "      zIndex: IS_ADAPTIVE_LAYOUT ? 130 : undefined,\n"
+    '      visibility: "visible",\n'
+    "      transformOrigin: `${vertical} ${horizontal}`,\n"
+    "    });\n",
+    "safe-area-aware popover clamping in AnchoredPortalMenu",
+)
+replace_optional(
+    "src/components/ui/AnchoredPortalMenu.tsx",
+    '    const onPointerDown = (event: MouseEvent) => {\n'
+    '      if (ref.current && !ref.current.contains(event.target as Node)) onClose();\n'
+    '    };\n',
+    '    const onPointerDown = (event: Event) => {\n'
+    '      if (ref.current && !ref.current.contains(event.target as Node)) onClose();\n'
+    '    };\n',
+    "widen outside-press listener type in AnchoredPortalMenu",
+)
+replace_optional(
+    "src/components/ui/AnchoredPortalMenu.tsx",
+    '    document.addEventListener("mousedown", onPointerDown);\n',
+    '    document.addEventListener("mousedown", onPointerDown);\n'
+    '    document.addEventListener("pointerdown", onPointerDown);\n',
+    "add pointerdown dismissal in AnchoredPortalMenu",
+)
+replace_optional(
+    "src/components/ui/AnchoredPortalMenu.tsx",
+    '      document.removeEventListener("mousedown", onPointerDown);\n',
+    '      document.removeEventListener("mousedown", onPointerDown);\n'
+    '      document.removeEventListener("pointerdown", onPointerDown);\n',
+    "remove pointerdown dismissal in AnchoredPortalMenu",
+)
+replace_optional(
+    "src/components/ui/AnchoredPortalMenu.tsx",
+    "  return createPortal(\n"
+    "    <div\n"
+    "      ref={ref}\n"
+    "      style={style}\n"
+    "      onClick={(event) => event.stopPropagation()}\n"
+    "      onContextMenu={(event) => event.preventDefault()}\n"
+    '      className={className ? `animate-menu-in ${className}` : "animate-menu-in"}\n'
+    "    >\n"
+    "      {children}\n"
+    "    </div>,\n"
+    "    document.body,\n"
+    "  );\n",
+    "  return createPortal(\n"
+    "    <>\n"
+    "      {IS_ADAPTIVE_LAYOUT && (\n"
+    "        <div\n"
+    '          aria-hidden="true"\n'
+    '          className="fixed inset-0 z-[129] bg-transparent"\n'
+    "          onPointerDown={(event) => {\n"
+    "            event.stopPropagation();\n"
+    "          }}\n"
+    "          onClick={(event) => {\n"
+    "            event.stopPropagation();\n"
+    "            onClose();\n"
+    "          }}\n"
+    "        />\n"
+    "      )}\n"
+    "      <div\n"
+    '        data-flow-overlay="true"\n'
+    "        ref={ref}\n"
+    "        style={style}\n"
+    "        onClick={(event) => event.stopPropagation()}\n"
+    "        onContextMenu={(event) => event.preventDefault()}\n"
+    '        className={className ? `animate-menu-in ${className}` : "animate-menu-in"}\n'
+    "      >\n"
+    "        {children}\n"
+    "      </div>\n"
+    "    </>,\n"
+    "    document.body,\n"
+    "  );\n",
+    "mark AnchoredPortalMenu as video overlay with tap-swallowing mobile backdrop",
+)
+replace_optional(
+    "src/components/ui/InfoDialog.tsx",
+    '      className="fixed inset-0 z-[130] flex items-center justify-center bg-chrome-black/70 p-4"\n',
+    '      className="fixed inset-0 z-[130] flex items-center justify-center bg-chrome-black/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]"\n',
+    "InfoDialog safe-area padding",
+)
+replace_optional(
+    "src/components/ui/InfoDialog.tsx",
+    '        className={`flex max-h-full w-full ${wide ? "max-w-3xl": "max-w-xl"} flex-col overflow-hidden rounded-2xl border border-outline-soft bg-surface-container`}\n'
+    '      >\n'
+    '        <div className="flex items-center justify-between border-b border-outline-soft px-6 py-4">\n',
+    '        className={`flex max-h-[85vh] w-full ${wide ? "max-w-3xl": "max-w-xl"} flex-col overflow-hidden rounded-2xl border border-outline-soft bg-surface-container shadow-2xl`}\n'
+    '      >\n'
+    '        <div className="flex items-center justify-between border-b border-outline-soft px-4 py-3.5 sm:px-6 sm:py-4">\n',
+    "InfoDialog compact mobile header and max-height",
+)
+replace_optional(
+    "src/components/ui/InfoDialog.tsx",
+    '        <div className="overflow-y-auto p-6">{children}</div>\n',
+    '        <div className="overflow-y-auto p-4 sm:p-6">{children}</div>\n',
+    "InfoDialog compact mobile body padding",
+)
+replace_optional(
+    "src/components/ui/ConfirmDialog.tsx",
+    '      className="fixed inset-0 z-[140] flex items-center justify-center bg-chrome-black/70 p-4"\n',
+    '      className="fixed inset-0 z-[140] flex items-center justify-center bg-chrome-black/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]"\n',
+    "ConfirmDialog safe-area padding",
+)
+replace_optional(
+    "src/components/playlist/AddToPlaylistModal.tsx",
+    '        className="w-full max-w-sm rounded-2xl border border-outline-soft bg-surface-container p-5"\n',
+    '        className="flex max-h-[85vh] w-full max-w-sm flex-col rounded-2xl border border-outline-soft bg-surface-container p-5 shadow-2xl"\n',
+    "AddToPlaylistModal scrollable mobile height cap",
+)
+replace_optional(
+    "src/components/playlist/AddToPlaylistModal.tsx",
+    '        <div className="mt-4 max-h-72 space-y-1 overflow-y-auto">\n',
+    '        <div className="mt-4 min-h-0 flex-1 space-y-1 overflow-y-auto">\n',
+    "AddToPlaylistModal flexible scrollable playlist list",
+)
+replace_optional(
+    "src/components/notifications/NotificationsBell.tsx",
+    '          className="z-[70] flex max-h-[70vh] w-[22rem] flex-col overflow-hidden rounded-2xl border border-outline-soft bg-surface-container-high"\n',
+    '          className="z-[130] flex max-h-[70vh] w-[min(22rem,calc(100vw-16px))] flex-col overflow-hidden rounded-2xl border border-outline-soft bg-surface-container-high shadow-2xl"\n',
+    "NotificationsBell responsive phone width and shadow",
+)
+replace_optional(
+    "src/components/layout/ToastHost.tsx",
+    'const ABOVE_BARS = `max(24px, var(${BOTTOM_INSET_VAR}, 0px))`;\n',
+    'const ABOVE_BARS = `calc(max(12px, var(--ios-tabbar-height, 0px), var(--ios-mini-player-height, 0px), var(${BOTTOM_INSET_VAR}, 0px), env(safe-area-inset-bottom, 0px)) + 12px)`;\n',
+    "ToastHost dock cleanly above native iOS tab bar and music mini-player",
+)
+replace_optional(
+    "src/components/layout/ToastHost.tsx",
+    '      className="pointer-events-none fixed end-6 z-[100] w-[360px] max-w-[calc(100vw-3rem)] transition-[bottom] duration-200 ease-out"\n'
+    "      style={{ bottom: fullPlayerOpen ? 24 : ABOVE_BARS }}\n",
+    '      className="pointer-events-none fixed inset-x-4 z-[125] mx-auto w-auto max-w-[390px] transition-[bottom] duration-200 ease-out sm:inset-x-auto sm:end-6 sm:mx-0 sm:w-[360px]"\n'
+    '      style={{ bottom: fullPlayerOpen ? "max(24px, env(safe-area-inset-bottom, 0px))" : ABOVE_BARS }}\n',
+    "ToastHost centered phone layout with safe-area bottom",
+)
+replace_optional(
+    "src/components/ui/Toast.tsx",
+    '    <div className="flex w-full items-center gap-3 rounded-2xl border border-outline-soft bg-surface-container-high p-2.5 text-sm text-chrome-neutral-100">\n',
+    '    <div className="flex w-full items-center gap-3 rounded-2xl border border-outline-soft bg-surface-container-high px-3 py-2.5 text-sm text-chrome-neutral-100 shadow-xl shadow-chrome-black/40">\n',
+    "Toast elevated shadow and clean phone padding",
 )
 
 # 8. Edge-to-edge bottom scroll clearance + iOS drawer safe areas + translucent glass polish for

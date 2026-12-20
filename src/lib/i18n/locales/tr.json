@@ -715,7 +715,7 @@
   "import_watch_history": "İzleme Geçmişi",
   "import_watch_history_desc": "İzleme zaman çizelgesini içe aktar",
   "import_writing": "Veritabanına yazılıyor...",
-  "keyboard_key_digits": "0 - 9",
+  "keyboard_key_range": "%1$s - %2$s",
   "keyboard_key_end": "End",
   "keyboard_key_escape": "Esc",
   "keyboard_key_home": "Ana sayfa",

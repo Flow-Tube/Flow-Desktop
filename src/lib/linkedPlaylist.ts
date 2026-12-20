@@ -1,5 +1,6 @@
 import { usePlayerStore, type PlaylistContext } from "../store/usePlayerStore";
-import { appendUniqueVideos, firstPlaylistPage, loadRemainingPlaylistVideos } from "./playlistPages";
+import { firstPlaylistPage, loadRemainingPlaylistVideos } from "./playlistPages";
+import { queueLaterPages } from "./playlistQueue";
 
 /**
  * Makes the linked playlist the queue around the video the link names. The video plays straight
@@ -29,8 +30,5 @@ export async function playLinkedPlaylist(playlistId: string, videoId: string): P
     if (current) player.setQueue([current, ...videos], 0, context);
   }
 
-  const all = await loadRemainingPlaylistVideos(playlistId, videos, details.nextPageToken).catch(() => videos);
-  usePlayerStore.setState((state) =>
-    state.playlistContext?.id === context.id ? { queue: appendUniqueVideos(state.queue, all) } : state,
-  );
+  await queueLaterPages(context, videos, () => loadRemainingPlaylistVideos(playlistId, videos, details.nextPageToken));
 }

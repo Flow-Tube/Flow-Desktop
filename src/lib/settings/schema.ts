@@ -815,7 +815,7 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.APP_ICON, "appearance", "default", "wired", APP_ICON_IDS),
   str(SETTINGS.APP_FONT_CUSTOM_NAME, "appearance", "", "wired"),
   bool(SETTINGS.EXPRESSIVE_SLIDERS_ENABLED, "appearance", true, "wired"),
-  bool(SETTINGS.SHOW_SCROLLBARS, "appearance", false, "wired"),
+  bool(SETTINGS.SHOW_SCROLLBARS, "appearance", true, "wired"),
   str(SETTINGS.SCROLLBAR_SIZE, "appearance", "thin", "wired", ["thin", "wide"]),
   json(SETTINGS.CUSTOM_THEMES, "appearance", "[]", "wired"),
 

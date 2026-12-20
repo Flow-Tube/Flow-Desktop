@@ -62,8 +62,8 @@ export function AppearanceTab() {
   const fontInputRef = useRef<HTMLInputElement>(null);
   const themeOptions = [...BUILTIN_THEMES, ...customThemes].map((theme) => ({ value: theme.id, label: theme.name }));
   const [expressiveSliders, setExpressiveSliders] = useBoolPref(SETTINGS.EXPRESSIVE_SLIDERS_ENABLED, true);
-  const [showScrollbars, setShowScrollbars] = useBoolPref(SETTINGS.SHOW_SCROLLBARS, false);
-  const [scrollbarSize, setScrollbarSize] = usePreference(SETTINGS.SCROLLBAR_SIZE, "thin");
+  const [showScrollbars, setShowScrollbars] = useBoolPref(SETTINGS.SHOW_SCROLLBARS);
+  const [scrollbarSize, setScrollbarSize] = usePreference(SETTINGS.SCROLLBAR_SIZE);
   const [highlightNew, setHighlightNew] = useBoolPref(SETTINGS.HIGHLIGHT_NEW_SETTINGS, false);
   const [highlightDays, setHighlightDays] = usePreference(SETTINGS.HIGHLIGHT_NEW_SETTINGS_DAYS, "7");
   const { exportThemes, importThemes } = useThemeTransfer();

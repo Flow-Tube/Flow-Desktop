@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { SETTINGS } from "./settings/schema";
 import { useBoolPref, usePreference } from "./usePreference";
+import { useAppSettingsStore } from "../store/useAppSettingsStore";
 
 /**
  * WebKit keeps a scroller's bar at the width it was built with until the scroller is rebuilt,
@@ -37,7 +38,12 @@ export function applyScrollbars(root: HTMLElement, shown: boolean, size: Scrollb
 
 /** Follows Settings > Appearance > Show scrollbars and Scrollbar size. */
 export function useScrollbars(): void {
-  const [shown] = useBoolPref(SETTINGS.SHOW_SCROLLBARS, false);
-  const [size] = usePreference(SETTINGS.SCROLLBAR_SIZE, "thin");
-  useEffect(() => applyScrollbars(document.documentElement, shown, size === "wide" ? "wide" : "thin"), [shown, size]);
+  const [shown] = useBoolPref(SETTINGS.SHOW_SCROLLBARS);
+  const [size] = usePreference(SETTINGS.SCROLLBAR_SIZE);
+  // Settings read as their defaults until they load, which would show bars for a moment to someone
+  // who turned them off, and rebuild every scroller twice.
+  const loaded = useAppSettingsStore((state) => state.loaded);
+  useEffect(() => {
+    if (loaded) applyScrollbars(document.documentElement, shown, size === "wide" ? "wide" : "thin");
+  }, [loaded, shown, size]);
 }

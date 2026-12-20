@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 
 import { fractionOf, frequencyAt } from "../../../lib/audio/eq/filterMath";
-import { curveLevel, curvePoints, gainForLevel } from "../../../lib/audio/eq/graphPoints";
+import { curveLevel, curvePoints, fittingRange, gainForLevel, gridLines } from "../../../lib/audio/eq/graphPoints";
 import { useElementWidth } from "../../../lib/useElementWidth";
 import { GraphicEq } from "../../../lib/audio/eq/limits";
 import { EqLimits, type EqBand } from "../../../lib/audio/eq/models";
@@ -29,6 +29,7 @@ export interface EqResponseGraphProps {
   handles?: readonly EqGraphHandle[];
   selected?: number | null;
   height?: number;
+  /** The dB range at the top and bottom edge; it widens when the curve is taller. */
   rangeDb?: number;
   onSelect?: (index: number) => void;
   /** A point moved; the band it now describes. */
@@ -46,7 +47,7 @@ export function EqResponseGraph({
   handles = [],
   selected = null,
   height = 180,
-  rangeDb = 15,
+  rangeDb: baseRange = 15,
   onSelect,
   onDrag,
   onDragEnd,
@@ -59,6 +60,11 @@ export function EqResponseGraph({
   const grab = useRef({ fraction: 0, level: 0 });
   // Drawn at its real pixel size, so points stay round and labels unstretched.
   const width = useElementWidth(svgRef, 600);
+  const fitting = useMemo(() => fittingRange(bands, baseRange), [bands, baseRange]);
+  // The scale holds still during a drag, so the curve never slides under the pointer.
+  const heldRange = useRef(fitting);
+  if (dragging === null) heldRange.current = fitting;
+  const rangeDb = heldRange.current;
 
   const xOf = (frequency: number) => fractionOf(frequency) * width;
   const yOf = (db: number) => height / 2 - (clamp(db, -rangeDb, rangeDb) / rangeDb) * (height / 2 - 6);
@@ -149,9 +155,7 @@ export function EqResponseGraph({
         onAddAt?.(frequency, Math.round(gain * 10) / 10 + 0);
       }}
     >
-      {[-12, -6, 0, 6, 12]
-        .filter((db) => Math.abs(db) < rangeDb)
-        .map((db) => (
+      {gridLines(rangeDb).map((db) => (
           <line
             key={db}
             x1={0}

@@ -113,4 +113,22 @@ describe("EqResponseGraph", () => {
     const [frequency, gain] = onAddAt.mock.calls[0]!;
     expect(Math.abs(curveLevel([...bands, band(frequency, gain)], frequency) - 8)).toBeLessThan(0.1);
   });
+  it("zooms out for a curve taller than the graph, and holds the scale during a drag", () => {
+    const flat = GraphicEq.flatCurve().bands;
+    const tall = GraphicEq.curveOf(Array(10).fill(12)).bands;
+    const horizontal = () => Array.from(host.querySelectorAll("line")).filter((l) => l.getAttribute("x1") === "0").length;
+    render({ bands: flat, handles: flat.map((b) => ({ band: b, verticalOnly: true })) });
+    expect(horizontal()).toBe(5);
+
+    // Mid-drag the curve grows past 15 dB, but the scale waits for the drag to end.
+    const point = host.querySelectorAll("circle")[5]!;
+    pointer(point, "pointerdown", Number(point.getAttribute("cx")), Number(point.getAttribute("cy")));
+    render({ bands: tall, handles: tall.map((b) => ({ band: b, verticalOnly: true })) });
+    expect(horizontal()).toBe(5);
+    pointer(point, "pointerup", 0, 0);
+    expect(horizontal()).toBe(3);
+    // At 24 dB the tallest point, about +18.4 dB, sits inside the graph instead of on its edge.
+    const top = Math.min(...Array.from(host.querySelectorAll("circle")).map((c) => Number(c.getAttribute("cy"))));
+    expect(top).toBeGreaterThan(20);
+  });
 });

@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject, type React
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Ban,
+  Bookmark,
   ChevronLeft,
+  Download,
+  FileText,
+  Link2,
   Loader2,
   MessageCircle,
   MoreHorizontal,
@@ -10,10 +15,12 @@ import {
   Play,
   Search,
   Share2,
+  Sparkles,
   ThumbsDown,
   ThumbsUp,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import { getString } from "../../lib/i18n/index";
 import { formatCount, isMusicVideo } from "../../lib/utils";
@@ -33,7 +40,6 @@ import { showSaveFailedToast, showSaveToast } from "../../lib/saveToast";
 import { isShortSaved, removeShortFromLibrary, saveShortToLibrary } from "../../lib/savedShortsLibrary";
 import { copyText, shareLink } from "../../lib/clipboard";
 import { youtubeShortsUrl } from "../../lib/youtubeUrl";
-import { isNativeGlassEnabled, showNativeActionSheet } from "../../lib/nativeGlass";
 import { SubscribeButton } from "../ui/SubscribeButton";
 import { ShortVideoSurface } from "./ShortVideoSurface";
 import { ShortSidePanel } from "./ShortSidePanel";
@@ -297,31 +303,6 @@ export function MobileShortPlayer({
   };
 
   const openMoreMenu = () => {
-    const items = [
-      { id: "description", label: getString("shorts_description_title") },
-      {
-        id: "save",
-        label: getString(savedToLibrary ? "shorts_menu_remove_from_library" : "shorts_menu_save_to_library"),
-      },
-      { id: "download", label: getString("shorts_menu_download") },
-      { id: "moreLikeThis", label: getString("shorts_menu_more_like_this") },
-      { id: "copy", label: getString("shorts_menu_copy_link") },
-      { id: "notInterested", label: getString("shorts_menu_not_interested"), destructive: true },
-      ...(channelId
-        ? [{ id: "dontRecommend", label: getString("shorts_menu_dont_recommend_channel"), destructive: true }]
-        : []),
-    ];
-    if (isNativeGlassEnabled()) {
-      void showNativeActionSheet({
-        items,
-        cancelLabel: getString("cancel"),
-        anchorX: window.innerWidth - 36,
-        anchorY: window.innerHeight - 160,
-      }).then((picked) => {
-        if (picked) runMoreAction(picked);
-      });
-      return;
-    }
     setWebMoreOpen(true);
   };
 
@@ -524,42 +505,104 @@ export function MobileShortPlayer({
         </div>
       )}
 
-      {/* Non-iOS web fallback action sheet */}
-      {webMoreOpen && (
-        <div
-          className="fixed inset-0 z-[85] flex items-end bg-chrome-black/55"
-          onClick={() => setWebMoreOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full rounded-t-3xl border-t border-outline-soft bg-surface-container p-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]"
+      {/* Flow-styled dark bottom sheet for Shorts 3-dot menu (matches MobileMediaSheet) */}
+      <AnimatePresence>
+        {webMoreOpen && (
+          <motion.div
+            key="shorts-more-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            data-flow-overlay="true"
+            className="fixed inset-0 z-[135] flex items-end bg-chrome-black/60 backdrop-blur-[2px]"
+            onClick={() => setWebMoreOpen(false)}
           >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-chrome-neutral-600" />
-            {[
-              { id: "description", label: getString("shorts_description_title") },
-              { id: "save", label: getString(savedToLibrary ? "shorts_menu_remove_from_library" : "shorts_menu_save_to_library") },
-              { id: "download", label: getString("shorts_menu_download") },
-              { id: "moreLikeThis", label: getString("shorts_menu_more_like_this") },
-              { id: "copy", label: getString("shorts_menu_copy_link") },
-              { id: "notInterested", label: getString("shorts_menu_not_interested"), danger: true },
-              ...(channelId ? [{ id: "dontRecommend", label: getString("shorts_menu_dont_recommend_channel"), danger: true }] : []),
-            ].map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => runMoreAction(item.id)}
-                className={`block w-full rounded-xl px-4 py-3 text-start text-base font-medium active:bg-surface-container-high ${
-                  item.danger ? "text-chrome-red-400" : "text-chrome-neutral-100"
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              aria-label={getString("more_options")}
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 32, stiffness: 360 }}
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-outline-soft bg-surface-container text-chrome-neutral-100 shadow-2xl"
+            >
+              <div className="flex shrink-0 justify-center pt-2.5 pb-1">
+                <div className="h-1 w-10 rounded-full bg-chrome-neutral-500/70" />
+              </div>
+              <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-3 pt-1">
+                <div className="min-w-0 flex-1">
+                  <p dir="auto" className="line-clamp-1 text-[15px] font-semibold text-chrome-neutral-100">
+                    {title}
+                  </p>
+                  <p dir="auto" className="mt-0.5 truncate text-xs text-chrome-neutral-400">
+                    {channelName}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label={getString("close")}
+                  onClick={() => setWebMoreOpen(false)}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-surface-container-high text-chrome-neutral-200 active:scale-90"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
+                <div className="flex flex-col gap-3">
+                  <div className="overflow-hidden rounded-2xl bg-surface-container-high divide-y divide-outline-soft/50">
+                    {[
+                      { id: "description", label: getString("shorts_description_title"), icon: <FileText className="h-5 w-5" /> },
+                      {
+                        id: "save",
+                        label: getString(savedToLibrary ? "shorts_menu_remove_from_library" : "shorts_menu_save_to_library"),
+                        icon: <Bookmark className="h-5 w-5" fill={savedToLibrary ? "currentColor" : "none"} />,
+                      },
+                      { id: "download", label: getString("shorts_menu_download"), icon: <Download className="h-5 w-5" /> },
+                      { id: "moreLikeThis", label: getString("shorts_menu_more_like_this"), icon: <Sparkles className="h-5 w-5" /> },
+                      { id: "copy", label: getString("shorts_menu_copy_link"), icon: <Link2 className="h-5 w-5" /> },
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => runMoreAction(item.id)}
+                        className="flex min-h-[50px] w-full items-center gap-3.5 px-4 py-3 text-start text-[15px] font-medium text-chrome-neutral-100 active:bg-surface-container-highest"
+                      >
+                        <span className="grid h-5 w-5 shrink-0 place-items-center text-chrome-neutral-300">
+                          {item.icon}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="overflow-hidden rounded-2xl bg-surface-container-high divide-y divide-outline-soft/50">
+                    {[
+                      { id: "notInterested", label: getString("shorts_menu_not_interested"), icon: <Ban className="h-5 w-5" /> },
+                      ...(channelId
+                        ? [{ id: "dontRecommend", label: getString("shorts_menu_dont_recommend_channel"), icon: <Ban className="h-5 w-5" /> }]
+                        : []),
+                    ].map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => runMoreAction(item.id)}
+                        className="flex min-h-[50px] w-full items-center gap-3.5 px-4 py-3 text-start text-[15px] font-medium text-chrome-red-400 active:bg-surface-container-highest"
+                      >
+                        <span className="grid h-5 w-5 shrink-0 place-items-center text-chrome-red-400">
+                          {item.icon}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* YouTube-style Comments / Description bottom sheet */}
       <AnimatePresence>

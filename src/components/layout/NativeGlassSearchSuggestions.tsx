@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { SearchSuggestionsPanel } from "../search/SearchSuggestionsPanel";
 import { resolveChannelId } from "../../lib/api/youtube";
@@ -156,16 +157,18 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
     }
   };
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <div
       data-flow-overlay="true"
-      className="fixed inset-x-0 bottom-0 top-[var(--ios-topbar-height,96px)] z-[70]"
+      className="fixed inset-x-0 bottom-0 top-[var(--ios-topbar-height,96px)] z-[95]"
     >
       <button
         type="button"
         aria-label="Close search"
         onClick={onClose}
-        className="absolute inset-0 bg-chrome-black/45 backdrop-blur-sm"
+        className="absolute inset-0 bg-chrome-black/55 backdrop-blur-md"
       />
       {hasRows && (
         <div className="relative mx-3 max-h-[calc(100dvh-var(--ios-topbar-height,96px)-16px)]">
@@ -182,6 +185,7 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
           />
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

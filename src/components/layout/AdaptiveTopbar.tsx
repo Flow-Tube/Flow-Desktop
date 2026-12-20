@@ -28,6 +28,7 @@ import {
   isDetailRoute,
   isNativeGlassEnabled,
   resolveTopBarTitle,
+  setNativeSearchActive,
   useModalDialogOpen,
   useNativeGlassMusicMiniPlayer,
   useNativeGlassTopBar,
@@ -239,6 +240,12 @@ export function AdaptiveTopbar() {
     onSearchClose: handleSearchClose,
   });
 
+  useEffect(() => {
+    if (!nativeGlass) return;
+    setNativeSearchActive(searching);
+    return () => setNativeSearchActive(false);
+  }, [nativeGlass, searching]);
+
   // Native Liquid Glass Music Mini-Player bar (replaces HTML dock bar on iOS).
   // Hidden on `/watch/` so it never covers video recommendations while watching a video.
   const musicMiniVisible =
@@ -249,9 +256,16 @@ export function AdaptiveTopbar() {
     !isShortsPage &&
     !isFullscreen &&
     !drawerOpen &&
-    !modalOpen;
+    !modalOpen &&
+    !searching;
   const tabBarShownNow =
-    !usesRail && !navigationHiddenOn(location.pathname) && !isFullscreen && !drawerOpen && !modalOpen && !scrolledAway;
+    !usesRail &&
+    !navigationHiddenOn(location.pathname) &&
+    !isFullscreen &&
+    !drawerOpen &&
+    !modalOpen &&
+    !searching &&
+    !scrolledAway;
   const tabBarH = useNativeTabBarHeight();
   const miniBottomOffset = tabBarShownNow && tabBarH > 0 ? tabBarH : 0;
 

@@ -26,6 +26,7 @@ import {
   showNativeActionSheet,
   useModalDialogOpen,
   useNativeGlassTabBar,
+  useNativeSearchActive,
 } from "../../lib/nativeGlass";
 
 /*
@@ -228,6 +229,7 @@ export function NavigationBar() {
   const drawerOpen = useUiStore((s) => s.isWatchSidebarOpen);
   const musicFullOpen = useMusicPlayerStore((s) => s.currentTrack !== null && s.viewState !== "dock");
   const modalOpen = useModalDialogOpen(nativeGlass);
+  const searchActive = useNativeSearchActive();
   // A new page starts with the bar showing.
   useEffect(() => revealBar(), [location.pathname]);
 
@@ -248,7 +250,7 @@ export function NavigationBar() {
       : selected.id
     : null;
   const barPresent = !routeHidden && !isFullscreen && !musicFullOpen;
-  const nativeVisible = barPresent && !drawerOpen && !modalOpen && !scrolledAway;
+  const nativeVisible = barPresent && !drawerOpen && !modalOpen && !searchActive && !scrolledAway;
 
   const handleNativeSelect = useCallback(
     (id: string, reselected: boolean) => {

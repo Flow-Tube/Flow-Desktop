@@ -720,6 +720,10 @@ pub(crate) fn share_file_on_ios(app: &AppHandle, path: &Path) -> Result<(), Stri
             return Err("could not create share sheet".to_string());
         };
 
+        // Anchor popoverPresentationController across the full bottom edge with no arrow on ALL
+        // devices (iPhone & iPad). On iOS 26+/27+, omitting sourceRect causes UIActivityViewController
+        // to anchor to the last tapped button (e.g. Shorts' right-edge Share button), clipping the
+        // sheet off the right edge of the screen; anchoring at (width/2, height/2) shifts it right.
         let popover: *mut AnyObject = msg_send![&*activity_vc, popoverPresentationController];
         if !popover.is_null() {
             let view: *mut AnyObject = msg_send![presenter, view];
@@ -727,15 +731,53 @@ pub(crate) fn share_file_on_ios(app: &AppHandle, path: &Path) -> Result<(), Stri
                 let bounds: ChromeRect = msg_send![view, bounds];
                 let source_rect = ChromeRect {
                     origin: ChromePoint {
-                        x: bounds.size.width / 2.0,
-                        y: bounds.size.height / 2.0,
+                        x: 0.0,
+                        y: (bounds.size.height - 1.0).max(0.0),
                     },
-                    size: ChromeSize { width: 1.0, height: 1.0 },
+                    size: ChromeSize {
+                        width: bounds.size.width.max(1.0),
+                        height: 1.0,
+                    },
                 };
                 let _: () = msg_send![popover, setSourceView: view];
                 let _: () = msg_send![popover, setSourceRect: source_rect];
+                let _: () = msg_send![popover, setPermittedArrowDirections: 0usize];
             }
         }
+        let device: *mut AnyObject = msg_send![class!(UIDevice), currentDevice];
+        let idiom: isize = if !device.is_null() {
+            msg_send![device, userInterfaceIdiom]
+        } else {
+            0
+        };
+        if idiom != 1 {
+            let _: () = msg_send![&*activity_vc, setModalPresentationStyle: 1_isize];
+            let responds_sheet: Bool =
+                msg_send![&*activity_vc, respondsToSelector: sel!(sheetPresentationController)];
+            if responds_sheet.as_bool() {
+                let sheet: *mut AnyObject = msg_send![&*activity_vc, sheetPresentationController];
+                if !sheet.is_null() {
+                    if let Some(detent_cls) = AnyClass::get(c"UISheetPresentationControllerDetent") {
+                        let med: *mut AnyObject = msg_send![detent_cls, mediumDetent];
+                        let large: *mut AnyObject = msg_send![detent_cls, largeDetent];
+                        let detents: *mut AnyObject =
+                            msg_send![class!(NSMutableArray), arrayWithCapacity: 2_usize];
+                        if !med.is_null() && !large.is_null() && !detents.is_null() {
+                            let _: () = msg_send![detents, addObject: med];
+                            let _: () = msg_send![detents, addObject: large];
+                            let _: () = msg_send![sheet, setDetents: detents];
+                        }
+                    }
+                    let _: () = msg_send![sheet, setPrefersGrabberVisible: Bool::YES];
+                    let _: () = msg_send![sheet, setPrefersEdgeAttachedInCompactHeight: Bool::YES];
+                    let _: () = msg_send![
+                        sheet,
+                        setWidthFollowsPreferredContentSizeWhenEdgeAttached: Bool::NO
+                    ];
+                }
+            }
+        }
+        tracing::info!(idiom, "[ios-share] presenting UIActivityViewController");
         let _: () = msg_send![
             presenter,
             presentViewController: &*activity_vc,
@@ -815,7 +857,7 @@ pub fn show_airplay_picker(app: AppHandle) {
 /// Presents the native iOS Share Sheet (`UIActivityViewController`) for a URL (AirDrop, Messages,
 /// WhatsApp, Copy, Safari, etc.). Popover-anchored on iPad so it never crashes.
 #[tauri::command]
-pub fn share_link_ios(app: AppHandle, title: String, url: String) -> Result<(), String> {
+pub async fn share_link_ios(app: AppHandle, title: String, url: String) -> Result<(), String> {
     let c_url = CString::new(url.clone()).map_err(|_| "invalid share url".to_string())?;
     let c_title = CString::new(title).unwrap_or_else(|_| CString::new("").unwrap());
     on_main_thread(&app, Duration::from_secs(3), move || unsafe {
@@ -847,6 +889,10 @@ pub fn share_link_ios(app: AppHandle, title: String, url: String) -> Result<(), 
         let Some(activity_vc) = activity_vc else {
             return Err("could not create share sheet".to_string());
         };
+        // Anchor popoverPresentationController across the full bottom edge with no arrow on ALL
+        // devices (iPhone & iPad). On iOS 26+/27+, omitting sourceRect causes UIActivityViewController
+        // to anchor to the last tapped button (e.g. Shorts' right-edge Share button), clipping the
+        // sheet off the right edge of the screen; anchoring at (width/2, height/2) shifts it right.
         let popover: *mut AnyObject = msg_send![&*activity_vc, popoverPresentationController];
         if !popover.is_null() {
             let view: *mut AnyObject = msg_send![presenter, view];
@@ -854,15 +900,53 @@ pub fn share_link_ios(app: AppHandle, title: String, url: String) -> Result<(), 
                 let bounds: ChromeRect = msg_send![view, bounds];
                 let source_rect = ChromeRect {
                     origin: ChromePoint {
-                        x: bounds.size.width / 2.0,
-                        y: bounds.size.height / 2.0,
+                        x: 0.0,
+                        y: (bounds.size.height - 1.0).max(0.0),
                     },
-                    size: ChromeSize { width: 1.0, height: 1.0 },
+                    size: ChromeSize {
+                        width: bounds.size.width.max(1.0),
+                        height: 1.0,
+                    },
                 };
                 let _: () = msg_send![popover, setSourceView: view];
                 let _: () = msg_send![popover, setSourceRect: source_rect];
+                let _: () = msg_send![popover, setPermittedArrowDirections: 0usize];
             }
         }
+        let device: *mut AnyObject = msg_send![class!(UIDevice), currentDevice];
+        let idiom: isize = if !device.is_null() {
+            msg_send![device, userInterfaceIdiom]
+        } else {
+            0
+        };
+        if idiom != 1 {
+            let _: () = msg_send![&*activity_vc, setModalPresentationStyle: 1_isize];
+            let responds_sheet: Bool =
+                msg_send![&*activity_vc, respondsToSelector: sel!(sheetPresentationController)];
+            if responds_sheet.as_bool() {
+                let sheet: *mut AnyObject = msg_send![&*activity_vc, sheetPresentationController];
+                if !sheet.is_null() {
+                    if let Some(detent_cls) = AnyClass::get(c"UISheetPresentationControllerDetent") {
+                        let med: *mut AnyObject = msg_send![detent_cls, mediumDetent];
+                        let large: *mut AnyObject = msg_send![detent_cls, largeDetent];
+                        let detents: *mut AnyObject =
+                            msg_send![class!(NSMutableArray), arrayWithCapacity: 2_usize];
+                        if !med.is_null() && !large.is_null() && !detents.is_null() {
+                            let _: () = msg_send![detents, addObject: med];
+                            let _: () = msg_send![detents, addObject: large];
+                            let _: () = msg_send![sheet, setDetents: detents];
+                        }
+                    }
+                    let _: () = msg_send![sheet, setPrefersGrabberVisible: Bool::YES];
+                    let _: () = msg_send![sheet, setPrefersEdgeAttachedInCompactHeight: Bool::YES];
+                    let _: () = msg_send![
+                        sheet,
+                        setWidthFollowsPreferredContentSizeWhenEdgeAttached: Bool::NO
+                    ];
+                }
+            }
+        }
+        tracing::info!(idiom, "[ios-share] presenting UIActivityViewController");
         let _: () = msg_send![
             presenter,
             presentViewController: &*activity_vc,

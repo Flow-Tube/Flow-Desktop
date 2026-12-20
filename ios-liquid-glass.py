@@ -502,6 +502,40 @@ replace_optional(
     "ContinueWatchingMini above native tab bar",
 )
 
+# 7b-2. Lift PlayingElsewhereBar ("Play here") above the floating Liquid Glass tab bar and music
+#       mini-player so the tab bar never covers it on Home, hide it on full-bleed Shorts so it
+#       never covers the Shorts channel row, and hide it while a toast is shown.
+replace_optional(
+    "src/components/playon/PlayingElsewhereBar.tsx",
+    'import { useRef, useState } from "react";\n',
+    'import { useRef, useState } from "react";\n'
+    'import { useLocation } from "react-router-dom";\n',
+    "import useLocation in PlayingElsewhereBar",
+)
+replace_optional(
+    "src/components/playon/PlayingElsewhereBar.tsx",
+    "  const device = usePlayingElsewhere();\n",
+    "  const location = useLocation();\n"
+    "  const hasToast = useUiStore((s) => s.toast !== null);\n"
+    "  const device = usePlayingElsewhere();\n",
+    "read location and toast state in PlayingElsewhereBar",
+)
+replace_optional(
+    "src/components/playon/PlayingElsewhereBar.tsx",
+    "  useReserveBottomSpace(barRef, !!device);\n"
+    "  if (!device) return null;\n",
+    '  const hiddenOnRoute = location.pathname.startsWith("/shorts") || hasToast;\n'
+    "  useReserveBottomSpace(barRef, !!device && !hiddenOnRoute);\n"
+    "  if (!device || hiddenOnRoute) return null;\n",
+    "hide PlayingElsewhereBar on Shorts and while toast is shown",
+)
+replace_optional(
+    "src/components/playon/PlayingElsewhereBar.tsx",
+    '    <div ref={barRef} className="fixed bottom-6 left-1/2 z-50 h-[72px] w-[90%] max-w-5xl -translate-x-1/2">\n',
+    '    <div ref={barRef} className="fixed bottom-[max(1.5rem,calc(max(var(--ios-tabbar-height,0px),var(--ios-mini-player-height,0px))+0.75rem))] left-1/2 z-40 h-[72px] w-[min(94%,calc(100vw-24px))] max-w-5xl -translate-x-1/2">\n',
+    "PlayingElsewhereBar above native tab bar",
+)
+
 # 7c. Hide desktop-only Keyboard Shortcuts category in Settings on iOS/mobile.
 replace_optional(
     "src/components/settings/SettingsLayout.tsx",
@@ -771,7 +805,7 @@ replace_optional(
     '      await invoke("share_link_ios", { title, url });\n'
     '      return "shared";\n'
     "    } catch {\n"
-    "      // Fall through to web share / copy fallback if native share sheet fails.\n"
+    '      return (await copyText(url)) ? "copied" : "failed";\n'
     "    }\n"
     "  }\n"
     "  if (navigator.share) {\n",
@@ -1008,6 +1042,60 @@ replace_optional(
     '    <div className="flex w-full items-center gap-3 rounded-2xl border border-outline-soft bg-surface-container-high p-2.5 text-sm text-chrome-neutral-100">\n',
     '    <div className="flex w-full items-center gap-3 rounded-2xl border border-outline-soft bg-surface-container-high px-3 py-2.5 text-sm text-chrome-neutral-100 shadow-xl shadow-chrome-black/40">\n',
     "Toast elevated shadow and clean phone padding",
+)
+
+replace_optional(
+    "src/components/layout/PageWrapper.tsx",
+    "import { Suspense, useEffect, useRef } from 'react';\n",
+    "import { Suspense, useEffect, useRef } from 'react';\n"
+    "import { createPortal } from 'react-dom';\n",
+    "import createPortal in PageWrapper",
+)
+replace_optional(
+    "src/components/layout/PageWrapper.tsx",
+    '      {usesDrawer && (\n'
+    '        <div\n'
+    '          data-open={isWatchSidebarOpen}\n'
+    '          inert={!isWatchSidebarOpen}\n'
+    '          className={`fixed inset-x-0 bottom-0 top-0 z-50 flex ${\n'
+    '            isWatchSidebarOpen ? \'\' : \'pointer-events-none\'\n'
+    '          }`}\n'
+    '        >\n'
+    '          <button\n'
+    '            type="button"\n'
+    '            tabIndex={-1}\n'
+    '            aria-label={getString(\'sidebar_close\')}\n'
+    '            className="sidebar-scrim absolute inset-0 bg-chrome-black/60"\n'
+    '            onClick={() => setWatchSidebarOpen(false)}\n'
+    '          />\n'
+    '          <div ref={drawerRef} className="sidebar-drawer relative h-full">\n'
+    '            <Sidebar mode="overlay" />\n'
+    '          </div>\n'
+    '        </div>\n'
+    '      )}\n',
+    '      {usesDrawer && typeof document !== "undefined" && createPortal(\n'
+    '        <div\n'
+    '          data-open={isWatchSidebarOpen}\n'
+    '          data-flow-overlay={isWatchSidebarOpen ? "true" : undefined}\n'
+    '          inert={!isWatchSidebarOpen}\n'
+    '          className={`fixed inset-x-0 bottom-0 top-0 z-[90] flex ${\n'
+    '            isWatchSidebarOpen ? \'\' : \'pointer-events-none\'\n'
+    '          }`}\n'
+    '        >\n'
+    '          <button\n'
+    '            type="button"\n'
+    '            tabIndex={-1}\n'
+    '            aria-label={getString(\'sidebar_close\')}\n'
+    '            className="sidebar-scrim absolute inset-0 bg-chrome-black/60"\n'
+    '            onClick={() => setWatchSidebarOpen(false)}\n'
+    '          />\n'
+    '          <div ref={drawerRef} className="sidebar-drawer relative h-full">\n'
+    '            <Sidebar mode="overlay" />\n'
+    '          </div>\n'
+    '        </div>,\n'
+    '        document.body,\n'
+    '      )}\n',
+    "portal sidebar drawer to document.body above floating miniplayer",
 )
 
 # 8. Edge-to-edge bottom scroll clearance + iOS drawer safe areas + translucent glass polish for

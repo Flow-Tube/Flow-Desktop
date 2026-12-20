@@ -154,6 +154,29 @@ function notifyTabBarHeight(height: number): void {
   for (const listener of tabBarHeightListeners) listener(height);
 }
 
+const searchActiveListeners = new Set<(active: boolean) => void>();
+let currentSearchActive = false;
+
+export function setNativeSearchActive(active: boolean): void {
+  if (currentSearchActive === active) return;
+  currentSearchActive = active;
+  for (const listener of searchActiveListeners) listener(active);
+}
+
+/** Reactive flag indicating whether the native Liquid Glass search bar is currently expanded. */
+export function useNativeSearchActive(): boolean {
+  const [active, setActive] = useState<boolean>(() => currentSearchActive);
+  useEffect(() => {
+    const sync = (next: boolean) => setActive(next);
+    searchActiveListeners.add(sync);
+    setActive(currentSearchActive);
+    return () => {
+      searchActiveListeners.delete(sync);
+    };
+  }, []);
+  return active;
+}
+
 /** Reactive resting height (in px) of the native floating Liquid Glass tab bar, or 0 when absent. */
 export function useNativeTabBarHeight(): number {
   const [height, setHeight] = useState<number>(() => currentTabBarHeight || readCssPxVar(NATIVE_TAB_BAR_HEIGHT_VAR));

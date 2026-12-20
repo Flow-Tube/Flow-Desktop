@@ -722,6 +722,31 @@ unsafe fn apply_audio_selection_on_main(
         if asset.is_null() || AVMediaCharacteristicAudible.is_null() {
             return false;
         }
+        // `mediaSelectionGroupForMediaCharacteristic:` synchronously blocks the calling thread
+        // on network I/O when called before the HLS manifest's media-selection groups are loaded,
+        // which freezes the iOS main thread and makes the whole app unresponsive. Only read the
+        // group once AVFoundation reports `AVKeyValueStatusLoaded` (2); otherwise trigger an
+        // async load and retry on the next poll tick.
+        let key = ns_string("availableMediaCharacteristicsWithMediaSelectionOptions");
+        if key.is_null() {
+            return false;
+        }
+        let null_err: *mut *mut AnyObject = std::ptr::null_mut();
+        let status: isize = msg_send![asset, statusOfValueForKey: key, error: null_err];
+        if status == 0 {
+            let keys: *mut AnyObject = msg_send![class!(NSArray), arrayWithObject: key];
+            let nil_handler: *mut AnyObject = std::ptr::null_mut();
+            let _: () = msg_send![asset, loadValuesAsynchronouslyForKeys: keys, completionHandler: nil_handler];
+            return false;
+        }
+        if status == 3 || status == 4 {
+            // AVKeyValueStatusFailed (3) / AVKeyValueStatusCancelled (4): stop retrying.
+            return true;
+        }
+        if status != 2 {
+            // AVKeyValueStatusLoading (1): wait for next poll tick without blocking.
+            return false;
+        }
         let group: *mut AnyObject =
             msg_send![asset, mediaSelectionGroupForMediaCharacteristic: AVMediaCharacteristicAudible];
         if group.is_null() {
@@ -905,7 +930,12 @@ fn take(slot: &AtomicPtr<AnyObject>) -> Option<Retained<AnyObject>> {
     unsafe { Retained::from_raw(object) }
 }
 
-/// The web view among `view` and the views under it, or null.
+/// The primary visible web view among `view` and the views under it, or null.
+///
+/// Skips hidden, non-interactive, or 1x1 background job `WKWebView`s (BotGuard / n-sig in
+/// `ios_chrome::open_hidden_webview`) so `AVPlayerViewController` is never attached behind a
+/// short-lived hidden webview (which leaves the main webview opaque black and dangles `WEB_VIEW`
+/// once the job closes).
 ///
 /// SAFETY: `view` must be nil or a live view. Main thread.
 unsafe fn find_web_view(view: *mut AnyObject, depth: u32) -> *mut AnyObject {
@@ -916,7 +946,17 @@ unsafe fn find_web_view(view: *mut AnyObject, depth: u32) -> *mut AnyObject {
     unsafe {
         let is_web_view: Bool = msg_send![view, isKindOfClass: class!(WKWebView)];
         if is_web_view.as_bool() {
-            return view;
+            let hidden: Bool = msg_send![view, isHidden];
+            let interactive: Bool = msg_send![view, isUserInteractionEnabled];
+            let bounds: CGRect = msg_send![view, bounds];
+            if !hidden.as_bool()
+                && interactive.as_bool()
+                && bounds.size.width >= 50.0
+                && bounds.size.height >= 50.0
+            {
+                return view;
+            }
+            return std::ptr::null_mut();
         }
         let children: *mut AnyObject = msg_send![view, subviews];
         let count: usize = msg_send![children, count];
@@ -1159,16 +1199,13 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         load_now_playing_artwork_async(settings.artwork_url.clone());
 
         if settings.audio_language.is_some() || settings.audio_label.is_some() {
-            let applied = apply_audio_selection_on_main(
-                player,
-                settings.audio_language.as_deref(),
-                settings.audio_label.as_deref(),
-            );
+            // Defer audio-track selection until the HLS asset finishes loading asynchronously so
+            // `open_on_main` never stalls the UIKit main thread.
             if let Ok(mut req) = audio_selection().lock() {
                 *req = AudioSelectionRequest {
                     language_code: settings.audio_language.clone(),
                     label: settings.audio_label.clone(),
-                    pending: !applied,
+                    pending: true,
                 };
             }
         }

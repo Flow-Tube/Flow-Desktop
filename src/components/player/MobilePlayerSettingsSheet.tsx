@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -66,6 +66,24 @@ function readSkipSilence(): boolean {
   } catch {
     return false;
   }
+}
+
+function useIsLandscapeViewport(): boolean {
+  const [landscape, setLandscape] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth > window.innerHeight : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const update = () => setLandscape(window.innerWidth > window.innerHeight);
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+    };
+  }, []);
+  return landscape;
 }
 
 export interface MobilePlayerSettingsSheetProps {
@@ -137,6 +155,9 @@ export function MobilePlayerSettingsSheet({
   const isPlayOn = activeSheet === "playon";
   const open = activeSheet === "settings" || isSleepOnly || isPlayOn;
   const videoBottom = useVideoBottomPx(open);
+  const isFullscreen = usePlayerStore((s) => s.isVideoFullscreen);
+  const isLandscapeViewport = useIsLandscapeViewport();
+  const isLandscapeDrawer = isLandscapeViewport && (isFullscreen || (typeof window !== "undefined" && window.innerHeight <= 540));
 
   const currentVideo = usePlayerStore((s) => s.currentVideo);
   const currentTime = usePlayerStore((s) => Math.floor(s.currentTime));
@@ -221,51 +242,84 @@ export function MobilePlayerSettingsSheet({
 
   return createPortal(
     <AnimatePresence>
+      {open && (isLandscapeDrawer || isFullscreen) && (
+        <motion.div
+          key="mobile-player-settings-backdrop"
+          data-flow-overlay="true"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          onClick={closeSheet}
+          className="fixed inset-0 z-[349] bg-chrome-black/35"
+        />
+      )}
       {open && (
         <motion.div
-          key="mobile-player-settings-sheet"
-          data-flow-overlay="true"
-          initial={{ y: "100%" }}
-          animate={{ y: 0 }}
-          exit={{ y: "100%" }}
-          transition={{ type: "spring", damping: 32, stiffness: 360 }}
-          style={{ top: videoBottom > 0 ? `${videoBottom}px` : "35%" }}
-          className="fixed inset-x-0 bottom-0 z-[55] flex flex-col overflow-hidden rounded-t-3xl border-t border-outline-soft bg-surface-container shadow-2xl"
-        >
-          {/* Drag pill handle */}
-          <div className="flex shrink-0 justify-center pt-2.5 pb-1">
-            <div className="h-1 w-10 rounded-full bg-chrome-neutral-500/70" />
-          </div>
+          key={isLandscapeDrawer ? "mobile-player-settings-drawer" : "mobile-player-settings-sheet"}
+            data-flow-overlay="true"
+            role="dialog"
+            aria-modal="true"
+            aria-label={headerTitle}
+            initial={isLandscapeDrawer ? { x: "100%" } : { y: "100%" }}
+            animate={isLandscapeDrawer ? { x: 0 } : { y: 0 }}
+            exit={isLandscapeDrawer ? { x: "100%" } : { y: "100%" }}
+            transition={{ type: "spring", damping: 32, stiffness: 360 }}
+            style={isLandscapeDrawer ? undefined : { top: videoBottom > 0 ? `${videoBottom}px` : "35%" }}
+            className={
+              isLandscapeDrawer
+                ? "fixed inset-y-0 end-0 z-[350] flex w-[min(420px,46vw)] max-w-[92vw] flex-col overflow-hidden border-s border-outline-soft bg-surface-container/95 shadow-2xl backdrop-blur-md"
+                : "fixed inset-x-0 bottom-0 z-[350] flex flex-col overflow-hidden rounded-t-3xl border-t border-outline-soft bg-surface-container shadow-2xl"
+            }
+          >
+            {/* Drag pill handle (portrait bottom sheet only) */}
+            {!isLandscapeDrawer && (
+              <div className="flex shrink-0 justify-center pt-2.5 pb-1">
+                <div className="h-1 w-10 rounded-full bg-chrome-neutral-500/70" />
+              </div>
+            )}
 
-          {/* Header */}
-          <div className="flex shrink-0 items-center justify-between px-4 pb-3 pt-1">
-            <div className="flex min-w-0 items-center gap-1.5">
-              {isSubPane && (
-                <button
-                  type="button"
-                  aria-label={getString("topbar_back")}
-                  onClick={goBackPane}
-                  className="-ms-1.5 grid h-9 w-9 place-items-center rounded-full text-chrome-neutral-200 active:bg-surface-container-high"
-                >
-                  <ChevronLeft className="h-5 w-5 rtl:rotate-180" />
-                </button>
-              )}
-              <h2 className="truncate text-lg font-bold tracking-tight text-chrome-neutral-100">
-                {headerTitle}
-              </h2>
-            </div>
-            <button
-              type="button"
-              aria-label={getString("close")}
-              onClick={closeSheet}
-              className="grid h-9 w-9 place-items-center rounded-full text-chrome-neutral-200 active:bg-surface-container-high"
+            {/* Header */}
+            <div
+              className={
+                isLandscapeDrawer
+                  ? "flex shrink-0 items-center justify-between border-b border-outline-soft/70 pb-3 pe-[max(1rem,env(safe-area-inset-right,0px))] ps-4 pt-3.5"
+                  : "flex shrink-0 items-center justify-between px-4 pb-3 pt-1"
+              }
             >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
+              <div className="flex min-w-0 items-center gap-1.5">
+                {isSubPane && (
+                  <button
+                    type="button"
+                    aria-label={getString("topbar_back")}
+                    onClick={goBackPane}
+                    className="-ms-1.5 grid h-9 w-9 place-items-center rounded-full text-chrome-neutral-200 active:bg-surface-container-high"
+                  >
+                    <ChevronLeft className="h-5 w-5 rtl:rotate-180" />
+                  </button>
+                )}
+                <h2 className="truncate text-lg font-bold tracking-tight text-chrome-neutral-100">
+                  {headerTitle}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label={getString("close")}
+                onClick={closeSheet}
+                className="grid h-9 w-9 place-items-center rounded-full text-chrome-neutral-200 active:bg-surface-container-high"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
 
-          {/* Body */}
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
+            {/* Body */}
+            <div
+              className={
+                isLandscapeDrawer
+                  ? "min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] pe-[max(1rem,env(safe-area-inset-right,0px))] ps-4 pt-3"
+                  : "min-h-0 flex-1 overflow-y-auto overscroll-contain touch-pan-y px-4 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]"
+              }
+            >
             {isPlayOn && (
               <div className="[&>div]:w-full [&>div]:max-h-none [&>div]:border-0 [&>div]:bg-surface-container-high">
                 <PlayOnPopover onClose={closeSheet} />

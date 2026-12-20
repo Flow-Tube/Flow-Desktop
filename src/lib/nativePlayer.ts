@@ -181,6 +181,13 @@ function rectsOverlap(a: DOMRect, b: DOMRect): boolean {
  */
 function isOverlayElement(element: HTMLElement): boolean {
   if (
+    element === document.body ||
+    element === document.documentElement ||
+    element.id === "root"
+  ) {
+    return true;
+  }
+  if (
     element.matches(
       '[role="dialog"], [aria-modal="true"], [data-flow-overlay="true"], #search-suggestions',
     ) ||
@@ -442,6 +449,10 @@ async function takeOver(video: HTMLVideoElement) {
       // A timed-out open may still finish on the main thread; it must not play beside the page.
       void invoke("native_player_close").catch(() => {});
       void video.play().catch(() => {});
+      return;
+    }
+    if (usePlayerStore.getState().currentVideo?.id !== current.id) {
+      void invoke("native_player_close").catch(() => {});
       return;
     }
     attachFacade(video, {

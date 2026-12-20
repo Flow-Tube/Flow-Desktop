@@ -629,7 +629,7 @@ unsafe fn ensure_top_bar() -> Option<(&'static TopBarViews, *mut AnyObject)> {
         let cs_l: *mut AnyObject = msg_send![sc_l, constraintEqualToAnchor: root_leading];
         let cs_r: *mut AnyObject = msg_send![sc_r, constraintEqualToAnchor: root_trailing];
         let cs_b: *mut AnyObject =
-            msg_send![sc_b, constraintEqualToAnchor: safe_top, constant: 22.0_f64];
+            msg_send![sc_b, constraintEqualToAnchor: safe_top, constant: 40.0_f64];
         for c in [cs_t, cs_l, cs_r, cs_b] {
             let _: () = msg_send![c, setActive: Bool::YES];
         }
@@ -693,13 +693,20 @@ unsafe fn apply_appearance(views: &TopBarViews, dark: bool, accent_hex: Option<&
         let style: isize = if dark { 2 } else { 1 };
         let _: () = msg_send![views.container, setOverrideUserInterfaceStyle: style];
 
-        // Update the status-bar edge scrim gradient for dark/light polarity.
+        // Update the status-bar edge scrim gradient for dark/light polarity so scrolled chips and
+        // thumbnails fade cleanly behind the status bar / Dynamic Island instead of colliding with
+        // the clock and battery icons.
         let grad_layer: *mut AnyObject = msg_send![views.scrim, layer];
         if !grad_layer.is_null() {
             let top_col: *mut AnyObject = if dark {
-                msg_send![class!(UIColor), colorWithWhite: 0.0_f64, alpha: 0.72_f64]
+                msg_send![class!(UIColor), colorWithWhite: 0.0_f64, alpha: 0.98_f64]
             } else {
-                msg_send![class!(UIColor), colorWithWhite: 1.0_f64, alpha: 0.78_f64]
+                msg_send![class!(UIColor), colorWithWhite: 1.0_f64, alpha: 0.98_f64]
+            };
+            let mid_col: *mut AnyObject = if dark {
+                msg_send![class!(UIColor), colorWithWhite: 0.0_f64, alpha: 0.86_f64]
+            } else {
+                msg_send![class!(UIColor), colorWithWhite: 1.0_f64, alpha: 0.88_f64]
             };
             let bot_col: *mut AnyObject = if dark {
                 msg_send![class!(UIColor), colorWithWhite: 0.0_f64, alpha: 0.0_f64]
@@ -707,12 +714,24 @@ unsafe fn apply_appearance(views: &TopBarViews, dark: bool, accent_hex: Option<&
                 msg_send![class!(UIColor), colorWithWhite: 1.0_f64, alpha: 0.0_f64]
             };
             let cg_top: *const CGColor = msg_send![top_col, CGColor];
+            let cg_mid: *const CGColor = msg_send![mid_col, CGColor];
             let cg_bot: *const CGColor = msg_send![bot_col, CGColor];
-            let colors: *mut AnyObject = msg_send![class!(NSMutableArray), arrayWithCapacity: 2_usize];
-            if !cg_top.is_null() && !cg_bot.is_null() && !colors.is_null() {
+            let colors: *mut AnyObject = msg_send![class!(NSMutableArray), arrayWithCapacity: 3_usize];
+            if !cg_top.is_null() && !cg_mid.is_null() && !cg_bot.is_null() && !colors.is_null() {
                 let _: () = msg_send![colors, addObject: cg_top as *mut AnyObject];
+                let _: () = msg_send![colors, addObject: cg_mid as *mut AnyObject];
                 let _: () = msg_send![colors, addObject: cg_bot as *mut AnyObject];
                 let _: () = msg_send![grad_layer, setColors: colors];
+                let locs: *mut AnyObject = msg_send![class!(NSMutableArray), arrayWithCapacity: 3_usize];
+                let l0: *mut AnyObject = msg_send![class!(NSNumber), numberWithDouble: 0.0_f64];
+                let l1: *mut AnyObject = msg_send![class!(NSNumber), numberWithDouble: 0.58_f64];
+                let l2: *mut AnyObject = msg_send![class!(NSNumber), numberWithDouble: 1.0_f64];
+                if !locs.is_null() && !l0.is_null() && !l1.is_null() && !l2.is_null() {
+                    let _: () = msg_send![locs, addObject: l0];
+                    let _: () = msg_send![locs, addObject: l1];
+                    let _: () = msg_send![locs, addObject: l2];
+                    let _: () = msg_send![grad_layer, setLocations: locs];
+                }
             }
         }
 

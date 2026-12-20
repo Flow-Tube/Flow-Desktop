@@ -56,6 +56,7 @@ replace(
     "            ios_player::native_player_set_volume,\n"
     "            ios_player::native_player_set_max_size,\n"
     "            ios_player::native_player_select_audio_track,\n"
+    "            ios_player::native_player_sample_frame,\n"
     "            ios_player::native_player_close,\n"
 )
 replace(

@@ -8,6 +8,7 @@ export const NATIVE_TAB_BAR_HEIGHT_VAR = "--ios-tabbar-height";
 export const NATIVE_TOP_BAR_HEIGHT_VAR = "--ios-topbar-height";
 export const NATIVE_APP_SAFE_TOP_VAR = "--ios-app-safe-top";
 export const NATIVE_MINI_PLAYER_BOTTOM_VAR = "--ios-mini-player-height";
+export const NATIVE_KEYBOARD_HEIGHT_VAR = "--ios-keyboard-height";
 export const MORE_TAB_ID = "__more__";
 
 const TAB_SELECTED_EVENT = "ios-glass-tab-selected";
@@ -15,6 +16,7 @@ const TOPBAR_ACTION_EVENT = "ios-glass-topbar-action";
 const SEARCH_CHANGED_EVENT = "ios-glass-search-changed";
 const SEARCH_SUBMITTED_EVENT = "ios-glass-search-submitted";
 const SEARCH_CLOSED_EVENT = "ios-glass-search-closed";
+const KEYBOARD_EVENT = "ios-glass-keyboard";
 const MINI_PLAYER_ACTION_EVENT = "ios-glass-mini-player-action";
 
 const NATIVE_TAB_BAR_KEY = Symbol("ios-native-tab-bar");
@@ -554,6 +556,17 @@ export function useNativeGlassTopBar({
         }),
         listen(SEARCH_CLOSED_EVENT, () => {
           if (!disposed) callbacksRef.current.onSearchClose();
+        }),
+        listen<{ height?: number; duration?: number }>(KEYBOARD_EVENT, (ev) => {
+          if (disposed || typeof document === "undefined") return;
+          const height = Math.max(0, Math.round(ev.payload?.height ?? 0));
+          const duration = typeof ev.payload?.duration === "number" ? ev.payload.duration : 0.25;
+          if (height > 0) {
+            document.documentElement.style.setProperty(NATIVE_KEYBOARD_HEIGHT_VAR, `${height}px`);
+          } else {
+            document.documentElement.style.removeProperty(NATIVE_KEYBOARD_HEIGHT_VAR);
+          }
+          window.dispatchEvent(new CustomEvent("flow-ios-keyboard", { detail: { height, duration } }));
         }),
       ]);
       if (disposed) fns.forEach((fn) => fn());

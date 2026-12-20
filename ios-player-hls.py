@@ -142,3 +142,77 @@ replace(
     "  }, [error, isDashPlayback, setIsPlaying, src, usesExternalAudio]);\n",
     "  }, [error, isDashPlayback, isHlsPlayback, setIsPlaying, src, usesExternalAudio]);\n",
 )
+# Ambient Mode on iOS: allow ambient bar fill in mobile fullscreen/watch fit mode (where 16:9 videos
+# have pillarbox bars on 19.5:9 iPhones), and keep glow spread disabled in fullscreen.
+replace(
+    PLAYER,
+    "  const showAmbient = ambientShown({\n"
+    "    enabled: ambient.enabled,\n"
+    "    glow: ambient.glow,\n"
+    "    theater: isTheaterSurface,\n"
+    "    videoFit,\n"
+    "    blocked: !IS_MAIN_WINDOW || isPipMode || isFullscreen || Boolean(error) || showsSpherical,\n"
+    "  });\n"
+    "  const ambientSpreadShown = showAmbient && ambient.glow;\n",
+    "  const showAmbient = ambientShown({\n"
+    "    enabled: ambient.enabled,\n"
+    "    glow: ambient.glow,\n"
+    "    theater: isTheaterSurface || (PREFERS_HLS && !isPipMode),\n"
+    "    videoFit,\n"
+    "    blocked: !IS_MAIN_WINDOW || isPipMode || (!PREFERS_HLS && isFullscreen) || Boolean(error) || showsSpherical,\n"
+    "  });\n"
+    "  const ambientSpreadShown = showAmbient && ambient.glow && !isFullscreen;\n",
+)
+replace(
+    PLAYER,
+    "      {showAmbient && <AmbientGlow videoRef={videoRef} intensity={ambient.intensity} spread={ambient.glow} />}\n",
+    "      {showAmbient && <AmbientGlow videoRef={videoRef} intensity={ambient.intensity} spread={ambient.glow && !isFullscreen} />}\n",
+)
+
+# Live Ambient Mode frame sampling from the native iOS AVPlayer (when native playback is active,
+# the hidden HTML <video> is paused and would otherwise leave Ambient Mode frozen or black).
+AMBIENT = "src/lib/ambient/useAmbientFrame.ts"
+replace(
+    AMBIENT,
+    'import { useEffect, useRef, type RefObject } from "react";\n',
+    'import { useEffect, useRef, type RefObject } from "react";\n'
+    'import { sampleNativePlayerFrame } from "../nativePlayer";\n'
+    'import { isNativePlayerActive } from "../nativeVideoFacade";\n',
+)
+replace(
+    AMBIENT,
+    "    let failures = 0;\n"
+    "    let supported = true;\n",
+    "    let failures = 0;\n"
+    "    let supported = true;\n"
+    "    let nativeInFlight = false;\n"
+    "    let disposed = false;\n",
+)
+replace(
+    AMBIENT,
+    "    const captureFrame = (): Capture => {\n"
+    "      const video = videoRef.current;\n",
+    "    const captureFrame = (): Capture => {\n"
+    "      if (isNativePlayerActive()) {\n"
+    "        if (!nativeInFlight) {\n"
+    "          nativeInFlight = true;\n"
+    "          void sampleNativePlayerFrame(SAMPLE_W, SAMPLE_H)\n"
+    "            .then((rgba) => {\n"
+    "              if (!disposed && rgba) pipeline.offerFrame(rgba);\n"
+    "            })\n"
+    "            .finally(() => {\n"
+    "              nativeInFlight = false;\n"
+    "            });\n"
+    "        }\n"
+    '        return "ok";\n'
+    "      }\n"
+    "      const video = videoRef.current;\n",
+)
+replace(
+    AMBIENT,
+    "    return () => {\n"
+    "      window.clearTimeout(captureTimer);\n",
+    "    return () => {\n"
+    "      disposed = true;\n"
+    "      window.clearTimeout(captureTimer);\n",
+)

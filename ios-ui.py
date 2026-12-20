@@ -862,7 +862,7 @@ replace(
     PLAYER_FILE,
     'import { useTabsStore } from "../../store/useTabsStore";\n',
     'import { invoke } from "@tauri-apps/api/core";\n'
-    'import { useTabsStore } from "../../store/useTabsStore";\n'
+    'import { MINIMIZE_REQUEST_EVENT } from "../../lib/playerSheet";\n'
     'import { useSleepTimerStore } from "../../store/useSleepTimerStore";\n'
     'import { useWatchSheetStore } from "../../store/useWatchSheetStore";\n',
 )
@@ -886,9 +886,12 @@ replace_between(
           style={
             isFullscreen
               ? {
-                  paddingTop: "max(0.5rem, env(safe-area-inset-top, 0px))",
-                  paddingLeft: "max(0.75rem, env(safe-area-inset-left, 0px))",
-                  paddingRight: "max(0.75rem, env(safe-area-inset-right, 0px))",
+                  paddingTop:
+                    typeof window !== "undefined" && window.innerWidth > window.innerHeight
+                      ? "0.75rem"
+                      : "max(0.5rem, env(safe-area-inset-top, 0px))",
+                  paddingLeft: "max(1rem, env(safe-area-inset-left, 0px))",
+                  paddingRight: "max(1rem, env(safe-area-inset-right, 0px))",
                 }
               : undefined
           }
@@ -903,7 +906,7 @@ replace_between(
             aria-label={getString('topbar_back')}
             onClick={() => {
               if (isFullscreen) toggleFullscreen();
-              else useTabsStore.getState().go(-1);
+              else window.dispatchEvent(new Event(MINIMIZE_REQUEST_EVENT));
             }}
             className={cx(
               "grid h-10 w-10 place-items-center text-chrome-white drop-shadow-md transition-transform active:scale-90",

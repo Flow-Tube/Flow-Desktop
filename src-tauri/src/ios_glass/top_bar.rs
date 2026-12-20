@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter};
 
 use crate::ios_chrome::{on_main_thread, root_view_controller};
 use crate::ios_glass::{
-    ANIMATION_OPTIONS, CONTROL_EVENT_EDITING_CHANGED, CONTROL_EVENT_EDITING_DID_END_ON_EXIT,
+    ANIMATION_OPTIONS, CGRect, CONTROL_EVENT_EDITING_CHANGED, CONTROL_EVENT_EDITING_DID_END_ON_EXIT,
     CONTROL_EVENT_TOUCH_UP_INSIDE, MAIN_THREAD_TIMEOUT, UIEdgeInsets, create_glass_container,
     create_glass_view, ns_string, pin_edges, rust_string, sf_symbol_sized, uicolor_from_hex,
 };
@@ -23,6 +23,14 @@ pub const TOPBAR_ACTION_EVENT: &str = "ios-glass-topbar-action";
 pub const SEARCH_CHANGED_EVENT: &str = "ios-glass-search-changed";
 pub const SEARCH_SUBMITTED_EVENT: &str = "ios-glass-search-submitted";
 pub const SEARCH_CLOSED_EVENT: &str = "ios-glass-search-closed";
+pub const KEYBOARD_EVENT: &str = "ios-glass-keyboard";
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct KeyboardPayload {
+    height: f64,
+    duration: f64,
+}
 
 const BAR_HEIGHT_PT: f64 = 44.0;
 const TOP_MARGIN_PT: f64 = 6.0;
@@ -194,6 +202,76 @@ extern "C-unwind" fn on_search_submitted(_this: &AnyObject, _sel: Sel, sender: *
     }
 }
 
+extern "C-unwind" fn on_keyboard_will_change_frame(
+    _this: &AnyObject,
+    _sel: Sel,
+    notification: *mut AnyObject,
+) {
+    if notification.is_null() {
+        return;
+    }
+    unsafe {
+        let user_info: *mut AnyObject = msg_send![notification, userInfo];
+        if user_info.is_null() {
+            return;
+        }
+        let frame_key = ns_string("UIKeyboardFrameEndUserInfoKey");
+        let dur_key = ns_string("UIKeyboardAnimationDurationUserInfoKey");
+        let frame_val: *mut AnyObject = msg_send![user_info, objectForKey: frame_key];
+        let dur_val: *mut AnyObject = msg_send![user_info, objectForKey: dur_key];
+        let duration: f64 = if !dur_val.is_null() {
+            msg_send![dur_val, doubleValue]
+        } else {
+            0.25
+        };
+        let mut height = 0.0_f64;
+        if !frame_val.is_null() {
+            let kb_frame: CGRect = msg_send![frame_val, CGRectValue];
+            let root = root_view_controller();
+            if !root.is_null() {
+                let root_view: *mut AnyObject = msg_send![root, view];
+                if !root_view.is_null() {
+                    let nil: *mut AnyObject = std::ptr::null_mut();
+                    let local_kb: CGRect = msg_send![root_view, convertRect: kb_frame, fromView: nil];
+                    let bounds: CGRect = msg_send![root_view, bounds];
+                    height = (bounds.size.height - local_kb.origin.y).clamp(0.0, bounds.size.height);
+                }
+            }
+        }
+        if let Some(app) = APP.get() {
+            let _ = app.emit(KEYBOARD_EVENT, KeyboardPayload { height, duration });
+        }
+    }
+}
+
+extern "C-unwind" fn on_keyboard_will_hide(
+    _this: &AnyObject,
+    _sel: Sel,
+    notification: *mut AnyObject,
+) {
+    let duration = unsafe {
+        if notification.is_null() {
+            0.25
+        } else {
+            let user_info: *mut AnyObject = msg_send![notification, userInfo];
+            if user_info.is_null() {
+                0.25
+            } else {
+                let dur_key = ns_string("UIKeyboardAnimationDurationUserInfoKey");
+                let dur_val: *mut AnyObject = msg_send![user_info, objectForKey: dur_key];
+                if !dur_val.is_null() {
+                    msg_send![dur_val, doubleValue]
+                } else {
+                    0.25
+                }
+            }
+        }
+    };
+    if let Some(app) = APP.get() {
+        let _ = app.emit(KEYBOARD_EVENT, KeyboardPayload { height: 0.0, duration });
+    }
+}
+
 extern "C-unwind" fn scrim_layer_class(_this: &AnyClass, _sel: Sel) -> *const AnyClass {
     class!(CAGradientLayer) as *const AnyClass
 }
@@ -252,6 +330,14 @@ fn top_bar_target_class() -> &'static AnyClass {
             sel!(flowTopBarSearchSubmitted:),
             on_search_submitted as extern "C-unwind" fn(_, _, _),
         );
+        builder.add_method(
+            sel!(flowKeyboardWillChangeFrame:),
+            on_keyboard_will_change_frame as extern "C-unwind" fn(_, _, _),
+        );
+        builder.add_method(
+            sel!(flowKeyboardWillHide:),
+            on_keyboard_will_hide as extern "C-unwind" fn(_, _, _),
+        );
         builder.register()
     })
 }
@@ -309,6 +395,27 @@ unsafe fn ensure_top_bar() -> Option<(&'static TopBarViews, *mut AnyObject)> {
         let alloc_target: Allocated<AnyObject> = msg_send![top_bar_target_class(), alloc];
         let target: Option<Retained<AnyObject>> = msg_send![alloc_target, init];
         let target = Retained::into_raw(target?);
+
+        // Observe iOS keyboard frame changes so the floating mini player rides above the keyboard
+        // during Search (matching the native YouTube iOS app).
+        let center: *mut AnyObject = msg_send![class!(NSNotificationCenter), defaultCenter];
+        let nil_obj: *mut AnyObject = std::ptr::null_mut();
+        let kb_change = ns_string("UIKeyboardWillChangeFrameNotification");
+        let kb_hide = ns_string("UIKeyboardWillHideNotification");
+        let _: () = msg_send![
+            center,
+            addObserver: target,
+            selector: sel!(flowKeyboardWillChangeFrame:),
+            name: kb_change,
+            object: nil_obj
+        ];
+        let _: () = msg_send![
+            center,
+            addObserver: target,
+            selector: sel!(flowKeyboardWillHide:),
+            name: kb_hide,
+            object: nil_obj
+        ];
 
         // --- Left glass pill (menu/back + title) ---
         let left_pill = create_glass_view(true, true, BAR_HEIGHT_PT / 2.0)?;

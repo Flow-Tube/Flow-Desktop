@@ -103,7 +103,7 @@ replace_optional(
     '                ? isShortsPage\n'
     '                  ? "flex min-h-0 flex-1 flex-col overflow-hidden"\n'
     '                  : isWatchPage\n'
-    '                    ? "flex-1 overflow-y-auto pb-app-chrome mt-[env(safe-area-inset-top,0px)] overflow-x-hidden"\n'
+    '                    ? "flex-1 overflow-y-auto pb-app-chrome pt-[env(safe-area-inset-top,0px)] overflow-x-hidden"\n'
     '                    : isSearchPage\n'
     '                      ? "flex-1 overflow-y-auto pb-app-chrome mt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
     '                      : "flex-1 overflow-y-auto pb-app-chrome pt-[var(--ios-topbar-height,0px)] scroll-pt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
@@ -1096,6 +1096,280 @@ replace_optional(
     '        document.body,\n'
     '      )}\n',
     "portal sidebar drawer to document.body above floating miniplayer",
+)
+
+# 7h. Back-navigation & Sidebar polish:
+#     - Leaving any `/watch/` route while the player is docked must always minimize (or dismiss) it,
+#       even if `previousWatchId !== currentVideoId` after rapid back-navigation between videos.
+#     - Remove the redundant second chevron on the Subscriptions header in the mobile Sidebar drawer.
+replace_optional(
+    "src/lib/watchRouteSync.ts",
+    '  if (nextWatchId !== null || input.previousWatchId !== currentVideoId || input.videoPlayerMode !== "watch") {\n'
+    '    return "none";\n'
+    "  }\n",
+    '  if (nextWatchId !== null || input.previousWatchId === null || input.videoPlayerMode !== "watch") {\n'
+    '    return "none";\n'
+    "  }\n",
+    "always minimize docked player when leaving any /watch/ route",
+)
+replace_optional(
+    "src/components/layout/Sidebar.tsx",
+    "  const isSubsSectionCollapsed = useUiStore((s) => s.isSubsSectionCollapsed);\n"
+    "  const toggleSubsSection = useUiStore((s) => s.toggleSubsSection);\n",
+    "  const isSubsSectionCollapsed = false;\n",
+    "remove unused toggleSubsSection in Sidebar",
+)
+replace_optional(
+    "src/components/layout/Sidebar.tsx",
+    "              <SectionHeader\n"
+    "                label={getString('sidebar_subscriptions')}\n"
+    '                to="/subscriptions"\n'
+    "                onClick={closeOverlay}\n"
+    "                collapsed={isSubsSectionCollapsed}\n"
+    "                onToggleCollapse={toggleSubsSection}\n"
+    "              />\n",
+    "              <SectionHeader\n"
+    "                label={getString('sidebar_subscriptions')}\n"
+    '                to="/subscriptions"\n'
+    "                onClick={closeOverlay}\n"
+    "              />\n",
+    "remove duplicate collapse chevron on Subscriptions in Sidebar",
+)
+
+# 7i. Mobile YouTube-style Watch History page (`History.tsx`, `HistoryDateGroup.tsx`):
+#     - Scrollable compact header (search bar + filter chips + compact sort/year/actions row)
+#       instead of a fixed desktop header eating 75% of the phone screen.
+#     - Vertical YouTube-style compact horizontal video rows grouped by day instead of tiny
+#       horizontal carousels.
+replace_optional(
+    "src/pages/History.tsx",
+    'import { useUiStore } from "../store/useUiStore";\n',
+    'import { useUiStore } from "../store/useUiStore";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../lib/adaptive/runtime";\n',
+    "import IS_ADAPTIVE_LAYOUT in History",
+)
+replace_optional(
+    "src/pages/History.tsx",
+    "  const groupItems = useMemo(() => {\n"
+    "    const items = visibleGroups.map((group) => (\n"
+    '      <div key={group.dateLabel} className="pb-10">\n',
+    "  const mobileControlsHeader = IS_ADAPTIVE_LAYOUT ? (\n"
+    '    <div key="__mobile_header" className="mb-4 flex flex-col gap-2.5 pt-2">\n'
+    '      <div className="flex items-center gap-2">\n'
+    "        <SearchInput\n"
+    "          value={searchQuery}\n"
+    "          onChange={(event) => setSearchQuery(event.target.value)}\n"
+    '          placeholder={getString("search_history_placeholder")}\n'
+    '          containerClassName="min-w-0 flex-1"\n'
+    "          disabled={loading || history.length === 0}\n"
+    "        />\n"
+    "        <Button\n"
+    '          type="button"\n'
+    '          variant="secondary"\n'
+    '          size="sm"\n'
+    "          onClick={() => void handleDeleteShorts()}\n"
+    "          disabled={loading || history.length === 0}\n"
+    '          title={getString("history_delete_shorts")}\n'
+    '          aria-label={getString("history_delete_shorts")}\n'
+    '          className="h-10 shrink-0 px-2.5"\n'
+    "        >\n"
+    '          <ShortsIcon className="h-4 w-4" />\n'
+    "        </Button>\n"
+    "        <Button\n"
+    '          type="button"\n'
+    '          variant="destructive"\n'
+    '          size="sm"\n'
+    "          onClick={() => setShowClearConfirm(true)}\n"
+    "          disabled={loading || history.length === 0}\n"
+    '          title={getString("clear_all")}\n'
+    '          aria-label={getString("clear_all")}\n'
+    '          className="h-10 shrink-0 px-2.5"\n'
+    "        >\n"
+    "          <Trash2 size={15} />\n"
+    "        </Button>\n"
+    "      </div>\n"
+    "      <CategoryChips\n"
+    "        categories={filters.map((f) => f.label)}\n"
+    "        activeCategory={activeLabel}\n"
+    "        onCategoryChange={(label) =>\n"
+    '          setFilter(filters.find((f) => f.label === label)?.key ?? "all")\n'
+    "        }\n"
+    "        sticky={false}\n"
+    '        className="py-0"\n'
+    "      />\n"
+    '      <div className="grid grid-cols-2 gap-2">\n'
+    "        <Select\n"
+    "          value={sort}\n"
+    "          onChange={(value) => setSort(value as HistorySort)}\n"
+    "          options={[\n"
+    '            { value: "newest", label: getString("history_sort_newest") },\n'
+    '            { value: "oldest", label: getString("history_sort_oldest") },\n'
+    "          ]}\n"
+    '          className="w-full whitespace-nowrap"\n'
+    "        />\n"
+    "        <Select\n"
+    '          value={year === null ? "" : String(year)}\n'
+    "          onChange={(value) => setYear(value ? Number(value) : null)}\n"
+    "          options={[\n"
+    '            { value: "", label: getString("history_filter_all_years") },\n'
+    "            ...years.map((option) => ({ value: String(option), label: String(option) })),\n"
+    "          ]}\n"
+    '          className="w-full whitespace-nowrap"\n'
+    "        />\n"
+    "      </div>\n"
+    "    </div>\n"
+    "  ) : null;\n"
+    "\n"
+    "  const groupItems = useMemo(() => {\n"
+    "    const items = visibleGroups.map((group) => (\n"
+    '      <div key={group.dateLabel} className={IS_ADAPTIVE_LAYOUT ? "pb-6" : "pb-10"}>\n',
+    "mobile scrollable compact header in History",
+)
+replace_optional(
+    "src/pages/History.tsx",
+    "    // The list scrolls on its own, so it leaves the room under the player bar itself.\n"
+    '    items.push(<div key="__bottom_space" aria-hidden className="pb-app-chrome" />);\n'
+    "    return items;\n"
+    "  }, [visibleGroups, filter, expandedGroups, hasMore, loadingMore]);\n",
+    "    if (mobileControlsHeader) items.unshift(mobileControlsHeader);\n"
+    "    // The list scrolls on its own, so it leaves the room under the player bar itself.\n"
+    '    items.push(<div key="__bottom_space" aria-hidden className="pb-app-chrome" />);\n'
+    "    return items;\n"
+    "  }, [visibleGroups, filter, expandedGroups, hasMore, loadingMore, mobileControlsHeader]);\n",
+    "prepend mobile header into VList in History",
+)
+replace_optional(
+    "src/pages/History.tsx",
+    '  return (\n'
+    '    <div className="flex min-h-0 flex-1 flex-col overflow-hidden pt-6">\n'
+    '      <div className="mx-auto w-full shrink-0 px-4 sm:px-6 lg:px-8">\n',
+    '  return (\n'
+    '    <div className={IS_ADAPTIVE_LAYOUT ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "flex min-h-0 flex-1 flex-col overflow-hidden pt-6"}>\n'
+    '      {!IS_ADAPTIVE_LAYOUT && (\n'
+    '      <div className="mx-auto w-full shrink-0 px-4 sm:px-6 lg:px-8">\n',
+    "hide pinned desktop header on mobile in History",
+)
+replace_optional(
+    "src/pages/History.tsx",
+    "        </div>\n"
+    "      </div>\n"
+    "\n"
+    "      {loading ? (\n",
+    "        </div>\n"
+    "      </div>\n"
+    "      )}\n"
+    "      {IS_ADAPTIVE_LAYOUT && (loading || history.length === 0 || visibleGroups.length === 0) && (\n"
+    '        <div className="mx-auto w-full shrink-0 px-4">{mobileControlsHeader}</div>\n'
+    "      )}\n"
+    "\n"
+    "      {loading ? (\n",
+    "close desktop header conditional and show mobile header on empty state in History",
+)
+replace_optional(
+    "src/pages/History.tsx",
+    '          className="mt-8 w-full flex-1 min-h-0 px-4 sm:px-6 lg:px-8"\n',
+    '          className={IS_ADAPTIVE_LAYOUT ? "w-full flex-1 min-h-0 px-3.5" : "mt-8 w-full flex-1 min-h-0 px-4 sm:px-6 lg:px-8"}\n',
+    "remove top margin on mobile History VList",
+)
+replace_optional(
+    "src/pages/History.tsx",
+    '        <div className="fixed inset-0 z-50 flex items-center justify-center bg-chrome-black/75 p-4">\n',
+    '        <div className="fixed inset-0 z-[130] flex items-center justify-center bg-chrome-black/75 px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]">\n',
+    "elevate Clear Watch History confirm modal above native tab bar",
+)
+replace_optional(
+    "src/components/history/HistoryDateGroup.tsx",
+    'import { joinIsolated } from "../../lib/direction";\n',
+    'import { X } from "lucide-react";\n'
+    'import { joinIsolated } from "../../lib/direction";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n'
+    'import { formatDuration } from "../../lib/downloadOptions";\n',
+    "import mobile row helpers in HistoryDateGroup",
+)
+replace_optional(
+    "src/components/history/HistoryDateGroup.tsx",
+    "  return (\n"
+    '    <section className="min-w-0">\n',
+    "  if (IS_ADAPTIVE_LAYOUT) {\n"
+    "    return (\n"
+    '      <section className="min-w-0">\n'
+    '        <div className="mb-2.5 flex items-baseline justify-between gap-3 px-0.5">\n'
+    '          <h2 className="text-lg font-bold tracking-tight text-chrome-neutral-100">{dateLabel}</h2>\n'
+    '          {countLabel && <span className="text-xs text-chrome-neutral-400">{countLabel}</span>}\n'
+    "        </div>\n"
+    "        {plainVideos.length > 0 && (\n"
+    '          <div className="flex flex-col gap-3">\n'
+    "            {plainVideos.map((video, index) => {\n"
+    "              const progress =\n"
+    "                video.watchProgressPercent && video.watchProgressPercent > 0\n"
+    "                  ? Math.min(100, Math.round(video.watchProgressPercent))\n"
+    "                  : 0;\n"
+    "              return (\n"
+    "                <div\n"
+    "                  key={getHistoryVideoKey(video, index)}\n"
+    '                  className="flex items-start gap-3 active:opacity-80"\n'
+    "                >\n"
+    "                  <button\n"
+    '                    type="button"\n'
+    "                    onClick={() => onPlay(video)}\n"
+    '                    className="relative aspect-video w-[156px] shrink-0 overflow-hidden rounded-lg bg-chrome-zinc-900"\n'
+    "                  >\n"
+    "                    {video.thumbnailUrl && (\n"
+    "                      <img\n"
+    "                        src={video.thumbnailUrl}\n"
+    "                        alt={video.title}\n"
+    '                        loading="lazy"\n'
+    '                        className="h-full w-full object-cover"\n'
+    "                      />\n"
+    "                    )}\n"
+    "                    {video.durationSeconds && video.durationSeconds > 0 && (\n"
+    '                      <span className="absolute bottom-1.5 right-1.5 rounded bg-chrome-black/85 px-1 py-0.5 text-[11px] font-semibold leading-none text-chrome-white">\n'
+    "                        {formatDuration(video.durationSeconds)}\n"
+    "                      </span>\n"
+    "                    )}\n"
+    "                    {progress > 0 && (\n"
+    '                      <div className="absolute inset-x-0 bottom-0 h-[3px] bg-chrome-white/25">\n'
+    '                        <div className="h-full bg-[var(--color-primary)]" style={{ width: `${progress}%` }} />\n'
+    "                      </div>\n"
+    "                    )}\n"
+    "                  </button>\n"
+    "                  <button\n"
+    '                    type="button"\n'
+    "                    onClick={() => onPlay(video)}\n"
+    '                    className="flex min-w-0 flex-1 flex-col text-start"\n'
+    "                  >\n"
+    '                    <span dir="auto" className="line-clamp-2 text-[14px] font-medium leading-snug text-chrome-neutral-100">\n'
+    "                      {video.title}\n"
+    "                    </span>\n"
+    '                    <span dir="auto" className="mt-1 truncate text-xs text-chrome-neutral-400">\n'
+    "                      {video.channelName}\n"
+    "                    </span>\n"
+    "                  </button>\n"
+    "                  <button\n"
+    '                    type="button"\n'
+    '                    aria-label={getString("music_remove_from_history")}\n'
+    "                    onClick={() => onRemoveFromHistory(video.id)}\n"
+    '                    className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-chrome-neutral-400 active:bg-surface-container-highest"\n'
+    "                  >\n"
+    '                    <X className="h-4 w-4" />\n'
+    "                  </button>\n"
+    "                </div>\n"
+    "              );\n"
+    "            })}\n"
+    "          </div>\n"
+    "        )}\n"
+    "        {musicVideos.length > 0 && (\n"
+    '          <div className={plainVideos.length > 0 ? "mt-5" : ""}>\n'
+    "            <MusicHistoryGrid videos={musicVideos} onRemoveFromHistory={onRemoveFromHistory} />\n"
+    "          </div>\n"
+    "        )}\n"
+    "      </section>\n"
+    "    );\n"
+    "  }\n"
+    "\n"
+    "  return (\n"
+    '    <section className="min-w-0">\n',
+    "YouTube-style compact vertical video rows on mobile HistoryDateGroup",
 )
 
 # 8. Edge-to-edge bottom scroll clearance + iOS drawer safe areas + translucent glass polish for

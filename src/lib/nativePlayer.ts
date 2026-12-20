@@ -188,12 +188,8 @@ function isOverlayElement(element: HTMLElement): boolean {
     return true;
   }
   if (
-    element.matches(
-      '[role="dialog"], [aria-modal="true"], [data-flow-overlay="true"], #search-suggestions',
-    ) ||
-    element.closest(
-      '[role="dialog"], [aria-modal="true"], [data-flow-overlay="true"], #search-suggestions',
-    )
+    element.matches('[role="dialog"], [aria-modal="true"], [data-flow-overlay="true"]') ||
+    element.closest('[role="dialog"], [aria-modal="true"], [data-flow-overlay="true"]')
   ) {
     return true;
   }
@@ -203,6 +199,39 @@ function isOverlayElement(element: HTMLElement): boolean {
     if (Number.isFinite(z) && z >= 40) return true;
   }
   return false;
+}
+
+function videoPictureRect(contentRect: DOMRect): DOMRect {
+  const videoFit = usePlayerStore.getState().videoFit;
+  if (videoFit !== "fit") return contentRect;
+  const video = playerVideo();
+  const vw = video?.videoWidth || 0;
+  const vh = video?.videoHeight || 0;
+  if (vw <= 0 || vh <= 0 || contentRect.width < 1 || contentRect.height < 1) return contentRect;
+  const videoAspect = vw / vh;
+  const boxAspect = contentRect.width / contentRect.height;
+  if (Math.abs(videoAspect - boxAspect) < 0.02) return contentRect;
+  if (boxAspect > videoAspect) {
+    const w = contentRect.height * videoAspect;
+    return new DOMRect(contentRect.left + (contentRect.width - w) / 2, contentRect.top, w, contentRect.height);
+  }
+  const h = contentRect.width / videoAspect;
+  return new DOMRect(contentRect.left, contentRect.top + (contentRect.height - h) / 2, contentRect.width, h);
+}
+
+/**
+ * Samples the current video frame from the active native iOS AVPlayer for Ambient Mode.
+ * Returns null if the native player is not active or no frame is ready yet.
+ */
+export async function sampleNativePlayerFrame(width: number, height: number): Promise<Uint8ClampedArray | null> {
+  if (!ON_IOS || !active) return null;
+  try {
+    const bytes = await invoke<number[] | null>("native_player_sample_frame", { width, height });
+    if (!bytes || bytes.length !== width * height * 4) return null;
+    return new Uint8ClampedArray(bytes);
+  } catch {
+    return null;
+  }
 }
 
 function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
@@ -329,8 +358,11 @@ function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
     }
   }
 
+  const ambient = root.querySelector<HTMLElement>("[data-player-ambient]");
+
   // 4. Remove cuts from elements disconnected, above the player, or no longer overlapping.
   for (const [element] of [...appliedCuts]) {
+    if (element === ambient) continue;
     if (!element.isConnected || !targets.has(element)) {
       element.style.removeProperty("clip-path");
       element.removeAttribute(CUT_ATTR);
@@ -347,6 +379,24 @@ function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
       target.style.setProperty("clip-path", nextPath);
       target.setAttribute(CUT_ATTR, "");
       appliedCuts.set(target, nextPath);
+    }
+  }
+
+  // 5. Punch the exact fitted video picture out of AmbientGlow so the glow spreads around the
+  //    player and fills pillarbox/letterbox bars without ever painting over the native AVPlayer.
+  if (ambient) {
+    const box = ambient.getBoundingClientRect();
+    const hole = videoPictureRect(rect);
+    if (box.width >= 1 && box.height >= 1 && hole.width >= 1 && hole.height >= 1) {
+      const x = hole.left - box.left;
+      const y = hole.top - box.top;
+      const holeRadius = hole.width < rect.width - 1 || hole.height < rect.height - 1 ? 0 : radius;
+      const nextPath = roundedHolePath(box.width, box.height, x, y, hole.width, hole.height, holeRadius);
+      if (appliedCuts.get(ambient) !== nextPath) {
+        ambient.style.setProperty("clip-path", nextPath);
+        ambient.setAttribute(CUT_ATTR, "");
+        appliedCuts.set(ambient, nextPath);
+      }
     }
   }
 }
@@ -533,14 +583,14 @@ if (ON_IOS) {
     }).catch(() => {});
   });
   // Media events do not bubble, but a capturing listener on the document hears the player's video start.
-  document.addEventListener(
-    "playing",
-    (event) => {
-      const video = event.target;
-      if (!(video instanceof HTMLVideoElement) || video !== playerVideo()) return;
-      if (active || opening || isNativePlayerActive()) return;
-      void takeOver(video).catch((error) => dbg(`native player could not take over: ${String(error)}`));
-    },
-    true,
-  );
+  // Listen on `play` (fires before WKWebView outputs audio/video frames) as well as `playing` fallback
+  // so videos never play briefly in WKWebView, stop, and restart from 0:00 in AVPlayer.
+  const onVideoPlayStart = (event: Event) => {
+    const video = event.target;
+    if (!(video instanceof HTMLVideoElement) || video !== playerVideo()) return;
+    if (active || opening || isNativePlayerActive()) return;
+    void takeOver(video).catch((error) => dbg(`native player could not take over: ${String(error)}`));
+  };
+  document.addEventListener("play", onVideoPlayStart, true);
+  document.addEventListener("playing", onVideoPlayStart, true);
 }

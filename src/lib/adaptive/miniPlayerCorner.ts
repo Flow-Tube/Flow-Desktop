@@ -211,11 +211,13 @@ export function adaptiveMiniBounds(viewportWidth: number, viewportHeight: number
       : 0;
   const nativeTopBarPx = cssPx("--ios-topbar-height");
   const nativeBottomChromePx = Math.max(cssPx("--ios-tabbar-height"), cssPx("--ios-mini-player-height"));
+  const keyboardPx = cssPx("--ios-keyboard-height");
   const minX = safeInset("left") + MINI_MARGIN;
   const maxX = Math.max(minX, viewportWidth - playerWidth - safeInset("right") - MINI_MARGIN);
   const minY = (nativeTopBarPx > 0 ? nativeTopBarPx : safeInset("top") + TOP_BAR_PX) + MINI_MARGIN;
-  const bottomPad =
+  const restingBottomPad =
     nativeBottomChromePx > 0 ? nativeBottomChromePx : safeInset("bottom") + (barBelow ? BOTTOM_BAR_PX : 0);
+  const bottomPad = Math.max(restingBottomPad, keyboardPx);
   const maxY = Math.max(minY, viewportHeight - playerHeight - bottomPad - MINI_MARGIN);
   return { minX, maxX, minY, maxY };
 }

@@ -106,7 +106,12 @@ replace(
     enterVideoPip("manual");
     if (!watchVideoIdFromPath(location.pathname)) return;
     const tabs = useTabsStore.getState();
-    if (activeTab(tabs).index > 0) tabs.go(-1);
+    const tab = activeTab(tabs);
+    let targetIndex = tab.index - 1;
+    while (targetIndex >= 0 && watchVideoIdFromPath(tab.entries[targetIndex]?.pathname ?? "")) {
+      targetIndex -= 1;
+    }
+    if (targetIndex >= 0) tabs.go(targetIndex - tab.index);
     else navigate("/");
   }, [currentVideo, enterVideoPip, location.pathname, navigate]);
 

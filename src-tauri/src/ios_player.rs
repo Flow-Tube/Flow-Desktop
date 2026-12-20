@@ -37,6 +37,25 @@ unsafe extern "C" {
     static AVMediaCharacteristicAudible: *mut AnyObject;
 }
 
+#[link(name = "CoreVideo", kind = "framework")]
+unsafe extern "C" {
+    static kCVPixelBufferPixelFormatTypeKey: *mut AnyObject;
+    fn CVPixelBufferLockBaseAddress(pixel_buffer: *mut c_void, lock_flags: u64) -> i32;
+    fn CVPixelBufferUnlockBaseAddress(pixel_buffer: *mut c_void, unlock_flags: u64) -> i32;
+    fn CVPixelBufferGetWidth(pixel_buffer: *mut c_void) -> usize;
+    fn CVPixelBufferGetHeight(pixel_buffer: *mut c_void) -> usize;
+    fn CVPixelBufferGetBytesPerRow(pixel_buffer: *mut c_void) -> usize;
+    fn CVPixelBufferGetBaseAddress(pixel_buffer: *mut c_void) -> *const u8;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+unsafe extern "C" {
+    fn CFRelease(cf: *mut c_void);
+}
+
+const K_CV_PIXEL_FORMAT_TYPE_32BGRA: u32 = 0x4247_5241;
+const K_CV_PIXEL_BUFFER_LOCK_READ_ONLY: u64 = 1;
+
 unsafe extern "C" {
     fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
     fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
@@ -71,6 +90,7 @@ unsafe fn mp_const(symbol: &'static CStr) -> *mut AnyObject {
 /// The player and its view controller while one is open, or null. Main thread only.
 static PLAYER: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
 static CONTROLLER: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
+static VIDEO_OUTPUT: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
 /// The app's web view while the player is open (it lives as long as the app; not owned here), and what
 /// it and its parents looked like before they were made see-through, to put back on close.
 static WEB_VIEW: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
@@ -1056,6 +1076,7 @@ fn close_on_main() -> f64 {
     }
     let player = PLAYER.swap(std::ptr::null_mut(), Ordering::AcqRel);
     let controller = CONTROLLER.swap(std::ptr::null_mut(), Ordering::AcqRel);
+    let video_output = VIDEO_OUTPUT.swap(std::ptr::null_mut(), Ordering::AcqRel);
     let web_view = WEB_VIEW.swap(std::ptr::null_mut(), Ordering::AcqRel);
     let mut seconds = 0.0;
     // SAFETY: the pointers are the ones `open_on_main` made from its own references, so taking those
@@ -1081,6 +1102,9 @@ fn close_on_main() -> f64 {
             let root = root_view_controller();
             let root_view: *mut AnyObject = msg_send![root, view];
             make_opaque_again(web_view, root_view);
+        }
+        if !video_output.is_null() {
+            drop(Retained::from_raw(video_output));
         }
         if !player.is_null() {
             drop(Retained::from_raw(player));
@@ -1171,10 +1195,29 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         set_now_playing_metadata(item, &settings.title, &settings.artist);
         cap_quality(item, settings.max_size);
 
+        // Attach an AVPlayerItemVideoOutput so Ambient Mode can sample live frames from AVPlayer.
+        let mut raw_output: *mut AnyObject = std::ptr::null_mut();
+        if let Some(vo_cls) = AnyClass::get(c"AVPlayerItemVideoOutput") {
+            let fmt_num: *mut AnyObject =
+                msg_send![class!(NSNumber), numberWithUnsignedInt: K_CV_PIXEL_FORMAT_TYPE_32BGRA];
+            let attrs: *mut AnyObject = msg_send![
+                class!(NSDictionary),
+                dictionaryWithObject: fmt_num,
+                forKey: kCVPixelBufferPixelFormatTypeKey
+            ];
+            let alloc: Allocated<AnyObject> = msg_send![vo_cls, alloc];
+            let created: Option<Retained<AnyObject>> =
+                msg_send![alloc, initWithPixelBufferAttributes: attrs];
+            if let Some(vo) = created {
+                let _: () = msg_send![item, addOutput: &*vo];
+                raw_output = Retained::into_raw(vo);
+            }
+        }
+
         DESIRED_RATE.store((settings.rate.clamp(0.25, 4.0) as f32).to_bits(), Ordering::Release);
         let _: () = msg_send![player, setVolume: settings.volume.clamp(0.0, 1.0) as f32];
         let _: () = msg_send![player, setMuted: Bool::new(settings.muted)];
-        if start > 1.0 {
+        if start > 0.15 {
             let _: () = msg_send![player, seekToTime: cm_time(start)];
         }
         if settings.autoplay {
@@ -1184,6 +1227,7 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
 
         PLAYER.store(player, Ordering::Release);
         CONTROLLER.store(controller, Ordering::Release);
+        VIDEO_OUTPUT.store(raw_output, Ordering::Release);
         WEB_VIEW.store(web_view, Ordering::Release);
 
         if let Ok(mut meta) = now_playing_meta().lock() {
@@ -1555,4 +1599,64 @@ pub fn native_player_select_audio_track(
 pub fn native_player_set_volume(app: AppHandle, volume: f64, muted: bool) -> Result<(), String> {
     app.run_on_main_thread(move || set_volume_on_main(volume, muted))
         .map_err(|error| error.to_string())
+}
+
+/// Samples the current video frame from `AVPlayerItemVideoOutput` downsampled to `width x height`
+/// RGBA bytes for Ambient Mode. Returns `None` if no frame is available yet.
+#[tauri::command]
+pub async fn native_player_sample_frame(
+    app: AppHandle,
+    width: u32,
+    height: u32,
+) -> Result<Option<Vec<u8>>, String> {
+    let dst_w = (width as usize).clamp(1, 160);
+    let dst_h = (height as usize).clamp(1, 90);
+    on_main_thread(&app, Duration::from_secs(2), move || unsafe {
+        let player = PLAYER.load(Ordering::Acquire);
+        let output = VIDEO_OUTPUT.load(Ordering::Acquire);
+        if player.is_null() || output.is_null() {
+            return None;
+        }
+        let time: CMTime = msg_send![player, currentTime];
+        let null_time: *mut c_void = std::ptr::null_mut();
+        let pixel_buf: *mut c_void = msg_send![
+            output,
+            copyPixelBufferForItemTime: time,
+            itemTimeForDisplay: null_time
+        ];
+        if pixel_buf.is_null() {
+            return None;
+        }
+        let lock_res = CVPixelBufferLockBaseAddress(pixel_buf, K_CV_PIXEL_BUFFER_LOCK_READ_ONLY);
+        if lock_res != 0 {
+            CFRelease(pixel_buf);
+            return None;
+        }
+        let src_w = CVPixelBufferGetWidth(pixel_buf);
+        let src_h = CVPixelBufferGetHeight(pixel_buf);
+        let bytes_per_row = CVPixelBufferGetBytesPerRow(pixel_buf);
+        let base = CVPixelBufferGetBaseAddress(pixel_buf);
+        let mut rgba = None;
+        if !base.is_null() && src_w > 0 && src_h > 0 && bytes_per_row >= src_w * 4 {
+            let mut out = vec![0u8; dst_w * dst_h * 4];
+            for y in 0..dst_h {
+                let sy = (y * src_h) / dst_h;
+                let row = base.add(sy * bytes_per_row);
+                for x in 0..dst_w {
+                    let sx = (x * src_w) / dst_w;
+                    let px = row.add(sx * 4);
+                    let di = (y * dst_w + x) * 4;
+                    // BGRA -> RGBA
+                    out[di] = *px.add(2);
+                    out[di + 1] = *px.add(1);
+                    out[di + 2] = *px;
+                    out[di + 3] = 255;
+                }
+            }
+            rgba = Some(out);
+        }
+        CVPixelBufferUnlockBaseAddress(pixel_buf, K_CV_PIXEL_BUFFER_LOCK_READ_ONLY);
+        CFRelease(pixel_buf);
+        rgba
+    })
 }

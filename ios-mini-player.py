@@ -48,6 +48,39 @@ EDITS = [
     ),
     # finger tracking
     (
+        "    window.addEventListener(\"resize\", onResize);\n"
+        "    return () => {\n"
+        "      window.removeEventListener(\"resize\", onResize);\n"
+        "      if (resizeRaf !== null) window.cancelAnimationFrame(resizeRaf);\n"
+        "    };\n",
+        "    let kbTimer: number | null = null;\n"
+        "    const onKeyboard = (ev: Event) => {\n"
+        "      if (!IS_ADAPTIVE_LAYOUT || isDraggingActiveRef.current) return;\n"
+        "      const detail = (ev as CustomEvent<{ duration?: number }>).detail;\n"
+        "      const ms = Math.max(120, Math.min(450, Math.round(((detail?.duration ?? 0.25) || 0.25) * 1000)));\n"
+        "      const frame = frameRef.current;\n"
+        "      if (frame) {\n"
+        "        frame.style.transition = `transform ${ms}ms cubic-bezier(0.38, 0.7, 0.125, 1)`;\n"
+        "        if (kbTimer !== null) window.clearTimeout(kbTimer);\n"
+        "        kbTimer = window.setTimeout(() => {\n"
+        "          if (frameRef.current) frameRef.current.style.transition = \"\";\n"
+        "          kbTimer = null;\n"
+        "        }, ms + 40);\n"
+        "      }\n"
+        "      updateFromRatios();\n"
+        "    };\n"
+        "    window.addEventListener(\"resize\", onResize);\n"
+        "    window.addEventListener(\"flow-ios-keyboard\", onKeyboard);\n"
+        "    window.visualViewport?.addEventListener(\"resize\", onResize);\n"
+        "    return () => {\n"
+        "      window.removeEventListener(\"resize\", onResize);\n"
+        "      window.removeEventListener(\"flow-ios-keyboard\", onKeyboard);\n"
+        "      window.visualViewport?.removeEventListener(\"resize\", onResize);\n"
+        "      if (resizeRaf !== null) window.cancelAnimationFrame(resizeRaf);\n"
+        "      if (kbTimer !== null) window.clearTimeout(kbTimer);\n"
+        "    };\n",
+    ),
+    (
         "  const isDraggingActiveRef = useRef(false);\n",
         "  const isDraggingActiveRef = useRef(false);\n  const miniDragRef = useRef(createMiniDragTracker());\n",
     ),
@@ -55,7 +88,10 @@ EDITS = [
         "      if (target?.closest(\"[data-drag-ignore='true']\")) return;\n",
         "      if (target?.closest(\"[data-drag-ignore='true']\")) return;\n"
         "      // Grabbing it mid-settle takes it where it is going, and the drag starts from there.\n"
-        "      if (IS_ADAPTIVE_LAYOUT) frameRef.current?.getAnimations?.().forEach((animation) => animation.cancel());\n",
+        "      if (IS_ADAPTIVE_LAYOUT) {\n"
+        "        frameRef.current?.getAnimations?.().forEach((animation) => animation.cancel());\n"
+        "        if (frameRef.current) frameRef.current.style.transition = \"\";\n"
+        "      }\n",
     ),
     (
         "      pressRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };\n"

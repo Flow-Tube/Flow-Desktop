@@ -83,8 +83,7 @@ replace(
     '        "--app-titlebar-height": `${height}px`,\n'
     "        ...(IS_MOBILE_RUNTIME\n"
     "          ? {\n"
-    '        paddingTop: "env(safe-area-inset-top, 0px)",\n'
-    '        paddingBottom: "env(safe-area-inset-bottom, 0px)",\n'
+    '        paddingTop: "var(--ios-app-safe-top, env(safe-area-inset-top, 0px))",\n'
     '        paddingLeft: "env(safe-area-inset-left, 0px)",\n'
     '        paddingRight: "env(safe-area-inset-right, 0px)",\n'
     "      }\n"
@@ -427,7 +426,7 @@ replace(
 replace(
     "src/components/layout/PageWrapper.tsx",
     "top-[calc(var(--app-titlebar-height)+3.5rem)]",
-    "top-[calc(var(--app-titlebar-height)+3.5rem+env(safe-area-inset-top,0px))]",
+    "top-0",
 )
 # View-controller-based status bar appearance lets `ios_chrome.rs` hide the status bar dynamically
 # during fullscreen video on modern iOS (including notched / Dynamic Island iPhones).
@@ -736,7 +735,7 @@ replace(
     '        <div\n'
     '          className={\n'
     '            IS_MOBILE_RUNTIME\n'
-    '              ? "flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&>*]:shrink-0"\n'
+    '              ? "flex flex-nowrap items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0"\n'
     '              : "flex flex-wrap items-center gap-2"\n'
     '          }\n'
     '        >\n',

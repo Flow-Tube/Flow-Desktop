@@ -1,0 +1,690 @@
+import { useEffect, useMemo, useRef } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { platform } from "@tauri-apps/plugin-os";
+import { releaseBottomSpace, reserveBottomSpace } from "./bottomChrome";
+
+export const NATIVE_TAB_BAR_HEIGHT_VAR = "--ios-tabbar-height";
+export const NATIVE_TOP_BAR_HEIGHT_VAR = "--ios-topbar-height";
+export const NATIVE_APP_SAFE_TOP_VAR = "--ios-app-safe-top";
+export const NATIVE_MINI_PLAYER_BOTTOM_VAR = "--ios-mini-player-height";
+export const MORE_TAB_ID = "__more__";
+
+const TAB_SELECTED_EVENT = "ios-glass-tab-selected";
+const TOPBAR_ACTION_EVENT = "ios-glass-topbar-action";
+const SEARCH_CHANGED_EVENT = "ios-glass-search-changed";
+const SEARCH_SUBMITTED_EVENT = "ios-glass-search-submitted";
+const SEARCH_CLOSED_EVENT = "ios-glass-search-closed";
+const MINI_PLAYER_ACTION_EVENT = "ios-glass-mini-player-action";
+
+const NATIVE_TAB_BAR_KEY = Symbol("ios-native-tab-bar");
+const NATIVE_MINI_PLAYER_KEY = Symbol("ios-native-mini-player");
+
+const DETECTED_IOS = (() => {
+  try {
+    return platform() === "ios";
+  } catch {
+    return false;
+  }
+})();
+
+let testOverride: boolean | null = null;
+
+export function __setNativeGlassForTests(enabled: boolean | null): void {
+  testOverride = enabled;
+}
+
+export function isNativeGlassEnabled(): boolean {
+  return testOverride ?? DETECTED_IOS;
+}
+
+export interface NativeTabItemSpec {
+  id: string;
+  label: string;
+  icon: string;
+  selectedIcon: string;
+}
+
+export interface NativeTabBarMetrics {
+  height: number;
+  safeBottom: number;
+  liquidGlass: boolean;
+}
+
+export interface NativeTopBarMetrics {
+  height: number;
+  safeTop: number;
+}
+
+export type NativeTopBarAction = "back" | "menu" | "logo" | "search" | "notifications" | "settings" | "profile";
+export type NativeMiniPlayerAction = "expand" | "togglePlay" | "next" | "close";
+
+export interface NativeActionSheetItem {
+  id: string;
+  label: string;
+  destructive?: boolean;
+}
+
+interface TabSelectedPayload {
+  id: string;
+  reselected: boolean;
+}
+
+interface TopBarActionPayload {
+  action: NativeTopBarAction;
+}
+
+interface SearchQueryPayload {
+  query: string;
+}
+
+interface MiniPlayerActionPayload {
+  action: NativeMiniPlayerAction;
+}
+
+export interface TabDescriptor {
+  id: string;
+  label: string;
+}
+
+const TAB_SF_SYMBOLS: Record<string, { icon: string; selectedIcon: string }> = {
+  home: { icon: "house", selectedIcon: "house.fill" },
+  shorts: { icon: "play.rectangle.on.rectangle", selectedIcon: "play.rectangle.on.rectangle.fill" },
+  music: { icon: "music.note", selectedIcon: "music.note" },
+  subscriptions: { icon: "rectangle.stack.badge.play", selectedIcon: "rectangle.stack.badge.play.fill" },
+  library: { icon: "books.vertical", selectedIcon: "books.vertical.fill" },
+  explore: { icon: "safari", selectedIcon: "safari.fill" },
+  [MORE_TAB_ID]: { icon: "ellipsis", selectedIcon: "ellipsis" },
+};
+
+const FALLBACK_SYMBOL = { icon: "circle", selectedIcon: "circle.fill" };
+
+export function buildNativeTabItems(
+  shown: readonly TabDescriptor[],
+  hasOverflow: boolean,
+  moreLabel: string,
+): NativeTabItemSpec[] {
+  const items: NativeTabItemSpec[] = shown.map((tab) => {
+    const symbols = TAB_SF_SYMBOLS[tab.id] ?? FALLBACK_SYMBOL;
+    return {
+      id: tab.id,
+      label: tab.label,
+      icon: symbols.icon,
+      selectedIcon: symbols.selectedIcon,
+    };
+  });
+  if (hasOverflow) {
+    items.push({
+      id: MORE_TAB_ID,
+      label: moreLabel,
+      icon: TAB_SF_SYMBOLS[MORE_TAB_ID]!.icon,
+      selectedIcon: TAB_SF_SYMBOLS[MORE_TAB_ID]!.selectedIcon,
+    });
+  }
+  return items;
+}
+
+const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+export function readDomThemeAppearance(): { dark: boolean; accentHex: string | null } {
+  if (typeof document === "undefined") {
+    return { dark: true, accentHex: null };
+  }
+  const root = document.documentElement;
+  const variant = root.getAttribute("data-theme-variant");
+  const dark = variant !== "light";
+  const rawPrimary = getComputedStyle(root).getPropertyValue("--color-primary-val").trim();
+  const accentHex = HEX_COLOR.test(rawPrimary) ? rawPrimary : null;
+  return { dark, accentHex };
+}
+
+export function readCssPxVar(name: string): number {
+  if (typeof document === "undefined") return 0;
+  const raw = document.documentElement.style.getPropertyValue(name) || getComputedStyle(document.documentElement).getPropertyValue(name);
+  const parsed = Number.parseFloat(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export function applyNativeTabBarMetrics(metrics: NativeTabBarMetrics | null, barPresent: boolean): void {
+  if (typeof document === "undefined") return;
+  const height = barPresent && metrics && metrics.height > 0 ? Math.round(metrics.height) : 0;
+  const next = height > 0 ? `${height}px` : "";
+  const prev = document.documentElement.style.getPropertyValue(NATIVE_TAB_BAR_HEIGHT_VAR);
+  if (height > 0) {
+    document.documentElement.style.setProperty(NATIVE_TAB_BAR_HEIGHT_VAR, next);
+    reserveBottomSpace(NATIVE_TAB_BAR_KEY, height);
+  } else {
+    document.documentElement.style.removeProperty(NATIVE_TAB_BAR_HEIGHT_VAR);
+    releaseBottomSpace(NATIVE_TAB_BAR_KEY);
+  }
+  if (prev !== next && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("resize"));
+  }
+}
+
+export function applyNativeTopBarMetrics(metrics: NativeTopBarMetrics | null, active: boolean): void {
+  if (typeof document === "undefined") return;
+  const height = active && metrics && metrics.height > 0 ? Math.round(metrics.height) : 0;
+  const next = height > 0 ? `${height}px` : "";
+  const prev = document.documentElement.style.getPropertyValue(NATIVE_TOP_BAR_HEIGHT_VAR);
+  if (height > 0) {
+    document.documentElement.style.setProperty(NATIVE_TOP_BAR_HEIGHT_VAR, next);
+    document.documentElement.style.setProperty(NATIVE_APP_SAFE_TOP_VAR, "0px");
+  } else {
+    document.documentElement.style.removeProperty(NATIVE_TOP_BAR_HEIGHT_VAR);
+    document.documentElement.style.removeProperty(NATIVE_APP_SAFE_TOP_VAR);
+  }
+  if (prev !== next && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("resize"));
+  }
+}
+
+export function applyNativeMiniPlayerSpace(reservedHeight: number): void {
+  if (typeof document === "undefined") return;
+  const height = reservedHeight > 0 ? Math.round(reservedHeight) : 0;
+  const next = height > 0 ? `${height}px` : "";
+  const prev = document.documentElement.style.getPropertyValue(NATIVE_MINI_PLAYER_BOTTOM_VAR);
+  if (height > 0) {
+    document.documentElement.style.setProperty(NATIVE_MINI_PLAYER_BOTTOM_VAR, next);
+    reserveBottomSpace(NATIVE_MINI_PLAYER_KEY, height);
+  } else {
+    document.documentElement.style.removeProperty(NATIVE_MINI_PLAYER_BOTTOM_VAR);
+    releaseBottomSpace(NATIVE_MINI_PLAYER_KEY);
+  }
+  if (prev !== next && typeof window !== "undefined") {
+    window.dispatchEvent(new Event("resize"));
+  }
+}
+
+const ROOT_TAB_PATHS = new Set(["/", "/feed", "/shorts", "/music", "/subscriptions", "/library", "/explore"]);
+
+/** Whether the top bar should show a Back chevron instead of the sidebar menu icon. */
+export function isDetailRoute(pathname: string): boolean {
+  const normalized = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
+  return !ROOT_TAB_PATHS.has(normalized);
+}
+
+/** Concise label shown inside the floating left Liquid Glass pill. */
+export function resolveTopBarTitle(
+  pathname: string,
+  labels: {
+    home: string;
+    shorts: string;
+    music: string;
+    subscriptions: string;
+    library: string;
+    explore: string;
+    settings: string;
+    search: string;
+    history: string;
+    downloads: string;
+    sync: string;
+  },
+): string {
+  if (pathname === "/" || pathname === "/feed") return labels.home;
+  if (pathname.startsWith("/shorts")) return labels.shorts;
+  if (pathname.startsWith("/music") || pathname.startsWith("/albums")) return labels.music;
+  if (pathname.startsWith("/subscriptions")) return labels.subscriptions;
+  if (pathname === "/library") return labels.library;
+  if (pathname.startsWith("/explore")) return labels.explore;
+  if (pathname.startsWith("/settings")) return labels.settings;
+  if (pathname.startsWith("/search")) return labels.search;
+  if (pathname.startsWith("/history")) return labels.history;
+  if (pathname.startsWith("/downloads")) return labels.downloads;
+  if (pathname.startsWith("/sync")) return labels.sync;
+  // On Watch / Channel / Playlist detail pages, keep the Back pill compact with no redundant title.
+  return "";
+}
+
+/** Opens a native iOS Liquid Glass action sheet (popover-anchored on iPad). */
+export async function showNativeActionSheet(options: {
+  title?: string;
+  message?: string;
+  items: readonly NativeActionSheetItem[];
+  cancelLabel: string;
+  anchorX?: number;
+  anchorY?: number;
+}): Promise<string | null> {
+  if (!isNativeGlassEnabled()) return null;
+  try {
+    return await invoke<string | null>("ios_glass_show_action_sheet", {
+      title: options.title ?? null,
+      message: options.message ?? null,
+      items: options.items,
+      cancelLabel: options.cancelLabel,
+      anchorX: options.anchorX ?? null,
+      anchorY: options.anchorY ?? null,
+    });
+  } catch {
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Hook 1: Native Liquid Glass UITabBar
+// ---------------------------------------------------------------------------
+
+export interface UseNativeGlassTabBarOptions {
+  enabled: boolean;
+  items: readonly NativeTabItemSpec[];
+  selectedId: string | null;
+  /** Whether the current route owns a bottom tab bar (even if temporarily scrolled away). */
+  barPresent: boolean;
+  /** Whether the native tab bar should currently be visible on screen. */
+  visible: boolean;
+  onSelectTab: (id: string, reselected: boolean) => void;
+}
+
+export function useNativeGlassTabBar({
+  enabled,
+  items,
+  selectedId,
+  barPresent,
+  visible,
+  onSelectTab,
+}: UseNativeGlassTabBarOptions): void {
+  const onSelectRef = useRef(onSelectTab);
+  onSelectRef.current = onSelectTab;
+  const lastMetricsRef = useRef<NativeTabBarMetrics | null>(null);
+  const barPresentRef = useRef(barPresent);
+  barPresentRef.current = barPresent;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+
+  const itemsKey = useMemo(
+    () => items.map((it) => `${it.id}:${it.label}:${it.icon}:${it.selectedIcon}`).join("|"),
+    [items],
+  );
+
+  useEffect(() => {
+    if (!enabled) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+
+    void listen<TabSelectedPayload>(TAB_SELECTED_EVENT, (event) => {
+      if (disposed || !event.payload?.id) return;
+      onSelectRef.current(event.payload.id, Boolean(event.payload.reselected));
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    const { dark, accentHex } = readDomThemeAppearance();
+
+    void invoke<NativeTabBarMetrics>("ios_glass_configure_tab_bar", {
+      items,
+      selectedId: selectedIdRef.current,
+      visible: visibleRef.current,
+      dark,
+      accentHex,
+    })
+      .then((metrics) => {
+        if (cancelled) return;
+        lastMetricsRef.current = metrics;
+        applyNativeTabBarMetrics(metrics, barPresentRef.current);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, itemsKey]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    void invoke("ios_glass_set_selected_tab", { selectedId }).catch(() => {});
+  }, [enabled, selectedId]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    void invoke("ios_glass_set_tab_bar_visible", { visible, animated: true }).catch(() => {});
+  }, [enabled, visible]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    applyNativeTabBarMetrics(lastMetricsRef.current, barPresent);
+  }, [enabled, barPresent]);
+
+  useEffect(() => {
+    if (!enabled || typeof document === "undefined") return;
+    let lastKey = "";
+    const pushAppearance = () => {
+      const { dark, accentHex } = readDomThemeAppearance();
+      const nextKey = `${dark ? "1" : "0"}:${accentHex ?? ""}`;
+      if (nextKey === lastKey) return;
+      lastKey = nextKey;
+      void invoke("ios_glass_set_tab_bar_appearance", { dark, accentHex }).catch(() => {});
+    };
+    pushAppearance();
+    const observer = new MutationObserver(pushAppearance);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "data-theme", "data-theme-variant"],
+    });
+    return () => observer.disconnect();
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return;
+    let timer = 0;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void invoke<NativeTabBarMetrics>("ios_glass_tab_bar_metrics")
+          .then((metrics) => {
+            lastMetricsRef.current = metrics;
+            applyNativeTabBarMetrics(metrics, barPresentRef.current);
+          })
+          .catch(() => {});
+      }, 120);
+    };
+    window.addEventListener("resize", refresh);
+    window.addEventListener("orientationchange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", refresh);
+      window.removeEventListener("orientationchange", refresh);
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return () => {
+      applyNativeTabBarMetrics(null, false);
+      void invoke("ios_glass_set_tab_bar_visible", { visible: false, animated: false }).catch(() => {});
+    };
+  }, [enabled]);
+}
+
+// ---------------------------------------------------------------------------
+// Hook 2: Native Liquid Glass Top Bar & Search
+// ---------------------------------------------------------------------------
+
+export interface UseNativeGlassTopBarOptions {
+  enabled: boolean;
+  visible: boolean;
+  title: string;
+  showBack: boolean;
+  showMenu: boolean;
+  showSettings: boolean;
+  unreadCount: number;
+  searching: boolean;
+  searchPlaceholder: string;
+  searchQuery: string;
+  leadingInset: number;
+  onAction: (action: NativeTopBarAction) => void;
+  onSearchChange: (query: string) => void;
+  onSearchSubmit: (query: string) => void;
+  onSearchClose: () => void;
+}
+
+export function useNativeGlassTopBar({
+  enabled,
+  visible,
+  title,
+  showBack,
+  showMenu,
+  showSettings,
+  unreadCount,
+  searching,
+  searchPlaceholder,
+  searchQuery,
+  leadingInset,
+  onAction,
+  onSearchChange,
+  onSearchSubmit,
+  onSearchClose,
+}: UseNativeGlassTopBarOptions): void {
+  const callbacksRef = useRef({ onAction, onSearchChange, onSearchSubmit, onSearchClose });
+  callbacksRef.current = { onAction, onSearchChange, onSearchSubmit, onSearchClose };
+  const lastMetricsRef = useRef<NativeTopBarMetrics | null>(null);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let disposed = false;
+    const unlisteners: (() => void)[] = [];
+
+    const bind = async () => {
+      const fns = await Promise.all([
+        listen<TopBarActionPayload>(TOPBAR_ACTION_EVENT, (ev) => {
+          if (!disposed && ev.payload?.action) callbacksRef.current.onAction(ev.payload.action);
+        }),
+        listen<SearchQueryPayload>(SEARCH_CHANGED_EVENT, (ev) => {
+          if (!disposed) callbacksRef.current.onSearchChange(ev.payload?.query ?? "");
+        }),
+        listen<SearchQueryPayload>(SEARCH_SUBMITTED_EVENT, (ev) => {
+          if (!disposed) callbacksRef.current.onSearchSubmit(ev.payload?.query ?? "");
+        }),
+        listen(SEARCH_CLOSED_EVENT, () => {
+          if (!disposed) callbacksRef.current.onSearchClose();
+        }),
+      ]);
+      if (disposed) fns.forEach((fn) => fn());
+      else unlisteners.push(...fns);
+    };
+    void bind().catch(() => {});
+
+    return () => {
+      disposed = true;
+      unlisteners.forEach((fn) => fn());
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    const { dark, accentHex } = readDomThemeAppearance();
+    const animated = mountedRef.current;
+    mountedRef.current = true;
+
+    void invoke<NativeTopBarMetrics>("ios_glass_configure_top_bar", {
+      config: {
+        visible,
+        animated,
+        title,
+        showBack,
+        showMenu,
+        showSettings,
+        unreadCount,
+        searching,
+        searchPlaceholder,
+        searchQuery,
+        leadingInset,
+        dark,
+        accentHex,
+      },
+    })
+      .then((metrics) => {
+        if (cancelled) return;
+        lastMetricsRef.current = metrics;
+        applyNativeTopBarMetrics(metrics, true);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    enabled,
+    visible,
+    title,
+    showBack,
+    showMenu,
+    showSettings,
+    unreadCount,
+    searching,
+    searchPlaceholder,
+    searchQuery,
+    leadingInset,
+  ]);
+
+  useEffect(() => {
+    if (!enabled || typeof document === "undefined") return;
+    let lastKey = "";
+    const pushAppearance = () => {
+      const { dark, accentHex } = readDomThemeAppearance();
+      const nextKey = `${dark ? "1" : "0"}:${accentHex ?? ""}`;
+      if (nextKey === lastKey) return;
+      lastKey = nextKey;
+      void invoke("ios_glass_set_top_bar_appearance", { dark, accentHex }).catch(() => {});
+    };
+    pushAppearance();
+    const observer = new MutationObserver(pushAppearance);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["style", "data-theme", "data-theme-variant"],
+    });
+    return () => observer.disconnect();
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled || typeof window === "undefined") return;
+    let timer = 0;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void invoke<NativeTopBarMetrics>("ios_glass_top_bar_metrics")
+          .then((metrics) => {
+            lastMetricsRef.current = metrics;
+            applyNativeTopBarMetrics(metrics, true);
+          })
+          .catch(() => {});
+      }, 120);
+    };
+    window.addEventListener("resize", refresh);
+    window.addEventListener("orientationchange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("resize", refresh);
+      window.removeEventListener("orientationchange", refresh);
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return () => {
+      mountedRef.current = false;
+      applyNativeTopBarMetrics(null, false);
+      void invoke("ios_glass_set_top_bar_visible", { visible: false, animated: false }).catch(() => {});
+    };
+  }, [enabled]);
+}
+
+// ---------------------------------------------------------------------------
+// Hook 3: Native Liquid Glass Music Mini-Player
+// ---------------------------------------------------------------------------
+
+export interface UseNativeGlassMusicMiniPlayerOptions {
+  enabled: boolean;
+  visible: boolean;
+  title: string;
+  artist: string;
+  artworkUrl: string | null;
+  isPlaying: boolean;
+  hasNext: boolean;
+  bottomOffset: number;
+  leadingInset: number;
+  onAction: (action: NativeMiniPlayerAction) => void;
+}
+
+export function useNativeGlassMusicMiniPlayer({
+  enabled,
+  visible,
+  title,
+  artist,
+  artworkUrl,
+  isPlaying,
+  hasNext,
+  bottomOffset,
+  leadingInset,
+  onAction,
+}: UseNativeGlassMusicMiniPlayerOptions): void {
+  const onActionRef = useRef(onAction);
+  onActionRef.current = onAction;
+
+  useEffect(() => {
+    if (!enabled) return;
+    let disposed = false;
+    let unlisten: (() => void) | null = null;
+    void listen<MiniPlayerActionPayload>(MINI_PLAYER_ACTION_EVENT, (ev) => {
+      if (!disposed && ev.payload?.action) onActionRef.current(ev.payload.action);
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [enabled]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    const { dark, accentHex } = readDomThemeAppearance();
+
+    void invoke<number>("ios_glass_update_music_mini_player", {
+      state: {
+        visible,
+        title,
+        artist,
+        artworkUrl,
+        isPlaying,
+        hasNext,
+        bottomOffset,
+        leadingInset,
+        dark,
+        accentHex,
+      },
+    })
+      .then((reserved) => {
+        if (cancelled) return;
+        applyNativeMiniPlayerSpace(visible ? reserved : 0);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, visible, title, artist, artworkUrl, isPlaying, hasNext, bottomOffset, leadingInset]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return () => {
+      applyNativeMiniPlayerSpace(0);
+      void invoke("ios_glass_update_music_mini_player", {
+        state: {
+          visible: false,
+          title: "",
+          artist: "",
+          artworkUrl: null,
+          isPlaying: false,
+          hasNext: false,
+          bottomOffset: 0,
+          leadingInset: 0,
+          dark: true,
+          accentHex: null,
+        },
+      }).catch(() => {});
+    };
+  }, [enabled]);
+}

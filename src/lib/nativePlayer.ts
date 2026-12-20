@@ -145,47 +145,112 @@ function applyHole() {
   cutOutUnder(root, content.getBoundingClientRect(), radius);
 }
 
-/** The outermost elements under `rect` that do not hold the player, each cut out where `rect` is. */
+function isCompositedLayer(element: HTMLElement): boolean {
+  const style = getComputedStyle(element);
+  if (style.position === "sticky" || style.position === "fixed") return true;
+  if (
+    style.overflowY === "auto" ||
+    style.overflowY === "scroll" ||
+    style.overflowX === "auto" ||
+    style.overflowX === "scroll"
+  ) {
+    return true;
+  }
+  if (style.transform !== "none" || style.willChange !== "auto") return true;
+  if (style.backdropFilter && style.backdropFilter !== "none") return true;
+  if (style.position !== "static" && style.zIndex !== "auto") return true;
+  return false;
+}
+
+function rectsOverlap(a: DOMRect, b: DOMRect): boolean {
+  return a.width >= 1 && a.height >= 1 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+/**
+ * Elements under `rect` that do not hold the player, each cut out where `rect` is: the outermost
+ * sibling branch AND any WebKit GPU-composited descendant (`position: sticky`, nested scrollers,
+ * `z-index` stacking contexts, transforms, backdrop-filters) that would otherwise break out of an
+ * ancestor's `clip-path: path(evenodd, ...)` hole and paint page text over the native AVPlayer.
+ *
+ * IMPORTANT: In WebKit, `document.elementsFromPoint()` respects `clip-path`, so once an element
+ * has a hole cut at `rect`, sampling inside `rect` no longer returns that element! We therefore
+ * keep already-cut elements strictly by bounding-rect overlap (so a cut never deletes itself on the
+ * next tick and oscillates opaque/transparent) and sample both just outside `rect` and inside it
+ * to discover any newly overlapping elements.
+ */
 function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
   if (rect.width < 1 || rect.height < 1) {
     uncut();
     return;
   }
+  const targets = new Set<HTMLElement>();
+
+  // 1. Preserve every already-cut element whose bounding box still overlaps the player rect.
+  for (const element of appliedCuts.keys()) {
+    if (!element.isConnected || root.contains(element) || element.contains(root)) continue;
+    if (rectsOverlap(element.getBoundingClientRect(), rect)) {
+      targets.add(element);
+    }
+  }
+
+  // 2. Discover newly overlapping elements via interior points + points 2 px outside the hole.
   const inset = Math.min(4, rect.width / 4, rect.height / 4);
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const clampX = (v: number) => Math.max(0, Math.min(vw - 1, v));
+  const clampY = (v: number) => Math.max(0, Math.min(vh - 1, v));
   const points: [number, number][] = [
-    [rect.left + rect.width / 2, rect.top + rect.height / 2],
+    [cx, cy],
     [rect.left + inset, rect.top + inset],
     [rect.right - inset, rect.top + inset],
     [rect.left + inset, rect.bottom - inset],
     [rect.right - inset, rect.bottom - inset],
+    [cx, rect.top + inset],
+    [cx, rect.bottom - inset],
+    [rect.left + inset, cy],
+    [rect.right - inset, cy],
+    // Exterior rim points (outside the clip-path hole) so clipped containers are still hit.
+    [cx, clampY(rect.top - 2)],
+    [cx, clampY(rect.bottom + 2)],
+    [clampX(rect.left - 2), cy],
+    [clampX(rect.right + 2), cy],
   ];
-  const branches = new Set<HTMLElement>();
   for (const [x, y] of points) {
     for (const element of document.elementsFromPoint(x, y)) {
       if (!(element instanceof HTMLElement) || root.contains(element) || element.contains(root)) continue;
-      let branch = element;
-      while (branch.parentElement && !branch.parentElement.contains(root)) branch = branch.parentElement;
-      branches.add(branch);
+      let cursor: HTMLElement = element;
+      while (cursor.parentElement && !cursor.parentElement.contains(root)) {
+        if (isCompositedLayer(cursor) && rectsOverlap(cursor.getBoundingClientRect(), rect)) {
+          targets.add(cursor);
+        }
+        cursor = cursor.parentElement;
+      }
+      if (rectsOverlap(cursor.getBoundingClientRect(), rect)) {
+        targets.add(cursor);
+      }
     }
   }
-  // Remove cuts only from elements no longer behind the player; never remove and re-add an identical
-  // clip-path on an active scroll container, which tears down WebKit's compositing layer and flashes black.
+
+  // 3. Remove cuts only from elements disconnected or no longer overlapping the player rect.
   for (const [element] of [...appliedCuts]) {
-    if (!element.isConnected || !branches.has(element)) {
+    if (!element.isConnected || !targets.has(element)) {
       element.style.removeProperty("clip-path");
       element.removeAttribute(CUT_ATTR);
       appliedCuts.delete(element);
     }
   }
-  for (const branch of branches) {
-    const box = branch.getBoundingClientRect();
+  for (const target of targets) {
+    const box = target.getBoundingClientRect();
+    if (box.width < 1 || box.height < 1) continue;
     const x = rect.left - box.left;
     const y = rect.top - box.top;
     const nextPath = roundedHolePath(box.width, box.height, x, y, rect.width, rect.height, radius);
-    if (appliedCuts.get(branch) !== nextPath) {
-      branch.style.setProperty("clip-path", nextPath);
-      branch.setAttribute(CUT_ATTR, "");
-      appliedCuts.set(branch, nextPath);
+    if (appliedCuts.get(target) !== nextPath) {
+      target.style.setProperty("clip-path", nextPath);
+      target.setAttribute(CUT_ATTR, "");
+      appliedCuts.set(target, nextPath);
     }
   }
 }
@@ -233,7 +298,7 @@ function track() {
       lastFrameKey = key;
       void invoke("native_player_set_frame", { frame }).catch(() => {});
       applyHole();
-    } else if (frameCount % 15 === 0) {
+    } else if (frameCount % 6 === 0) {
       applyHole();
     }
   }

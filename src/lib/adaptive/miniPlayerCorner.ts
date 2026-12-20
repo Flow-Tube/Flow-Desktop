@@ -202,10 +202,20 @@ function safeInset(side: "top" | "bottom" | "left" | "right"): number {
  */
 export function adaptiveMiniBounds(viewportWidth: number, viewportHeight: number, playerWidth: number, playerHeight: number): MiniBounds {
   const barBelow = typeof document !== "undefined" && document.documentElement.dataset.navigation === "bar";
+  const cssPx = (name: string) =>
+    typeof document !== "undefined"
+      ? Number.parseFloat(
+          document.documentElement.style.getPropertyValue(name) ||
+            getComputedStyle(document.documentElement).getPropertyValue(name),
+        ) || 0
+      : 0;
+  const nativeTopBarPx = cssPx("--ios-topbar-height");
+  const nativeBottomChromePx = Math.max(cssPx("--ios-tabbar-height"), cssPx("--ios-mini-player-height"));
   const minX = safeInset("left") + MINI_MARGIN;
   const maxX = Math.max(minX, viewportWidth - playerWidth - safeInset("right") - MINI_MARGIN);
-  const minY = safeInset("top") + TOP_BAR_PX + MINI_MARGIN;
-  const bottomPad = safeInset("bottom") + (barBelow ? BOTTOM_BAR_PX : 0);
+  const minY = (nativeTopBarPx > 0 ? nativeTopBarPx : safeInset("top") + TOP_BAR_PX) + MINI_MARGIN;
+  const bottomPad =
+    nativeBottomChromePx > 0 ? nativeBottomChromePx : safeInset("bottom") + (barBelow ? BOTTOM_BAR_PX : 0);
   const maxY = Math.max(minY, viewportHeight - playerHeight - bottomPad - MINI_MARGIN);
   return { minX, maxX, minY, maxY };
 }

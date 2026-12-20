@@ -1,12 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, PanelLeftClose, PanelLeftOpen, Search, Settings } from "lucide-react";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { useUiStore } from "../../store/useUiStore";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
+import { useNotificationStore } from "../../store/useNotificationStore";
+import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
+import { useSettingsSearchStore } from "../../store/useSettingsSearchStore";
+import { useRunSearch } from "../../lib/useRunSearch";
+import { parseYoutubeUrl, routeForYoutubeUrl } from "../../lib/youtubeUrl";
 import Logo from "../common/Logo";
 import { IconButton } from "../ui/IconButton";
 import { TopbarSearch } from "./TopbarSearch";
+import { NativeGlassSearchSuggestions } from "./NativeGlassSearchSuggestions";
 import { SIDEBAR_MENU_BUTTON_ID } from "./Topbar";
 import { navigationHiddenOn } from "./AdaptiveNavigation";
 import { NotificationsBell } from "../notifications/NotificationsBell";
@@ -16,33 +22,284 @@ import { getString } from "../../lib/i18n/index";
 import { FOCUS_SEARCH_EVENT } from "../../lib/windowEvents";
 import { toggleDeepFlow } from "../../lib/deepFlow";
 import { useUsesNavigationRail } from "../../lib/adaptive/useWindowSizeClass";
+import { useBarHidden } from "../../lib/adaptive/barVisibility";
+import {
+  isDetailRoute,
+  isNativeGlassEnabled,
+  NATIVE_TAB_BAR_HEIGHT_VAR,
+  readCssPxVar,
+  resolveTopBarTitle,
+  useNativeGlassMusicMiniPlayer,
+  useNativeGlassTopBar,
+  type NativeMiniPlayerAction,
+  type NativeTopBarAction,
+} from "../../lib/nativeGlass";
+
+function useRailLeadingInset(enabled: boolean, usesRail: boolean): number {
+  const [inset, setInset] = useState(0);
+  useEffect(() => {
+    if (!enabled || !usesRail || typeof document === "undefined") {
+      setInset(0);
+      return;
+    }
+    const measure = () => {
+      const rail = document.querySelector<HTMLElement>("[data-flow-nav='rail']");
+      setInset(rail ? Math.round(rail.getBoundingClientRect().width) : 0);
+    };
+    measure();
+    const rail = document.querySelector<HTMLElement>("[data-flow-nav='rail']");
+    const observer = rail && typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null;
+    if (rail) observer?.observe(rail);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [enabled, usesRail]);
+  return inset;
+}
 
 /*
-  The top bar of Flow for Android, the same beside a bottom bar and beside a rail: wordmark on the
-  left, then search, notifications, settings and the profile on the right. Search is an icon that
-  turns the bar into a search field; there is no inline field, even on a tablet.
+  On iOS, renders the native Liquid Glass floating Top Bar (UIGlassContainerEffect + interactive
+  UIGlassEffect pills + native UITextField search) and the native Liquid Glass Music Mini-Player
+  bar above the UITabBar, keeping NotificationsBell & ProfileMenuButton mounted in a zero-size
+  popover host so their full menus anchor cleanly underneath the glass pills.
+
+  Off iOS (Android / Desktop / tests), renders Flow for Android's HTML AdaptiveTopbar unchanged.
 */
 export function AdaptiveTopbar() {
   const navigate = useNavigate();
   const location = useLocation();
   const usesRail = useUsesNavigationRail();
+  const nativeGlass = isNativeGlassEnabled();
   const toggleDrawer = useUiStore((s) => s.toggleWatchSidebar);
   const drawerOpen = useUiStore((s) => s.isWatchSidebarOpen);
+  const isFullscreen = usePlayerStore((s) => s.isVideoFullscreen);
   const isWatchPage = location.pathname.startsWith("/watch/");
+  const isSettingsPage = /^\/settings\/?$/.test(location.pathname);
   const seeThrough = usePlayerStore((s) => s.isAmbientSpreadShown && s.isPlayerBelowTopbar) && isWatchPage;
   const showAppLogo = useAppSettingsStore((s) => s.values[SETTINGS.SHOW_APP_LOGO_ICON] !== "false");
+  const unreadCount = useNotificationStore((s) => s.unreadCount);
+  const settingsQuery = useSettingsSearchStore((s) => s.query);
+  const setSettingsQuery = useSettingsSearchStore((s) => s.setQuery);
+  const runSearch = useRunSearch();
+  const scrolledAway = useBarHidden();
+
+  // Music mini-player state (driven natively in Liquid Glass on iOS).
+  const currentTrack = useMusicPlayerStore((s) => s.currentTrack);
+  const musicViewState = useMusicPlayerStore((s) => s.viewState);
+  const musicPlaying = useMusicPlayerStore((s) => s.isPlaying);
+  const hasNextTrack = useMusicPlayerStore(
+    (s) => s.queue.length > 0 && (s.currentIndex < s.queue.length - 1 || s.repeatMode === "all" || s.radioEnabled),
+  );
+  const musicFullOpen = currentTrack !== null && musicViewState !== "dock";
+
   const [searching, setSearching] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const bellHostRef = useRef<HTMLDivElement>(null);
+  const profileHostRef = useRef<HTMLDivElement>(null);
+
   // As on Android: a tap on the logo goes Home, a long press toggles Deep Flow.
   const logoPress = useRef<{ timer: number; fired: boolean }>({ timer: 0, fired: false });
   const endLogoPress = () => window.clearTimeout(logoPress.current.timer);
 
-  // Running a search, or any other navigation, puts the bar back.
+  // Keep search text aligned when navigating to /search?q=...
+  const routeQuery = location.pathname === "/search" ? new URLSearchParams(location.search).get("q") ?? "" : null;
+  useEffect(() => {
+    if (routeQuery !== null) setSearchQuery(routeQuery);
+  }, [routeQuery]);
+
+  // Running a search, or any other navigation, exits search mode.
   useEffect(() => setSearching(false), [location.pathname, location.search]);
   useEffect(() => {
-    if (!searching) return;
+    if (!searching || nativeGlass) return;
     const frame = requestAnimationFrame(() => window.dispatchEvent(new Event(FOCUS_SEARCH_EVENT)));
     return () => cancelAnimationFrame(frame);
-  }, [searching]);
+  }, [searching, nativeGlass]);
+
+  const railLeadingInset = useRailLeadingInset(nativeGlass, usesRail && !navigationHiddenOn(location.pathname));
+
+  const title = useMemo(
+    () =>
+      resolveTopBarTitle(location.pathname, {
+        home: showAppLogo ? "Flow" : getString("home"),
+        shorts: getString("sidebar_shorts"),
+        music: getString("sidebar_music"),
+        subscriptions: getString("subscriptions"),
+        library: getString("library"),
+        explore: getString("sidebar_explore"),
+        settings: getString("settings_title"),
+        search: getString("search"),
+        history: getString("history"),
+        downloads: getString("downloads"),
+        sync: getString("sidebar_sync"),
+      }),
+    [location.pathname, showAppLogo],
+  );
+
+  const showBack = isDetailRoute(location.pathname);
+  const showMenu = !showBack && (!usesRail || navigationHiddenOn(location.pathname));
+  const nativeTopBarVisible = !isFullscreen && !drawerOpen && !musicFullOpen;
+
+  const handleTopBarAction = useCallback(
+    (action: NativeTopBarAction) => {
+      switch (action) {
+        case "back":
+          if (window.history.length > 1) navigate(-1);
+          else navigate("/");
+          break;
+        case "menu":
+          toggleDrawer();
+          break;
+        case "logo":
+          navigate("/");
+          break;
+        case "search":
+          if (location.pathname !== "/search" && !isSettingsPage) setSearchQuery("");
+          setSearching(true);
+          break;
+        case "notifications":
+          bellHostRef.current?.querySelector<HTMLButtonElement>("button")?.click();
+          break;
+        case "settings":
+          navigate("/settings");
+          break;
+        case "profile":
+          profileHostRef.current?.querySelector<HTMLButtonElement>("button")?.click();
+          break;
+      }
+    },
+    [isSettingsPage, location.pathname, navigate, toggleDrawer],
+  );
+
+  const handleSearchChange = useCallback(
+    (query: string) => {
+      if (isSettingsPage) {
+        setSettingsQuery(query);
+      } else {
+        setSearchQuery(query);
+      }
+    },
+    [isSettingsPage, setSettingsQuery],
+  );
+
+  const handleSearchSubmit = useCallback(
+    (query: string) => {
+      const trimmed = query.trim();
+      setSearching(false);
+      if (isSettingsPage) {
+        setSettingsQuery(trimmed);
+        return;
+      }
+      if (!trimmed) return;
+      const parsed = parseYoutubeUrl(trimmed);
+      if (parsed) {
+        const directRoute = routeForYoutubeUrl(parsed);
+        if (directRoute) {
+          navigate(directRoute);
+          return;
+        }
+      }
+      runSearch(trimmed);
+    },
+    [isSettingsPage, navigate, runSearch, setSettingsQuery],
+  );
+
+  const handleSearchClose = useCallback(() => {
+    setSearching(false);
+    if (isSettingsPage) setSettingsQuery("");
+  }, [isSettingsPage, setSettingsQuery]);
+
+  useNativeGlassTopBar({
+    enabled: nativeGlass,
+    visible: nativeTopBarVisible,
+    title,
+    showBack,
+    showMenu,
+    showSettings: !isSettingsPage,
+    unreadCount,
+    searching,
+    searchPlaceholder: isSettingsPage ? getString("settings_search_placeholder") : getString("search"),
+    searchQuery: isSettingsPage ? settingsQuery : searchQuery,
+    leadingInset: railLeadingInset,
+    onAction: handleTopBarAction,
+    onSearchChange: handleSearchChange,
+    onSearchSubmit: handleSearchSubmit,
+    onSearchClose: handleSearchClose,
+  });
+
+  // Native Liquid Glass Music Mini-Player bar (replaces HTML dock bar on iOS).
+  // Hidden on `/watch/` so it never covers video recommendations while watching a video.
+  const musicMiniVisible =
+    nativeGlass &&
+    currentTrack !== null &&
+    musicViewState === "dock" &&
+    !isWatchPage &&
+    !isFullscreen &&
+    !drawerOpen;
+  const tabBarShownNow =
+    !usesRail && !navigationHiddenOn(location.pathname) && !isFullscreen && !drawerOpen && !scrolledAway;
+  const tabBarH = readCssPxVar(NATIVE_TAB_BAR_HEIGHT_VAR);
+  const miniBottomOffset = tabBarShownNow && tabBarH > 0 ? tabBarH : 0;
+
+  const handleMiniPlayerAction = useCallback((action: NativeMiniPlayerAction) => {
+    const store = useMusicPlayerStore.getState();
+    switch (action) {
+      case "expand":
+        store.openOverlay("full");
+        break;
+      case "togglePlay":
+        store.togglePlay();
+        break;
+      case "next":
+        store.next();
+        break;
+      case "close":
+        store.dismiss();
+        break;
+    }
+  }, []);
+
+  useNativeGlassMusicMiniPlayer({
+    enabled: nativeGlass,
+    visible: musicMiniVisible,
+    title: currentTrack?.title ?? "",
+    artist: currentTrack?.artists?.map((a) => a.name).filter(Boolean).join(", ") ?? "",
+    artworkUrl: currentTrack?.thumbnail ?? null,
+    isPlaying: musicPlaying,
+    hasNext: hasNextTrack,
+    bottomOffset: miniBottomOffset,
+    leadingInset: railLeadingInset,
+    onAction: handleMiniPlayerAction,
+  });
+
+  if (nativeGlass) {
+    // Invisible popover hosts anchored cleanly underneath the native Liquid Glass right pill so
+    // Flow's Notifications panel and Profile menu open at the exact right screen position, plus
+    // live YouTube/Music/History search suggestions while native search mode is active.
+    return (
+      <>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed end-3 top-[calc(var(--ios-topbar-height,96px)-8px)] z-40 flex h-0 items-start gap-2 opacity-0"
+        >
+          <div ref={bellHostRef}>
+            <NotificationsBell />
+          </div>
+          <div ref={profileHostRef}>
+            <ProfileMenuButton />
+          </div>
+        </div>
+        {searching && !isSettingsPage && (
+          <NativeGlassSearchSuggestions
+            query={searchQuery}
+            onFill={setSearchQuery}
+            onClose={handleSearchClose}
+          />
+        )}
+      </>
+    );
+  }
 
   const shell = `sticky top-0 z-40 flex h-14 items-center border-b border-transparent px-3 ${
     seeThrough ? "bg-transparent transition-colors duration-200 ease-out" : "bg-background"

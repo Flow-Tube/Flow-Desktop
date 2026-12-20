@@ -15,7 +15,7 @@ import { getString } from "../../lib/i18n/index";
 const TAP_SLOP_PX = 8;
 
 const BUTTON =
-  "pointer-events-auto absolute top-1.5 grid h-9 w-9 place-items-center rounded-full bg-black/55 text-white transition-transform active:scale-90";
+  "pointer-events-auto absolute top-1.5 grid h-10 w-10 place-items-center rounded-full bg-black/45 text-white ring-1 ring-white/15 backdrop-blur-md transition-transform active:scale-90";
 
 function MiniButton({
   label,

@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Menu, MoreHorizontal } from "lucide-react";
 import { SidebarNavIcon, type SidebarNavIconName } from "../ui/SidebarNavIcon";
 import { ShortsAIcon, ShortsIcon } from "../ui/ShortsIcon";
 import { AnchoredPortalMenu, type MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { IconButton } from "../ui/IconButton";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
+import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
+import { usePlayerStore } from "../../store/usePlayerStore";
+import { useUiStore } from "../../store/useUiStore";
 import { getString } from "../../lib/i18n/index";
 import { announceHomeReselected } from "../../lib/homeReselect";
 import { useShortsEnabled } from "../../lib/useShortsContent";
@@ -15,6 +18,14 @@ import { profileStorage } from "../../lib/storage/profileStorage";
 import { MAX_BAR_TABS, railItemCapacity, splitTabsForOverflow } from "../../lib/adaptive/windowSizeClass";
 import { useRailExpandable } from "../../lib/adaptive/useWindowSizeClass";
 import { revealBar, useBarHidden } from "../../lib/adaptive/barVisibility";
+import {
+  buildNativeTabItems,
+  isNativeGlassEnabled,
+  MORE_TAB_ID,
+  NATIVE_TAB_BAR_HEIGHT_VAR,
+  showNativeActionSheet,
+  useNativeGlassTabBar,
+} from "../../lib/nativeGlass";
 
 /*
   Primary navigation as Flow for Android draws it (FlowNavigationBar / FlowNavigationRail):
@@ -207,15 +218,78 @@ function useOverflowMenu() {
 /** The bottom bar of phones and medium windows. */
 export function NavigationBar() {
   const location = useLocation();
+  const navigate = useNavigate();
   const tabs = useNavTabs();
   const menu = useOverflowMenu();
   const scrolledAway = useBarHidden();
+  const nativeGlass = isNativeGlassEnabled();
+  const isFullscreen = usePlayerStore((s) => s.isVideoFullscreen);
+  const drawerOpen = useUiStore((s) => s.isWatchSidebarOpen);
+  const musicFullOpen = useMusicPlayerStore((s) => s.currentTrack !== null && s.viewState !== "dock");
   // A new page starts with the bar showing.
   useEffect(() => revealBar(), [location.pathname]);
-  if (navigationHiddenOn(location.pathname)) return null;
 
+  const routeHidden = navigationHiddenOn(location.pathname);
   const selected = selectedTabOf(tabs, location.pathname);
   const { shown, overflow } = splitTabsForOverflow(tabs, MAX_BAR_TABS);
+  const conciseMoreLabel = getString("player_menu_more");
+  const nativeItems = useMemo(
+    () => buildNativeTabItems(shown, overflow.length > 0, conciseMoreLabel),
+    [shown, overflow.length, conciseMoreLabel],
+  );
+  const nativeSelectedId = selected
+    ? overflow.includes(selected)
+      ? MORE_TAB_ID
+      : selected.id
+    : null;
+  const barPresent = !routeHidden && !isFullscreen && !musicFullOpen;
+  const nativeVisible = barPresent && !drawerOpen && !scrolledAway;
+
+  const handleNativeSelect = useCallback(
+    (id: string, reselected: boolean) => {
+      if (id === MORE_TAB_ID) {
+        if (overflow.length === 0) return;
+        const barH =
+          Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(NATIVE_TAB_BAR_HEIGHT_VAR)) || 92;
+        void showNativeActionSheet({
+          title: conciseMoreLabel,
+          items: overflow.map((tab) => ({ id: tab.id, label: tab.label })),
+          cancelLabel: getString("cancel"),
+          anchorX: Math.max(48, window.innerWidth - 48),
+          anchorY: Math.max(80, window.innerHeight - barH - 8),
+        }).then((picked) => {
+          if (!picked) return;
+          const target = overflow.find((tab) => tab.id === picked);
+          if (!target) return;
+          if (target === selected) target.onReselect?.();
+          else navigate(target.to);
+        });
+        return;
+      }
+      const tab = shown.find((item) => item.id === id);
+      if (!tab) return;
+      if (reselected) tab.onReselect?.();
+      else navigate(tab.to);
+    },
+    [conciseMoreLabel, navigate, overflow, selected, shown],
+  );
+
+  useNativeGlassTabBar({
+    enabled: nativeGlass,
+    items: nativeItems,
+    selectedId: nativeSelectedId,
+    barPresent,
+    visible: nativeVisible,
+    onSelectTab: handleNativeSelect,
+  });
+
+  if (routeHidden) return null;
+
+  if (nativeGlass) {
+    return menu.anchor && overflow.length > 0 ? (
+      <OverflowMenu anchor={menu.anchor} tabs={overflow} selected={selected} onClose={menu.close} />
+    ) : null;
+  }
 
   return (
     <nav
@@ -330,7 +404,7 @@ export function NavigationRail({ onOpenDrawer }: { onOpenDrawer?: () => void }) 
         aria-label={getString("sidebar_menu")}
         data-flow-nav="rail"
         data-expanded={expanded}
-        className="flex h-full flex-col bg-surface-container px-5 py-3"
+        className="flex h-full flex-col bg-surface-container px-5 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-[max(0.75rem,env(safe-area-inset-top,0px))]"
       >
         <div className="flex h-12 items-center justify-start ps-1">
           {(expandable || onOpenDrawer) && (

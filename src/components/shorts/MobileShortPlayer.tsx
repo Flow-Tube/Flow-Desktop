@@ -1,0 +1,643 @@
+import { useEffect, useMemo, useRef, useState, type MutableRefObject, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
+import {
+  ChevronLeft,
+  Loader2,
+  MessageCircle,
+  MoreHorizontal,
+  Music2,
+  Play,
+  Search,
+  Share2,
+  ThumbsDown,
+  ThumbsUp,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
+import { getString } from "../../lib/i18n/index";
+import { formatCount, isMusicVideo } from "../../lib/utils";
+import { prefetchStreamInfo } from "../../lib/streamResolution";
+import { useChannelAvatar } from "../../lib/useChannelAvatar";
+import { useProxiedImageUrl } from "../../lib/useProxiedImageUrl";
+import { avatarSize, upgradeAvatarUrl } from "../../lib/thumbnails";
+import { useOriginalTitle } from "../../lib/useOriginalTitle";
+import { useVideoReactions } from "../../lib/useVideoReactions";
+import { useWatchCommands } from "../../lib/watchCommands";
+import { logInteraction } from "../../lib/api/recommendation";
+import { useUiStore } from "../../store/useUiStore";
+import { useDownloadStore } from "../../store/useDownloadStore";
+import { usePlayerStore } from "../../store/usePlayerStore";
+import { useFeedbackToasts } from "../video/useFeedbackToasts";
+import { showSaveFailedToast, showSaveToast } from "../../lib/saveToast";
+import { isShortSaved, removeShortFromLibrary, saveShortToLibrary } from "../../lib/savedShortsLibrary";
+import { copyText, shareLink } from "../../lib/clipboard";
+import { youtubeShortsUrl } from "../../lib/youtubeUrl";
+import { isNativeGlassEnabled, showNativeActionSheet } from "../../lib/nativeGlass";
+import { SubscribeButton } from "../ui/SubscribeButton";
+import { ShortVideoSurface } from "./ShortVideoSurface";
+import { ShortSidePanel } from "./ShortSidePanel";
+import type { ShortItem, ShortsPanelState } from "../../types/shorts";
+import type { AudioTrack, CaptionTrack, ShortVideoSummary, StreamVariant, VideoDetails, VideoSummary } from "../../types/video";
+import type { RydData } from "../../lib/api/foss";
+
+interface MobileShortPlayerProps {
+  short: ShortItem;
+  active: boolean;
+  thumbnail?: string;
+  details?: VideoDetails | null;
+  rydData?: RydData | null;
+  commentCountText?: string | null;
+  dashUrl: string | null;
+  videoUrl: string | null;
+  audioUrl: string | null;
+  audioTracks: AudioTrack[];
+  selectedAudioTrackId: string | null;
+  onSelectAudioTrack: (id: string) => void;
+  variants: StreamVariant[];
+  captions: CaptionTrack[];
+  selectedQualityId: string;
+  onSelectQuality: (variant: StreamVariant | "auto") => void;
+  loading: boolean;
+  unavailable: boolean;
+  muted: boolean;
+  volume: number;
+  playbackMode: string;
+  autoScrollSeconds: number;
+  panelState: ShortsPanelState;
+  onRequestPanel: (panel: ShortsPanelState) => void;
+  onToggleMute: () => void;
+  onRequestAdvance: () => void;
+  onMoreLikeThis: () => void;
+  onUnavailable: () => void;
+}
+
+const SHADOW = "[text-shadow:0_1px_4px_rgba(0,0,0,0.85)]";
+
+/**
+ * Full-bleed mobile YouTube Shorts player: edge-to-edge 9:16 video, translucent top chrome,
+ * right-hand vertical action rail with channel audio square, bottom-left channel/subscribe/caption
+ * overlay, and a native-feeling bottom sheet for comments & description.
+ */
+export function MobileShortPlayer({
+  short,
+  active,
+  thumbnail,
+  details,
+  rydData,
+  commentCountText,
+  dashUrl,
+  videoUrl,
+  audioUrl,
+  audioTracks,
+  selectedAudioTrackId,
+  onSelectAudioTrack,
+  variants,
+  captions,
+  selectedQualityId,
+  onSelectQuality,
+  loading,
+  unavailable,
+  muted,
+  volume,
+  playbackMode,
+  autoScrollSeconds,
+  panelState,
+  onRequestPanel,
+  onToggleMute,
+  onRequestAdvance,
+  onMoreLikeThis,
+  onUnavailable,
+}: MobileShortPlayerProps) {
+  const navigate = useNavigate();
+  const showToast = useUiStore((s) => s.showToast);
+  const feedback = useFeedbackToasts();
+  const likeFromSurfaceRef = useRef<() => void>(() => {});
+  const [savedToLibrary, setSavedToLibrary] = useState(false);
+  const [webMoreOpen, setWebMoreOpen] = useState(false);
+
+  const channelId = short.channelId ?? details?.channelId ?? null;
+  const fetchedAvatar = useChannelAvatar(channelId);
+  const avatar = useProxiedImageUrl(upgradeAvatarUrl(short.channelAvatarUrl ?? fetchedAvatar, avatarSize(48)));
+  const originalTitle = useOriginalTitle(short.id);
+  const title =
+    originalTitle ||
+    (short.title.trim() && short.title !== "Short" ? short.title : details?.title?.trim() || short.title || getString("shorts_short"));
+  const channelName = short.channelName.trim() || details?.channelName?.trim() || "Unknown channel";
+  const resolvedThumbnailUrl = details?.thumbnailUrl ?? short.thumbnailUrl;
+
+  const likeCountText = rydData
+    ? formatCount(rydData.likes)
+    : formatCount(short.likeCountText ?? details?.likeCountText) || getString("like");
+  const dislikeCountText = rydData ? formatCount(rydData.dislikes) : getString("watch_dislike");
+  const resolvedCommentCountText = formatCount(commentCountText ?? short.commentCountText) || "0";
+
+  const video = useMemo<VideoSummary>(
+    () => ({
+      id: short.id,
+      title,
+      channelName,
+      channelId,
+      thumbnailUrl: resolvedThumbnailUrl,
+      durationSeconds: details?.durationSeconds ?? 60,
+      publishedText: details?.publishedText ?? short.publishedText ?? null,
+      viewCountText: details?.viewCountText ?? short.viewCountText ?? null,
+      channelAvatarUrl: short.channelAvatarUrl ?? null,
+      isLive: false,
+    }),
+    [channelId, channelName, details?.durationSeconds, details?.publishedText, details?.viewCountText, resolvedThumbnailUrl, short, title],
+  );
+
+  const savedShort = useMemo<ShortVideoSummary>(
+    () => ({
+      type: "short",
+      id: short.id,
+      title,
+      channelName: channelName || null,
+      channelId,
+      thumbnailUrl: resolvedThumbnailUrl,
+      channelAvatarUrl: short.channelAvatarUrl ?? null,
+      viewCountText: details?.viewCountText ?? short.viewCountText ?? null,
+      publishedText: details?.publishedText ?? short.publishedText ?? null,
+    }),
+    [channelId, channelName, details?.publishedText, details?.viewCountText, resolvedThumbnailUrl, short, title],
+  );
+
+  const { state: reactionState, like, dislike } = useVideoReactions(video, { channelId });
+  useWatchCommands((command) => {
+    if (!active) return;
+    if (command === "like") like();
+    else if (command === "dislike") dislike();
+  });
+  useEffect(() => {
+    likeFromSurfaceRef.current = () => {
+      if (reactionState !== "liked") like();
+    };
+  });
+
+  useEffect(() => {
+    if (!active) return;
+    // Close any lingering floating Watch mini-player when entering Shorts so it never covers the
+    // Shorts action rail or caption.
+    const player = usePlayerStore.getState();
+    if (player.currentVideo && player.videoPlayerMode === "pip") {
+      player.dismissVideoPlayer();
+    }
+    let live = true;
+    isShortSaved(short.id)
+      .then((saved) => {
+        if (live) setSavedToLibrary(saved);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [active, short.id]);
+
+  const panelOpen = active && panelState !== "none";
+  const openChannel = () => {
+    if (channelId) navigate(`/channel/${channelId}`);
+  };
+  const goBack = () => {
+    if (window.history.length > 1) navigate(-1);
+    else navigate("/");
+  };
+
+  const shareShort = async () => {
+    const result = await shareLink(title, youtubeShortsUrl(short.id));
+    if (result === "shared") return;
+    showToast({
+      variant: result === "copied" ? "success" : "error",
+      message: getString(result === "copied" ? "shorts_link_copied" : "share_link_copy_failed"),
+    });
+  };
+
+  const toggleSavedShort = async () => {
+    const removing = savedToLibrary;
+    const item = { title: savedShort.title, image: savedShort.thumbnailUrl, shape: "portrait" as const };
+    try {
+      if (removing) {
+        await removeShortFromLibrary(short.id);
+        setSavedToLibrary(false);
+        showSaveToast({
+          destination: { kind: "savedShorts" },
+          item,
+          removed: true,
+          undo: async () => {
+            await saveShortToLibrary(savedShort);
+            setSavedToLibrary(true);
+          },
+        });
+        return;
+      }
+      await saveShortToLibrary(savedShort);
+      setSavedToLibrary(true);
+      showSaveToast({
+        destination: { kind: "savedShorts" },
+        item,
+        undo: async () => {
+          await removeShortFromLibrary(short.id);
+          setSavedToLibrary(false);
+        },
+      });
+    } catch {
+      showSaveFailedToast({ destination: { kind: "savedShorts" }, item, removed: removing, retry: toggleSavedShort });
+    }
+  };
+
+  const runMoreAction = (actionId: string) => {
+    setWebMoreOpen(false);
+    switch (actionId) {
+      case "description":
+        onRequestPanel("description");
+        break;
+      case "save":
+        void toggleSavedShort();
+        break;
+      case "download":
+        useDownloadStore.getState().openVideo(video);
+        break;
+      case "moreLikeThis":
+        if (!isMusicVideo(video)) {
+          void logInteraction(
+            video.id,
+            video.title,
+            video.channelName,
+            channelId ?? "",
+            null,
+            video.durationSeconds ?? null,
+            false,
+            true,
+            "LIKED",
+            1,
+          ).catch(() => {});
+        }
+        onMoreLikeThis();
+        showToast({ variant: "success", message: getString("shorts_showing_more_like_this") });
+        break;
+      case "notInterested":
+        void feedback.notInterested(video);
+        onRequestAdvance();
+        break;
+      case "dontRecommend":
+        if (channelId) {
+          void feedback.blockChannel(video);
+          onRequestAdvance();
+        }
+        break;
+      case "copy":
+        void copyText(youtubeShortsUrl(short.id)).then((copied) => {
+          showToast({
+            variant: copied ? "success" : "error",
+            message: getString(copied ? "shorts_link_copied" : "share_link_copy_failed"),
+          });
+        });
+        break;
+    }
+  };
+
+  const openMoreMenu = () => {
+    const items = [
+      { id: "description", label: getString("shorts_description_title") },
+      {
+        id: "save",
+        label: getString(savedToLibrary ? "shorts_menu_remove_from_library" : "shorts_menu_save_to_library"),
+      },
+      { id: "download", label: getString("shorts_menu_download") },
+      { id: "moreLikeThis", label: getString("shorts_menu_more_like_this") },
+      { id: "copy", label: getString("shorts_menu_copy_link") },
+      { id: "notInterested", label: getString("shorts_menu_not_interested"), destructive: true },
+      ...(channelId
+        ? [{ id: "dontRecommend", label: getString("shorts_menu_dont_recommend_channel"), destructive: true }]
+        : []),
+    ];
+    if (isNativeGlassEnabled()) {
+      void showNativeActionSheet({
+        items,
+        cancelLabel: getString("cancel"),
+        anchorX: window.innerWidth - 36,
+        anchorY: window.innerHeight - 160,
+      }).then((picked) => {
+        if (picked) runMoreAction(picked);
+      });
+      return;
+    }
+    setWebMoreOpen(true);
+  };
+
+  return (
+    <div className="relative h-full w-full overflow-hidden bg-chrome-black select-none">
+      {/* Full-bleed vertical video canvas */}
+      <div className="absolute inset-0">
+        <ShortVideoSurface
+          videoId={short.id}
+          dashUrl={active ? dashUrl : null}
+          videoUrl={active ? videoUrl : null}
+          audioUrl={active ? audioUrl : null}
+          audioTracks={audioTracks}
+          selectedAudioTrackId={selectedAudioTrackId}
+          onSelectAudioTrack={onSelectAudioTrack}
+          onDoubleClickLike={() => likeFromSurfaceRef.current()}
+          qualities={variants}
+          captions={captions}
+          selectedQualityId={selectedQualityId}
+          onSelectQuality={onSelectQuality}
+          poster={thumbnail}
+          active={active}
+          muted={muted}
+          volume={volume}
+          playbackMode={playbackMode}
+          autoScrollSeconds={autoScrollSeconds}
+          onRequestAdvance={onRequestAdvance}
+          onError={() => onUnavailable()}
+        />
+      </div>
+
+      {/* Loading / unavailable indicators */}
+      {active && loading && !dashUrl && !videoUrl && (
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
+          <Loader2 className="h-9 w-9 animate-spin text-chrome-white/85 drop-shadow" />
+        </div>
+      )}
+      {active && unavailable && (
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-chrome-black/45">
+          <p className="text-sm font-medium text-chrome-white/80">{getString("shorts_skipping_unavailable_short")}</p>
+        </div>
+      )}
+
+      {/* Minimal YouTube-style top gradient bar: Back + "Shorts" on left, Search + Mute on right */}
+      {active && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-chrome-black/65 via-chrome-black/25 to-transparent px-3 pb-8 pt-[max(0.75rem,calc(env(safe-area-inset-top,0px)+6px))]">
+          <div className="pointer-events-auto flex items-center gap-2.5">
+            <button
+              type="button"
+              aria-label={getString("topbar_back")}
+              onClick={goBack}
+              className="grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
+            >
+              <ChevronLeft className="h-6 w-6 rtl:-scale-x-100" />
+            </button>
+            <span className={`text-[19px] font-bold tracking-tight text-chrome-white ${SHADOW}`}>
+              {getString("sidebar_shorts")}
+            </span>
+          </div>
+
+          <div
+            className={`pointer-events-auto flex items-center gap-2 ${
+              captions.length > 0 ? "me-[96px]" : "me-[48px]"
+            }`}
+          >
+            <button
+              type="button"
+              aria-label={getString("search")}
+              onClick={() => navigate("/search")}
+              className="grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
+            >
+              <Search className="h-[19px] w-[19px]" />
+            </button>
+            <button
+              type="button"
+              aria-label={muted ? "Unmute" : "Mute"}
+              onClick={onToggleMute}
+              className="grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
+            >
+              {muted || volume === 0 ? <VolumeX className="h-[19px] w-[19px]" /> : <Volume2 className="h-[19px] w-[19px]" />}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Bottom scrim + YouTube-exact bottom-left metadata (linked video, avatar + handle + Subscribe, 2-line title, sound) */}
+      {active && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-chrome-black/85 via-chrome-black/40 to-transparent ps-4 pe-[78px] pb-[calc(env(safe-area-inset-bottom,0px)+20px)] pt-28">
+          <div className="flex flex-col gap-2.5">
+            {short.linkedVideoId && (
+              <button
+                type="button"
+                onClick={() => {
+                  prefetchStreamInfo(short.linkedVideoId!);
+                  navigate(`/watch/${short.linkedVideoId}`);
+                }}
+                className="pointer-events-auto inline-flex w-fit max-w-full items-center gap-1.5 rounded-full bg-chrome-black/55 px-3 py-1.5 text-xs font-semibold text-chrome-white backdrop-blur-md active:scale-95"
+              >
+                <Play className="h-3.5 w-3.5 shrink-0" fill="currentColor" />
+                <span className="truncate">{short.linkedVideoTitle || getString("shorts_linked_video")}</span>
+              </button>
+            )}
+
+            <div className="pointer-events-auto flex min-w-0 items-center gap-2.5">
+              <button type="button" onClick={openChannel} className="shrink-0 active:scale-95">
+                {avatar ? (
+                  <img src={avatar} alt="" className="h-9 w-9 rounded-full object-cover ring-1 ring-chrome-white/25" />
+                ) : (
+                  <div className="grid h-9 w-9 place-items-center rounded-full bg-chrome-white/20 text-sm font-bold text-chrome-white backdrop-blur-sm">
+                    {channelName.charAt(0).toUpperCase()}
+                  </div>
+                )}
+              </button>
+              <button
+                dir="auto"
+                type="button"
+                onClick={openChannel}
+                className={`min-w-0 truncate text-start text-[15px] font-semibold text-chrome-white ${SHADOW}`}
+              >
+                {channelName}
+              </button>
+              {channelId && (
+                <SubscribeButton
+                  channelId={channelId}
+                  channelName={channelName}
+                  avatarUrl={avatar || undefined}
+                  size="sm"
+                  className="shrink-0 !h-8 !rounded-full !bg-chrome-white !px-3.5 !py-0 !text-xs !font-bold !text-chrome-black active:scale-95"
+                />
+              )}
+            </div>
+
+            <button
+              dir="auto"
+              type="button"
+              onClick={() => onRequestPanel("description")}
+              className={`pointer-events-auto text-start text-[14px] leading-snug text-chrome-white/95 ${SHADOW}`}
+            >
+              <span className="line-clamp-2">{title}</span>
+            </button>
+
+            <div className="flex min-w-0 items-center gap-1.5 text-[12px] text-chrome-white/85">
+              <Music2 className="h-3.5 w-3.5 shrink-0 drop-shadow" />
+              <span className={`truncate ${SHADOW}`}>Original sound · {channelName}</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* YouTube-exact right vertical action rail */}
+      {active && (
+        <div className="absolute end-2.5 bottom-[calc(env(safe-area-inset-bottom,0px)+20px)] z-20 flex flex-col items-center gap-4">
+          <RailAction
+            ariaLabel={getString("like")}
+            label={likeCountText}
+            active={reactionState === "liked"}
+            onClick={like}
+            icon={<ThumbsUp className="h-6 w-6" fill={reactionState === "liked" ? "currentColor" : "none"} />}
+          />
+          <RailAction
+            ariaLabel={getString("watch_dislike")}
+            label={dislikeCountText}
+            active={reactionState === "disliked"}
+            onClick={dislike}
+            icon={<ThumbsDown className="h-6 w-6" fill={reactionState === "disliked" ? "currentColor" : "none"} />}
+          />
+          <RailAction
+            ariaLabel={getString("settings_comments")}
+            label={resolvedCommentCountText}
+            onClick={() => onRequestPanel("comments")}
+            icon={<MessageCircle className="h-6 w-6" />}
+          />
+          <RailAction
+            ariaLabel={getString("share")}
+            label={getString("share")}
+            onClick={() => void shareShort()}
+            icon={<Share2 className="h-6 w-6" />}
+          />
+          <RailAction
+            ariaLabel={getString("more_options")}
+            label=""
+            onClick={openMoreMenu}
+            icon={<MoreHorizontal className="h-6 w-6" />}
+          />
+          {/* Signature YouTube Shorts rounded-square sound/channel tile */}
+          <button
+            type="button"
+            aria-label={channelName}
+            onClick={openChannel}
+            className="mt-0.5 h-9 w-9 overflow-hidden rounded-lg border-[1.5px] border-chrome-white/85 bg-chrome-black/50 shadow-md active:scale-90"
+          >
+            {avatar || thumbnail ? (
+              <img src={avatar || thumbnail} alt="" className="h-full w-full object-cover" />
+            ) : (
+              <div className="grid h-full w-full place-items-center text-chrome-white">
+                <Music2 className="h-4 w-4" />
+              </div>
+            )}
+          </button>
+        </div>
+      )}
+
+      {/* Non-iOS web fallback action sheet */}
+      {webMoreOpen && (
+        <div
+          className="fixed inset-0 z-[85] flex items-end bg-chrome-black/55"
+          onClick={() => setWebMoreOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full rounded-t-3xl border-t border-outline-soft bg-surface-container p-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))]"
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-chrome-neutral-600" />
+            {[
+              { id: "description", label: getString("shorts_description_title") },
+              { id: "save", label: getString(savedToLibrary ? "shorts_menu_remove_from_library" : "shorts_menu_save_to_library") },
+              { id: "download", label: getString("shorts_menu_download") },
+              { id: "moreLikeThis", label: getString("shorts_menu_more_like_this") },
+              { id: "copy", label: getString("shorts_menu_copy_link") },
+              { id: "notInterested", label: getString("shorts_menu_not_interested"), danger: true },
+              ...(channelId ? [{ id: "dontRecommend", label: getString("shorts_menu_dont_recommend_channel"), danger: true }] : []),
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => runMoreAction(item.id)}
+                className={`block w-full rounded-xl px-4 py-3 text-start text-base font-medium active:bg-surface-container-high ${
+                  item.danger ? "text-chrome-red-400" : "text-chrome-neutral-100"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* YouTube-style Comments / Description bottom sheet */}
+      <AnimatePresence>
+        {panelOpen && (
+          <motion.div
+            key="shorts-sheet-backdrop"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-[80] flex items-end bg-chrome-black/50"
+            onClick={() => onRequestPanel("none")}
+          >
+            <motion.div
+              role="dialog"
+              aria-modal="true"
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ type: "spring", damping: 32, stiffness: 360 }}
+              onClick={(e) => e.stopPropagation()}
+              className="flex h-[68dvh] w-full flex-col overflow-hidden rounded-t-3xl border-t border-outline-soft bg-surface-container pb-[env(safe-area-inset-bottom,0px)] shadow-2xl"
+            >
+              <div className="flex justify-center pt-2.5 pb-1">
+                <div className="h-1 w-10 rounded-full bg-chrome-neutral-600/80" />
+              </div>
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <ShortSidePanel
+                  short={short}
+                  details={details}
+                  rydData={rydData}
+                  commentCountText={commentCountText}
+                  panelState={panelState}
+                  onClose={() => onRequestPanel("none")}
+                />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function RailAction({
+  icon,
+  label,
+  active = false,
+  ariaLabel,
+  onClick,
+}: {
+  icon: ReactNode;
+  label: string;
+  active?: boolean;
+  ariaLabel: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={ariaLabel}
+      onClick={onClick}
+      className="flex flex-col items-center gap-1 active:scale-90 transition-transform"
+    >
+      <span
+        className={`grid h-11 w-11 place-items-center rounded-full bg-chrome-black/30 backdrop-blur-md ${
+          active ? "text-primary" : "text-chrome-white"
+        }`}
+      >
+        {icon}
+      </span>
+      {label ? (
+        <span className={`max-w-[56px] truncate text-[12px] font-semibold tabular-nums text-chrome-white ${SHADOW}`}>
+          {label}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+export type { MutableRefObject };

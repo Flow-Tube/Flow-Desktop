@@ -45,11 +45,13 @@ describe("adaptive navigation", () => {
     useAppSettingsStore.setState({ values: {} });
   });
 
-  it("draws Android's five tabs on the bottom bar and marks the current one", () => {
+  it("draws four focused tabs (Home, Music, Subs, Library) on the bottom bar without Shorts or More", () => {
     show("/subscriptions", createElement(NavigationBar));
     const bar = host.querySelector("nav[data-flow-nav='bar']");
     expect(bar).not.toBeNull();
-    expect(bar?.querySelectorAll("a, button").length).toBeLessThanOrEqual(5);
+    const items = bar?.querySelectorAll("a, button");
+    expect(items?.length).toBe(4);
+    expect(labels()).toEqual(["Home", "Music", "Subs", "Library"]);
     expect(bar?.querySelector("a[aria-current='page']")?.getAttribute("href")).toBe("/subscriptions");
   });
 
@@ -58,17 +60,20 @@ describe("adaptive navigation", () => {
     expect(host.querySelector("a[aria-current='page']")?.getAttribute("href")).toBe("/library");
   });
 
-  it("moves a sixth tab behind More", () => {
+  it("keeps Explore off the bottom bar even when the Explore tab setting is on", () => {
     useAppSettingsStore.setState({ values: { [SETTINGS.CATEGORIES_NAV_TAB_ENABLED]: "true" } });
     show("/", createElement(NavigationBar));
     const items = host.querySelectorAll("nav[data-flow-nav='bar'] > a, nav[data-flow-nav='bar'] > button");
-    expect(items.length).toBe(5);
-    expect(items[items.length - 1]?.getAttribute("aria-haspopup")).toBe("menu");
+    expect(items.length).toBe(4);
+    expect(labels()).toEqual(["Home", "Music", "Subs", "Library"]);
     expect(labels()).not.toContain("Explore");
+    expect(labels()).not.toContain("Shorts");
   });
 
   it("is hidden where the page covers the chrome", () => {
     show("/watch/abc", createElement(NavigationBar));
+    expect(host.querySelector("nav")).toBeNull();
+    show("/shorts", createElement(NavigationBar));
     expect(host.querySelector("nav")).toBeNull();
     show("/settings", createElement(NavigationBar));
     expect(host.querySelector("nav")).toBeNull();

@@ -26,11 +26,11 @@ import { useBarHidden } from "../../lib/adaptive/barVisibility";
 import {
   isDetailRoute,
   isNativeGlassEnabled,
-  NATIVE_TAB_BAR_HEIGHT_VAR,
-  readCssPxVar,
   resolveTopBarTitle,
+  useModalDialogOpen,
   useNativeGlassMusicMiniPlayer,
   useNativeGlassTopBar,
+  useNativeTabBarHeight,
   type NativeMiniPlayerAction,
   type NativeTopBarAction,
 } from "../../lib/nativeGlass";
@@ -76,6 +76,7 @@ export function AdaptiveTopbar() {
   const drawerOpen = useUiStore((s) => s.isWatchSidebarOpen);
   const isFullscreen = usePlayerStore((s) => s.isVideoFullscreen);
   const isWatchPage = location.pathname.startsWith("/watch/");
+  const isShortsPage = location.pathname.startsWith("/shorts");
   const isSettingsPage = /^\/settings\/?$/.test(location.pathname);
   const seeThrough = usePlayerStore((s) => s.isAmbientSpreadShown && s.isPlayerBelowTopbar) && isWatchPage;
   const showAppLogo = useAppSettingsStore((s) => s.values[SETTINGS.SHOW_APP_LOGO_ICON] !== "false");
@@ -139,7 +140,8 @@ export function AdaptiveTopbar() {
 
   const showBack = isDetailRoute(location.pathname);
   const showMenu = !showBack && (!usesRail || navigationHiddenOn(location.pathname));
-  const nativeTopBarVisible = !isFullscreen && !drawerOpen && !musicFullOpen;
+  const modalOpen = useModalDialogOpen(nativeGlass);
+  const nativeTopBarVisible = !isFullscreen && !drawerOpen && !musicFullOpen && !modalOpen && !isShortsPage;
 
   const handleTopBarAction = useCallback(
     (action: NativeTopBarAction) => {
@@ -152,7 +154,11 @@ export function AdaptiveTopbar() {
           toggleDrawer();
           break;
         case "logo":
-          navigate("/");
+          if (location.pathname === "/search") {
+            setSearching(true);
+          } else {
+            navigate("/");
+          }
           break;
         case "search":
           if (location.pathname !== "/search" && !isSettingsPage) setSearchQuery("");
@@ -235,11 +241,13 @@ export function AdaptiveTopbar() {
     currentTrack !== null &&
     musicViewState === "dock" &&
     !isWatchPage &&
+    !isShortsPage &&
     !isFullscreen &&
-    !drawerOpen;
+    !drawerOpen &&
+    !modalOpen;
   const tabBarShownNow =
-    !usesRail && !navigationHiddenOn(location.pathname) && !isFullscreen && !drawerOpen && !scrolledAway;
-  const tabBarH = readCssPxVar(NATIVE_TAB_BAR_HEIGHT_VAR);
+    !usesRail && !navigationHiddenOn(location.pathname) && !isFullscreen && !drawerOpen && !modalOpen && !scrolledAway;
+  const tabBarH = useNativeTabBarHeight();
   const miniBottomOffset = tabBarShownNow && tabBarH > 0 ? tabBarH : 0;
 
   const handleMiniPlayerAction = useCallback((action: NativeMiniPlayerAction) => {

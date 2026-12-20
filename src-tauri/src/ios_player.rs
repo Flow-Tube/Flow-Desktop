@@ -9,14 +9,15 @@
 //! the player is (`native_player_set_frame`). Only compiled for iOS, and only from src-tauri/src/ (see
 //! ios-immersive.py).
 
-use std::ffi::{CStr, CString, c_char};
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, Ordering};
-use std::time::Duration;
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Mutex, Once, OnceLock};
+use std::time::{Duration, Instant};
 
+use block2::RcBlock;
 use objc2::encode::{Encode, Encoding};
 use objc2::rc::{Allocated, Retained};
-use objc2::runtime::{AnyObject, Bool};
+use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
 use objc2::{class, msg_send, sel};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -24,10 +25,48 @@ use tauri::AppHandle;
 use crate::ios_chrome::{on_main_thread, root_view_controller, set_playback_audio_session};
 
 // `AVPlayerViewController` lives in AVKit; the web view is WebKit's.
+// `MediaPlayer.framework` is not always in Tauri's generated Xcode link list, so we load it via
+// `dlopen` and resolve the `MPMediaItemProperty*` / `MPNowPlayingInfoProperty*` NSString globals
+// via `dlsym` at runtime instead of emitting hard static-archive linker symbols.
 #[link(name = "AVKit", kind = "framework")]
-#[link(name = "AVFoundation", kind = "framework")]
 #[link(name = "WebKit", kind = "framework")]
 unsafe extern "C" {}
+
+#[link(name = "AVFoundation", kind = "framework")]
+unsafe extern "C" {
+    static AVMediaCharacteristicAudible: *mut AnyObject;
+}
+
+unsafe extern "C" {
+    fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
+    fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void;
+}
+
+const RTLD_LAZY: c_int = 0x1;
+const RTLD_GLOBAL: c_int = 0x8;
+const RTLD_DEFAULT: *mut c_void = (-2isize) as *mut c_void;
+
+fn ensure_media_player_loaded() {
+    static LOADED: Once = Once::new();
+    LOADED.call_once(|| unsafe {
+        let _ = dlopen(
+            c"/System/Library/Frameworks/MediaPlayer.framework/MediaPlayer".as_ptr(),
+            RTLD_LAZY | RTLD_GLOBAL,
+        );
+    });
+}
+
+/// Resolves an `NSString * const` exported global from `MediaPlayer.framework`.
+unsafe fn mp_const(symbol: &'static CStr) -> *mut AnyObject {
+    ensure_media_player_loaded();
+    unsafe {
+        let addr = dlsym(RTLD_DEFAULT, symbol.as_ptr());
+        if addr.is_null() {
+            return std::ptr::null_mut();
+        }
+        *(addr as *const *mut AnyObject)
+    }
+}
 
 /// The player and its view controller while one is open, or null. Main thread only.
 static PLAYER: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
@@ -49,6 +88,43 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static PLAYING_AS_LEFT: AtomicBool = AtomicBool::new(false);
 /// Whether the player was taken off its view so that its sound could go on in the background.
 static DETACHED_FOR_SOUND: AtomicBool = AtomicBool::new(false);
+/// Remote command target registered with `MPRemoteCommandCenter` while the native player is open.
+static REMOTE_TARGET: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
+static REMOTE_ENABLED: AtomicBool = AtomicBool::new(false);
+/// Generation counter so stale artwork fetches never overwrite a newer video's lock-screen art.
+static ARTWORK_GEN: AtomicU64 = AtomicU64::new(0);
+/// Current lock-screen artwork (`MPMediaItemArtwork`, retained on main thread).
+static NOW_PLAYING_ARTWORK: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
+
+#[derive(Default, Clone)]
+struct NowPlayingMeta {
+    title: String,
+    artist: String,
+    duration: f64,
+    elapsed: f64,
+    rate: f64,
+    playing: bool,
+    live: bool,
+    last_published: Option<Instant>,
+}
+
+#[derive(Default, Clone)]
+struct AudioSelectionRequest {
+    language_code: Option<String>,
+    label: Option<String>,
+    pending: bool,
+}
+
+static NOW_PLAYING_META: OnceLock<Mutex<NowPlayingMeta>> = OnceLock::new();
+static AUDIO_SELECTION: OnceLock<Mutex<AudioSelectionRequest>> = OnceLock::new();
+
+fn now_playing_meta() -> &'static Mutex<NowPlayingMeta> {
+    NOW_PLAYING_META.get_or_init(|| Mutex::new(NowPlayingMeta::default()))
+}
+
+fn audio_selection() -> &'static Mutex<AudioSelectionRequest> {
+    AUDIO_SELECTION.get_or_init(|| Mutex::new(AudioSelectionRequest::default()))
+}
 /// How long after the app went to the background the player is looked at: by then it floats in Picture
 /// in Picture and plays, or iOS has paused it for having no one to show the picture to.
 const BACKGROUND_SETTLE: Duration = Duration::from_millis(1200);
@@ -78,6 +154,12 @@ pub struct Settings {
     title: String,
     #[serde(default)]
     artist: String,
+    #[serde(default)]
+    artwork_url: Option<String>,
+    #[serde(default)]
+    audio_language: Option<String>,
+    #[serde(default)]
+    audio_label: Option<String>,
 }
 
 /// How the player is doing, for the page's stand-in for the `<video>` element to report.
@@ -223,6 +305,526 @@ unsafe fn ns_string(text: &str) -> *mut AnyObject {
     };
     // SAFETY: a valid C string; the result is autoreleased.
     unsafe { msg_send![class!(NSString), stringWithUTF8String: text.as_ptr()] }
+}
+
+/// Publishes full metadata, artwork, elapsed time, duration and rate to `MPNowPlayingInfoCenter`
+/// so the iOS Lock Screen and Control Center keep showing the video even after `AVPlayer` is
+/// detached from `AVPlayerViewController` for background audio. Main thread.
+unsafe fn publish_now_playing_on_main(force: bool) {
+    let player = PLAYER.load(Ordering::Acquire);
+    if player.is_null() {
+        return;
+    }
+    let meta = {
+        let Ok(mut guard) = now_playing_meta().lock() else {
+            return;
+        };
+        unsafe {
+            let time: CMTime = msg_send![player, currentTime];
+            let elapsed = cm_seconds(time);
+            let control: isize = msg_send![player, timeControlStatus];
+            let playing = control == 2;
+            let rate: f32 = msg_send![player, rate];
+            let item: *mut AnyObject = msg_send![player, currentItem];
+            let (duration, live) = if !item.is_null() {
+                let d: CMTime = msg_send![item, duration];
+                (cm_seconds(d), d.flags & CM_TIME_INDEFINITE != 0)
+            } else {
+                (guard.duration, guard.live)
+            };
+
+            let state_changed = force
+                || guard.playing != playing
+                || guard.live != live
+                || (guard.duration - duration).abs() > 0.5
+                || (guard.rate - f64::from(rate)).abs() > 0.05
+                || guard.last_published.is_none();
+            let elapsed_drifted = guard
+                .last_published
+                .map(|at| {
+                    let expected = if guard.playing {
+                        guard.elapsed + at.elapsed().as_secs_f64() * guard.rate.max(0.0)
+                    } else {
+                        guard.elapsed
+                    };
+                    (elapsed - expected).abs() > 1.5
+                })
+                .unwrap_or(true);
+
+            if !state_changed && !elapsed_drifted {
+                return;
+            }
+            guard.duration = duration;
+            guard.elapsed = elapsed;
+            guard.rate = if playing {
+                f64::from(rate).max(0.01)
+            } else {
+                0.0
+            };
+            guard.playing = playing;
+            guard.live = live;
+            guard.last_published = Some(Instant::now());
+            guard.clone()
+        }
+    };
+
+    unsafe {
+        ensure_media_player_loaded();
+        let info: *mut AnyObject = msg_send![class!(NSMutableDictionary), dictionary];
+        if info.is_null() {
+            return;
+        }
+        let k_title = mp_const(c"MPMediaItemPropertyTitle");
+        let k_artist = mp_const(c"MPMediaItemPropertyArtist");
+        let k_artwork = mp_const(c"MPMediaItemPropertyArtwork");
+        let k_duration = mp_const(c"MPMediaItemPropertyPlaybackDuration");
+        let k_elapsed = mp_const(c"MPNowPlayingInfoPropertyElapsedPlaybackTime");
+        let k_rate = mp_const(c"MPNowPlayingInfoPropertyPlaybackRate");
+        let k_default_rate = mp_const(c"MPNowPlayingInfoPropertyDefaultPlaybackRate");
+        let k_is_live = mp_const(c"MPNowPlayingInfoPropertyIsLiveStream");
+
+        let title = meta.title.trim();
+        if !title.is_empty() {
+            let val = ns_string(title);
+            if !val.is_null() && !k_title.is_null() {
+                let _: () = msg_send![info, setObject: val, forKey: k_title];
+            }
+        }
+        let artist = meta.artist.trim();
+        if !artist.is_empty() {
+            let val = ns_string(artist);
+            if !val.is_null() && !k_artist.is_null() {
+                let _: () = msg_send![info, setObject: val, forKey: k_artist];
+            }
+        }
+        let artwork = NOW_PLAYING_ARTWORK.load(Ordering::Acquire);
+        if !artwork.is_null() && !k_artwork.is_null() {
+            let _: () = msg_send![info, setObject: artwork, forKey: k_artwork];
+        }
+        if meta.live {
+            let yes: *mut AnyObject = msg_send![class!(NSNumber), numberWithBool: Bool::YES];
+            if !yes.is_null() && !k_is_live.is_null() {
+                let _: () = msg_send![info, setObject: yes, forKey: k_is_live];
+            }
+        } else if meta.duration > 0.0 {
+            let dur: *mut AnyObject = msg_send![class!(NSNumber), numberWithDouble: meta.duration];
+            if !dur.is_null() && !k_duration.is_null() {
+                let _: () = msg_send![info, setObject: dur, forKey: k_duration];
+            }
+        }
+        let elapsed_num: *mut AnyObject = msg_send![class!(NSNumber), numberWithDouble: meta.elapsed];
+        if !elapsed_num.is_null() && !k_elapsed.is_null() {
+            let _: () = msg_send![info, setObject: elapsed_num, forKey: k_elapsed];
+        }
+        let rate_num: *mut AnyObject = msg_send![class!(NSNumber), numberWithDouble: meta.rate];
+        if !rate_num.is_null() && !k_rate.is_null() {
+            let _: () = msg_send![info, setObject: rate_num, forKey: k_rate];
+        }
+        let default_rate_num: *mut AnyObject =
+            msg_send![class!(NSNumber), numberWithDouble: f64::from(desired_rate())];
+        if !default_rate_num.is_null() && !k_default_rate.is_null() {
+            let _: () = msg_send![info, setObject: default_rate_num, forKey: k_default_rate];
+        }
+
+        if let Some(center_cls) = AnyClass::get(c"MPNowPlayingInfoCenter") {
+            let center: *mut AnyObject = msg_send![center_cls, defaultCenter];
+            if !center.is_null() {
+                let _: () = msg_send![center, setNowPlayingInfo: info];
+            }
+        }
+    }
+}
+
+unsafe fn clear_now_playing_on_main() {
+    ARTWORK_GEN.fetch_add(1, Ordering::AcqRel);
+    drop(take(&NOW_PLAYING_ARTWORK));
+    if let Ok(mut guard) = now_playing_meta().lock() {
+        *guard = NowPlayingMeta::default();
+    }
+    unsafe {
+        ensure_media_player_loaded();
+        if let Some(center_cls) = AnyClass::get(c"MPNowPlayingInfoCenter") {
+            let center: *mut AnyObject = msg_send![center_cls, defaultCenter];
+            if !center.is_null() {
+                let nil: *mut AnyObject = std::ptr::null_mut();
+                let _: () = msg_send![center, setNowPlayingInfo: nil];
+            }
+        }
+    }
+}
+
+fn load_now_playing_artwork_async(url: Option<String>) {
+    let generation = ARTWORK_GEN.fetch_add(1, Ordering::AcqRel) + 1;
+    let Some(app) = APP.get().cloned() else {
+        return;
+    };
+    let Some(url) = url.filter(|u| u.starts_with("http://") || u.starts_with("https://")) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let bytes = unsafe {
+            let ns_u = ns_string(&url);
+            if ns_u.is_null() {
+                return;
+            }
+            let ns_url: *mut AnyObject = msg_send![class!(NSURL), URLWithString: ns_u];
+            if ns_url.is_null() {
+                return;
+            }
+            let data: *mut AnyObject = msg_send![class!(NSData), dataWithContentsOfURL: ns_url];
+            if data.is_null() {
+                return;
+            }
+            let len: usize = msg_send![data, length];
+            if len == 0 || len > 4 * 1024 * 1024 {
+                return;
+            }
+            let ptr: *const u8 = msg_send![data, bytes];
+            if ptr.is_null() {
+                return;
+            }
+            std::slice::from_raw_parts(ptr, len).to_vec()
+        };
+
+        let _ = app.run_on_main_thread(move || unsafe {
+            if ARTWORK_GEN.load(Ordering::Acquire) != generation {
+                return;
+            }
+            if PLAYER.load(Ordering::Acquire).is_null() {
+                return;
+            }
+            let data: *mut AnyObject =
+                msg_send![class!(NSData), dataWithBytes: bytes.as_ptr(), length: bytes.len()];
+            if data.is_null() {
+                return;
+            }
+            let raw_image: *mut AnyObject = msg_send![class!(UIImage), imageWithData: data];
+            let Some(image) = Retained::retain(raw_image) else {
+                return;
+            };
+            let size: CGSize = msg_send![&*image, size];
+            let img_for_block = image.clone();
+            let handler = RcBlock::new(move |_requested: CGSize| -> *mut AnyObject {
+                Retained::as_ptr(&img_for_block).cast_mut()
+            });
+            ensure_media_player_loaded();
+            let Some(artwork_cls) = AnyClass::get(c"MPMediaItemArtwork") else {
+                return;
+            };
+            let alloc: Allocated<AnyObject> = msg_send![artwork_cls, alloc];
+            let artwork: Option<Retained<AnyObject>> =
+                msg_send![alloc, initWithBoundsSize: size, requestHandler: &*handler];
+            if let Some(artwork) = artwork {
+                drop(take(&NOW_PLAYING_ARTWORK));
+                NOW_PLAYING_ARTWORK.store(Retained::into_raw(artwork), Ordering::Release);
+                publish_now_playing_on_main(true);
+            }
+        });
+    });
+}
+
+extern "C-unwind" fn remote_play(_this: &AnyObject, _sel: Sel, _event: *mut AnyObject) -> isize {
+    play_on_main();
+    0
+}
+
+extern "C-unwind" fn remote_pause(_this: &AnyObject, _sel: Sel, _event: *mut AnyObject) -> isize {
+    pause_on_main();
+    0
+}
+
+extern "C-unwind" fn remote_toggle(_this: &AnyObject, _sel: Sel, _event: *mut AnyObject) -> isize {
+    let player = PLAYER.load(Ordering::Acquire);
+    if !player.is_null() {
+        let rate: f32 = unsafe { msg_send![player, rate] };
+        if rate > 0.0 {
+            pause_on_main();
+        } else {
+            play_on_main();
+        }
+    }
+    0
+}
+
+extern "C-unwind" fn remote_skip_forward(
+    _this: &AnyObject,
+    _sel: Sel,
+    _event: *mut AnyObject,
+) -> isize {
+    let player = PLAYER.load(Ordering::Acquire);
+    if !player.is_null() {
+        let now = cm_seconds(unsafe { msg_send![player, currentTime] });
+        seek_on_main(now + 10.0);
+    }
+    0
+}
+
+extern "C-unwind" fn remote_skip_backward(
+    _this: &AnyObject,
+    _sel: Sel,
+    _event: *mut AnyObject,
+) -> isize {
+    let player = PLAYER.load(Ordering::Acquire);
+    if !player.is_null() {
+        let now = cm_seconds(unsafe { msg_send![player, currentTime] });
+        seek_on_main((now - 10.0).max(0.0));
+    }
+    0
+}
+
+extern "C-unwind" fn remote_seek(_this: &AnyObject, _sel: Sel, event: *mut AnyObject) -> isize {
+    if !event.is_null() {
+        let pos: f64 = unsafe { msg_send![event, positionTime] };
+        if pos.is_finite() && pos >= 0.0 {
+            seek_on_main(pos);
+        }
+    }
+    0
+}
+
+fn remote_target_class() -> &'static AnyClass {
+    static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
+    CLASS.get_or_init(|| unsafe {
+        let mut builder = ClassBuilder::new(c"FlowRemoteCommandTarget", class!(NSObject))
+            .expect("FlowRemoteCommandTarget class registration");
+        builder.add_method(
+            sel!(flowRemotePlay:),
+            remote_play as extern "C-unwind" fn(_, _, _) -> isize,
+        );
+        builder.add_method(
+            sel!(flowRemotePause:),
+            remote_pause as extern "C-unwind" fn(_, _, _) -> isize,
+        );
+        builder.add_method(
+            sel!(flowRemoteToggle:),
+            remote_toggle as extern "C-unwind" fn(_, _, _) -> isize,
+        );
+        builder.add_method(
+            sel!(flowRemoteSkipForward:),
+            remote_skip_forward as extern "C-unwind" fn(_, _, _) -> isize,
+        );
+        builder.add_method(
+            sel!(flowRemoteSkipBackward:),
+            remote_skip_backward as extern "C-unwind" fn(_, _, _) -> isize,
+        );
+        builder.add_method(
+            sel!(flowRemoteSeek:),
+            remote_seek as extern "C-unwind" fn(_, _, _) -> isize,
+        );
+        builder.register()
+    })
+}
+
+unsafe fn set_remote_commands_enabled(enabled: bool) {
+    let was = REMOTE_ENABLED.swap(enabled, Ordering::AcqRel);
+    if was == enabled {
+        return;
+    }
+    unsafe {
+        ensure_media_player_loaded();
+        let Some(center_cls) = AnyClass::get(c"MPRemoteCommandCenter") else {
+            return;
+        };
+        let center: *mut AnyObject = msg_send![center_cls, sharedCommandCenter];
+        if center.is_null() {
+            return;
+        }
+        let mut target = REMOTE_TARGET.load(Ordering::Acquire);
+        if target.is_null() {
+            let alloc: Allocated<AnyObject> = msg_send![remote_target_class(), alloc];
+            let created: Option<Retained<AnyObject>> = msg_send![alloc, init];
+            let Some(created) = created else {
+                REMOTE_ENABLED.store(false, Ordering::Release);
+                return;
+            };
+            target = Retained::into_raw(created);
+            REMOTE_TARGET.store(target, Ordering::Release);
+        }
+
+        let play_cmd: *mut AnyObject = msg_send![center, playCommand];
+        let pause_cmd: *mut AnyObject = msg_send![center, pauseCommand];
+        let toggle_cmd: *mut AnyObject = msg_send![center, togglePlayPauseCommand];
+        let fwd_cmd: *mut AnyObject = msg_send![center, skipForwardCommand];
+        let back_cmd: *mut AnyObject = msg_send![center, skipBackwardCommand];
+        let seek_cmd: *mut AnyObject = msg_send![center, changePlaybackPositionCommand];
+
+        let pairs = [
+            (play_cmd, sel!(flowRemotePlay:)),
+            (pause_cmd, sel!(flowRemotePause:)),
+            (toggle_cmd, sel!(flowRemoteToggle:)),
+            (fwd_cmd, sel!(flowRemoteSkipForward:)),
+            (back_cmd, sel!(flowRemoteSkipBackward:)),
+            (seek_cmd, sel!(flowRemoteSeek:)),
+        ];
+
+        if enabled {
+            let ten: *mut AnyObject = msg_send![class!(NSNumber), numberWithDouble: 10.0_f64];
+            let intervals: *mut AnyObject = msg_send![class!(NSArray), arrayWithObject: ten];
+            if !fwd_cmd.is_null() && !intervals.is_null() {
+                let _: () = msg_send![fwd_cmd, setPreferredIntervals: intervals];
+            }
+            if !back_cmd.is_null() && !intervals.is_null() {
+                let _: () = msg_send![back_cmd, setPreferredIntervals: intervals];
+            }
+            for (cmd, action) in pairs {
+                if !cmd.is_null() {
+                    let _: () = msg_send![cmd, setEnabled: Bool::YES];
+                    let _: () = msg_send![cmd, addTarget: target, action: action];
+                }
+            }
+        } else {
+            for (cmd, _action) in pairs {
+                if !cmd.is_null() {
+                    let _: () = msg_send![cmd, removeTarget: target];
+                    let _: () = msg_send![cmd, setEnabled: Bool::NO];
+                }
+            }
+        }
+    }
+}
+
+fn normalize_lang(raw: &str) -> String {
+    raw.trim().replace('_', "-").to_lowercase()
+}
+
+fn base_lang(raw: &str) -> String {
+    let norm = normalize_lang(raw);
+    norm.split('-').next().unwrap_or("").to_string()
+}
+
+fn normalize_label(raw: &str) -> String {
+    let lowered = raw.trim().to_lowercase();
+    for suffix in [" (original)", " original", " (auto-dubbed)", " (dubbed)"] {
+        if let Some(stripped) = lowered.strip_suffix(suffix) {
+            return stripped.trim().to_string();
+        }
+    }
+    lowered
+}
+
+/// Applies the requested HLS audible `AVMediaSelectionOption` on `player.currentItem`. Returns true
+/// when the audible group was available (so a pending selection does not need to keep retrying).
+/// Main thread.
+unsafe fn apply_audio_selection_on_main(
+    player: *mut AnyObject,
+    language_code: Option<&str>,
+    label: Option<&str>,
+) -> bool {
+    if player.is_null() {
+        return false;
+    }
+    unsafe {
+        let item: *mut AnyObject = msg_send![player, currentItem];
+        if item.is_null() {
+            return false;
+        }
+        let asset: *mut AnyObject = msg_send![item, asset];
+        if asset.is_null() || AVMediaCharacteristicAudible.is_null() {
+            return false;
+        }
+        let group: *mut AnyObject =
+            msg_send![asset, mediaSelectionGroupForMediaCharacteristic: AVMediaCharacteristicAudible];
+        if group.is_null() {
+            return false;
+        }
+        let options: *mut AnyObject = msg_send![group, options];
+        if options.is_null() {
+            return false;
+        }
+        let count: usize = msg_send![options, count];
+        if count == 0 {
+            return false;
+        }
+
+        let want_lang = language_code
+            .map(normalize_lang)
+            .filter(|s| !s.is_empty());
+        let want_base = language_code.map(base_lang).filter(|s| !s.is_empty());
+        let want_label_raw = label.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
+        let want_label = label.map(normalize_label).filter(|s| !s.is_empty());
+        if want_lang.is_none() && want_label.is_none() {
+            return true;
+        }
+
+        let mut best_score = 0u32;
+        let mut best_option: *mut AnyObject = std::ptr::null_mut();
+
+        for i in 0..count {
+            let option: *mut AnyObject = msg_send![options, objectAtIndex: i];
+            if option.is_null() {
+                continue;
+            }
+            let display_ns: *mut AnyObject = msg_send![option, displayName];
+            let display = rust_string(display_ns);
+            let display_raw = display.trim().to_lowercase();
+            let display_norm = normalize_label(&display);
+
+            let tag_ns: *mut AnyObject = msg_send![option, extendedLanguageTag];
+            let mut tag = rust_string(tag_ns);
+            if tag.is_empty() {
+                let locale: *mut AnyObject = msg_send![option, locale];
+                if !locale.is_null() {
+                    let loc_id: *mut AnyObject = msg_send![locale, localeIdentifier];
+                    tag = rust_string(loc_id);
+                }
+            }
+            let tag_norm = normalize_lang(&tag);
+            let tag_base = base_lang(&tag);
+
+            let mut score = 0u32;
+            if let Some(ref wl) = want_label_raw {
+                if display_raw == *wl {
+                    score = score.max(100);
+                }
+            }
+            if let Some(ref wl) = want_label {
+                if display_norm == *wl {
+                    score = score.max(95);
+                }
+            }
+            if let Some(ref lang) = want_lang {
+                if !tag_norm.is_empty() && tag_norm == *lang {
+                    score = score.max(90);
+                }
+            }
+            if let Some(ref base) = want_base {
+                if !tag_base.is_empty() && tag_base == *base {
+                    score = score.max(75);
+                }
+            }
+            if let Some(ref wl) = want_label {
+                if !display_norm.is_empty()
+                    && (display_norm.contains(wl.as_str()) || wl.contains(display_norm.as_str()))
+                {
+                    score = score.max(60);
+                }
+            }
+
+            if score > best_score {
+                best_score = score;
+                best_option = option;
+            }
+        }
+
+        if !best_option.is_null() {
+            let _: () = msg_send![item, selectMediaOption: best_option, inMediaSelectionGroup: group];
+            tracing::info!(
+                best_score,
+                count,
+                ?language_code,
+                ?label,
+                "[native-player] selected HLS audio track"
+            );
+        } else {
+            tracing::warn!(
+                count,
+                ?language_code,
+                ?label,
+                "[native-player] no matching HLS audio track option found"
+            );
+        }
+        true
+    }
 }
 
 /// Gives the item the video's title and channel, which the lock screen and Control Center show while
@@ -409,6 +1011,9 @@ unsafe fn make_opaque_again(web_view: *mut AnyObject, root_view: *mut AnyObject)
 /// again. Returns where it was, in seconds.
 fn close_on_main() -> f64 {
     DETACHED_FOR_SOUND.store(false, Ordering::Release);
+    if let Ok(mut sel) = audio_selection().lock() {
+        *sel = AudioSelectionRequest::default();
+    }
     let player = PLAYER.swap(std::ptr::null_mut(), Ordering::AcqRel);
     let controller = CONTROLLER.swap(std::ptr::null_mut(), Ordering::AcqRel);
     let web_view = WEB_VIEW.swap(std::ptr::null_mut(), Ordering::AcqRel);
@@ -417,6 +1022,8 @@ fn close_on_main() -> f64 {
     // references back and dropping them balances them. Everything here runs on the main thread.
     unsafe {
         if !player.is_null() {
+            set_remote_commands_enabled(false);
+            clear_now_playing_on_main();
             let time: CMTime = msg_send![player, currentTime];
             seconds = cm_seconds(time);
             let _: () = msg_send![player, pause];
@@ -489,6 +1096,13 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         let _: () = msg_send![controller, setCanStartPictureInPictureAutomaticallyFromInline: Bool::YES];
         // Flow's own controls are in the page, over the picture.
         let _: () = msg_send![controller, setShowsPlaybackControls: Bool::NO];
+        // We manage MPNowPlayingInfoCenter and MPRemoteCommandCenter directly so detaching the
+        // player from AVPlayerViewController when the screen locks never wipes the lock-screen widget.
+        let updates_np: Bool =
+            msg_send![controller, respondsToSelector: sel!(setUpdatesNowPlayingInfoCenter:)];
+        if updates_np.as_bool() {
+            let _: () = msg_send![controller, setUpdatesNowPlayingInfoCenter: Bool::NO];
+        }
 
         let view: *mut AnyObject = msg_send![controller, view];
         // While iOS hands the video to the floating window the picture goes blank for a moment; black
@@ -531,6 +1145,33 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         PLAYER.store(player, Ordering::Release);
         CONTROLLER.store(controller, Ordering::Release);
         WEB_VIEW.store(web_view, Ordering::Release);
+
+        if let Ok(mut meta) = now_playing_meta().lock() {
+            *meta = NowPlayingMeta {
+                title: settings.title.clone(),
+                artist: settings.artist.clone(),
+                ..NowPlayingMeta::default()
+            };
+        }
+        drop(take(&NOW_PLAYING_ARTWORK));
+        set_remote_commands_enabled(true);
+        publish_now_playing_on_main(true);
+        load_now_playing_artwork_async(settings.artwork_url.clone());
+
+        if settings.audio_language.is_some() || settings.audio_label.is_some() {
+            let applied = apply_audio_selection_on_main(
+                player,
+                settings.audio_language.as_deref(),
+                settings.audio_label.as_deref(),
+            );
+            if let Ok(mut req) = audio_selection().lock() {
+                *req = AudioSelectionRequest {
+                    language_code: settings.audio_language.clone(),
+                    label: settings.audio_label.clone(),
+                    pending: !applied,
+                };
+            }
+        }
     }
     Ok(())
 }
@@ -606,6 +1247,23 @@ fn state_on_main() -> Option<PlayerState> {
             }
         }
         state.ended = state.duration > 0.0 && time >= state.duration - 0.15 && control == 0;
+        if state.ready {
+            let pending_audio = audio_selection()
+                .lock()
+                .ok()
+                .filter(|req| req.pending)
+                .map(|req| (req.language_code.clone(), req.label.clone()));
+            if let Some((lang, label)) = pending_audio {
+                let applied =
+                    apply_audio_selection_on_main(player, lang.as_deref(), label.as_deref());
+                if applied {
+                    if let Ok(mut req) = audio_selection().lock() {
+                        req.pending = false;
+                    }
+                }
+            }
+            publish_now_playing_on_main(false);
+        }
         Some(state)
     }
 }
@@ -658,6 +1316,7 @@ fn play_on_without_picture() {
         DETACHED_FOR_SOUND.store(true, Ordering::Release);
         activate_playback();
         let _: () = msg_send![player, setRate: desired_rate()];
+        publish_now_playing_on_main(true);
     }
 }
 
@@ -685,6 +1344,7 @@ fn play_on_main() {
         // SAFETY: live while stored; main thread.
         unsafe {
             let _: () = msg_send![player, setRate: desired_rate()];
+            publish_now_playing_on_main(true);
         }
     }
 }
@@ -695,6 +1355,7 @@ fn pause_on_main() {
         // SAFETY: live while stored; main thread.
         unsafe {
             let _: () = msg_send![player, pause];
+            publish_now_playing_on_main(true);
         }
     }
 }
@@ -707,6 +1368,7 @@ fn seek_on_main(seconds: f64) {
         // SAFETY: live while stored; main thread.
         unsafe {
             let _: () = msg_send![player, seekToTime: cm_time(seconds), toleranceBefore: zero, toleranceAfter: zero];
+            publish_now_playing_on_main(true);
         }
     }
 }
@@ -721,6 +1383,7 @@ fn set_rate_on_main(rate: f64) {
             let current: f32 = msg_send![player, rate];
             if current != 0.0 {
                 let _: () = msg_send![player, setRate: desired_rate()];
+                publish_now_playing_on_main(true);
             }
         }
     }
@@ -818,6 +1481,34 @@ pub fn native_player_set_max_size(app: AppHandle, size: f64) -> Result<(), Strin
             if !item.is_null() {
                 cap_quality(item, size);
             }
+        }
+    })
+    .map_err(|error| error.to_string())
+}
+
+/// Switches the active HLS audio track on `AVPlayer` (or remembers it until the item finishes
+/// loading its media selection group).
+#[tauri::command]
+pub fn native_player_select_audio_track(
+    app: AppHandle,
+    language_code: Option<String>,
+    label: Option<String>,
+) -> Result<(), String> {
+    app.run_on_main_thread(move || {
+        let player = PLAYER.load(Ordering::Acquire);
+        let applied = if !player.is_null() {
+            unsafe {
+                apply_audio_selection_on_main(player, language_code.as_deref(), label.as_deref())
+            }
+        } else {
+            false
+        };
+        if let Ok(mut req) = audio_selection().lock() {
+            *req = AudioSelectionRequest {
+                language_code,
+                label,
+                pending: !applied,
+            };
         }
     })
     .map_err(|error| error.to_string())

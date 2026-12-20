@@ -29,6 +29,13 @@ replace(
 )
 replace(
     DIALOGS,
+    "      const selected = await open({ directory: true, title });\n"
+    "      return typeof selected === 'string' ? selected : null;\n",
+    "      const selected = await open({ directory: true, title });\n"
+    "      return typeof selected === 'string' ? pickedPath(selected) : null;\n",
+)
+replace(
+    DIALOGS,
     "      const selected = await open({ title, multiple: false, directory: false, filters });\n"
     "      return typeof selected === 'string' ? selected : null;\n",
     "      const selected = await open({ title, multiple: false, directory: false, filters });\n"

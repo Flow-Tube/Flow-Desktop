@@ -15,5 +15,11 @@
   <string>Used for local sync between your devices.</string>
   <key>NSCameraUsageDescription</key>
   <string>Used to scan QR codes when syncing with your other devices.</string>
+  <key>NSPhotoLibraryAddUsageDescription</key>
+  <string>Used to save downloaded videos and thumbnails to your Photo Library.</string>
+  <key>UIFileSharingEnabled</key>
+  <true/>
+  <key>LSSupportsOpeningDocumentsInPlace</key>
+  <true/>
 </dict>
 </plist>

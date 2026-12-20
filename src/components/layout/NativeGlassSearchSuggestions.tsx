@@ -157,7 +157,10 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 top-[var(--ios-topbar-height,96px)] z-50">
+    <div
+      data-flow-overlay="true"
+      className="fixed inset-x-0 bottom-0 top-[var(--ios-topbar-height,96px)] z-[70]"
+    >
       <button
         type="button"
         aria-label="Close search"
@@ -165,7 +168,7 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
         className="absolute inset-0 bg-chrome-black/45 backdrop-blur-sm"
       />
       {hasRows && (
-        <div className="relative mx-3">
+        <div className="relative mx-3 max-h-[calc(100dvh-var(--ios-topbar-height,96px)-16px)]">
           <SearchSuggestionsPanel
             columns={columns}
             query={query}

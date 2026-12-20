@@ -62,6 +62,7 @@ struct MiniPlayerViews {
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static VIEWS: AtomicPtr<MiniPlayerViews> = AtomicPtr::new(std::ptr::null_mut());
 static LAST_VISIBLE: AtomicBool = AtomicBool::new(false);
+static LAST_REQUESTED_OFFSET_BITS: AtomicU64 = AtomicU64::new(0);
 static VISIBILITY_GEN: AtomicU64 = AtomicU64::new(0);
 static ARTWORK_GEN: AtomicU64 = AtomicU64::new(0);
 static LAST_ARTWORK_URL: OnceLock<Mutex<Option<String>>> = OnceLock::new();
@@ -463,9 +464,14 @@ pub async fn ios_glass_update_music_mini_player(
         let _: () = msg_send![views.leading_constraint, setConstant: lead];
 
         // Vertical position above tab bar (or directly above the home indicator when tab bar is hidden).
+        // Also guard natively against a stale 0 bottom_offset while the native UITabBar is visible
+        // (e.g. on the exact render frame when collapsing the full-screen music player).
         let insets: UIEdgeInsets = msg_send![root_view, safeAreaInsets];
-        let base_bottom = if state.bottom_offset > 0.0 {
-            state.bottom_offset
+        LAST_REQUESTED_OFFSET_BITS.store(state.bottom_offset.to_bits(), Ordering::Release);
+        let native_tab_h = crate::ios_glass::tab_bar::current_visible_height();
+        let effective_offset = state.bottom_offset.max(native_tab_h);
+        let base_bottom = if effective_offset > 0.0 {
+            effective_offset
         } else {
             insets.bottom.max(0.0)
         };
@@ -480,6 +486,8 @@ pub async fn ios_glass_update_music_mini_player(
             hidden_bottom
         };
         let target_alpha = if state.visible { 1.0_f64 } else { 0.0_f64 };
+        let prev_constant: f64 = msg_send![views.bottom_constraint, constant];
+        let position_changed = (prev_constant - target_constant).abs() > 0.5;
 
         if state.visible {
             let _: () = msg_send![views.pill, setHidden: Bool::NO];
@@ -490,7 +498,7 @@ pub async fn ios_glass_update_music_mini_player(
 
         let _: () = msg_send![views.bottom_constraint, setConstant: target_constant];
 
-        if was_visible != state.visible {
+        if was_visible != state.visible || (state.visible && position_changed) {
             let pill_addr = views.pill as usize;
             let root_addr = root_view as usize;
             let visible_now = state.visible;
@@ -530,4 +538,52 @@ pub async fn ios_glass_update_music_mini_player(
         load_artwork_async(app_for_art, art_url);
     }
     Ok(reserved)
+}
+
+/// Keeps a visible music mini-player docked above the native tab bar whenever the tab bar's own
+/// visibility changes (regardless of the order React effects fire across components). Main thread.
+pub(crate) unsafe fn sync_with_tab_bar(root_view: *mut AnyObject, animated: bool) {
+    if !LAST_VISIBLE.load(Ordering::Acquire) {
+        return;
+    }
+    let ptr = VIEWS.load(Ordering::Acquire);
+    if ptr.is_null() || root_view.is_null() {
+        return;
+    }
+    unsafe {
+        let views = &*ptr;
+        let insets: UIEdgeInsets = msg_send![root_view, safeAreaInsets];
+        let tab_h = crate::ios_glass::tab_bar::current_visible_height();
+        let requested = f64::from_bits(LAST_REQUESTED_OFFSET_BITS.load(Ordering::Acquire));
+        let base_bottom = if tab_h > 0.0 {
+            tab_h.max(requested)
+        } else {
+            insets.bottom.max(0.0)
+        };
+        let target_constant = -(base_bottom + MINI_GAP_ABOVE_BAR_PT);
+        let prev_constant: f64 = msg_send![views.bottom_constraint, constant];
+        if (prev_constant - target_constant).abs() <= 0.5 {
+            return;
+        }
+        let _: () = msg_send![views.bottom_constraint, setConstant: target_constant];
+        if animated {
+            let root_addr = root_view as usize;
+            let animations = RcBlock::new(move || {
+                let _: () = msg_send![root_addr as *mut AnyObject, layoutIfNeeded];
+            });
+            let completion = RcBlock::new(move |_finished: Bool| {});
+            let _: () = msg_send![
+                class!(UIView),
+                animateWithDuration: 0.30_f64,
+                delay: 0.0_f64,
+                usingSpringWithDamping: 0.88_f64,
+                initialSpringVelocity: 0.0_f64,
+                options: ANIMATION_OPTIONS,
+                animations: &*animations,
+                completion: &*completion
+            ];
+        } else {
+            let _: () = msg_send![root_view, layoutIfNeeded];
+        }
+    }
 }

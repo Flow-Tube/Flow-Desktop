@@ -87,7 +87,37 @@ PLAYER = "src/components/player/Player.tsx"
 replace(
     PLAYER,
     'import Hls from "hls.js";\n',
-    'import Hls from "hls.js";\nimport { PREFERS_HLS } from "../../lib/nativeHls";\n',
+    'import Hls from "hls.js";\nimport { PREFERS_HLS } from "../../lib/nativeHls";\nimport { chooseNativeAudioTrack } from "../../lib/nativeAudio";\n',
+)
+replace(
+    PLAYER,
+    "  useEffect(() => {\n"
+    "    if (!isDashPlayback) return;\n"
+    "    applyDashAudioSelection();\n"
+    "  }, [applyDashAudioSelection, isDashPlayback, selectedAudioTrackId]);\n",
+    "  useEffect(() => {\n"
+    "    if (!isDashPlayback) return;\n"
+    "    applyDashAudioSelection();\n"
+    "  }, [applyDashAudioSelection, isDashPlayback, selectedAudioTrackId]);\n"
+    "\n"
+    "  useEffect(() => {\n"
+    "    if (!currentVideoId || !selectedAudioTrack) return;\n"
+    "    chooseNativeAudioTrack(currentVideoId, {\n"
+    "      languageCode: selectedAudioTrack.languageCode,\n"
+    "      label: selectedAudioTrack.label,\n"
+    "    });\n"
+    "    const hls = hlsPlayerRef.current;\n"
+    "    if (hls && Array.isArray(hls.audioTracks) && hls.audioTracks.length > 1) {\n"
+    "      const wantLang = (selectedAudioTrack.languageCode || \"\").toLowerCase();\n"
+    "      const wantLabel = (selectedAudioTrack.label || \"\").toLowerCase();\n"
+    "      const idx = hls.audioTracks.findIndex(\n"
+    "        (t) =>\n"
+    "          (wantLabel && (t.name || \"\").toLowerCase() === wantLabel) ||\n"
+    "          (wantLang && (t.lang || \"\").toLowerCase() === wantLang),\n"
+    "      );\n"
+    "      if (idx >= 0 && hls.audioTrack !== idx) hls.audioTrack = idx;\n"
+    "    }\n"
+    "  }, [currentVideoId, selectedAudioTrack, isHlsPlayback]);\n",
 )
 replace(
     PLAYER,

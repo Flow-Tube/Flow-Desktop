@@ -191,6 +191,176 @@ replace("services/shell_pages.rs", "use crate::security::validation::is_openable
 replace("api/innertube/core/hidden_webview.rs", "use tracing::{debug, warn};\n",
         "use tracing::{debug, warn};\n\n" + COMPAT_USE)
 
+# On iOS, `WebviewWindowBuilder::new(...).visible(false)` ignores `visible(false)` and flashes a
+# full-screen white WKWebView over the app. Use a true 1x1 hidden WKWebView behind root_view instead.
+replace(
+    "api/innertube/core/hidden_webview.rs",
+    "            app.run_on_main_thread(move || {\n"
+    "                let builder = tauri::WebviewWindowBuilder::new(\n"
+    "                    &app_for_build,\n"
+    "                    &label,\n"
+    "                    tauri::WebviewUrl::External(url),\n"
+    "                )\n"
+    "                .visible(false)\n"
+    "                .skip_taskbar(true)\n"
+    "                .focused(false);\n"
+    "                // WebView2 won't open a second webview on the main window's data\n"
+    "                // directory with different arguments (see `webview2`).\n"
+    "                #[cfg(windows)]\n"
+    "                let builder = builder.additional_browser_args(crate::webview2::BROWSER_ARGS);\n"
+    "                match builder.build() {\n"
+    "                    Ok(_) => debug!(label = %label, \"Opened hidden WebView job\"),\n"
+    "                    Err(error) => warn!(%error, \"Failed to open hidden WebView job\"),\n"
+    "                }\n"
+    "            })\n",
+    "            app.run_on_main_thread(move || {\n"
+    "                #[cfg(target_os = \"ios\")]\n"
+    "                {\n"
+    "                    if crate::ios_chrome::open_hidden_webview(&label, url.as_str()) {\n"
+    "                        debug!(label = %label, \"Opened hidden iOS WKWebView job\");\n"
+    "                    } else {\n"
+    "                        warn!(label = %label, \"Failed to open hidden iOS WKWebView job\");\n"
+    "                    }\n"
+    "                    let _ = &app_for_build;\n"
+    "                    return;\n"
+    "                }\n"
+    "                #[cfg(not(target_os = \"ios\"))]\n"
+    "                {\n"
+    "                    let builder = tauri::WebviewWindowBuilder::new(\n"
+    "                        &app_for_build,\n"
+    "                        &label,\n"
+    "                        tauri::WebviewUrl::External(url),\n"
+    "                    )\n"
+    "                    .visible(false)\n"
+    "                    .skip_taskbar(true)\n"
+    "                    .focused(false);\n"
+    "                    // WebView2 won't open a second webview on the main window's data\n"
+    "                    // directory with different arguments (see `webview2`).\n"
+    "                    #[cfg(windows)]\n"
+    "                    let builder = builder.additional_browser_args(crate::webview2::BROWSER_ARGS);\n"
+    "                    match builder.build() {\n"
+    "                        Ok(_) => debug!(label = %label, \"Opened hidden WebView job\"),\n"
+    "                        Err(error) => warn!(%error, \"Failed to open hidden WebView job\"),\n"
+    "                    }\n"
+    "                }\n"
+    "            })\n",
+)
+replace(
+    "api/innertube/core/hidden_webview.rs",
+    "        let _ = app.run_on_main_thread(move || {\n"
+    "            if let Some(window) = app_for_close.get_webview_window(&label) {\n"
+    "                let _ = window.close();\n"
+    "            }\n"
+    "        });\n",
+    "        let _ = app.run_on_main_thread(move || {\n"
+    "            #[cfg(target_os = \"ios\")]\n"
+    "            {\n"
+    "                crate::ios_chrome::close_hidden_webview(&label);\n"
+    "                let _ = &app_for_close;\n"
+    "                return;\n"
+    "            }\n"
+    "            #[cfg(not(target_os = \"ios\"))]\n"
+    "            if let Some(window) = app_for_close.get_webview_window(&label) {\n"
+    "                let _ = window.close();\n"
+    "            }\n"
+    "        });\n",
+)
+
+# ---------------------------------------------------------------------------
+# Full Flow Desktop download parity on iOS:
+# - `video_dir` / `audio_dir` / `picture_dir` / `download_dir` return Err on iOS, so fall back to
+#   `document_dir()` (exposed in the iOS Files app via UIFileSharingEnabled in Info.ios.plist).
+# - `reveal_file` / `open_folder` open the native iOS Share / Save to Files / Save to Photos sheet.
+# ---------------------------------------------------------------------------
+replace(
+    "commands/downloads/naming.rs",
+    "    let base = match media_kind {\n"
+    "        DownloadMediaKind::Video => app.path().video_dir(),\n"
+    "        DownloadMediaKind::Music | DownloadMediaKind::Audio => app.path().audio_dir(),\n"
+    "    }\n"
+    "    .or_else(|_| app.path().download_dir())\n"
+    "    .map_err(|error| download_error(format!(\"Could not resolve a download folder: {error}\")))?;\n"
+    "\n"
+    "    Ok(base.join(\"Flow\"))\n",
+    "    #[cfg(target_os = \"ios\")]\n"
+    "    {\n"
+    "        let docs = app\n"
+    "            .path()\n"
+    "            .document_dir()\n"
+    "            .map_err(|error| download_error(format!(\"Could not resolve Documents folder: {error}\")))?;\n"
+    "        let sub = match media_kind {\n"
+    "            DownloadMediaKind::Video => \"Videos\",\n"
+    "            DownloadMediaKind::Music | DownloadMediaKind::Audio => \"Music\",\n"
+    "        };\n"
+    "        return Ok(docs.join(\"Flow\").join(sub));\n"
+    "    }\n"
+    "    #[cfg(not(target_os = \"ios\"))]\n"
+    "    {\n"
+    "        let base = match media_kind {\n"
+    "            DownloadMediaKind::Video => app.path().video_dir(),\n"
+    "            DownloadMediaKind::Music | DownloadMediaKind::Audio => app.path().audio_dir(),\n"
+    "        }\n"
+    "        .or_else(|_| app.path().download_dir())\n"
+    "        .map_err(|error| download_error(format!(\"Could not resolve a download folder: {error}\")))?;\n"
+    "\n"
+    "        Ok(base.join(\"Flow\"))\n"
+    "    }\n",
+)
+replace(
+    "commands/downloads/thumbnail.rs",
+    "    app.path()\n"
+    "        .picture_dir()\n"
+    "        .or_else(|_| app.path().download_dir())\n"
+    "        .map(|base| base.join(\"Flow\"))\n",
+    "    #[cfg(target_os = \"ios\")]\n"
+    "    return app\n"
+    "        .path()\n"
+    "        .document_dir()\n"
+    "        .map(|base| base.join(\"Flow\").join(\"Thumbnails\"))\n"
+    "        .map_err(|error| {\n"
+    "            ErrorResponse::from(AppError::Internal(format!(\n"
+    "                \"Could not resolve a thumbnails folder: {error}\"\n"
+    "            )))\n"
+    "        });\n"
+    "    #[cfg(not(target_os = \"ios\"))]\n"
+    "    app.path()\n"
+    "        .picture_dir()\n"
+    "        .or_else(|_| app.path().download_dir())\n"
+    "        .map(|base| base.join(\"Flow\"))\n",
+)
+replace(
+    "media_ext/download/manager.rs",
+    "        app.path()\n"
+    "            .video_dir()\n"
+    "            .or_else(|_| app.path().download_dir())\n"
+    "            .ok()\n",
+    "        app.path()\n"
+    "            .video_dir()\n"
+    "            .or_else(|_| app.path().download_dir())\n"
+    "            .or_else(|_| app.path().document_dir().map(|d| d.join(\"Flow\")))\n"
+    "            .ok()\n",
+)
+replace(
+    "commands/external.rs",
+    "pub async fn open_folder(app: &AppHandle, dir: &Path) -> AppResult<()> {\n"
+    "    #[cfg(target_os = \"linux\")]\n",
+    "pub async fn open_folder(app: &AppHandle, dir: &Path) -> AppResult<()> {\n"
+    "    #[cfg(target_os = \"ios\")]\n"
+    "    return crate::ios_chrome::open_folder_on_ios(app, dir)\n"
+    "        .map_err(|error| AppError::Internal(format!(\"Could not open the folder: {error}\")));\n"
+    "    #[cfg(target_os = \"linux\")]\n",
+)
+replace(
+    "commands/external.rs",
+    "pub async fn reveal_file(app: &AppHandle, file: &Path) -> AppResult<()> {\n"
+    "    match tauri_plugin_opener::reveal_item_in_dir(file) {\n",
+    "pub async fn reveal_file(app: &AppHandle, file: &Path) -> AppResult<()> {\n"
+    "    #[cfg(target_os = \"ios\")]\n"
+    "    return crate::ios_chrome::share_file_on_ios(app, file)\n"
+    "        .map_err(|error| AppError::Internal(format!(\"Could not share the file: {error}\")));\n"
+    "    match tauri_plugin_opener::reveal_item_in_dir(file) {\n",
+)
+
 # ---------------------------------------------------------------------------
 # commands/tray.rs: no taskbar progress or badge on iOS.
 # ---------------------------------------------------------------------------

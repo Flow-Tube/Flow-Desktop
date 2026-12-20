@@ -88,6 +88,9 @@ struct TopBarViews {
     // Normal mode
     left_pill: *mut AnyObject,
     left_button: *mut AnyObject,
+    left_button_width: *mut AnyObject,
+    left_stack_leading: *mut AnyObject,
+    left_stack_trailing: *mut AnyObject,
     title_button: *mut AnyObject,
     right_pill: *mut AnyObject,
     search_button: *mut AnyObject,
@@ -319,13 +322,29 @@ unsafe fn ensure_top_bar() -> Option<(&'static TopBarViews, *mut AnyObject)> {
         let _: () = msg_send![left_stack, setAlignment: 3_isize];
         let _: () = msg_send![left_stack, setSpacing: 2.0_f64];
 
-        let left_button = make_icon_button(
-            "line.3.horizontal",
-            17.0,
-            target,
-            sel!(flowTopBarLeft:),
-            38.0,
-        );
+        let left_button: *mut AnyObject = msg_send![class!(UIButton), buttonWithType: 1_isize];
+        let _: () = msg_send![left_button, setTranslatesAutoresizingMaskIntoConstraints: Bool::NO];
+        let left_img = sf_symbol_sized("line.3.horizontal", 17.0, 5);
+        if !left_img.is_null() {
+            let _: () = msg_send![left_button, setImage: left_img, forState: 0_usize];
+        }
+        let left_label_color: *mut AnyObject = msg_send![class!(UIColor), labelColor];
+        let _: () = msg_send![left_button, setTintColor: left_label_color];
+        let _: () = msg_send![
+            left_button,
+            addTarget: target,
+            action: sel!(flowTopBarLeft:),
+            forControlEvents: CONTROL_EVENT_TOUCH_UP_INSIDE
+        ];
+        let lb_w_anchor: *mut AnyObject = msg_send![left_button, widthAnchor];
+        let lb_h_anchor: *mut AnyObject = msg_send![left_button, heightAnchor];
+        let lb_cw: Option<Retained<AnyObject>> =
+            msg_send![lb_w_anchor, constraintEqualToConstant: 38.0_f64];
+        let lb_ch: *mut AnyObject =
+            msg_send![lb_h_anchor, constraintEqualToConstant: BAR_HEIGHT_PT];
+        let left_button_width = Retained::into_raw(lb_cw?);
+        let _: () = msg_send![left_button_width, setActive: Bool::YES];
+        let _: () = msg_send![lb_ch, setActive: Bool::YES];
 
         let title_button: *mut AnyObject = msg_send![class!(UIButton), buttonWithType: 1_isize];
         let _: () = msg_send![title_button, setTranslatesAutoresizingMaskIntoConstraints: Bool::NO];
@@ -353,7 +372,25 @@ unsafe fn ensure_top_bar() -> Option<(&'static TopBarViews, *mut AnyObject)> {
         let _: () = msg_send![left_stack, addArrangedSubview: left_button];
         let _: () = msg_send![left_stack, addArrangedSubview: title_button];
         let _: () = msg_send![left_content, addSubview: left_stack];
-        pin_edges(left_stack, left_content, 0.0, 6.0, 0.0, 14.0);
+        let ls_t: *mut AnyObject = msg_send![left_stack, topAnchor];
+        let ls_b: *mut AnyObject = msg_send![left_stack, bottomAnchor];
+        let ls_l: *mut AnyObject = msg_send![left_stack, leadingAnchor];
+        let ls_r: *mut AnyObject = msg_send![left_stack, trailingAnchor];
+        let lc_t: *mut AnyObject = msg_send![left_content, topAnchor];
+        let lc_b: *mut AnyObject = msg_send![left_content, bottomAnchor];
+        let lc_l: *mut AnyObject = msg_send![left_content, leadingAnchor];
+        let lc_r: *mut AnyObject = msg_send![left_content, trailingAnchor];
+        let c_lst: *mut AnyObject = msg_send![ls_t, constraintEqualToAnchor: lc_t];
+        let c_lsb: *mut AnyObject = msg_send![ls_b, constraintEqualToAnchor: lc_b];
+        let c_lsl: Option<Retained<AnyObject>> =
+            msg_send![ls_l, constraintEqualToAnchor: lc_l, constant: 6.0_f64];
+        let c_lsr: Option<Retained<AnyObject>> =
+            msg_send![ls_r, constraintEqualToAnchor: lc_r, constant: -14.0_f64];
+        let left_stack_leading = Retained::into_raw(c_lsl?);
+        let left_stack_trailing = Retained::into_raw(c_lsr?);
+        for c in [c_lst, c_lsb, left_stack_leading, left_stack_trailing] {
+            let _: () = msg_send![c, setActive: Bool::YES];
+        }
 
         // --- Right glass pill group (Search, Notifications + badge, Settings, Profile) ---
         let right_pill = create_glass_view(true, true, BAR_HEIGHT_PT / 2.0)?;
@@ -631,6 +668,9 @@ unsafe fn ensure_top_bar() -> Option<(&'static TopBarViews, *mut AnyObject)> {
             leading_constraint,
             left_pill,
             left_button,
+            left_button_width,
+            left_stack_leading,
+            left_stack_trailing,
             title_button,
             right_pill,
             search_button,
@@ -907,6 +947,18 @@ pub async fn ios_glass_configure_top_bar(
         if has_title {
             let ns_title = ns_string(&config.title);
             let _: () = msg_send![views.title_button, setTitle: ns_title, forState: 0_usize];
+        }
+
+        // Keep an icon-only left pill (such as the Back chevron on Watch pages) a true 44x44 circle
+        // instead of a stretched capsule with asymmetric padding.
+        if has_title {
+            let _: () = msg_send![views.left_button_width, setConstant: 38.0_f64];
+            let _: () = msg_send![views.left_stack_leading, setConstant: 6.0_f64];
+            let _: () = msg_send![views.left_stack_trailing, setConstant: -14.0_f64];
+        } else {
+            let _: () = msg_send![views.left_button_width, setConstant: BAR_HEIGHT_PT];
+            let _: () = msg_send![views.left_stack_leading, setConstant: 0.0_f64];
+            let _: () = msg_send![views.left_stack_trailing, setConstant: 0.0_f64];
         }
 
         let _: () = msg_send![views.left_pill, setHidden: Bool::new(config.searching || (!show_left_btn && !has_title))];

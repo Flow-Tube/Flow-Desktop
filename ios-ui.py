@@ -95,7 +95,7 @@ replace(
 replace(
     "index.html",
     '<meta name="viewport" content="width=device-width, initial-scale=1.0" />',
-    '<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />',
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />',
 )
 
 # 5. Player fullscreen: iPadOS/iOS has no desktop window fullscreen, so switch the layout and, on
@@ -114,7 +114,16 @@ replace(
     "    if (IS_MOBILE_RUNTIME) {\n"
     "      setIsFullscreen(active);\n"
     "      if (Math.min(window.innerWidth, window.innerHeight) < 600) {\n"
-    '        requestOrientation(active ? "landscape" : "portrait");\n'
+    "        if (active) {\n"
+    "          const v = videoRef.current;\n"
+    "          const vw = v?.videoWidth || 0;\n"
+    "          const vh = v?.videoHeight || 0;\n"
+    "          const aspect = vw > 0 && vh > 0 ? vw / vh : usePlayerStore.getState().videoAspect;\n"
+    "          const isPortraitVideo = aspect !== null && aspect > 0 && aspect < 0.95;\n"
+    '          requestOrientation(isPortraitVideo ? "portrait" : "landscape");\n'
+    "        } else {\n"
+    '          requestOrientation("portrait");\n'
+    "        }\n"
     "      }\n"
     "      return;\n"
     "    }\n"

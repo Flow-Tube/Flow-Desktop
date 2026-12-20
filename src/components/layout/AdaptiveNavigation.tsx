@@ -24,6 +24,7 @@ import {
   MORE_TAB_ID,
   NATIVE_TAB_BAR_HEIGHT_VAR,
   showNativeActionSheet,
+  useModalDialogOpen,
   useNativeGlassTabBar,
 } from "../../lib/nativeGlass";
 
@@ -155,9 +156,9 @@ function selectedTabOf(tabs: NavTab[], pathname: string): NavTab | undefined {
   return tabs.find((tab) => tab.owns(pathname));
 }
 
-/** The page sits full screen over the chrome: Watch, and Settings, which has its own way back. */
+/** The page sits full screen over the chrome: Watch, Shorts, and Settings. */
 export function navigationHiddenOn(pathname: string): boolean {
-  return pathname.startsWith("/watch/") || pathname.startsWith("/settings");
+  return pathname.startsWith("/watch/") || pathname.startsWith("/shorts") || pathname.startsWith("/settings");
 }
 
 const PILL_ACTIVE = "bg-surface-container-high text-chrome-neutral-100";
@@ -226,12 +227,16 @@ export function NavigationBar() {
   const isFullscreen = usePlayerStore((s) => s.isVideoFullscreen);
   const drawerOpen = useUiStore((s) => s.isWatchSidebarOpen);
   const musicFullOpen = useMusicPlayerStore((s) => s.currentTrack !== null && s.viewState !== "dock");
+  const modalOpen = useModalDialogOpen(nativeGlass);
   // A new page starts with the bar showing.
   useEffect(() => revealBar(), [location.pathname]);
 
   const routeHidden = navigationHiddenOn(location.pathname);
-  const selected = selectedTabOf(tabs, location.pathname);
-  const { shown, overflow } = splitTabsForOverflow(tabs, MAX_BAR_TABS);
+  // Bottom floating bar stays focused: Home, Music, Subs, Library (no Shorts, no Explore, no More).
+  // Explore lives in the Home category chips row; Shorts opens from Home/Search/Drawer.
+  const barTabs = useMemo(() => tabs.filter((tab) => tab.id !== "shorts" && tab.id !== "explore"), [tabs]);
+  const selected = selectedTabOf(barTabs, location.pathname);
+  const { shown, overflow } = splitTabsForOverflow(barTabs, MAX_BAR_TABS);
   const conciseMoreLabel = getString("player_menu_more");
   const nativeItems = useMemo(
     () => buildNativeTabItems(shown, overflow.length > 0, conciseMoreLabel),
@@ -243,7 +248,7 @@ export function NavigationBar() {
       : selected.id
     : null;
   const barPresent = !routeHidden && !isFullscreen && !musicFullOpen;
-  const nativeVisible = barPresent && !drawerOpen && !scrolledAway;
+  const nativeVisible = barPresent && !drawerOpen && !modalOpen && !scrolledAway;
 
   const handleNativeSelect = useCallback(
     (id: string, reselected: boolean) => {

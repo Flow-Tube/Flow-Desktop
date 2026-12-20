@@ -58,8 +58,20 @@ static TAB_BAR: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
 static TAB_DELEGATE: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
 static BOTTOM_CONSTRAINT: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
 static LAST_VISIBLE: AtomicBool = AtomicBool::new(false);
+static LAST_HEIGHT_BITS: AtomicU64 = AtomicU64::new(0);
 static VISIBILITY_GEN: AtomicU64 = AtomicU64::new(0);
 static TAB_STATE: OnceLock<Mutex<TabState>> = OnceLock::new();
+
+pub(crate) fn is_currently_visible() -> bool {
+    LAST_VISIBLE.load(Ordering::Acquire)
+}
+
+pub(crate) fn current_visible_height() -> f64 {
+    if !is_currently_visible() {
+        return 0.0;
+    }
+    f64::from_bits(LAST_HEIGHT_BITS.load(Ordering::Acquire))
+}
 
 fn tab_state() -> &'static Mutex<TabState> {
     TAB_STATE.get_or_init(|| Mutex::new(TabState::default()))
@@ -195,13 +207,20 @@ unsafe fn ensure_tab_bar() -> Option<(*mut AnyObject, *mut AnyObject)> {
 
         let root_leading: *mut AnyObject = msg_send![root_view, leadingAnchor];
         let root_trailing: *mut AnyObject = msg_send![root_view, trailingAnchor];
-        let safe_guide: *mut AnyObject = msg_send![root_view, safeAreaLayoutGuide];
-        let safe_bottom: *mut AnyObject = msg_send![safe_guide, bottomAnchor];
+        // On iOS 26+ Liquid Glass, `UITabBar` already positions its floating capsule above the
+        // home indicator using the window's bottom safe area. Pinning to `safeAreaLayoutGuide`
+        // would double-apply the 34pt bottom inset and float the pill too high.
+        let bottom_target: *mut AnyObject = if has_liquid_glass() {
+            msg_send![root_view, bottomAnchor]
+        } else {
+            let safe_guide: *mut AnyObject = msg_send![root_view, safeAreaLayoutGuide];
+            msg_send![safe_guide, bottomAnchor]
+        };
 
         let c_lead: *mut AnyObject = msg_send![leading, constraintEqualToAnchor: root_leading];
         let c_trail: *mut AnyObject = msg_send![trailing, constraintEqualToAnchor: root_trailing];
         let c_bottom: Option<Retained<AnyObject>> =
-            msg_send![bottom, constraintEqualToAnchor: safe_bottom, constant: HIDE_OFFSET_PT];
+            msg_send![bottom, constraintEqualToAnchor: bottom_target, constant: HIDE_OFFSET_PT];
 
         let _: () = msg_send![c_lead, setActive: Bool::YES];
         let _: () = msg_send![c_trail, setActive: Bool::YES];
@@ -285,6 +304,7 @@ unsafe fn apply_visibility(
             }
             let _: () = msg_send![bar, setAlpha: target_alpha];
             let _: () = msg_send![bar, setHidden: Bool::new(!visible)];
+            crate::ios_glass::mini_player::sync_with_tab_bar(root_view, false);
             let _: () = msg_send![root_view, layoutIfNeeded];
             return;
         }
@@ -292,6 +312,7 @@ unsafe fn apply_visibility(
         if !bottom_c.is_null() {
             let _: () = msg_send![bottom_c, setConstant: target_constant];
         }
+        crate::ios_glass::mini_player::sync_with_tab_bar(root_view, true);
 
         let bar_addr = bar as usize;
         let root_addr = root_view as usize;
@@ -337,8 +358,17 @@ unsafe fn measure_metrics(bar: *mut AnyObject, root_view: *mut AnyObject) -> Tab
             };
         }
         let safe_bottom = insets.bottom.max(0.0);
+        // When Liquid Glass is active, the tab bar is pinned directly to `root_view.bottomAnchor`
+        // so `bar.bounds.size.height` already spans from the top of the floating bar to the bottom
+        // edge of the screen (including the home-indicator margin).
+        let total_height = if has_liquid_glass() {
+            bar_h.max(safe_bottom + 54.0).round()
+        } else {
+            (bar_h + safe_bottom).round()
+        };
+        LAST_HEIGHT_BITS.store(total_height.to_bits(), Ordering::Release);
         TabBarMetrics {
-            height: (bar_h + safe_bottom).round(),
+            height: total_height,
             safe_bottom: safe_bottom.round(),
             liquid_glass: has_liquid_glass(),
         }

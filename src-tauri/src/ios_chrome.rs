@@ -21,10 +21,14 @@
 //!
 //! Only compiled for iOS, and only from src-tauri/src/ (see ios-immersive.py).
 
+use std::collections::HashMap;
+use std::ffi::CString;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
-use std::sync::{Once, OnceLock};
+use std::sync::{Mutex, Once, OnceLock};
 use std::time::Duration;
 
+use objc2::encode::{Encode, Encoding};
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
 use objc2::{class, ffi, msg_send, sel};
@@ -38,11 +42,42 @@ static ANSWERING: AtomicBool = AtomicBool::new(false);
 /// and can start Picture in Picture (see `set_pip_swipe_armed`).
 static DEFER_BOTTOM_EDGE: AtomicBool = AtomicBool::new(false);
 
-// `MPVolumeView` lives in MediaPlayer, and `AVAudioSession` in AVFoundation; nothing else here pulls
-// either in, and a class that is not loaded cannot be found by name.
+// `MPVolumeView` lives in MediaPlayer, `AVAudioSession` in AVFoundation, and hidden job webviews in WebKit.
 #[link(name = "MediaPlayer", kind = "framework")]
 #[link(name = "AVFoundation", kind = "framework")]
+#[link(name = "WebKit", kind = "framework")]
 unsafe extern "C" {}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct ChromePoint {
+    x: f64,
+    y: f64,
+}
+unsafe impl Encode for ChromePoint {
+    const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct ChromeSize {
+    width: f64,
+    height: f64,
+}
+unsafe impl Encode for ChromeSize {
+    const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct ChromeRect {
+    origin: ChromePoint,
+    size: ChromeSize,
+}
+unsafe impl Encode for ChromeRect {
+    const ENCODING: Encoding =
+        Encoding::Struct("CGRect", &[ChromePoint::ENCODING, ChromeSize::ENCODING]);
+}
 
 /// The brightness the screen had before a swipe changed it, as `f64` bits, if one did.
 static SAVED_BRIGHTNESS: AtomicU64 = AtomicU64::new(0);
@@ -554,4 +589,189 @@ fn refresh_gesture_edges() {
 pub fn set_pip_swipe_armed(app: AppHandle, armed: bool) {
     DEFER_BOTTOM_EDGE.store(armed, Ordering::Relaxed);
     let _ = app.run_on_main_thread(refresh_gesture_edges);
+}
+
+// ---------------------------------------------------------------------------
+// True invisible WKWebView for one-shot background JS jobs (BotGuard poToken, n-sig)
+// ---------------------------------------------------------------------------
+// On iOS, `tauri::WebviewWindowBuilder::new(...).visible(false)` ignores `visible(false)` and
+// presents a full-screen white WKWebView on top of the app until the job finishes. Running those
+// jobs inside a hidden 1x1 WKWebView tucked behind the main view eliminates the white flash.
+
+static HIDDEN_WEBVIEWS: OnceLock<Mutex<HashMap<String, usize>>> = OnceLock::new();
+
+fn hidden_webviews() -> &'static Mutex<HashMap<String, usize>> {
+    HIDDEN_WEBVIEWS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// Opens a hidden 1x1 `WKWebView` pointing at `url` and attaches it behind `root_view` so WebKit
+/// executes JS without flashing white or disrupting the UI. Main thread.
+pub(crate) fn open_hidden_webview(label: &str, url: &str) -> bool {
+    let Ok(c_url) = CString::new(url) else {
+        return false;
+    };
+    unsafe {
+        let root = root_view_controller();
+        if root.is_null() {
+            return false;
+        }
+        let root_view: *mut AnyObject = msg_send![root, view];
+        if root_view.is_null() {
+            return false;
+        }
+        let ns_url_str: *mut AnyObject =
+            msg_send![class!(NSString), stringWithUTF8String: c_url.as_ptr()];
+        let ns_url: *mut AnyObject = msg_send![class!(NSURL), URLWithString: ns_url_str];
+        if ns_url.is_null() {
+            return false;
+        }
+        let config_alloc: Allocated<AnyObject> = msg_send![class!(WKWebViewConfiguration), alloc];
+        let config: Option<Retained<AnyObject>> = msg_send![config_alloc, init];
+        let Some(config) = config else {
+            return false;
+        };
+        let frame = ChromeRect {
+            origin: ChromePoint { x: 0.0, y: 0.0 },
+            size: ChromeSize { width: 1.0, height: 1.0 },
+        };
+        let wv_alloc: Allocated<AnyObject> = msg_send![class!(WKWebView), alloc];
+        let webview: Option<Retained<AnyObject>> =
+            msg_send![wv_alloc, initWithFrame: frame, configuration: &*config];
+        let Some(webview) = webview else {
+            return false;
+        };
+        let clear: *mut AnyObject = msg_send![class!(UIColor), clearColor];
+        let _: () = msg_send![&*webview, setHidden: Bool::YES];
+        let _: () = msg_send![&*webview, setAlpha: 0.0_f64];
+        let _: () = msg_send![&*webview, setOpaque: Bool::NO];
+        let _: () = msg_send![&*webview, setBackgroundColor: clear];
+        let _: () = msg_send![&*webview, setUserInteractionEnabled: Bool::NO];
+        let _: () = msg_send![root_view, insertSubview: &*webview, atIndex: 0_isize];
+
+        let request: *mut AnyObject = msg_send![class!(NSURLRequest), requestWithURL: ns_url];
+        if !request.is_null() {
+            let _: *mut AnyObject = msg_send![&*webview, loadRequest: request];
+        }
+
+        let raw = Retained::into_raw(webview) as usize;
+        if let Ok(mut map) = hidden_webviews().lock() {
+            if let Some(prev) = map.insert(label.to_string(), raw) {
+                let prev_ptr = prev as *mut AnyObject;
+                let _: () = msg_send![prev_ptr, stopLoading];
+                let _: () = msg_send![prev_ptr, removeFromSuperview];
+                drop(Retained::from_raw(prev_ptr));
+            }
+        }
+        true
+    }
+}
+
+/// Closes and releases a hidden `WKWebView` opened by `open_hidden_webview`. Main thread.
+pub(crate) fn close_hidden_webview(label: &str) {
+    let raw = hidden_webviews()
+        .lock()
+        .ok()
+        .and_then(|mut map| map.remove(label));
+    let Some(raw) = raw else {
+        return;
+    };
+    unsafe {
+        let ptr = raw as *mut AnyObject;
+        let _: () = msg_send![ptr, stopLoading];
+        let _: () = msg_send![ptr, removeFromSuperview];
+        drop(Retained::from_raw(ptr));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Native iOS Share / Save to Files / Save to Photos sheet for downloads
+// ---------------------------------------------------------------------------
+
+/// Presents a native `UIActivityViewController` for `path` (Save to Files, Save Video/Image to
+/// Photos, AirDrop, Share). Popover-anchored on iPad so it never crashes.
+pub(crate) fn share_file_on_ios(app: &AppHandle, path: &Path) -> Result<(), String> {
+    let path_str = path.to_string_lossy().into_owned();
+    let c_path = CString::new(path_str).map_err(|_| "invalid file path".to_string())?;
+    on_main_thread(app, Duration::from_secs(3), move || unsafe {
+        let root = root_view_controller();
+        if root.is_null() {
+            return Err("no root view controller".to_string());
+        }
+        let mut presenter = root;
+        while !presenter.is_null() {
+            let presented: *mut AnyObject = msg_send![presenter, presentedViewController];
+            if presented.is_null() {
+                break;
+            }
+            presenter = presented;
+        }
+        let ns_path: *mut AnyObject =
+            msg_send![class!(NSString), stringWithUTF8String: c_path.as_ptr()];
+        let file_url: *mut AnyObject = msg_send![class!(NSURL), fileURLWithPath: ns_path];
+        if file_url.is_null() {
+            return Err("could not create file URL".to_string());
+        }
+        let items: *mut AnyObject = msg_send![class!(NSArray), arrayWithObject: file_url];
+        let alloc: Allocated<AnyObject> = msg_send![class!(UIActivityViewController), alloc];
+        let nil: *mut AnyObject = std::ptr::null_mut();
+        let activity_vc: Option<Retained<AnyObject>> =
+            msg_send![alloc, initWithActivityItems: items, applicationActivities: nil];
+        let Some(activity_vc) = activity_vc else {
+            return Err("could not create share sheet".to_string());
+        };
+
+        let popover: *mut AnyObject = msg_send![&*activity_vc, popoverPresentationController];
+        if !popover.is_null() {
+            let view: *mut AnyObject = msg_send![presenter, view];
+            if !view.is_null() {
+                let bounds: ChromeRect = msg_send![view, bounds];
+                let source_rect = ChromeRect {
+                    origin: ChromePoint {
+                        x: bounds.size.width / 2.0,
+                        y: bounds.size.height / 2.0,
+                    },
+                    size: ChromeSize { width: 1.0, height: 1.0 },
+                };
+                let _: () = msg_send![popover, setSourceView: view];
+                let _: () = msg_send![popover, setSourceRect: source_rect];
+            }
+        }
+        let _: () = msg_send![
+            presenter,
+            presentViewController: &*activity_vc,
+            animated: Bool::YES,
+            completion: nil
+        ];
+        Ok(())
+    })?
+}
+
+/// Opens a folder inside the iOS Files app via `shareddocuments://`, or falls back to sharing the folder.
+pub(crate) fn open_folder_on_ios(app: &AppHandle, dir: &Path) -> Result<(), String> {
+    let dir_str = dir.to_string_lossy().into_owned();
+    let encoded = dir_str.replace('%', "%25").replace(' ', "%20");
+    let files_url = format!("shareddocuments://{encoded}");
+    let c_url = CString::new(files_url).map_err(|_| "invalid folder path".to_string())?;
+    let opened = on_main_thread(app, Duration::from_secs(3), move || unsafe {
+        let ns_str: *mut AnyObject =
+            msg_send![class!(NSString), stringWithUTF8String: c_url.as_ptr()];
+        let url: *mut AnyObject = msg_send![class!(NSURL), URLWithString: ns_str];
+        if url.is_null() {
+            return false;
+        }
+        let application: *mut AnyObject = msg_send![class!(UIApplication), sharedApplication];
+        let can_open: Bool = msg_send![application, canOpenURL: url];
+        if !can_open.as_bool() {
+            return false;
+        }
+        let opts: *mut AnyObject = msg_send![class!(NSDictionary), dictionary];
+        let nil: *mut AnyObject = std::ptr::null_mut();
+        let _: () = msg_send![application, openURL: url, options: opts, completionHandler: nil];
+        true
+    })?;
+    if opened {
+        Ok(())
+    } else {
+        share_file_on_ios(app, dir)
+    }
 }

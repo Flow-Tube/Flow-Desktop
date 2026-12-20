@@ -76,7 +76,7 @@ export function AdaptiveMiniControls({
   return (
     <div
       data-mini-controls
-      className="pointer-events-auto absolute inset-0 z-20 cursor-pointer"
+      className="pointer-events-auto absolute inset-0 z-40 cursor-pointer"
       onPointerDown={onPointerDown}
       onClick={onClick}
     >

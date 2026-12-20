@@ -70,21 +70,58 @@ async fn media_playlist(manager: &StreamingManager, local_url: &str) -> Option<S
     Some(serve(manager, playlist))
 }
 
-/// Points `info.hls_manifest_url` at a master playlist over its H.264 qualities and the default AAC
-/// track. YouTube's own playlist wins when there is one (it carries every audio language), and a
-/// video without both kinds of stream stays as it is.
+/// Escapes quotes and newlines so an HLS quoted-string attribute stays valid.
+fn hls_attr(value: &str) -> String {
+    value
+        .replace(['\r', '\n'], " ")
+        .replace('"', "'")
+        .trim()
+        .to_string()
+}
+
+/// Picks the highest-bitrate AAC track for each distinct audio track (keyed by language code and
+/// label so dubbed/descriptive tracks are preserved alongside the original), default first.
+fn distinct_aac_tracks(tracks: &[AudioTrack]) -> Vec<&AudioTrack> {
+    let mut candidates: Vec<&AudioTrack> = tracks.iter().filter(|track| is_aac(track)).collect();
+    // Prefer default first, then highest bitrate so deduping keeps the best stream per track.
+    candidates.sort_by(|a, b| {
+        let key_a = (
+            a.language_code.as_deref().unwrap_or("").to_lowercase(),
+            a.label.trim().to_lowercase(),
+        );
+        let key_b = (
+            b.language_code.as_deref().unwrap_or("").to_lowercase(),
+            b.label.trim().to_lowercase(),
+        );
+        key_a
+            .cmp(&key_b)
+            .then_with(|| b.is_default.cmp(&a.is_default))
+            .then_with(|| b.bitrate.unwrap_or(0).cmp(&a.bitrate.unwrap_or(0)))
+    });
+    candidates.dedup_by(|a, b| {
+        a.language_code.as_deref().unwrap_or("").eq_ignore_ascii_case(b.language_code.as_deref().unwrap_or(""))
+            && a.label.trim().eq_ignore_ascii_case(b.label.trim())
+    });
+    // Put the default track first so `DEFAULT=YES` always appears cleanly at the top.
+    candidates.sort_by(|a, b| {
+        b.is_default
+            .cmp(&a.is_default)
+            .then_with(|| b.bitrate.unwrap_or(0).cmp(&a.bitrate.unwrap_or(0)))
+    });
+    candidates
+}
+
+/// Points `info.hls_manifest_url` at a master playlist over its H.264 qualities and all available
+/// AAC audio tracks. YouTube's own playlist wins when there is one (it carries every audio
+/// language), and a video without both kinds of stream stays as it is.
 pub async fn attach_master(info: &mut StreamInfo, manager: &StreamingManager) {
     if info.is_live || info.hls_manifest_url.is_some() {
         return;
     }
-    let Some(audio) = info
-        .audio_tracks
-        .iter()
-        .filter(|track| is_aac(track))
-        .max_by_key(|track| (track.is_default, track.bitrate.unwrap_or(0)))
-    else {
+    let audios = distinct_aac_tracks(&info.audio_tracks);
+    if audios.is_empty() {
         return;
-    };
+    }
     let mut videos: Vec<&StreamVariant> = info.variants.iter().filter(|v| is_avc_video(v)).collect();
     // One per height, the highest bitrate (60 fps over 30 at the same height).
     videos.sort_by_key(|v| (v.height, std::cmp::Reverse(v.bitrate)));
@@ -93,21 +130,58 @@ pub async fn attach_master(info: &mut StreamInfo, manager: &StreamingManager) {
         return;
     }
 
-    let audio_codecs = codecs(audio.mime_type.as_deref().unwrap_or_default()).unwrap_or("mp4a.40.2");
-    let audio_bitrate = audio.bitrate.unwrap_or(128_000);
-    let (audio_url, video_urls) = futures_util::join!(
-        media_playlist(manager, &audio.local_url),
+    let primary_audio = audios[0];
+    let audio_codecs =
+        codecs(primary_audio.mime_type.as_deref().unwrap_or_default()).unwrap_or("mp4a.40.2");
+    let audio_bitrate = primary_audio.bitrate.unwrap_or(128_000);
+    let (audio_urls, video_urls) = futures_util::join!(
+        join_all(audios.iter().map(|a| media_playlist(manager, &a.local_url))),
         join_all(videos.iter().map(|v| media_playlist(manager, &v.local_url)))
     );
-    let Some(audio_url) = audio_url else {
+
+    let mut master = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
+    let mut audio_entries = 0usize;
+    let mut used_names: Vec<String> = Vec::new();
+    for (index, (track, url)) in audios.iter().zip(audio_urls).enumerate() {
+        let Some(url) = url else { continue };
+        let is_default = audio_entries == 0 && (track.is_default || index == 0);
+        let base_name = if track.label.trim().is_empty() {
+            track
+                .language_code
+                .as_deref()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("Audio")
+                .to_string()
+        } else {
+            hls_attr(&track.label)
+        };
+        // HLS requires unique NAME values within the same GROUP-ID.
+        let name = if used_names.iter().any(|n| n.eq_ignore_ascii_case(&base_name)) {
+            format!("{base_name} ({})", index + 1)
+        } else {
+            base_name
+        };
+        used_names.push(name.clone());
+        let default_str = if is_default { "YES" } else { "NO" };
+        let _ = write!(
+            master,
+            "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"{name}\""
+        );
+        if let Some(lang) = track.language_code.as_deref().filter(|s| !s.trim().is_empty()) {
+            let lang_escaped = hls_attr(lang);
+            let _ = write!(master, ",LANGUAGE=\"{lang_escaped}\"");
+        }
+        let _ = writeln!(
+            master,
+            ",DEFAULT={default_str},AUTOSELECT={default_str},URI=\"{url}\""
+        );
+        audio_entries += 1;
+    }
+    if audio_entries == 0 {
         tracing::warn!("[ios-hls] the audio has no fragment index; playing the files directly");
         return;
-    };
+    }
 
-    let mut master = format!(
-        "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n\
-         #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Audio\",DEFAULT=YES,AUTOSELECT=YES,URI=\"{audio_url}\"\n"
-    );
     let mut levels = 0;
     for (video, url) in videos.iter().zip(video_urls) {
         let Some(url) = url else { continue };
@@ -130,7 +204,7 @@ pub async fn attach_master(info: &mut StreamInfo, manager: &StreamingManager) {
         tracing::warn!("[ios-hls] no video has a fragment index; playing the files directly");
         return;
     }
-    tracing::info!(levels, "[ios-hls] serving the video as HLS");
+    tracing::info!(levels, audio_entries, "[ios-hls] serving the video as HLS");
     info.hls_manifest_url = Some(serve(manager, master));
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
@@ -145,6 +145,62 @@ export function readCssPxVar(name: string): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
+const tabBarHeightListeners = new Set<(height: number) => void>();
+let currentTabBarHeight = 0;
+
+function notifyTabBarHeight(height: number): void {
+  if (currentTabBarHeight === height) return;
+  currentTabBarHeight = height;
+  for (const listener of tabBarHeightListeners) listener(height);
+}
+
+/** Reactive resting height (in px) of the native floating Liquid Glass tab bar, or 0 when absent. */
+export function useNativeTabBarHeight(): number {
+  const [height, setHeight] = useState<number>(() => currentTabBarHeight || readCssPxVar(NATIVE_TAB_BAR_HEIGHT_VAR));
+  useEffect(() => {
+    const sync = (next: number) => setHeight(next);
+    tabBarHeightListeners.add(sync);
+    setHeight(currentTabBarHeight || readCssPxVar(NATIVE_TAB_BAR_HEIGHT_VAR));
+    return () => {
+      tabBarHeightListeners.delete(sync);
+    };
+  }, []);
+  return height;
+}
+
+const MODAL_SELECTOR = '[aria-modal="true"]:not([aria-hidden="true"])';
+
+function hasVisibleModalDialog(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.querySelector(MODAL_SELECTOR) !== null;
+}
+
+/**
+ * Watches whether any accessible modal dialog (Download, Note, Save to Playlist, Confirm, etc.)
+ * is currently mounted so native UIKit Liquid Glass chrome steps out of the way instead of
+ * overlapping modal titles and inputs.
+ */
+export function useModalDialogOpen(enabled: boolean): boolean {
+  const [open, setOpen] = useState<boolean>(() => (enabled ? hasVisibleModalDialog() : false));
+  useEffect(() => {
+    if (!enabled || typeof document === "undefined") {
+      setOpen(false);
+      return;
+    }
+    const check = () => setOpen(hasVisibleModalDialog());
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-modal", "aria-hidden"],
+    });
+    return () => observer.disconnect();
+  }, [enabled]);
+  return open;
+}
+
 export function applyNativeTabBarMetrics(metrics: NativeTabBarMetrics | null, barPresent: boolean): void {
   if (typeof document === "undefined") return;
   const height = barPresent && metrics && metrics.height > 0 ? Math.round(metrics.height) : 0;
@@ -157,6 +213,7 @@ export function applyNativeTabBarMetrics(metrics: NativeTabBarMetrics | null, ba
     document.documentElement.style.removeProperty(NATIVE_TAB_BAR_HEIGHT_VAR);
     releaseBottomSpace(NATIVE_TAB_BAR_KEY);
   }
+  notifyTabBarHeight(height);
   if (prev !== next && typeof window !== "undefined") {
     window.dispatchEvent(new Event("resize"));
   }

@@ -82,6 +82,15 @@ replace(
 #    - On `/watch/`, offset `<main>` with `mt-[var(--ios-topbar-height,0px)]` instead of padding-top
 #      so `WatchLayout`'s `sticky top-0` player stays pinned directly beneath the Back pill with
 #      zero dead black gap and zero WebKit double-sticky offset.
+#    - On `/shorts`, stay 100% full-bleed edge-to-edge (zero top padding) for the mobile Shorts player.
+replace_optional(
+    "src/components/layout/PageWrapper.tsx",
+    "  const isWatchPage = location.pathname.startsWith('/watch/');\n",
+    "  const isWatchPage = location.pathname.startsWith('/watch/');\n"
+    "  const isSearchPage = location.pathname === '/search';\n"
+    "  const isShortsPage = location.pathname.startsWith('/shorts');\n",
+    "detect Shorts and Search routes in PageWrapper",
+)
 replace_optional(
     "src/components/layout/PageWrapper.tsx",
     '              ? "flex min-h-0 flex-1 flex-col overflow-hidden"\n'
@@ -90,9 +99,11 @@ replace_optional(
     '                : "flex-1 overflow-y-auto pb-app-chrome"\n',
     '              ? "flex min-h-0 flex-1 flex-col overflow-hidden pt-[var(--ios-topbar-height,0px)]"\n'
     '              : IS_ADAPTIVE_LAYOUT\n'
-    '                ? isWatchPage\n'
-    '                  ? "flex-1 overflow-y-auto pb-app-chrome mt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
-    '                  : "flex-1 overflow-y-auto pb-app-chrome pt-[var(--ios-topbar-height,0px)] scroll-pt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
+    '                ? isShortsPage\n'
+    '                  ? "flex min-h-0 flex-1 flex-col overflow-hidden"\n'
+    '                  : (isWatchPage || isSearchPage)\n'
+    '                    ? "flex-1 overflow-y-auto pb-app-chrome mt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
+    '                    : "flex-1 overflow-y-auto pb-app-chrome pt-[var(--ios-topbar-height,0px)] scroll-pt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
     '                : "flex-1 overflow-y-auto pb-app-chrome"\n',
     "edge-to-edge main top padding under floating glass top bar",
 )
@@ -133,12 +144,190 @@ replace_optional(
     "FullLayer bottom safe-area clearance",
 )
 
-# 6. Shorts overlay metadata: lift bottom metadata clear of the floating Liquid Glass UITabBar.
+# 6. Redesigned native YouTube-style mobile Shorts viewer (`MobileShortPlayer.tsx`):
+#    - Full-bleed edge-to-edge 9:16 vertical player on phones & compact iPad windows.
+#    - Hide desktop up/down chevron buttons on touch devices.
+#    - Position ShortVideoSurface settings/captions buttons & edge red scrubber cleanly in safe areas.
 replace_optional(
-    "src/components/shorts/ShortMetadata.tsx",
-    'className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 bg-gradient-to-t from-chrome-black/70 to-transparent px-4 pb-10 pt-12 [&_button]:pointer-events-auto"',
-    'className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-2 bg-gradient-to-t from-chrome-black/75 to-transparent px-4 pb-[max(2.5rem,calc(var(--ios-tabbar-height,0px)+0.75rem))] pt-12 [&_button]:pointer-events-auto"',
-    "Shorts overlay metadata above native tab bar",
+    "src/components/shorts/ShortPlayer.tsx",
+    'import { ShortSidePanel } from "./ShortSidePanel";\n',
+    'import { ShortSidePanel } from "./ShortSidePanel";\n'
+    'import { MobileShortPlayer } from "./MobileShortPlayer";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n',
+    "import MobileShortPlayer in ShortPlayer",
+)
+replace_optional(
+    "src/components/shorts/ShortPlayer.tsx",
+    "  return (\n"
+    "    <div\n"
+    "      ref={stageRef}\n"
+    '      className="short-stage relative h-full w-full overflow-hidden flex items-end justify-center py-6"\n',
+    "  if (IS_ADAPTIVE_LAYOUT && !wide) {\n"
+    "    return (\n"
+    "      <MobileShortPlayer\n"
+    "        short={short}\n"
+    "        active={active}\n"
+    "        thumbnail={thumbnail}\n"
+    "        details={details}\n"
+    "        rydData={rydData}\n"
+    "        commentCountText={commentCountText}\n"
+    "        dashUrl={dashUrl}\n"
+    "        videoUrl={videoUrl}\n"
+    "        audioUrl={audioUrl}\n"
+    "        audioTracks={audioTracks}\n"
+    "        selectedAudioTrackId={selectedAudioTrackId}\n"
+    "        onSelectAudioTrack={selectAudioTrack}\n"
+    "        variants={variants}\n"
+    "        captions={captions}\n"
+    "        selectedQualityId={selectedQualityId}\n"
+    "        onSelectQuality={selectQuality}\n"
+    "        loading={loading}\n"
+    "        unavailable={unavailable}\n"
+    "        muted={muted}\n"
+    "        volume={volume}\n"
+    "        playbackMode={playbackMode}\n"
+    "        autoScrollSeconds={autoScrollSeconds}\n"
+    "        panelState={panelState}\n"
+    "        onRequestPanel={onRequestPanel}\n"
+    "        onToggleMute={onToggleMute}\n"
+    "        onRequestAdvance={onRequestAdvance}\n"
+    "        onMoreLikeThis={onMoreLikeThis}\n"
+    "        onUnavailable={onUnavailable}\n"
+    "      />\n"
+    "    );\n"
+    "  }\n"
+    "\n"
+    "  return (\n"
+    "    <div\n"
+    "      ref={stageRef}\n"
+    '      className="short-stage relative h-full w-full overflow-hidden flex items-end justify-center py-6"\n',
+    "render MobileShortPlayer on mobile adaptive layouts",
+)
+replace_optional(
+    "src/components/shorts/ShortsFeed.tsx",
+    'import { ShortPlayer } from "./ShortPlayer";\n',
+    'import { ShortPlayer } from "./ShortPlayer";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n',
+    "import IS_ADAPTIVE_LAYOUT in ShortsFeed",
+)
+replace_optional(
+    "src/components/shorts/ShortsFeed.tsx",
+    '      <div className="absolute end-4 top-1/2 z-30 flex -translate-y-1/2 flex-col gap-3">\n',
+    '      {!IS_ADAPTIVE_LAYOUT && (\n'
+    '      <div className="absolute end-4 top-1/2 z-30 flex -translate-y-1/2 flex-col gap-3">\n',
+    "hide desktop Shorts prev/next arrows on mobile (open)",
+)
+replace_optional(
+    "src/components/shorts/ShortsFeed.tsx",
+    '          <ChevronDown className="h-5 w-5" />\n'
+    '        </NavButton>\n'
+    '      </div>\n'
+    '    </div>\n',
+    '          <ChevronDown className="h-5 w-5" />\n'
+    '        </NavButton>\n'
+    '      </div>\n'
+    '      )}\n'
+    '    </div>\n',
+    "hide desktop Shorts prev/next arrows on mobile (close)",
+)
+replace_optional(
+    "src/components/shorts/ShortVideoSurface.tsx",
+    'import { qualityTier, variantHeight } from "../../lib/qualityTier";\n',
+    'import { qualityTier, variantHeight } from "../../lib/qualityTier";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n',
+    "import IS_ADAPTIVE_LAYOUT in ShortVideoSurface",
+)
+replace_optional(
+    "src/components/shorts/ShortVideoSurface.tsx",
+    '      {active && (\n'
+    '        <div className="absolute start-4 top-4 z-30 flex gap-2">\n'
+    '          <button\n'
+    '            type="button"\n'
+    "            aria-label={getString('shorts_short_settings')}\n"
+    '            onClick={(event) => {\n'
+    '              event.stopPropagation();\n'
+    '              setSettingsOpen((value) => !value);\n'
+    '              setContextMenu(null);\n'
+    '            }}\n'
+    '            className={cx(\n'
+    '              "grid h-10 w-10 place-items-center rounded-full bg-chrome-black/55 text-chrome-white transition-colors hover:bg-chrome-black/75",\n'
+    '              settingsOpen && "text-primary",\n'
+    '            )}\n'
+    '          >\n'
+    '            <Settings className={cx("h-5 w-5 transition-transform", settingsOpen && "rotate-90")} />\n'
+    '          </button>\n'
+    '          {captions.length > 0 && (\n'
+    '            <button\n'
+    '              type="button"\n'
+    "              aria-label={getString('shorts_short_captions')}\n"
+    '              onClick={(event) => {\n'
+    '                event.stopPropagation();\n'
+    '                setSettingsOpen(true);\n'
+    '                setSettingsPane("captions");\n'
+    '              }}\n'
+    '              className={cx(\n'
+    '                "grid h-10 w-10 place-items-center rounded-full bg-chrome-black/55 text-chrome-white transition-colors hover:bg-chrome-black/75",\n'
+    '                selectedCaptionId !== "off" && "text-primary",\n'
+    '              )}\n'
+    '            >\n'
+    '              <Captions className="h-5 w-5" />\n'
+    '            </button>\n'
+    '          )}\n'
+    '        </div>\n'
+    '      )}\n'
+    '      {settingsOpen && (\n'
+    '        <div\n'
+    '          className="absolute start-4 top-16 z-40 w-[min(82vw,320px)] overflow-hidden rounded-xl border border-chrome-white/10 bg-chrome-popover p-2 text-chrome-white"\n',
+    '      {active && (\n'
+    '        <div className={IS_ADAPTIVE_LAYOUT ? "absolute end-3 top-[max(0.75rem,calc(env(safe-area-inset-top,0px)+6px))] z-30 flex flex-row-reverse gap-2" : "absolute start-4 top-4 z-30 flex gap-2"}>\n'
+    '          <button\n'
+    '            type="button"\n'
+    "            aria-label={getString('shorts_short_settings')}\n"
+    '            onClick={(event) => {\n'
+    '              event.stopPropagation();\n'
+    '              setSettingsOpen((value) => !value);\n'
+    '              setContextMenu(null);\n'
+    '            }}\n'
+    '            className={cx(\n'
+    '              IS_ADAPTIVE_LAYOUT\n'
+    '                ? "grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"\n'
+    '                : "grid h-10 w-10 place-items-center rounded-full bg-chrome-black/55 text-chrome-white transition-colors hover:bg-chrome-black/75",\n'
+    '              settingsOpen && "text-primary",\n'
+    '            )}\n'
+    '          >\n'
+    '            <Settings className={cx("h-[19px] w-[19px] transition-transform", settingsOpen && "rotate-90")} />\n'
+    '          </button>\n'
+    '          {captions.length > 0 && (\n'
+    '            <button\n'
+    '              type="button"\n'
+    "              aria-label={getString('shorts_short_captions')}\n"
+    '              onClick={(event) => {\n'
+    '                event.stopPropagation();\n'
+    '                setSettingsOpen(true);\n'
+    '                setSettingsPane("captions");\n'
+    '              }}\n'
+    '              className={cx(\n'
+    '                IS_ADAPTIVE_LAYOUT\n'
+    '                  ? "grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"\n'
+    '                  : "grid h-10 w-10 place-items-center rounded-full bg-chrome-black/55 text-chrome-white transition-colors hover:bg-chrome-black/75",\n'
+    '                selectedCaptionId !== "off" && "text-primary",\n'
+    '              )}\n'
+    '            >\n'
+    '              <Captions className="h-[19px] w-[19px]" />\n'
+    '            </button>\n'
+    '          )}\n'
+    '        </div>\n'
+    '      )}\n'
+    '      {settingsOpen && (\n'
+    '        <div\n'
+    '          className={IS_ADAPTIVE_LAYOUT ? "absolute end-3 top-[max(4rem,calc(env(safe-area-inset-top,0px)+54px))] z-40 w-[min(82vw,320px)] overflow-hidden rounded-2xl border border-chrome-white/15 bg-chrome-popover/95 p-2 text-chrome-white shadow-2xl backdrop-blur-xl" : "absolute start-4 top-16 z-40 w-[min(82vw,320px)] overflow-hidden rounded-xl border border-chrome-white/10 bg-chrome-popover p-2 text-chrome-white"}\n',
+    "ShortVideoSurface mobile top-right controls and safe-area settings menu",
+)
+replace_optional(
+    "src/components/shorts/ShortVideoSurface.tsx",
+    '        <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-chrome-black/55 to-transparent px-3 pb-2 pt-6">\n',
+    '        <div className={IS_ADAPTIVE_LAYOUT ? "absolute inset-x-0 bottom-0 z-30 px-0 pb-[max(2px,env(safe-area-inset-bottom,0px))] pt-3" : "absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-chrome-black/55 to-transparent px-3 pb-2 pt-6"}>\n',
+    "ShortVideoSurface full-bleed YouTube red edge scrubber on mobile",
 )
 
 # 7. Page-by-page responsive padding fixes for narrow iPhones (avoid 64px lost to desktop px-8).
@@ -153,6 +342,108 @@ replace_optional(
     'className="mx-auto w-full max-w-400 px-8"',
     'className="mx-auto w-full max-w-400 px-3 sm:px-6 lg:px-8"',
     "Search header responsive horizontal padding",
+)
+replace_optional(
+    "src/components/search/SearchControlBar.tsx",
+    '    <div className="sticky top-0 z-20 -mx-8 mb-6 flex flex-col bg-background px-8">\n'
+    "      {tabsEnd ? (\n"
+    '        <div className="-mx-8 flex items-center gap-3 border-b border-outline-soft px-8">\n'
+    '          <div className="min-w-0 flex-1">\n'
+    "            <UnderlineTabs label={getString('search_tabs_label')} groups={groups} active={filterType} onChange={onFilterChange} />\n"
+    "          </div>\n"
+    "          {tabsEnd}\n"
+    "        </div>\n"
+    "      ) : (\n"
+    '        <div className="-mx-8 border-b border-outline-soft px-8">',
+    '    <div className="sticky top-0 z-20 -mx-3 mb-4 flex flex-col bg-background px-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">\n'
+    "      {tabsEnd ? (\n"
+    '        <div className="-mx-3 flex items-center gap-3 border-b border-outline-soft px-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">\n'
+    '          <div className="min-w-0 flex-1">\n'
+    "            <UnderlineTabs label={getString('search_tabs_label')} groups={groups} active={filterType} onChange={onFilterChange} />\n"
+    "          </div>\n"
+    "          {tabsEnd}\n"
+    "        </div>\n"
+    "      ) : (\n"
+    '        <div className="-mx-3 border-b border-outline-soft px-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">',
+    "SearchControlBar responsive horizontal bleed flush under topbar",
+)
+replace_optional(
+    "src/components/video/VideoCard.tsx",
+    "        className={`group ${COLOR_WASH_HOST} flex w-full flex-row gap-4 rounded-xl px-1 py-2 ${isSearchRow ? 'items-start' : 'items-center'}`}",
+    "        className={`group ${COLOR_WASH_HOST} flex w-full rounded-xl px-1 py-2 ${isSearchRow ? 'flex-col gap-2.5 items-stretch sm:flex-row sm:gap-4 sm:items-start' : 'flex-row gap-4 items-center'}`}",
+    "VideoCard search row stacks cleanly on narrow phones",
+)
+replace_optional(
+    "src/components/video/VideoCard.tsx",
+    "          className={`relative aspect-video shrink-0 cursor-pointer overflow-hidden rounded-xl bg-chrome-zinc-900 ${isSearchRow ? 'w-56 md:w-72 xl:w-[360px]' : 'w-40 sm:w-48'}`}",
+    "          className={`relative aspect-video shrink-0 cursor-pointer overflow-hidden rounded-xl bg-chrome-zinc-900 ${isSearchRow ? 'w-full sm:w-56 md:w-72 xl:w-[360px]' : 'w-40 sm:w-48'}`}",
+    "VideoCard search row thumbnail full-width on narrow phones",
+)
+replace_optional(
+    "src/components/music/player/PlayerTransport.tsx",
+    '    <div dir="ltr" className={`flex w-full items-center ${split ? "justify-center gap-4" : "justify-between"}`}>',
+    '    <div dir="ltr" className={`flex w-full items-center px-1 ${split ? "justify-between sm:justify-center sm:gap-4" : "justify-between"}`}>',
+    "PlayerTransport prevent shuffle/repeat clipping on narrow phones",
+)
+replace_optional(
+    "src/components/music/player/PlayerTransport.tsx",
+    'const SIDE = "grid h-11 w-11 place-items-center rounded-full transition-colors duration-200 ease-out";',
+    'const SIDE = "grid h-10 w-10 sm:h-11 sm:w-11 shrink-0 place-items-center rounded-full transition-colors duration-200 ease-out";',
+    "PlayerTransport compact side toggle buttons on phones",
+)
+replace_optional(
+    "src/components/music/player/SplitTransport.tsx",
+    '    <div dir="ltr" className="flex max-w-full shrink-0 items-stretch" style={{ gap: SPLIT_GAP, height: sizes.height, width }}>',
+    '    <div dir="ltr" className="flex min-w-0 flex-1 items-stretch" style={{ gap: SPLIT_GAP, height: sizes.height, maxWidth: width }}>',
+    "SplitTransport shrink to fit between Shuffle and Repeat on narrow phones",
+)
+replace_optional(
+    "src/components/downloads/DownloadActivity.tsx",
+    '    <div className="fixed bottom-6 start-6 z-[120] flex max-h-[70vh] w-[380px] max-w-[calc(100vw-3rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden">',
+    '    <div className="fixed bottom-[max(1.5rem,calc(max(var(--ios-tabbar-height,0px),var(--ios-mini-player-height,0px))+0.75rem))] start-4 z-[120] flex max-h-[65vh] w-[380px] max-w-[calc(100vw-2rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden">',
+    "DownloadActivity dock above native tab bar and music mini-player",
+)
+replace_optional(
+    "src/components/downloads/dialog/DownloadDialogShell.tsx",
+    '    <div className="pointer-events-none fixed inset-0 z-[120] grid place-items-center p-5">\n'
+    "      <motion.div\n"
+    '        role="dialog"\n'
+    '        aria-modal="true"\n'
+    "        initial={{ opacity: 0, scale: 0.97, y: 8 }}\n"
+    "        animate={{ opacity: 1, scale: 1, y: 0 }}\n"
+    "        exit={{ opacity: 0, scale: 0.98, y: 6 }}\n"
+    "        transition={DOWNLOAD_SURFACE_SPRING}\n"
+    '        className={`pointer-events-auto flex max-h-[calc(100vh-40px)] w-full ${width} flex-col overflow-hidden rounded-2xl border border-outline-soft bg-surface`}\n',
+    '    <div className="pointer-events-none fixed inset-0 z-[120] grid place-items-center px-4 pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] pt-[max(1.25rem,env(safe-area-inset-top,0px))]">\n'
+    "      <motion.div\n"
+    '        role="dialog"\n'
+    '        aria-modal="true"\n'
+    "        initial={{ opacity: 0, scale: 0.97, y: 8 }}\n"
+    "        animate={{ opacity: 1, scale: 1, y: 0 }}\n"
+    "        exit={{ opacity: 0, scale: 0.98, y: 6 }}\n"
+    "        transition={DOWNLOAD_SURFACE_SPRING}\n"
+    '        className={`pointer-events-auto flex max-h-full w-full ${width} flex-col overflow-hidden rounded-2xl border border-outline-soft bg-surface`}\n',
+    "DownloadDialogShell safe-area framing on iPhone",
+)
+replace_optional(
+    "src/components/downloads/dialog/DownloadDialogShell.tsx",
+    '      <div className="flex items-center gap-2">\n'
+    '        <Button variant="ghost" onClick={onCancel}>{getString("cancel")}</Button>',
+    '      <div className="flex w-full items-center justify-end gap-2 sm:w-auto">\n'
+    '        <Button variant="ghost" onClick={onCancel}>{getString("cancel")}</Button>',
+    "DownloadDialogShell responsive phone footer buttons",
+)
+replace_optional(
+    "src/components/note/NoteEditorHost.tsx",
+    '      className="fixed inset-0 z-[140] flex items-center justify-center bg-chrome-black/70 p-4"',
+    '      className="fixed inset-0 z-[140] flex items-center justify-center bg-chrome-black/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]"',
+    "NoteEditorHost safe-area padding",
+)
+replace_optional(
+    "src/components/playlist/AddToPlaylistModal.tsx",
+    '      className="fixed inset-0 z-[60] flex items-center justify-center bg-chrome-black/70 p-4"',
+    '      className="fixed inset-0 z-[130] flex items-center justify-center bg-chrome-black/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]"',
+    "AddToPlaylistModal safe-area padding and z-index above player",
 )
 replace_optional(
     "src/pages/LibraryPage.tsx",
@@ -180,7 +471,25 @@ replace_optional(
 )
 
 # 7b. Lift ContinueWatchingMini above the floating Liquid Glass tab bar and music mini-player so
-#     it never bleeds behind the tab bar on launch.
+#     it never bleeds behind the tab bar on launch, and hide it on full-bleed Shorts.
+replace_optional(
+    "src/components/player/ContinueWatchingMini.tsx",
+    'import { useNavigate } from "react-router-dom";\n',
+    'import { useLocation, useNavigate } from "react-router-dom";\n',
+    "import useLocation in ContinueWatchingMini",
+)
+replace_optional(
+    "src/components/player/ContinueWatchingMini.tsx",
+    "  const navigate = useNavigate();\n",
+    "  const navigate = useNavigate();\n  const location = useLocation();\n",
+    "read location in ContinueWatchingMini",
+)
+replace_optional(
+    "src/components/player/ContinueWatchingMini.tsx",
+    "  if (!video || elsewhere) return null;\n",
+    '  if (!video || elsewhere || location.pathname.startsWith("/shorts")) return null;\n',
+    "hide ContinueWatchingMini on Shorts",
+)
 replace_optional(
     "src/components/player/ContinueWatchingMini.tsx",
     'className="fixed bottom-6 end-6 z-40 flex w-[min(360px,calc(100vw-32px))] items-center gap-3 rounded-xl border border-outline-soft bg-surface-container p-2"',

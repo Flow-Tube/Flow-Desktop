@@ -401,6 +401,8 @@ function adoptElements(current: Facade) {
 function apply(current: Facade, state: NativeState) {
   const now = performance.now();
   const wasReady = current.state?.ready ?? false;
+  const prevWidth = current.state?.width ?? 0;
+  const prevHeight = current.state?.height ?? 0;
   current.state = state;
 
   if (state.failed) {
@@ -429,6 +431,12 @@ function apply(current: Facade, state: NativeState) {
     emit(current, "durationchange");
     emit(current, "loadeddata");
     emit(current, "canplay");
+  }
+  // AVPlayer often reports presentationSize one tick after ReadyToPlay (especially on HLS
+  // livestreams). Emit `resize` whenever dimensions appear or change so `videoAspect` updates
+  // for portrait fullscreen and adaptive sizing.
+  if (state.width > 0 && state.height > 0 && (state.width !== prevWidth || state.height !== prevHeight)) {
+    emit(current, "resize");
   }
 
   // Starts and stops that did not come from here (the floating window's own buttons, Control Center,

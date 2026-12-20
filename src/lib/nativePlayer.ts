@@ -3,6 +3,7 @@ import { platform } from "@tauri-apps/plugin-os";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { dbg, playerVideo } from "./nativePip";
+import { nativeAudioChoice, onNativeAudioChoice } from "./nativeAudio";
 import { heightOfQualitySetting, maxSizeForHeight, nativeQualityChoice, onNativeQualityChoice } from "./nativeQuality";
 import { attachFacade, detachFacade, isNativePlayerActive, realPause, snapshotSettings } from "./nativeVideoFacade";
 import { SETTINGS } from "./settings/schema";
@@ -178,22 +179,36 @@ function rectsOverlap(a: DOMRect, b: DOMRect): boolean {
  * next tick and oscillates opaque/transparent) and sample both just outside `rect` and inside it
  * to discover any newly overlapping elements.
  */
+function isOverlayElement(element: HTMLElement): boolean {
+  if (
+    element.matches(
+      '[role="dialog"], [aria-modal="true"], [data-flow-overlay="true"], #search-suggestions',
+    ) ||
+    element.closest(
+      '[role="dialog"], [aria-modal="true"], [data-flow-overlay="true"], #search-suggestions',
+    )
+  ) {
+    return true;
+  }
+  const style = getComputedStyle(element);
+  if (style.position === "fixed") {
+    const z = Number.parseInt(style.zIndex, 10);
+    if (Number.isFinite(z) && z >= 40) return true;
+  }
+  return false;
+}
+
 function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
   if (rect.width < 1 || rect.height < 1) {
     uncut();
     return;
   }
   const targets = new Set<HTMLElement>();
+  const aboveRoot = new Set<HTMLElement>();
 
-  // 1. Preserve every already-cut element whose bounding box still overlaps the player rect.
-  for (const element of appliedCuts.keys()) {
-    if (!element.isConnected || root.contains(element) || element.contains(root)) continue;
-    if (rectsOverlap(element.getBoundingClientRect(), rect)) {
-      targets.add(element);
-    }
-  }
-
-  // 2. Discover newly overlapping elements via interior points + points 2 px outside the hole.
+  // 1. Sample interior points FIRST in front-to-back paint order (`elementsFromPoint`).
+  //    Anything painted BEFORE `root` (modals, Download/Save/Note dialogs, Search suggestions,
+  //    popovers) sits ABOVE the video player and must NEVER be cut out.
   const inset = Math.min(4, rect.width / 4, rect.height / 4);
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
@@ -201,7 +216,7 @@ function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
   const vh = window.innerHeight;
   const clampX = (v: number) => Math.max(0, Math.min(vw - 1, v));
   const clampY = (v: number) => Math.max(0, Math.min(vh - 1, v));
-  const points: [number, number][] = [
+  const interiorPoints: [number, number][] = [
     [cx, cy],
     [rect.left + inset, rect.top + inset],
     [rect.right - inset, rect.top + inset],
@@ -211,29 +226,103 @@ function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
     [cx, rect.bottom - inset],
     [rect.left + inset, cy],
     [rect.right - inset, cy],
-    // Exterior rim points (outside the clip-path hole) so clipped containers are still hit.
+  ];
+  const exteriorPoints: [number, number][] = [
     [cx, clampY(rect.top - 2)],
     [cx, clampY(rect.bottom + 2)],
     [clampX(rect.left - 2), cy],
     [clampX(rect.right + 2), cy],
   ];
-  for (const [x, y] of points) {
-    for (const element of document.elementsFromPoint(x, y)) {
-      if (!(element instanceof HTMLElement) || root.contains(element) || element.contains(root)) continue;
+
+  const markAbove = (el: HTMLElement) => {
+    let cur: HTMLElement | null = el;
+    while (cur && !cur.contains(root)) {
+      aboveRoot.add(cur);
+      cur = cur.parentElement;
+    }
+  };
+
+  for (const [x, y] of interiorPoints) {
+    const stack = document.elementsFromPoint(x, y);
+    let seenRoot = false;
+    for (const element of stack) {
+      if (!(element instanceof HTMLElement)) continue;
+      if (root.contains(element)) {
+        seenRoot = true;
+        continue;
+      }
+      if (!seenRoot) {
+        markAbove(element);
+        continue;
+      }
+      if (element.contains(root) || aboveRoot.has(element) || isOverlayElement(element)) continue;
       let cursor: HTMLElement = element;
       while (cursor.parentElement && !cursor.parentElement.contains(root)) {
-        if (isCompositedLayer(cursor) && rectsOverlap(cursor.getBoundingClientRect(), rect)) {
+        if (
+          !aboveRoot.has(cursor) &&
+          !isOverlayElement(cursor) &&
+          isCompositedLayer(cursor) &&
+          rectsOverlap(cursor.getBoundingClientRect(), rect)
+        ) {
           targets.add(cursor);
         }
         cursor = cursor.parentElement;
       }
-      if (rectsOverlap(cursor.getBoundingClientRect(), rect)) {
+      if (!aboveRoot.has(cursor) && !isOverlayElement(cursor) && rectsOverlap(cursor.getBoundingClientRect(), rect)) {
         targets.add(cursor);
       }
     }
   }
 
-  // 3. Remove cuts only from elements disconnected or no longer overlapping the player rect.
+  // 2. Exterior rim points (outside the clip-path hole) so clipped containers beneath the player
+  //    are still discovered, skipping anything above `root` or belonging to a modal/overlay.
+  for (const [x, y] of exteriorPoints) {
+    for (const element of document.elementsFromPoint(x, y)) {
+      if (
+        !(element instanceof HTMLElement) ||
+        root.contains(element) ||
+        element.contains(root) ||
+        aboveRoot.has(element) ||
+        isOverlayElement(element)
+      ) {
+        continue;
+      }
+      let cursor: HTMLElement = element;
+      while (cursor.parentElement && !cursor.parentElement.contains(root)) {
+        if (
+          !aboveRoot.has(cursor) &&
+          !isOverlayElement(cursor) &&
+          isCompositedLayer(cursor) &&
+          rectsOverlap(cursor.getBoundingClientRect(), rect)
+        ) {
+          targets.add(cursor);
+        }
+        cursor = cursor.parentElement;
+      }
+      if (!aboveRoot.has(cursor) && !isOverlayElement(cursor) && rectsOverlap(cursor.getBoundingClientRect(), rect)) {
+        targets.add(cursor);
+      }
+    }
+  }
+
+  // 3. Preserve already-cut elements whose bounding box still overlaps the player rect, unless
+  //    they are now above `root` or part of a modal/overlay.
+  for (const element of appliedCuts.keys()) {
+    if (
+      !element.isConnected ||
+      root.contains(element) ||
+      element.contains(root) ||
+      aboveRoot.has(element) ||
+      isOverlayElement(element)
+    ) {
+      continue;
+    }
+    if (rectsOverlap(element.getBoundingClientRect(), rect)) {
+      targets.add(element);
+    }
+  }
+
+  // 4. Remove cuts from elements disconnected, above the player, or no longer overlapping.
   for (const [element] of [...appliedCuts]) {
     if (!element.isConnected || !targets.has(element)) {
       element.style.removeProperty("clip-path");
@@ -330,13 +419,22 @@ async function takeOver(video: HTMLVideoElement) {
     const live = !!info.isLive;
     // AVPlayer starts a live broadcast at its live edge by itself.
     const start = !live && Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const pickedAudio = nativeAudioChoice(current.id);
     try {
       await invoke("native_player_open", {
         url,
         start,
         frame: currentFrame() ?? frame,
         backdrop: pageBackdrop(),
-        settings: { ...settings, maxSize: maxSizeFor(current.id), title: current.title, artist: current.channelName },
+        settings: {
+          ...settings,
+          maxSize: maxSizeFor(current.id),
+          title: current.title,
+          artist: current.channelName,
+          artworkUrl: current.thumbnailUrl ?? null,
+          audioLanguage: pickedAudio?.languageCode ?? null,
+          audioLabel: pickedAudio?.label ?? null,
+        },
       });
     } catch (error) {
       pageOnly.add(current.id);
@@ -414,6 +512,14 @@ if (ON_IOS) {
   onNativeQualityChoice((choice) => {
     if (!active || choice.videoId !== openedVideoId) return;
     void invoke("native_player_set_max_size", { size: maxSizeForHeight(choice.height) }).catch(() => {});
+  });
+  // A pick in the audio track menu switches the active HLS audible track on AVPlayer.
+  onNativeAudioChoice((choice) => {
+    if (!active || choice.videoId !== openedVideoId) return;
+    void invoke("native_player_select_audio_track", {
+      languageCode: choice.languageCode,
+      label: choice.label,
+    }).catch(() => {});
   });
   // Media events do not bubble, but a capturing listener on the document hears the player's video start.
   document.addEventListener(

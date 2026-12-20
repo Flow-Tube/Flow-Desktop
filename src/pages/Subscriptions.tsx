@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo, useRef, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { ListChecks, Loader2, Pencil, RefreshCw, Upload, User } from "lucide-react";
+import { ListChecks, Loader2, RefreshCw, Upload, User } from "lucide-react";
 import { parseSubscriptionExport } from "../lib/api/youtube";
 import { bootstrapFromSubscriptions } from "../lib/api/recommendation";
 import { SETTINGS } from "../lib/settings/schema";
@@ -13,7 +13,6 @@ import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import { getString } from "../lib/i18n/index";
 import { Button } from "../components/ui/Button";
 import { SearchInput } from "../components/ui/SearchInput";
-import { CategoryChips } from "../components/layout/CategoryChips";
 import { Chip } from "../components/ui/Chip";
 import { SubscriptionPostsFeed } from "../components/subscriptions/SubscriptionPostsFeed";
 import { ChannelSwiper } from "../components/subscriptions/ChannelSwiper";
@@ -22,6 +21,7 @@ import { FeedFailedNotice } from "../components/subscriptions/FeedFailedNotice";
 import { VideoGrid } from "../components/video/VideoGrid";
 import { ShortsShelf } from "../components/shelf/ShortsShelf";
 import { getAvatarUrl } from "../components/subscriptions/ChannelAvatarImage";
+import { GroupChips } from "../components/subscriptions/GroupChips";
 import { GroupsDialog } from "../components/subscriptions/GroupsDialog";
 import { LastRefreshedLine } from "../components/subscriptions/LastRefreshedLine";
 import { SubscriptionsManage } from "../components/subscriptions/SubscriptionsManage";
@@ -335,8 +335,8 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
     setViewMode("feed");
   };
 
-  const handleGroupChange = (groupLabel: string) => {
-    setSelectedGroupName(groupLabel === getString("subscriptions_group_all") ? null : groupLabel);
+  const handleGroupChange = (name: string | null) => {
+    setSelectedGroupName(name);
     setSelectedChannelId(null);
   };
 
@@ -409,47 +409,20 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
 
             {viewMode === "feed" ? (
               <>
-                <div className="flex items-center gap-3 border-y border-outline-soft">
-                  <CategoryChips
-                    leading={
-                      showPostsChip ? (
-                        <Chip active={showPosts} onClick={() => setShowPosts((on) => !on)}>
-                          {getString("channel_tab_posts")}
-                        </Chip>
-                      ) : null
-                    }
-                    categories={[
-                      getString("subscriptions_group_all"),
-                      ...subscriptionGroups.map((group) => group.name),
-                    ]}
-                    activeCategory={selectedGroupName || getString("subscriptions_group_all")}
-                    onCategoryChange={handleGroupChange}
-                    trailing={
-                      showUngroupedChip ? (
-                        <Chip
-                          active={selectedGroupName === UNGROUPED_GROUP_KEY}
-                          onClick={() => {
-                            setSelectedGroupName(UNGROUPED_GROUP_KEY);
-                            setSelectedChannelId(null);
-                          }}
-                        >
-                          {getString("subscriptions_group_ungrouped")}
-                        </Chip>
-                      ) : null
-                    }
-                    sticky={false}
-                    className="min-w-0 flex-1"
-                  />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="me-1 shrink-0"
-                    onClick={() => setShowGroupsModal(true)}
-                  >
-                    <Pencil size={15} />
-                    {getString("subscriptions_groups_manage")}
-                  </Button>
-                </div>
+                <GroupChips
+                  groups={subscriptionGroups}
+                  selected={selectedGroupName}
+                  showUngrouped={showUngroupedChip}
+                  onSelect={handleGroupChange}
+                  onManage={() => setShowGroupsModal(true)}
+                  leading={
+                    showPostsChip ? (
+                      <Chip active={showPosts} onClick={() => setShowPosts((on) => !on)}>
+                        {getString("channel_tab_posts")}
+                      </Chip>
+                    ) : null
+                  }
+                />
 
                 {postsShown ? (
                   <section className="pt-4">

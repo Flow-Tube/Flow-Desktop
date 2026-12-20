@@ -184,6 +184,7 @@
   "eq_remove_band": "取下表带",
   "eq_rename": "重命名",
   "eq_revert": "恢复",
+  "eq_reset_done": "曲线已重置",
   "eq_save": "保存",
   "eq_save_as": "另存为",
   "eq_state_off": "离开",

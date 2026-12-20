@@ -104,16 +104,20 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   const unplayableIds = useUnplayableVideoIds(hideUnplayable);
   // The search, the picked channel and Posts stay as they were when the page comes back (#912).
   const [searchQuery, setSearchQuery] = useRememberedState("subscriptions.search", "");
-  const [pickedChannelId, setSelectedChannelId] = useRememberedState<string | null>("subscriptions.channel", null);
-  // A channel unfollowed since it was picked would leave an empty feed.
-  const selectedChannelId =
-    pickedChannelId && (subscriptions.length === 0 || subscriptions.some((channel) => channel.id === pickedChannelId))
-      ? pickedChannelId
-      : null;
+  const [pickedChannel, setPickedChannel] = useRememberedState<{ id: string; group: string | null } | null>("subscriptions.channel", null);
   const [savedGroupName, setSavedGroupName] = usePreference(SETTINGS.SUBS_SELECTED_GROUP);
   const selectedGroupName = savedGroupName || null;
   const setSelectedGroupName = useCallback((name: string | null) => setSavedGroupName(name ?? ""), [setSavedGroupName]);
+  // A channel unfollowed since it was picked, or picked before the side rail moved to another group, would leave an empty feed.
+  const selectedChannelId =
+    pickedChannel
+    && pickedChannel.group === selectedGroupName
+    && (subscriptions.length === 0 || subscriptions.some((channel) => channel.id === pickedChannel.id))
+      ? pickedChannel.id
+      : null;
   const [viewMode, setViewMode] = useState<"feed" | "manage">("feed");
+  // A group picked in the side rail is picked for its videos.
+  useEffect(() => setViewMode("feed"), [selectedGroupName]);
   
   const [importText, setImportText] = useState("");
   const [showImportModal, setShowImportModal] = useState(false);
@@ -331,13 +335,13 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   ]);
 
   const handleSelectChannel = (channel: SubscribedChannel) => {
-    setSelectedChannelId((current) => current === channel.id ? null : channel.id);
+    setPickedChannel(channel.id === selectedChannelId ? null : { id: channel.id, group: selectedGroupName });
     setViewMode("feed");
   };
 
   const handleGroupChange = (name: string | null) => {
     setSelectedGroupName(name);
-    setSelectedChannelId(null);
+    setPickedChannel(null);
   };
 
   return (

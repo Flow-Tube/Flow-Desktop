@@ -1,7 +1,17 @@
 import { SearchX } from 'lucide-react';
 
 import { getString } from '../../lib/i18n/index';
-import { SETTINGS_CATEGORY_LABELS, type SettingEntry } from '../../lib/settings/settingsIndex';
+import { SETTINGS_CATEGORY_LABELS, revealChain, type SettingEntry } from '../../lib/settings/settingsIndex';
+
+/** Where a result lives: its page, then any switch it sits under, as in "Player › Custom speed presets". */
+const pathTo = (entry: SettingEntry) =>
+  [
+    getString(SETTINGS_CATEGORY_LABELS[entry.category]),
+    ...revealChain(entry)
+      .slice(1)
+      .reverse()
+      .map((step) => getString(step.title)),
+  ].join(' › ');
 
 interface SettingsSearchResultsProps {
   results: SettingEntry[];
@@ -30,7 +40,7 @@ export function SettingsSearchResults({ results, onOpen }: SettingsSearchResults
             {entry.summary && (
               <span className="mt-0.5 block text-xs text-chrome-neutral-400">{getString(entry.summary)}</span>
             )}
-            <span className="mt-1 block text-xs text-primary">{getString(SETTINGS_CATEGORY_LABELS[entry.category])}</span>
+            <span className="mt-1 block text-xs text-primary">{pathTo(entry)}</span>
           </button>
         </li>
       ))}

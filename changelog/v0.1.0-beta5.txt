@@ -37,6 +37,7 @@ SEARCH
 - Going back to a search keeps its tab, filters and the results you had scrolled through (#912).
 - The result tabs stay at the top while you scroll, and switching tabs, sorting or filtering starts from the top of the new results (#952).
 - Search, channels, Explore, Home and the music pages load again by themselves when the connection comes back. The music pages say when you are offline, rate limited or stopped by a bot check.
+- A Settings search result that is hidden behind a switch names that switch and opens it, even when it is on another page (#1083). Speed Values stays in the Player settings, greyed out until Custom speed presets is on. Results leave out settings this computer does not have.
 
 EXPLORE
 - Music and Gaming show the shelves YouTube shows for your country (#885). Music has YouTube's mixes and playlists, and Gaming adds featured videos, Shorts and top live games around its trending videos. A shelf whose See all is a playlist opens that playlist.

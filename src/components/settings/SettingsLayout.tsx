@@ -20,11 +20,18 @@ import {
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getString } from '../../lib/i18n/index';
-import { SETTINGS_CATEGORY_LABELS, SETTINGS_INDEX, type SettingEntry, type SettingsTab } from '../../lib/settings/settingsIndex';
-import { highlightSettingRow, type SettingRowRouteState } from '../../lib/settings/highlightSettingRow';
+import {
+  SETTINGS_CATEGORY_LABELS,
+  availableSettings,
+  revealChain,
+  type SettingEntry,
+  type SettingsTab,
+} from '../../lib/settings/settingsIndex';
+import { hasSettingRow, highlightSettingRow, type SettingRowRouteState } from '../../lib/settings/highlightSettingRow';
 import { searchSettings } from '../../lib/settings/settingsSearch';
 import { useDebounce } from '../../lib/useDebounce';
 import { usePageEnterMotion } from '../../lib/usePageEnterMotion';
+import { usePortableInfo } from '../../lib/usePortableInfo';
 import { SETTINGS } from '../../lib/settings/schema';
 import { useAppSettingsStore } from '../../store/useAppSettingsStore';
 import { useNewSettingsStore } from '../../store/useNewSettingsStore';
@@ -71,9 +78,12 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
   );
   const query = useSettingsSearchStore((state) => state.query);
   const clearQuery = useSettingsSearchStore((state) => state.clearQuery);
-  const [highlight, setHighlight] = useState<string | null>(null);
+  // The row a result opened, then the rows that reveal it, tried in turn until one is on the page.
+  const [highlight, setHighlight] = useState<SettingEntry[] | null>(null);
   const debouncedQuery = useDebounce(query, 120);
-  const results = useMemo(() => searchSettings(debouncedQuery, SETTINGS_INDEX), [debouncedQuery]);
+  const portable = usePortableInfo() !== null;
+  const searchable = useMemo(() => availableSettings({ portable }), [portable]);
+  const results = useMemo(() => searchSettings(debouncedQuery, searchable), [debouncedQuery, searchable]);
   const searching = debouncedQuery.trim().length > 0;
   const paneRef = useRef<HTMLDivElement>(null);
   usePageEnterMotion(paneRef, activeTab, true);
@@ -82,8 +92,8 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
   const highlightNew = useAppSettingsStore((state) => state.values[SETTINGS.HIGHLIGHT_NEW_SETTINGS] === 'true');
   const highlightDays = Number(useAppSettingsStore((state) => state.values[SETTINGS.HIGHLIGHT_NEW_SETTINGS_DAYS]) || 7);
   useEffect(() => {
-    useNewSettingsStore.getState().refresh(highlightNew, highlightDays);
-  }, [highlightNew, highlightDays]);
+    useNewSettingsStore.getState().refresh(highlightNew, highlightDays, searchable);
+  }, [highlightNew, highlightDays, searchable]);
 
   useEffect(() => {
     return () => {
@@ -93,19 +103,32 @@ export function SettingsLayout({ children }: SettingsLayoutProps) {
 
   const openResult = (entry: SettingEntry) => {
     clearQuery();
+    const chain = revealChain(entry);
     if (entry.category === 'extensions') {
-      const state: SettingRowRouteState = { settingTitle: getString(entry.title) };
+      const state: SettingRowRouteState = { settingTitle: chain.map((step) => getString(step.title)) };
       navigate('/sponsorblock', { state });
       return;
     }
     setActiveTab(entry.category);
-    setHighlight(getString(entry.title));
+    setHighlight(chain);
   };
 
   useEffect(() => {
     if (!highlight || searching) return;
-    return highlightSettingRow(paneRef.current, highlight, () => setHighlight(null));
-  }, [highlight, searching]);
+    const [row, ...revealers] = highlight;
+    if (!row || row.category === 'extensions') return;
+    // The switch that reveals a row can sit on another page, as Movies & TV's does.
+    if (row.category !== activeTab) {
+      setActiveTab(row.category);
+      return;
+    }
+    const title = getString(row.title);
+    if (!hasSettingRow(paneRef.current, title) && revealers.length > 0) {
+      setHighlight(revealers);
+      return;
+    }
+    return highlightSettingRow(paneRef.current, title, () => setHighlight(null));
+  }, [highlight, searching, activeTab]);
 
   return (
     <div className="mx-auto flex min-h-0 w-full flex-1">

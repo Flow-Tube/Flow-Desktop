@@ -34,6 +34,13 @@ describe("useSkipUnplayable", () => {
     expect(currentId()).toBe("a");
   });
 
+  it("moves past the first video of a shuffled playlist", () => {
+    act(() => usePlayerStore.getState().setQueue([v("c"), v("a")], 0, null, [v("a"), v("c")]));
+    render(null);
+    render("refused");
+    expect(currentId()).toBe("a");
+  });
+
   it("moves past a video the queue reached, and stops after two in a row", () => {
     act(() => void usePlayerStore.getState().playNext());
     expect(currentId()).toBe("b");

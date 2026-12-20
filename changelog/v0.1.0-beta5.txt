@@ -104,6 +104,7 @@ PLAYER
 - Related videos beside the player have larger thumbnails, and their titles and channel names use the whole row.
 - Fixed Resize doing nothing in full screen, where Fill and Zoom now stretch or crop a video of another shape (#1017).
 - Seeking back right after changing the quality no longer jumps to where you were.
+- Scrolling the Watch page no longer draws the title and other text over the video while the player catches up with the page (#1048).
 
 COMMENTS
 - Replies show as threads, as on Flow for Android, with lines from each avatar.

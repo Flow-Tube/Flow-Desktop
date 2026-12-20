@@ -24,8 +24,10 @@ function cx(...parts: Array<string | false | null | undefined>): string {
   full-window minimum left empty space to scroll under the tabs (#867). With tabs outside theater
   mode, `watch-fit` sizes the player to the room the block under it leaves, so the page fits.
 
-  z-[31] puts both columns above the player frame's z-30, so its glow passes behind them, and
-  below the top bar's z-40, whose search suggestions hang down over this page.
+  z-[31] puts both columns above the player's glow layer (z-30), so the glow passes behind them,
+  and under the picture (z-32), so text scrolling up never draws over the video while the frame
+  catches up with the page (#1048). All three stay below the top bar's z-40, whose search
+  suggestions hang down over this page.
 */
 export function WatchLayout({ player, metadata, description, comments, sidebar, tabs = false }: WatchLayoutProps) {
   const isTheaterMode = usePlayerStore((s) => s.isTheaterMode);

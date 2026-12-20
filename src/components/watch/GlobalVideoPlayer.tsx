@@ -14,6 +14,8 @@ import { expandPlayerInOwnerTab } from "../../lib/tabs/tabPlayback";
 import { useTabsStore } from "../../store/useTabsStore";
 import { useMediaSessionMetadata } from "../../lib/useMediaSessionMetadata";
 import { glideFrame } from "../../lib/theaterGlide";
+import { MOTION_EASE, motionMs } from "../../lib/motion";
+import { AmbientGlowHostContext } from "../player/ambientGlowHost";
 import { FullscreenPanelHost } from "./FullscreenPanelHost";
 
 type PlayerBounds = {
@@ -59,6 +61,15 @@ export function GlobalVideoPlayer() {
 
   const [slotBounds, setSlotBounds] = useState<PlayerBounds | null>(null);
   const frameRef = useRef<HTMLDivElement | null>(null);
+  // In the Watch page the glow sits in its own layer under the text columns and the picture above
+  // them. The page scrolls on the compositor before the frame catches up, and text sliding up
+  // under the picture is hidden where text over it was not (#1048).
+  const glowHostRef = useRef<HTMLDivElement | null>(null);
+  const [glowHost, setGlowHost] = useState<HTMLDivElement | null>(null);
+  const bindGlowHost = useCallback((el: HTMLDivElement | null) => {
+    glowHostRef.current = el;
+    setGlowHost(el);
+  }, []);
   const lastSlotBoundsRef = useRef<PlayerBounds | null>(null);
   const previousPathRef = useRef(location.pathname);
   const previousVideoIdRef = useRef(currentVideo?.id ?? null);
@@ -109,12 +120,13 @@ export function GlobalVideoPlayer() {
     // frameStyle sets only the size, so a re-render can't snap the frame back
     // to a stale position.
     const writeFrameBounds = (bounds: PlayerBounds, prev: PlayerBounds | null) => {
-      const frame = frameRef.current;
-      if (!frame) return;
-      frame.style.transform = `translate3d(${bounds.left}px, ${bounds.top}px, 0)`;
-      if (!prev || prev.width !== bounds.width || prev.height !== bounds.height) {
-        frame.style.width = `${bounds.width}px`;
-        frame.style.height = `${bounds.height}px`;
+      for (const layer of [frameRef.current, glowHostRef.current]) {
+        if (!layer) continue;
+        layer.style.transform = `translate3d(${bounds.left}px, ${bounds.top}px, 0)`;
+        if (!prev || prev.width !== bounds.width || prev.height !== bounds.height) {
+          layer.style.width = `${bounds.width}px`;
+          layer.style.height = `${bounds.height}px`;
+        }
       }
     };
 
@@ -205,12 +217,21 @@ export function GlobalVideoPlayer() {
     const from = frame.getBoundingClientRect();
     const to = readSlotBounds();
     if (!to || from.width <= 0) return;
-    frame.style.transform = `translate3d(${to.left}px, ${to.top}px, 0)`;
-    frame.style.width = `${to.width}px`;
-    frame.style.height = `${to.height}px`;
+    for (const layer of [frame, glowHostRef.current]) {
+      if (!layer) continue;
+      layer.style.transform = `translate3d(${to.left}px, ${to.top}px, 0)`;
+      layer.style.width = `${to.width}px`;
+      layer.style.height = `${to.height}px`;
+    }
     lastSlotBoundsRef.current = to;
     setSlotBounds(to);
     glideFrame(frame, { top: from.top, left: from.left, width: from.width, height: from.height }, to, isTheaterMode);
+    // The glow can't glide with the picture from a separate layer, so it fades in at the new place.
+    const host = glowHostRef.current;
+    const duration = motionMs("--motion-layout");
+    if (host && duration > 0 && typeof host.animate === "function") {
+      host.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: MOTION_EASE });
+    }
   }, [isTheaterMode, isFloating, isPoppedOut, isVideoFullscreen]);
 
   useEffect(() => {
@@ -330,9 +351,18 @@ export function GlobalVideoPlayer() {
   }, [isVideoFullscreen]);
 
   if (!currentVideo || isPoppedOut) return null;
+  const docked = !isFloating && !isVideoFullscreen;
 
   return (
     <>
+      {docked && (
+        <div
+          ref={bindGlowHost}
+          aria-hidden="true"
+          className={`pointer-events-none fixed z-30 bg-chrome-black ${isTheaterMode ? "" : "rounded-xl"}`}
+          style={frameStyle}
+        />
+      )}
       <div
         ref={frameRef}
         onWheel={handleWheel}
@@ -342,8 +372,8 @@ export function GlobalVideoPlayer() {
             : isFloating
             ? `group fixed z-50 overflow-hidden rounded-xl border border-chrome-white/10 bg-chrome-black touch-none ${isDragging ? "cursor-grabbing select-none" : "cursor-grab"}`
             : isTheaterMode
-            ? "fixed z-30 bg-chrome-black"
-            : "fixed z-30 rounded-xl bg-chrome-black"
+            ? "fixed z-[32]"
+            : "fixed z-[32] rounded-xl"
         }
         style={frameStyle}
         dir="ltr"
@@ -382,7 +412,9 @@ export function GlobalVideoPlayer() {
             </div>
           </>
         )}
-        <div className={isVideoFullscreen ? "group h-full min-w-0 flex-1" : "group h-full w-full"}>{playerNode}</div>
+        <div className={isVideoFullscreen ? "group h-full min-w-0 flex-1" : "group h-full w-full"}>
+          <AmbientGlowHostContext.Provider value={docked ? glowHost : null}>{playerNode}</AmbientGlowHostContext.Provider>
+        </div>
         {isVideoFullscreen && <FullscreenPanelHost />}
       </div>
 

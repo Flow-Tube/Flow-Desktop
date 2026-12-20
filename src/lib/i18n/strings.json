@@ -1551,7 +1551,7 @@
   "keyboard_key_escape": "Esc",
   "keyboard_key_home": "Home",
   "keyboard_key_end": "End",
-  "keyboard_key_digits": "0 to 9",
+  "keyboard_key_range": "%1$s to %2$s",
   "keyboard_key_shift_plus": "Shift + %s",
   "settings_group_mini_player": "Mini player",
   "settings_skip_controls": "Skip Controls",

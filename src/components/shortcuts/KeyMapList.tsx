@@ -12,10 +12,10 @@ function KeyMap({ title, rows }: { title: string; rows: ShortcutRow[] }) {
       <h3 className="text-sm font-semibold text-primary">{title}</h3>
       <dl className="space-y-1.5">
         {rows.map((row) => (
-          <div key={row.id} className="flex items-center justify-between gap-3">
+          <div key={row.id} className="grid grid-cols-[minmax(40%,1fr)_auto] items-center gap-3">
             <dt className="min-w-0 text-sm text-chrome-neutral-300">{row.label}</dt>
             {/* Key caps read left to right in every language, as they are printed on the keys. */}
-            <dd dir="ltr" className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+            <dd dir="ltr" className="flex min-w-0 flex-wrap items-center justify-end gap-1">
               {row.caps.map((cap) => (
                 <kbd
                   key={cap}

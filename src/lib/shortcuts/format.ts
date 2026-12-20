@@ -1,7 +1,7 @@
 import { getString, type StringKey } from "../i18n/index";
 import { parseChord } from "./chord";
 import { NO_OVERRIDES, type ShortcutOverrides } from "./bindings";
-import { DIGIT_CHORDS, commandKeys, type ShortcutCommand } from "./command";
+import { commandKeys, type ShortcutCommand } from "./command";
 
 const NAMED_KEYS: Record<string, StringKey> = {
   " ": "keyboard_key_space",
@@ -59,7 +59,20 @@ export interface ShortcutRow {
   caps: string[];
 }
 
-export const isDigitRow = (keys: readonly string[]) => keys.length === DIGIT_CHORDS.length && DIGIT_CHORDS.every((digit) => keys.includes(digit));
+const SHORTEST_RUN = 3;
+
+/**
+ * One cap for a row of digits held with the same modifiers, such as "0 to 9" or "Ctrl + 1 to 8".
+ * Null for any other keys.
+ */
+export function digitRunCaption(keys: readonly string[], isMac: boolean): string | null {
+  const [first, last] = [keys[0], keys[keys.length - 1]];
+  if (!first || !last || keys.length < SHORTEST_RUN || !/(^|\+)\d$/.test(first)) return null;
+  const modifiers = first.slice(0, -1);
+  const start = Number(first.slice(-1));
+  if (!keys.every((key, index) => key === `${modifiers}${start + index}`)) return null;
+  return getString("keyboard_key_range", chordCaption(first, isMac), last.slice(-1));
+}
 
 export function shortcutRows(
   commands: readonly ShortcutCommand<unknown>[],
@@ -68,10 +81,11 @@ export function shortcutRows(
 ): ShortcutRow[] {
   return commands.map((command) => {
     const keys = commandKeys(command, isMac, overrides);
+    const run = digitRunCaption(keys, isMac);
     return {
       id: command.id,
       label: getString(command.label),
-      caps: isDigitRow(keys) ? [getString("keyboard_key_digits")] : keys.map((key) => chordCaption(key, isMac)),
+      caps: run ? [run] : keys.map((key) => chordCaption(key, isMac)),
     };
   });
 }

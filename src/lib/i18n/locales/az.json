@@ -1494,7 +1494,7 @@
   "keyboard_key_escape": "Esc",
   "keyboard_key_home": "Home",
   "keyboard_key_end": "End",
-  "keyboard_key_digits": "0-dan 9-a",
+  "keyboard_key_range": "%1$s–%2$s",
   "keyboard_key_shift_plus": "Shift + %s",
   "settings_group_mini_player": "Mini oynadıcı",
   "settings_skip_controls": "Ötürmə idarəetməsi",

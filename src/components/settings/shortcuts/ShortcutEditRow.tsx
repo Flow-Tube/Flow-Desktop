@@ -7,7 +7,7 @@ import { saveOverrides, withCommandKeys, type ShortcutOverrides } from "../../..
 import { chordFromEvent, chordId, parseChord, pressedChord } from "../../../lib/shortcuts/chord";
 import { commandKeys, defaultKeys, setShortcutRecording, type ShortcutCommand } from "../../../lib/shortcuts/command";
 import { conflictFor, isReservedChord } from "../../../lib/shortcuts/conflicts";
-import { chordCaption, isDigitRow } from "../../../lib/shortcuts/format";
+import { chordCaption, digitRunCaption } from "../../../lib/shortcuts/format";
 import { Button } from "../../ui/Button";
 import { SettingItem } from "../SettingItem";
 
@@ -114,6 +114,8 @@ export function ShortcutEditRow({ command, overrides }: { command: ShortcutComma
     setPending(null);
   };
 
+  // Only for rows nobody can rebind: each key of the others is a button.
+  const run = command.fixed ? digitRunCaption(keys, isMac) : null;
   const recordingLabel = getString("settings_shortcut_press_keys");
   const capFor = (text: string, index: number) => {
     const caption = chordCaption(text, isMac);
@@ -137,11 +139,7 @@ export function ShortcutEditRow({ command, overrides }: { command: ShortcutComma
       <div className="flex flex-col items-end gap-2">
         {/* Key caps read left to right in every language, as they are printed on the keys. */}
         <div dir="ltr" className="flex flex-wrap items-center justify-end gap-1">
-          {isDigitRow(keys) ? (
-            <kbd className={CAP}>{getString("keyboard_key_digits")}</kbd>
-          ) : (
-            keys.map(capFor)
-          )}
+          {run ? <kbd className={CAP}>{run}</kbd> : keys.map(capFor)}
           {keys.length === 0 && recording?.at !== "new" && (
             <span className="text-xs text-chrome-neutral-500">{getString("settings_shortcut_not_set")}</span>
           )}

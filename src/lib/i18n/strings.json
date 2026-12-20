@@ -1759,6 +1759,7 @@
   "sleep_timer_turn_off": "Turn off timer",
   "sleep_timer_stops_in": "Stops in %s",
   "sleep_timer_stops_at_end": "Stops when this song ends",
+  "sleep_timer_by_time": "By time",
   "sleep_timer_by_songs": "By songs",
   "sleep_timer_songs_placeholder": "Number of songs",
   "sleep_timer_songs_invalid": "Enter a whole number from 1 to 100",

@@ -24,8 +24,8 @@ export function SleepTimerNumberForm({
 
   const inputTone =
     tone === "video"
-      ? "border-chrome-white/15 bg-chrome-white/5 text-chrome-zinc-100 placeholder:text-chrome-zinc-400 focus:border-chrome-white/35"
-      : "border-outline-soft bg-surface-container text-chrome-neutral-100 placeholder:text-chrome-neutral-500 focus:border-[var(--color-primary)]/60";
+      ? "border-chrome-white/15 text-chrome-zinc-100 placeholder:text-chrome-zinc-400"
+      : "border-chrome-neutral-700 text-chrome-neutral-100 placeholder:text-chrome-neutral-500";
 
   return (
     <div className="space-y-1">
@@ -49,11 +49,11 @@ export function SleepTimerNumberForm({
           placeholder={placeholder}
           aria-label={placeholder}
           aria-invalid={invalid}
-          className={`h-9 min-w-0 flex-1 rounded-xl border px-3 text-sm tabular-nums outline-none transition-colors ${inputTone}`}
+          className={`h-9 min-w-0 flex-1 rounded-md border bg-transparent px-2.5 text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-primary ${inputTone}`}
         />
         <button
           type="submit"
-          className="h-9 shrink-0 rounded-xl bg-[var(--color-primary)] px-3.5 text-xs font-semibold text-[var(--color-on-primary)] transition-opacity hover:opacity-90"
+          className="h-9 shrink-0 rounded-full bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-on-primary)] transition-opacity duration-200 ease-out hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-surface-container-high"
         >
           {getString("sleep_timer_start")}
         </button>

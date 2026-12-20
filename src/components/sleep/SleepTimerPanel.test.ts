@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe("SleepTimerPanel", () => {
-  it("renders preset chips, End of song, and switches between Time and By songs tabs in music mode", () => {
+  it("shows time tiles and End of song, and song tiles under By songs, in the music menu", () => {
     const onDone = vi.fn();
     act(() => root.render(createElement(SleepTimerPanel, { tone: "music", onDone })));
 
@@ -50,7 +50,7 @@ describe("SleepTimerPanel", () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it("hides the By songs tab in video mode and shows the active banner when running", () => {
+  it("turns a running timer off, and has no By songs tab in the video menu", () => {
     useSleepTimerStore.getState().startSongs(2, false);
     const onDone = vi.fn();
     act(() => root.render(createElement(SleepTimerPanel, { tone: "music", onDone })));

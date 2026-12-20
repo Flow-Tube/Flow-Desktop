@@ -10,10 +10,11 @@ use tokio::sync::Notify;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tracing::{debug, info, warn};
 
+use super::errors::Remedy;
 use super::media::Plan;
 use super::session::SabrSession;
 use super::ump::UmpParser;
-use super::{SabrError, SabrFormat, SabrResult, SabrSessionDescriptor, decode_b64_loose};
+use super::{Renewal, SabrError, SabrFormat, SabrRenewer, SabrResult, SabrSessionDescriptor};
 
 /// How long a read waits. Under the 20 s after which dash.js gives up on a request by itself.
 const READ_WAIT: Duration = Duration::from_secs(18);
@@ -23,24 +24,33 @@ const GATHER: Duration = Duration::from_millis(40);
 const ANSWER_IDLE: Duration = Duration::from_secs(10);
 /// The longest wait the server may ask for.
 const MAX_BACKOFF: Duration = Duration::from_secs(10);
-const MAX_RETRIES: u32 = 5;
+/// The longest pause between tries while the connection is down.
+const MAX_RETRY_PAUSE: Duration = Duration::from_secs(8);
 /// Answers in a row without media before the session counts as stuck.
 const MAX_EMPTY_ANSWERS: u32 = 6;
+/// New player responses a session may ask for in a row (Flow for Android's limit), and how long
+/// it has to play before it may ask again.
+const MAX_RENEWALS: u32 = 2;
+const RENEWALS_REFILL: Duration = Duration::from_secs(10 * 60);
 
-// How many times we re-mint the PO token and retry when the server escalates to
-// ATTESTATION_REQUIRED before giving up on the session.
-const MAX_ATTESTATION_REFRESHES: u32 = 3;
+/// Keeps a session YouTube refuses for good from asking for new player responses forever.
+#[derive(Default)]
+struct RenewalBudget {
+    used: u32,
+    last: Option<Instant>,
+}
 
-/// The web clients whose SABR sessions take Flow's own `BotGuard` token. When that token can't be
-/// refreshed, every one of their sessions stops at the same minute.
-const WEB_SABR_CLIENTS: [&str; 2] = ["MWEB", "WEB"];
-
-/// Attestation ran out with no way to renew it, so a retry under the same web clients stops at the
-/// same point. They go last for a while and the next resolve tries the direct clients first.
-fn bench_web_sabr_clients(session_id: &str) {
-    info!(session = %session_id, "SABR attestation can't be renewed; trying the web clients last for a while");
-    for client in WEB_SABR_CLIENTS {
-        crate::api::innertube::core::gate_tracker::gate(client);
+impl RenewalBudget {
+    fn spend(&mut self, now: Instant) -> bool {
+        if self
+            .last
+            .is_some_and(|last| now.duration_since(last) > RENEWALS_REFILL)
+        {
+            self.used = 0;
+        }
+        self.last = Some(now);
+        self.used += 1;
+        self.used <= MAX_RENEWALS
     }
 }
 
@@ -59,7 +69,10 @@ impl Chunk {
 
 pub struct SabrEngine {
     session_id: String,
-    descriptor: SabrSessionDescriptor,
+    video_id: String,
+    client_name: &'static str,
+    formats: Vec<SabrFormat>,
+    renewer: Option<SabrRenewer>,
     client: reqwest::Client,
     session: Mutex<SabrSession>,
     error: Mutex<Option<SabrError>>,
@@ -82,16 +95,23 @@ impl Drop for Waiting<'_> {
 
 impl SabrEngine {
     /// Opens the session's network loop, which idles until something is read.
-    pub fn start(session_id: String, descriptor: SabrSessionDescriptor) -> Arc<Self> {
+    pub fn start(
+        session_id: String,
+        descriptor: &SabrSessionDescriptor,
+        renewer: Option<SabrRenewer>,
+    ) -> Arc<Self> {
         let client = crate::api::app_proxy::with_app_network(reqwest::Client::builder())
             .pool_idle_timeout(Duration::from_secs(60))
             .connect_timeout(ANSWER_IDLE)
             .build()
             .unwrap_or_default();
         let engine = Arc::new(Self {
-            session: Mutex::new(SabrSession::new(&descriptor)),
+            session: Mutex::new(SabrSession::new(descriptor)),
             session_id,
-            descriptor,
+            video_id: descriptor.video_id.clone(),
+            client_name: descriptor.client_profile.name,
+            formats: descriptor.formats.clone(),
+            renewer,
             client,
             error: Mutex::new(None),
             arrived: Notify::new(),
@@ -115,7 +135,7 @@ impl SabrEngine {
 
     /// The format a media URL's number stands for.
     pub fn format(&self, at: usize) -> Option<&SabrFormat> {
-        self.descriptor.formats.get(at)
+        self.formats.get(at)
     }
 
     pub fn cancel(&self) {
@@ -177,10 +197,10 @@ impl SabrEngine {
     // --- the server's side ----------------------------------------------------
 
     async fn run(self: Arc<Self>) {
-        info!(session = %self.session_id, video = %self.descriptor.video_id, "sabr_session_created");
+        info!(session = %self.session_id, video = %self.video_id, client = self.client_name, "sabr_session_created");
         let mut retries = 0;
         let mut empty_answers = 0;
-        let mut attestation_refreshes = 0;
+        let mut renewals = RenewalBudget::default();
 
         while !self.cancelled.load(Ordering::SeqCst) {
             if self.session().media.plan().is_none() {
@@ -191,7 +211,7 @@ impl SabrEngine {
             let Some(plan) = self.session().media.plan() else {
                 continue;
             };
-            let error = match self.request(&plan).await {
+            let failure = match self.request(&plan).await {
                 Ok(true) => {
                     retries = 0;
                     empty_answers = 0;
@@ -201,26 +221,27 @@ impl SabrEngine {
                     empty_answers += 1;
                     (empty_answers >= MAX_EMPTY_ANSWERS).then_some(SabrError::BackoffExceeded)
                 }
-                // The server grants a short grace window then demands fresh attestation.
-                Err(SabrError::AttestationRequired)
-                    if attestation_refreshes < MAX_ATTESTATION_REFRESHES =>
-                {
-                    attestation_refreshes += 1;
-                    let refreshed = self.refresh_po_token().await;
-                    warn!(session = %self.session_id, attempt = attestation_refreshes, refreshed, "sabr_attestation_refresh");
-                    (!refreshed).then_some(SabrError::AttestationRequired)
-                }
-                Err(error) if error.is_retryable() && retries < MAX_RETRIES => {
-                    warn!(session = %self.session_id, %error, "sabr_retry");
-                    sleep(Duration::from_millis(500 << retries)).await;
-                    retries += 1;
-                    None
-                }
                 Err(error) => Some(error),
             };
-            if let Some(error) = error {
-                self.fail(error);
-                break;
+            if let Some(error) = failure {
+                warn!(session = %self.session_id, code = error.code(), %error, "sabr_error");
+                match error.remedy() {
+                    // Reads give up by themselves, so a connection that is down only pauses this.
+                    Remedy::Retry => {
+                        let pause = Duration::from_millis(500 << retries.min(4));
+                        sleep(pause.min(MAX_RETRY_PAUSE)).await;
+                        retries += 1;
+                    }
+                    Remedy::Renew { new_page }
+                        if renewals.spend(Instant::now()) && self.renew(new_page).await =>
+                    {
+                        empty_answers = 0;
+                    }
+                    Remedy::Renew { .. } | Remedy::GiveUp => {
+                        self.fail(error);
+                        break;
+                    }
+                }
             }
             let backoff = Duration::from_millis(self.session().take_backoff_ms());
             if !backoff.is_zero() {
@@ -231,10 +252,27 @@ impl SabrEngine {
         info!(session = %self.session_id, "sabr_session_finished");
     }
 
+    /// Goes on with a new player response. False when there is none, or none that has the files
+    /// being played.
+    async fn renew(&self, new_page: bool) -> bool {
+        let Some(renewer) = &self.renewer else {
+            return false;
+        };
+        let descriptor = renewer(Renewal {
+            video_id: self.video_id.clone(),
+            client_name: self.client_name,
+            new_page,
+        })
+        .await;
+        let renewed = descriptor.is_some_and(|descriptor| self.session().renew(&descriptor));
+        info!(session = %self.session_id, new_page, renewed, "sabr_renewal");
+        renewed
+    }
+
     fn fail(&self, error: SabrError) {
-        warn!(session = %self.session_id, code = error.code(), %error, "sabr_error");
+        // Even a token from a new page was refused, so the next resolve tries this client last.
         if matches!(error, SabrError::AttestationRequired) {
-            bench_web_sabr_clients(&self.session_id);
+            crate::api::innertube::core::gate_tracker::gate(self.client_name);
         }
         *self.error.lock().unwrap_or_else(PoisonError::into_inner) = Some(error);
         self.arrived.notify_waiters();
@@ -243,26 +281,24 @@ impl SabrEngine {
     /// Asks for `plan` and stores the answer as it comes in. Whether it brought any media, or
     /// was cut short because the player moved elsewhere.
     async fn request(&self, plan: &Plan) -> SabrResult<bool> {
-        let (url, body) = self.session().start_request(plan);
+        let request = self.session().start_request(plan);
         debug!(session = %self.session_id, ?plan, "sabr_request_started");
 
-        let mut request = self
+        let mut post = self
             .client
-            .post(&url)
-            .header("User-Agent", &self.descriptor.client_profile.user_agent)
+            .post(&request.url)
+            .header("User-Agent", &request.user_agent)
             .header("Content-Type", "application/x-protobuf")
             .header("Accept", "*/*")
             .header("Accept-Encoding", "identity")
-            .header("Origin", "https://www.youtube.com")
-            .header("Referer", "https://www.youtube.com/")
-            .body(body);
-        if let Some(visitor) = self.descriptor.visitor_data.as_deref()
-            && !visitor.is_empty()
-        {
-            request = request.header("X-Goog-Visitor-Id", visitor);
+            .header("Origin", request.origin)
+            .header("Referer", format!("{}/", request.origin))
+            .body(request.body);
+        if let Some(visitor) = &request.visitor_data {
+            post = post.header("X-Goog-Visitor-Id", visitor);
         }
         let network = |error: reqwest::Error| SabrError::Network(error.without_url().to_string());
-        let response = timeout(2 * ANSWER_IDLE, request.send())
+        let response = timeout(2 * ANSWER_IDLE, post.send())
             .await
             .map_err(|_| SabrError::RemoteReset)?
             .map_err(network)?;
@@ -301,16 +337,159 @@ impl SabrEngine {
             }
         }
     }
+}
 
-    /// Mint a new PO token, bound to the video id like the one the session opened with, and
-    /// install it for subsequent requests. Returns whether a token was obtained.
-    async fn refresh_po_token(&self) -> bool {
-        let token =
-            crate::api::innertube::core::botguard::remint_po_token(&self.descriptor.video_id).await;
-        let Some(token) = token.as_deref().and_then(decode_b64_loose) else {
-            return false;
-        };
-        self.session().set_po_token(token);
-        true
+#[cfg(test)]
+mod tests {
+    use super::super::media::tests::{VIDEO, head, offset};
+    use super::super::pb::PbWriter;
+    use super::super::session::tests::descriptor;
+    use super::super::ump;
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    fn part(part_type: u32, data: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        ump::write_varint(&mut out, part_type);
+        ump::write_varint(&mut out, u32::try_from(data.len()).unwrap());
+        out.extend(data);
+        out
+    }
+
+    fn message(write: impl FnOnce(&mut PbWriter)) -> Vec<u8> {
+        let mut writer = PbWriter::new();
+        write(&mut writer);
+        writer.into_bytes()
+    }
+
+    /// The video's head, or one of its segments, as the server sends it.
+    fn media(segment: Option<usize>) -> Vec<u8> {
+        let header = message(|w| {
+            w.write_int32(1, 1);
+            match segment {
+                Some(at) => w.write_int64(6, i64::try_from(offset(at)).unwrap()),
+                None => w.write_bool(8, true),
+            }
+            let format = &descriptor().formats[VIDEO];
+            let id = super::super::messages::FormatId::new(format.itag, format.last_modified, None);
+            w.write_message(13, &id.encode());
+        });
+        let bytes = segment.map_or_else(head, |at| vec![u8::try_from(at).unwrap(); 100]);
+        [
+            part(ump::MEDIA_HEADER, &header),
+            part(ump::MEDIA, &[vec![1], bytes].concat()),
+            part(ump::MEDIA_END, &[1]),
+        ]
+        .concat()
+    }
+
+    fn attestation_required() -> Vec<u8> {
+        part(
+            ump::STREAM_PROTECTION_STATUS,
+            &message(|w| w.write_int32(1, 3)),
+        )
+    }
+
+    /// Serves each answer once, in order, and the last one from then on.
+    async fn serve(answers: Vec<(u16, Vec<u8>)>) -> SabrSessionDescriptor {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/videoplayback", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            for at in 0.. {
+                let (status, body) = &answers[at.min(answers.len() - 1)];
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = vec![0; 8192];
+                let _ = socket.read(&mut request).await.unwrap();
+                let head = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = socket.write_all(&[head.as_bytes(), body].concat()).await;
+            }
+        });
+        SabrSessionDescriptor {
+            server_abr_streaming_url: url,
+            ..descriptor()
+        }
+    }
+
+    /// Hands out `renewed` each time, and keeps what was asked for.
+    fn renewer(renewed: SabrSessionDescriptor) -> (SabrRenewer, Arc<Mutex<Vec<Renewal>>>) {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = asked.clone();
+        let renewer: SabrRenewer = Arc::new(move |renewal| {
+            log.lock().unwrap().push(renewal);
+            let renewed = renewed.clone();
+            Box::pin(async move { Some(renewed) })
+        });
+        (renewer, asked)
+    }
+
+    async fn first_segment(engine: &SabrEngine) -> SabrResult<Vec<u8>> {
+        let chunk = engine.read(VIDEO, offset(0)).await?;
+        Ok(chunk.expect("inside the file").bytes().to_vec())
+    }
+
+    #[tokio::test]
+    async fn a_read_waits_for_its_bytes() {
+        let wait = part(ump::NEXT_REQUEST_POLICY, &message(|w| w.write_int32(4, 5)));
+        let descriptor = serve(vec![
+            (200, wait),
+            (503, Vec::new()),
+            (200, [media(None), media(Some(0))].concat()),
+        ])
+        .await;
+        let engine = SabrEngine::start("s".into(), &descriptor, None);
+        assert_eq!(first_segment(&engine).await.unwrap(), [0; 100]);
+        assert!(!engine.has_failed());
+        engine.cancel();
+    }
+
+    #[tokio::test]
+    async fn a_refused_token_is_replaced_from_a_new_page_and_playback_goes_on() {
+        let good = serve(vec![(200, [media(None), media(Some(0))].concat())]).await;
+        let (renewer, asked) = renewer(good);
+        let refused = serve(vec![(200, attestation_required())]).await;
+        let engine = SabrEngine::start("s".into(), &refused, Some(renewer));
+        assert_eq!(first_segment(&engine).await.unwrap(), [0; 100]);
+        engine.cancel();
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 1);
+        assert!(asked[0].new_page);
+        assert_eq!(asked[0].client_name, "WEB");
+    }
+
+    #[tokio::test]
+    async fn a_session_refused_again_and_again_fails() {
+        let refused = serve(vec![(403, Vec::new())]).await;
+        let (renewer, asked) = renewer(refused.clone());
+        let engine = SabrEngine::start("s".into(), &refused, Some(renewer));
+        let error = first_segment(&engine).await.unwrap_err();
+        assert!(matches!(error, SabrError::HttpStatus(403)));
+        assert!(engine.has_failed());
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), MAX_RENEWALS as usize);
+        assert!(asked.iter().all(|renewal| !renewal.new_page));
+    }
+
+    #[tokio::test]
+    async fn a_read_the_player_gave_up_on_asks_for_nothing() {
+        let descriptor = serve(vec![(200, Vec::new())]).await;
+        let engine = SabrEngine::start("s".into(), &descriptor, None);
+        let read = engine.read(VIDEO, 0);
+        assert!(timeout(Duration::from_millis(1), read).await.is_err());
+        assert_eq!(engine.session().media.plan(), None);
+        engine.cancel();
+    }
+
+    #[test]
+    fn renewals_run_out_and_come_back_after_a_while() {
+        let mut budget = RenewalBudget::default();
+        let start = Instant::now();
+        assert!(budget.spend(start));
+        assert!(budget.spend(start));
+        assert!(!budget.spend(start));
+        assert!(budget.spend(start + RENEWALS_REFILL + Duration::from_secs(1)));
     }
 }

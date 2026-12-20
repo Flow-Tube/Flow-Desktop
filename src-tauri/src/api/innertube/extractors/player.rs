@@ -1,5 +1,5 @@
 use crate::api::innertube::InnertubeClient;
-use crate::api::innertube::core::botguard::generate_po_token;
+use crate::api::innertube::core::botguard::{forget_po_token, generate_po_token};
 use crate::api::innertube::core::client_versions;
 use crate::api::innertube::core::clients;
 use crate::api::innertube::core::gate_tracker::{self, is_gated};
@@ -25,6 +25,7 @@ use crate::errors::{AppError, AppResult};
 use crate::models::video::{
     AudioTrack, CaptionTrack, RelatedPage, StreamInfo, StreamVariant, VideoBasics, VideoDetails,
 };
+use crate::streaming::sabr::{Renewal, SabrSessionDescriptor};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
@@ -1532,6 +1533,33 @@ impl InnertubeClient {
             .await
     }
 
+    /// A new answer for a SABR session the server won't go on with, from the client that opened
+    /// it. It also replaces the kept one, whose links the session has used up.
+    pub async fn renew_sabr(&self, renewal: &Renewal) -> Option<SabrSessionDescriptor> {
+        let client = clients::by_name(renewal.client_name).filter(|client| client.is_web_sabr())?;
+        let video_id = &renewal.video_id;
+        if renewal.new_page {
+            page_token::discard(client.name);
+            forget_po_token(video_id).await;
+        }
+        let visitor_data = self.fetch_visitor_data().await;
+        let ClientOutcome::Won(attempt) = self
+            .attempt_client(video_id, client, visitor_data.as_deref())
+            .await
+        else {
+            return None;
+        };
+        store_player_attempt(video_id, &attempt);
+        build_sabr_metadata(
+            &attempt.response,
+            video_id,
+            attempt.visitor_data,
+            attempt.po_token,
+            client,
+        )
+        .1
+    }
+
     /// One `player` request, its answer judged by what Flow can actually play
     /// rather than by its status alone.
     async fn ask_client(
@@ -2401,7 +2429,7 @@ mod ladder_live {
                 .position(|format| !format.is_audio)
                 .expect("a video format");
             let after_the_head = descriptor.formats[video].head_len;
-            let engine = SabrEngine::start(video_id.clone(), descriptor);
+            let engine = SabrEngine::start(video_id.clone(), &descriptor, None);
             let first = engine.read(video, after_the_head).await;
             engine.cancel();
             assert!(first.is_ok(), "{} SABR must deliver media", candidate.name);

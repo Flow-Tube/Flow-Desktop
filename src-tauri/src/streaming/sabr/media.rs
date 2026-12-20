@@ -221,6 +221,27 @@ impl MediaStore {
         }
     }
 
+    /// A new session describes its formats, and sends their heads, again.
+    pub fn forget_announcements(&mut self) {
+        for media in &mut self.formats {
+            media.announced = false;
+        }
+    }
+
+    /// Whether `formats` still has the files the player is reading.
+    #[must_use]
+    pub fn carries_over(&self, formats: &[SabrFormat]) -> bool {
+        self.cursors
+            .iter()
+            .flatten()
+            .map(|(format, _)| *format)
+            .chain(self.demands.iter().map(|demand| demand.format))
+            .all(|format| {
+                let playing = &self.formats[format].format;
+                formats.iter().any(|candidate| candidate.same_file(playing))
+            })
+    }
+
     /// The segment of `format` that starts at byte `start`.
     #[must_use]
     pub fn segment_at(&self, format: usize, start: u64) -> Option<usize> {

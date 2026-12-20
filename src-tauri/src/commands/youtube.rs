@@ -4,6 +4,7 @@ use std::sync::Arc;
 use tauri::State;
 use tracing::{debug, info};
 
+use crate::api::innertube::InnertubeClient;
 use crate::api::innertube::core::clients;
 use crate::api::innertube::extractors::resolve::ResolvedEndpoint;
 use crate::api::innertube::transport::block::in_background;
@@ -28,7 +29,7 @@ use crate::services::youtube_service::YoutubeService;
 use crate::streaming::codec::VideoCodecFamily;
 
 use crate::streaming::proxy::StreamingManager;
-use crate::streaming::sabr::FORMAT_ADDRESS;
+use crate::streaming::sabr::{FORMAT_ADDRESS, SabrRenewer};
 use crate::streaming::swap::{LinkResolver, StreamLink};
 
 /// The channel a handle, `/c/` or `/user/` link names, through the site's own
@@ -546,6 +547,14 @@ pub fn link_resolver(youtube_service: YoutubeService) -> LinkResolver {
             let info = youtube_service.get_stream_info(&video_id, true).await;
             info.ok().map(|info| stream_links(&info))
         })
+    })
+}
+
+/// New player responses for SABR sessions the server won't go on with.
+pub fn sabr_renewer(extractor: Arc<InnertubeClient>) -> SabrRenewer {
+    Arc::new(move |renewal| {
+        let extractor = extractor.clone();
+        Box::pin(async move { extractor.renew_sabr(&renewal).await })
     })
 }
 

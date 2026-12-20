@@ -13,7 +13,8 @@
 //! * playlists — key `playlist_merge_key` (`yt:<id>` for saved YouTube playlists, else the sync
 //!   id); metadata LWW; items OR-Map keyed by `video_id`, each LWW.
 //! * settings — key `key`; LWW(hlc).
-//! * subscriptions — key `name`; `channel_ids` OR-Set union, `sort_order` LWW, `deleted` LWW.
+//! * subscriptions — key `name`; `channel_ids` OR-Set union, `sort_order` LWW, `deleted` LWW,
+//!   `parent` LWW by its own stamp.
 //! * flow_neuro_brain — additive counters as G-Counters, sets as OR-Sets, per-video maps as
 //!   max-registers, LWW-maps per key, flags OR, and learned **vectors via per-device snapshots
 //!   recomputed deterministically**
@@ -27,9 +28,9 @@ use serde::Serialize;
 
 use crate::sync::canonical::{
     AffinityWire, BrainCounters, BrainFlags, BrainLwwMaps, BrainPerVideo, BrainSets, BrainVectors,
-    ContentVectorWire, FlowNeuroBrainSnapshot, GCounter, GroupMember, Hlc, Like, LikeKind, Lww,
-    MusicBrainSnapshot, Note, OrSet, Playlist, PlaylistItem, PlaylistOrigin, SettingEntry,
-    SubscribedChannel, SubscriptionGroup, TrackMetaWire, WatchHistoryRecord,
+    ContentVectorWire, FlowNeuroBrainSnapshot, GCounter, GroupMember, GroupParent, Hlc, Like,
+    LikeKind, Lww, MusicBrainSnapshot, Note, OrSet, Playlist, PlaylistItem, PlaylistOrigin,
+    SettingEntry, SubscribedChannel, SubscriptionGroup, TrackMetaWire, WatchHistoryRecord,
 };
 use crate::sync::saved_shorts::SAVED_SHORTS_SYNC_ID;
 
@@ -441,6 +442,17 @@ fn members_of(g: &SubscriptionGroup) -> Vec<GroupMember> {
         .collect()
 }
 
+/// Last writer wins; a tie goes to the name that sorts last by UTF-16 code units, as on every device.
+fn merge_parent(a: Option<&GroupParent>, b: Option<&GroupParent>) -> Option<GroupParent> {
+    a.into_iter()
+        .chain(b)
+        .max_by(|x, y| {
+            let by_name = || x.name.encode_utf16().cmp(y.name.encode_utf16());
+            x.hlc.cmp(&y.hlc).then_with(by_name)
+        })
+        .cloned()
+}
+
 /// Last writer wins per channel, where a tombstone wins a tie, as for playlist items.
 fn merge_members(a: Vec<GroupMember>, b: Vec<GroupMember>) -> Vec<GroupMember> {
     let mut by_channel: BTreeMap<String, GroupMember> = BTreeMap::new();
@@ -492,6 +504,7 @@ fn merge_one_subscription(a: &SubscriptionGroup, b: &SubscriptionGroup) -> Subsc
         hlc: Hlc::max(&a.hlc, &b.hlc),
         members,
         name: a.name.clone(),
+        parent: merge_parent(a.parent.as_ref(), b.parent.as_ref()),
         sort_order,
     }
 }

@@ -669,7 +669,29 @@ pub struct SubscriptionGroup {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<GroupMember>,
     pub name: String,
+    /// The group this one is in. Absent means unknown, from a device that has never placed it or
+    /// an app that can't, and leaves the other side's alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<GroupParent>,
     pub sort_order: i32,
+}
+
+/// Where a group sits, with its own stamp: an app that doesn't know groups nest still edits the
+/// rest of the record, and must not undo this by doing so.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GroupParent {
+    pub hlc: Hlc,
+    /// Empty for a group at the top level.
+    pub name: String,
+}
+
+impl SubscriptionGroup {
+    /// The group this one is in, or an empty name at the top level.
+    #[must_use]
+    pub fn parent_name(&self) -> &str {
+        self.parent.as_ref().map_or("", |p| p.name.as_str())
+    }
 }
 
 /// One channel of a group, merged like a playlist item.

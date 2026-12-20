@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::de::DeserializeOwned;
 
 use crate::sync::canonical::{
-    GroupMember, Hlc, Like, LikeKind, LikeState, Note, Playlist, PlaylistItem, SubscriptionGroup,
-    WatchHistoryRecord,
+    GroupMember, GroupParent, Hlc, Like, LikeKind, LikeState, Note, Playlist, PlaylistItem,
+    SubscriptionGroup, WatchHistoryRecord,
 };
 use crate::sync::changes::{self, Stamp};
 use crate::sync::mapping::like_key;
@@ -123,11 +123,13 @@ pub fn notes(stamps: &BTreeMap<String, Stamp>, live: &BTreeSet<String>) -> Vec<N
 
 /// Stamp each group, and each of its channels, with when it last changed here, and add the
 /// channels removed here as tombstones. Anything with no recorded edit predates this tracking and
-/// gets the group's stamp, or the oldest one, so any real edit from a peer wins over it.
+/// gets the group's stamp, or the oldest one, so any real edit from a peer wins over it. A group
+/// never placed anywhere says nothing about its parent.
 pub fn stamp_groups(
     groups: &mut [SubscriptionGroup],
     group_stamps: &BTreeMap<String, Stamp>,
     member_stamps: &BTreeMap<String, Stamp>,
+    parent_stamps: &BTreeMap<String, Stamp>,
     device_id: &str,
 ) {
     for g in groups {
@@ -161,6 +163,13 @@ pub fn stamp_groups(
         }
         members.sort_by(|a, b| a.channel_id.cmp(&b.channel_id));
         g.members = members;
+        let placed = parent_stamps.get(&g.name).map(|s| s.at_ms);
+        g.parent = placed
+            .or_else(|| g.parent.is_some().then_some(at))
+            .map(|at| GroupParent {
+                hlc: Hlc::new(at, 0, device_id),
+                name: g.parent_name().to_string(),
+            });
     }
 }
 

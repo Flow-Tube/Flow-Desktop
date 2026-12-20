@@ -242,7 +242,14 @@ async fn export_subscriptions(pool: &SqlitePool, device_id: &str) -> Result<Vec<
     };
     let stamps = load_changes(pool, changes::GROUPS).await?;
     let member_stamps = load_changes(pool, changes::GROUP_MEMBERS).await?;
-    tombstones::stamp_groups(&mut groups, &stamps, &member_stamps, device_id);
+    let parent_stamps = load_changes(pool, changes::GROUP_PARENTS).await?;
+    tombstones::stamp_groups(
+        &mut groups,
+        &stamps,
+        &member_stamps,
+        &parent_stamps,
+        device_id,
+    );
     let live: BTreeSet<String> = groups.iter().map(|g| g.name.clone()).collect();
     groups.extend(tombstones::groups(&stamps, &live, device_id));
     groups.sort_by(|a, b| a.name.cmp(&b.name));

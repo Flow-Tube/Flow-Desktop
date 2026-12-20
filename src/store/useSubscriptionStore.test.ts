@@ -140,6 +140,43 @@ describe("useSubscriptionStore.restoreSubscription", () => {
   });
 });
 
+describe("useSubscriptionStore nested groups", () => {
+  const places = () =>
+    Object.fromEntries(useSubscriptionStore.getState().subscriptionGroups.map((group) => [group.name, group.parent ?? null]));
+
+  beforeEach(async () => {
+    settings.clear();
+    useSubscriptionStore.setState({ subscriptions: [], subscriptionGroups: [], loading: false });
+    settings.set("subscription_groups", JSON.stringify([
+      { name: "Science", channelIds: ["UCs"], sortOrder: 0 },
+      { name: "Physics", channelIds: ["UCp"], sortOrder: 1, parent: "Science" },
+      { name: "Particles", channelIds: ["UCq"], sortOrder: 2, parent: "Physics" },
+    ]));
+    await useSubscriptionStore.getState().loadSubscriptionGroups();
+  });
+
+  it("keeps where each group sits when its channels change", async () => {
+    const store = useSubscriptionStore.getState();
+    await store.updateSubscriptionGroup("Physics", "Physics", ["UCp", "UCr"]);
+    await store.unsubscribe("UCq");
+    await store.loadSubscriptionGroups();
+    expect(places()).toEqual({ Science: null, Physics: "Science", Particles: "Physics" });
+  });
+
+  it("takes the subgroups along when a group is renamed", async () => {
+    await useSubscriptionStore.getState().updateSubscriptionGroup("Physics", "Nature", ["UCp"]);
+    await useSubscriptionStore.getState().loadSubscriptionGroups();
+    expect(places()).toEqual({ Science: null, Nature: "Science", Particles: "Nature" });
+  });
+
+  it("moves the subgroups up a level when their group is deleted", async () => {
+    await useSubscriptionStore.getState().deleteSubscriptionGroup("Physics");
+    expect(places()).toEqual({ Science: null, Particles: "Science" });
+    await useSubscriptionStore.getState().deleteSubscriptionGroup("Science");
+    expect(places()).toEqual({ Particles: null });
+  });
+});
+
 describe("useSubscriptionStore.subscribe", () => {
   beforeEach(() => {
     settings.clear();

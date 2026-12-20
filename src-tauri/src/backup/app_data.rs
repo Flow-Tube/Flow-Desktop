@@ -13,8 +13,8 @@ use serde_json::{Map, Value, json};
 
 use crate::commands::backup::SUBSCRIPTION_CHANNELS_KEY;
 use crate::sync::canonical::{
-    Hlc, Like, LikeKind, LikeState, Note, Playlist, PlaylistItem, PlaylistOrigin, SettingEntry,
-    SubscribedChannel, SubscriptionGroup, WatchHistoryRecord,
+    GroupParent, Hlc, Like, LikeKind, LikeState, Note, Playlist, PlaylistItem, PlaylistOrigin,
+    SettingEntry, SubscribedChannel, SubscriptionGroup, WatchHistoryRecord,
 };
 use crate::sync::mapping::{WATCH_LATER_SYNC_ID, video_thumbnail};
 use crate::sync::settings_map;
@@ -378,11 +378,15 @@ pub fn to_app_data(parts: AppDataParts<'_>) -> Value {
                 .iter()
                 .filter(|group| !group.deleted)
                 .map(|group| {
-                    json!({
+                    let mut entry = json!({
                         "name": group.name,
                         "channelIds": group.channel_ids.join(","),
                         "sortOrder": group.sort_order,
-                    })
+                    });
+                    if !group.parent_name().is_empty() {
+                        entry["parent"] = json!(group.parent_name());
+                    }
+                    entry
                 })
                 .collect::<Vec<_>>()
         })),
@@ -660,15 +664,21 @@ fn groups_from_android(value: &Value, now_ms: u64) -> Vec<SubscriptionGroup> {
                 .collect();
             channel_ids.sort();
             channel_ids.dedup();
+            let hlc = Hlc::new(now_ms, 0, BACKUP_DEVICE);
+            let parent = text_of(group.get("parent"), MAX_TEXT);
             Some(SubscriptionGroup {
                 name,
+                parent: (!parent.is_empty()).then(|| GroupParent {
+                    hlc: hlc.clone(),
+                    name: parent,
+                }),
                 channel_ids,
                 sort_order: group
                     .get("sortOrder")
                     .and_then(Value::as_i64)
                     .and_then(|order| i32::try_from(order).ok())
                     .unwrap_or(0),
-                hlc: Hlc::new(now_ms, 0, BACKUP_DEVICE),
+                hlc,
                 ..SubscriptionGroup::default()
             })
         })
@@ -845,6 +855,10 @@ mod tests {
                 name: "Group".into(),
                 channel_ids: vec!["UCabc".into(), "UCdef".into()],
                 ..SubscriptionGroup::default()
+            }, SubscriptionGroup {
+                name: "Nested".into(),
+                parent: Some(GroupParent { name: "Group".into(), ..GroupParent::default() }),
+                ..SubscriptionGroup::default()
             }],
             "notes": [Note {
                 id: "video:abcdefghijk".into(),
@@ -921,6 +935,10 @@ mod tests {
         assert_eq!(later["isPrivate"], true);
         assert_eq!(data["playlistVideos"][0]["videoId"], "first");
         assert_eq!(data["subscriptionGroups"][0]["channelIds"], "UCabc,UCdef");
+        assert!(data["subscriptionGroups"][0].get("parent").is_none());
+        let groups = groups_from_android(&data, 5);
+        assert_eq!(groups[0].parent, None);
+        assert_eq!(groups[1].parent_name(), "Group");
         assert_eq!(data["likedVideos"][0]["isMusic"], true);
         assert_eq!(data["likedVideos"][0]["channelName"], "Band");
     }

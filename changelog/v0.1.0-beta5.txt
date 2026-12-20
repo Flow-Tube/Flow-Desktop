@@ -193,6 +193,7 @@ FIXES
 - Flow no longer slows down or grows in memory over long sessions: helper windows close, old stream links are let go, and covers no longer turn into placeholders after about six hours.
 - Opening Diagnostics & logs no longer freezes the window, and the Downloads page and dock no longer redraw constantly while something downloads.
 - Scrolling a feed no longer rewrites your recommendation profile to disk every few seconds.
+- Reset Brain no longer opens the first-time setup again (#1087).
 - Fixed a possible freeze after hours of use when Flow was started by a launcher.
 - Extension settings such as Discord, SponsorBlock and DeArrow start with their saved values (#763).
 - A song that can't be decoded tries the other format (AAC or Opus) instead of the same one, Retry tries it again instead of failing at once, High quality prefers Opus over AAC at about the same bitrate, and music never picks a surround track the app can't play (#972).

@@ -13,6 +13,9 @@ const OWN_PACKAGES = new Set(["flow", "flow-desktop"]);
 const VENDORED = [
   ["ChangeVolumeMixerForWebView (Drapondur)", "", "MIT"],
   ["Anime-IDs (Kometa-Team), bundled anime episode map", "", "MIT"],
+  ["yt-dlp/ejs signature solver", "0.9.0", "Unlicense"],
+  ["astring, bundled in yt-dlp/ejs", "1.9.0", "MIT"],
+  ["meriyah, bundled in yt-dlp/ejs", "7.4.2", "ISC"],
   ["Barlow Condensed font", "", "OFL-1.1"],
   ["JetBrains Mono font", "", "OFL-1.1"],
   ["Instrument Serif font", "", "OFL-1.1"],

@@ -91,6 +91,7 @@ PLAYER
 - Hover Next on the player bar to see what plays next, and Next plays a suggestion instead of pausing when the queue runs out. The related column starts with the video autoplay will play, and the autoplay countdown shows the same title and thumbnail as its card.
 - Videos that only YouTube's web players can serve no longer stop after about a minute. If YouTube refuses to go on partway through, Flow gets new links and playback continues from the same place.
 - Videos that only YouTube's web players can serve can be seeked anywhere at once. Every quality and dubbed track they have can be picked, and they follow your quality setting. If the connection can't keep up, Flow drops to a quality it can carry, unless you picked one yourself.
+- Some streams come with a signature that has to be solved first. Flow now does that on your device and asks the outside decoder only if it fails.
 - Flow reads the version YouTube's own sites run today and uses it for its web requests, instead of one that ages between updates.
 - When Google blocks your network, a video says so and what to try instead of reporting a stream error (#770).
 - Space and Enter press a button you reached with Tab instead of pausing, and the buffering circle no longer flashes after a short refill.

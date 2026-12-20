@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 
-import { asPlayed, fractionOf, frequencyAt, responseCurve } from "../../../lib/audio/eq/filterMath";
+import { fractionOf, frequencyAt } from "../../../lib/audio/eq/filterMath";
+import { curveLevel, curvePoints, gainForLevel } from "../../../lib/audio/eq/graphPoints";
 import { useElementWidth } from "../../../lib/useElementWidth";
 import { GraphicEq } from "../../../lib/audio/eq/limits";
-import { EqLimits, hasGain, type EqBand } from "../../../lib/audio/eq/models";
+import { EqLimits, type EqBand } from "../../../lib/audio/eq/models";
 
 const POINTS = 160;
 const LABELS: [number, string][] = [
@@ -54,46 +55,72 @@ export function EqResponseGraph({
 }: EqResponseGraphProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [dragging, setDragging] = useState<number | null>(null);
+  // Where the pointer was on the point when the drag began, so the point doesn't jump to it.
+  const grab = useRef({ fraction: 0, level: 0 });
   // Drawn at its real pixel size, so points stay round and labels unstretched.
   const width = useElementWidth(svgRef, 600);
 
   const xOf = (frequency: number) => fractionOf(frequency) * width;
   const yOf = (db: number) => height / 2 - (clamp(db, -rangeDb, rangeDb) / rangeDb) * (height / 2 - 6);
 
-  const path = useMemo(() => {
-    const curve = responseCurve(asPlayed(bands), POINTS);
-    let d = "";
-    for (let i = 0; i <= POINTS; i++) {
-      d += `${i === 0 ? "M" : "L"}${((i / POINTS) * width).toFixed(1)},${yOf(curve[i]!).toFixed(1)}`;
-    }
-    return d;
-  }, [bands, width, height, rangeDb]);
+  const path = useMemo(
+    () =>
+      curvePoints(bands, POINTS)
+        .map(({ fraction, level }, i) => `${i === 0 ? "M" : "L"}${(fraction * width).toFixed(1)},${yOf(level).toFixed(1)}`)
+        .join(""),
+    [bands, width, height, rangeDb],
+  );
 
-  const pointerToValues = (event: PointerEvent | { clientX: number; clientY: number }) => {
+  /** The pointer as a place on the axis and a level in dB. The level runs past the edges while a drag holds the pointer. */
+  const pointerAt = (event: { clientX: number; clientY: number }) => {
     const rect = svgRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0) return null;
-    const x = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    const y = clamp((event.clientY - rect.top) / rect.height, 0, 1);
-    const gain = ((0.5 - y) * 2 * rangeDb * height) / (height - 12);
-    return { frequency: frequencyAt(x), gain: clamp(gain, -rangeDb, rangeDb) };
+    const y = (event.clientY - rect.top) / rect.height;
+    return {
+      fraction: (event.clientX - rect.left) / rect.width,
+      level: ((0.5 - y) * 2 * rangeDb * height) / (height - 12),
+    };
+  };
+
+  const startDrag = (index: number, event: PointerEvent) => {
+    const band = handles[index]?.band;
+    const at = pointerAt(event);
+    if (!band || !at) return;
+    grab.current = { fraction: at.fraction - fractionOf(band.frequency), level: at.level - curveLevel(bands, band.frequency) };
   };
 
   const moveHandle = (index: number, event: PointerEvent) => {
     const handle = handles[index];
-    const values = pointerToValues(event);
-    if (!handle || !values || !onDrag) return;
+    const at = pointerAt(event);
+    if (!handle || !at || !onDrag) return;
     const { band } = handle;
+    const frequency = handle.verticalOnly
+      ? band.frequency
+      : Math.round(frequencyAt(clamp(at.fraction - grab.current.fraction, 0, 1)));
+    const wanted = gainForLevel(bands, band, frequency, at.level - grab.current.level);
+    // A band whose gain can't move the curve (switched off, or a low or high pass) only slides sideways.
+    if (wanted === null) {
+      if (!handle.verticalOnly) onDrag(index, { ...band, frequency });
+      return;
+    }
     if (handle.verticalOnly) {
       const step = GraphicEq.STEP;
-      const gain = clamp(Math.round(values.gain / step) * step, -GraphicEq.MAX_GAIN, GraphicEq.MAX_GAIN);
+      const gain = clamp(Math.round(wanted / step) * step, -GraphicEq.MAX_GAIN, GraphicEq.MAX_GAIN);
       onDrag(index, { ...band, gain: gain + 0 });
       return;
     }
-    onDrag(index, {
-      ...band,
-      frequency: Math.round(values.frequency),
-      gain: hasGain(band.type) ? Math.round(values.gain * 10) / 10 : 0,
-    });
+    const gain = clamp(Math.round(wanted * 10) / 10, EqLimits.MIN_GAIN, EqLimits.MAX_GAIN);
+    onDrag(index, { ...band, frequency, gain: gain + 0 });
+  };
+
+  /** The handle a press on `index` takes: the selected one when both sit under the pointer. */
+  const pressed = (index: number, event: PointerEvent) => {
+    const chosen = selected === null ? undefined : handles[selected];
+    const at = pointerAt(event);
+    if (!chosen || selected === index || !at) return index;
+    const dx = (at.fraction - fractionOf(chosen.band.frequency)) * width;
+    const dy = yOf(at.level) - yOf(curveLevel(bands, chosen.band.frequency));
+    return Math.hypot(dx, dy) <= 7 ? selected! : index;
   };
 
   // The wheel widens or narrows the selected band, on the same log scale as its Q slider.
@@ -114,8 +141,12 @@ export function EqResponseGraph({
       className="block w-full touch-none select-none"
       style={{ height }}
       onDoubleClick={(event) => {
-        const values = onAddAt ? pointerToValues(event) : null;
-        if (values) onAddAt?.(Math.round(values.frequency), Math.round(values.gain * 10) / 10);
+        const at = onAddAt ? pointerAt(event) : null;
+        if (!at) return;
+        const frequency = Math.round(frequencyAt(clamp(at.fraction, 0, 1)));
+        // A new peak brings the curve to where the click was.
+        const gain = clamp(at.level - curveLevel(bands, frequency), EqLimits.MIN_GAIN, EqLimits.MAX_GAIN);
+        onAddAt?.(frequency, Math.round(gain * 10) / 10 + 0);
       }}
     >
       {[-12, -6, 0, 6, 12]
@@ -162,7 +193,7 @@ export function EqResponseGraph({
           <circle
             key={index}
             cx={xOf(band.frequency)}
-            cy={yOf(hasGain(band.type) ? band.gain : 0)}
+            cy={yOf(curveLevel(bands, band.frequency))}
             r={active ? 7 : 5}
             className="cursor-grab"
             style={{
@@ -173,14 +204,16 @@ export function EqResponseGraph({
             onPointerDown={(event) => {
               event.stopPropagation();
               (event.target as Element).setPointerCapture(event.pointerId);
-              setDragging(index);
-              onSelect?.(index);
+              const taken = pressed(index, event);
+              startDrag(taken, event);
+              setDragging(taken);
+              onSelect?.(taken);
             }}
             onPointerMove={(event) => {
-              if (dragging === index) moveHandle(index, event);
+              if (dragging !== null) moveHandle(dragging, event);
             }}
             onPointerUp={() => {
-              if (dragging !== index) return;
+              if (dragging === null) return;
               setDragging(null);
               onDragEnd?.();
             }}

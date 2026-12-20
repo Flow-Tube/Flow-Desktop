@@ -10,6 +10,7 @@
   "subscriptions_latest_header": "Latest",
   "subscriptions_scanning": "Scanning subscriptions",
   "subscriptions_group_all": "All",
+  "subscriptions_group_all_of": "All of %s",
   "subscriptions_group_ungrouped": "Ungrouped",
   "subscriptions_groups_manage": "Manage Groups",
   "subscriptions_groups_new": "New Group",

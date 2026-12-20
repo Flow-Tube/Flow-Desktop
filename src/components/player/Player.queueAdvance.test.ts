@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { usePlayerStore } from "../../store/usePlayerStore";
+import { useUiStore } from "../../store/useUiStore";
 import type { VideoSummary } from "../../types/video";
 import { Player } from "./Player";
 
@@ -93,5 +94,13 @@ describe("the queue moving on when a video ends", () => {
 
     await vi.waitFor(() => expect(usePlayerStore.getState().playbackStartedVideoId).toBe("b"));
     expect(played.every((call) => call.src === "http://127.0.0.1/b.mp4" && !call.ended)).toBe(true);
+  });
+
+  it("says so when the system refuses to start the next one", async () => {
+    const showToast = vi.spyOn(useUiStore.getState(), "showToast").mockImplementation(() => {});
+    vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValue(new DOMException("refused", "NotAllowedError"));
+    usePlayerStore.getState().playNext();
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith({ message: expect.stringContaining("Press Play") }));
+    expect(usePlayerStore.getState().isPlaying).toBe(false);
   });
 });

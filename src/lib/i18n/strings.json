@@ -633,6 +633,7 @@
   "player_up_next_restart": "Restart",
   "player_up_next_play_now": "Play now",
   "player_skipped_unplayable": "Skipped a video that can't play",
+  "player_start_refused": "Your system didn't let this video start. Press Play to start it.",
   "player_paid_promotion": "Includes paid promotion",
   "player_previous_frame": "Previous frame",
   "player_next_frame": "Next frame",

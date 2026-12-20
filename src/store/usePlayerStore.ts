@@ -454,7 +454,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       ...(isNew ? { autoplayCandidates: [] } : {}),
       currentTime: 0,
       duration: nextVideo?.durationSeconds ?? 0,
-      queueAdvanceVideoId: null,
+      // Shuffle picked the first video, not the viewer: it starts from the top and can be skipped.
+      queueAdvanceVideoId: unshuffledQueue ? nextVideo?.id ?? null : null,
       ...(isNew ? { playbackStartedVideoId: null } : {}),
     });
     // Every surface that opens a video funnels through here, so warming the

@@ -332,10 +332,12 @@ impl UserBrain {
             .map(|(key, weight)| (key, *weight))
     }
 
-    /// A fresh brain that still carries every block and "not interested" mark of this one.
+    /// A fresh brain that still carries every block and "not interested" mark of this one. Setup
+    /// stays done: without that the app opens onboarding again.
     #[must_use]
     pub fn keeping_hidden_content(&self) -> Self {
         Self {
+            has_completed_onboarding: self.has_completed_onboarding,
             blocked_channels: self.blocked_channels.clone(),
             blocked_topics: self.blocked_topics.clone(),
             suppressed_video_ids: self.suppressed_video_ids.clone(),
@@ -1038,6 +1040,7 @@ mod tests {
     fn a_reset_keeps_only_what_the_viewer_hid() {
         let mut brain = UserBrain {
             total_interactions: 40,
+            has_completed_onboarding: true,
             ..UserBrain::default()
         };
         brain.global_vector.topics.insert("rust".into(), 0.7);
@@ -1054,6 +1057,9 @@ mod tests {
         assert!(fresh.blocked_topics.contains("drama"));
         assert!(fresh.suppressed_video_ids.contains_key("v1"));
         assert!(fresh.suppressed_channels.contains_key("UCy"));
+        assert!(fresh.has_completed_onboarding);
+        let new_profile = UserBrain::default().keeping_hidden_content();
+        assert!(!new_profile.has_completed_onboarding);
     }
 
     #[test]

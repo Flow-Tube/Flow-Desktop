@@ -2,6 +2,7 @@ use crate::api::innertube::InnertubeClient;
 use crate::api::innertube::core::botguard::generate_po_token;
 use crate::api::innertube::core::clients;
 use crate::api::innertube::core::gate_tracker::{self, is_gated};
+use crate::api::innertube::core::page_token;
 use crate::api::innertube::core::playback_session::{
     new_cpn, take_reload_token, with_session_params,
 };
@@ -1243,6 +1244,12 @@ enum ClientOutcome {
     Blocked(String),
 }
 
+impl ClientOutcome {
+    fn is_bot_wall(&self) -> bool {
+        matches!(self, Self::Refused(refusal) if is_bot_wall(&refusal.playability))
+    }
+}
+
 /// What a failed `player` request means for the client that sent it.
 fn failed_request(error: AppError) -> ClientOutcome {
     match error {
@@ -1609,9 +1616,8 @@ impl InnertubeClient {
             let mut outcome = self
                 .attempt_client(video_id, client, visitor_data.as_deref())
                 .await;
-            if !identity_refreshed
-                && matches!(&outcome, ClientOutcome::Refused(refusal) if is_bot_wall(&refusal.playability))
-            {
+            // A web client is asked as its own page's visitor, already renewed once.
+            if !identity_refreshed && !client.is_web_sabr() && outcome.is_bot_wall() {
                 identity_refreshed = true;
                 if let Some(fresh) = self.refresh_visitor_data(visitor_data.as_deref()).await {
                     info!(video_id = %video_id, client = client.name, "Bot wall; retrying under a fresh visitor identity");
@@ -1619,10 +1625,7 @@ impl InnertubeClient {
                     outcome = self
                         .attempt_client(video_id, client, visitor_data.as_deref())
                         .await;
-                    fresh_identity_walled = matches!(
-                        &outcome,
-                        ClientOutcome::Refused(refusal) if is_bot_wall(&refusal.playability)
-                    );
+                    fresh_identity_walled = outcome.is_bot_wall();
                 }
             }
 
@@ -1666,29 +1669,64 @@ impl InnertubeClient {
         None
     }
 
-    /// One client's turn on the ladder: request, then judge the answer by what
-    /// Flow can actually play rather than by its status alone.
+    /// One client's turn on the ladder.
+    ///
+    /// Web clients are only served with a `BotGuard` token on the request. One
+    /// from the site's own page lasts the whole video, and is used with the
+    /// visitor that page was served for; a walled page is replaced once. Without
+    /// one, a token for the session's visitor still buys the first minute. Every
+    /// other family is attested by a runtime Flow cannot run, and a `BotGuard`
+    /// token on those is a claim googlevideo validates and refuses.
     async fn attempt_client(
         &self,
         video_id: &str,
         client: &'static clients::YouTubeClient,
         visitor_data: Option<&str>,
     ) -> ClientOutcome {
-        let web_client = client.is_web_sabr();
-        // Web clients are only served with a BotGuard token on the request, bound
-        // to the video id as Flow for Android binds it. Every other family is
-        // attested by a runtime Flow cannot run, and a BotGuard token on those is
-        // a claim googlevideo validates and refuses.
-        let po_token = if web_client {
-            let Some(token) = generate_po_token(video_id).await else {
-                warn!(video_id = %video_id, client = client.name, "No PO token; skipping web client");
-                return ClientOutcome::Unusable;
+        if !client.is_web_sabr() {
+            return self.ask_client(video_id, client, visitor_data, None).await;
+        }
+        let mut walled = None;
+        for _ in 0..2 {
+            let Some(page) = page_token::mint(client.name, video_id).await else {
+                break;
             };
-            Some(token)
-        } else {
-            None
+            let outcome = self
+                .ask_client(
+                    video_id,
+                    client,
+                    Some(&page.visitor_data),
+                    Some(page.po_token),
+                )
+                .await;
+            if !outcome.is_bot_wall() {
+                return outcome;
+            }
+            info!(video_id = %video_id, client = client.name, "Bot wall; the next token comes from a new page");
+            page_token::discard(client.name);
+            walled = Some(outcome);
+        }
+        if let Some(walled) = walled {
+            return walled;
+        }
+        let Some(token) = generate_po_token(video_id).await else {
+            warn!(video_id = %video_id, client = client.name, "No PO token; skipping web client");
+            return ClientOutcome::Unusable;
         };
+        self.ask_client(video_id, client, visitor_data, Some(token))
+            .await
+    }
 
+    /// One `player` request, its answer judged by what Flow can actually play
+    /// rather than by its status alone.
+    async fn ask_client(
+        &self,
+        video_id: &str,
+        client: &'static clients::YouTubeClient,
+        visitor_data: Option<&str>,
+        po_token: Option<String>,
+    ) -> ClientOutcome {
+        let web_client = client.is_web_sabr();
         let decoder_player = if client.remote_signed {
             let Some(player) = remote_decoder::latest_player().await else {
                 debug!(video_id = %video_id, client = client.name, "Remote decoder off or unreachable; skipping");

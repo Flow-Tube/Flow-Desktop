@@ -245,6 +245,19 @@ describe("video seek bar", () => {
     expect(wheelTimeline()).toBe(true);
     expect(seekTo).not.toHaveBeenCalled();
   });
+
+  it("seeks by the configured step in the pop-out player, which has no page to scroll", () => {
+    useAppSettingsStore.setState((s) => ({
+      values: { ...s.values, [SETTINGS.TRACKPAD_GESTURES_ENABLED]: "true", [SETTINGS.DOUBLE_TAP_SEEK_SECONDS]: "10" },
+    }));
+    usePlayerStore.setState({ duration: 300, currentTime: 60 });
+    const seekTo = vi.fn();
+    render(false, { seekTo, isPopOut: true });
+
+    const event = new WheelEvent("wheel", { deltaY: -100, bubbles: true, cancelable: true });
+    expect(host.querySelector("[data-progress-track]")!.dispatchEvent(event)).toBe(false);
+    expect(seekTo).toHaveBeenCalledWith(70);
+  });
 });
 
 describe("playback time", () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { builtInPreset, BUILT_IN_EQ_PRESETS } from "./builtInPresets";
-import { autoPreampDb, frequencyAt, magnitudeDb } from "./filterMath";
+import { asPlayed, autoPreampDb, frequencyAt, magnitudeDb } from "./filterMath";
 import { GraphicEq } from "./limits";
 import { band, EQ_PROCESSING_OFF, EqLimits, type EqCurve, type EqPreset, type EqState } from "./models";
 import { decodeEqState, encodeEqState } from "./stateJson";
@@ -19,6 +19,9 @@ import {
   processingSpec,
   restorePreset,
   revert,
+  revertWithUndo,
+  undoRevert,
+  canUndoRevert,
   sanitizeState,
   saveActive,
   saveActiveAs,
@@ -29,6 +32,7 @@ import {
   withBand,
   withBassBoost,
   withManualPreamp,
+  withWorkingCopy,
 } from "./stateOps";
 
 // Ported from Android's EqStateOpsTest.
@@ -128,8 +132,15 @@ describe("EqStateOps", () => {
     const boost = spec.bands[spec.bands.length - 1]!;
     expect(boost.type).toBe("LOW_SHELF");
     expect(boost.gain).toBe(6);
-    expect(spec.preampDb).toBeCloseTo(autoPreampDb(spec.bands), 2);
+    expect(spec.preampDb).toBeCloseTo(autoPreampDb(asPlayed(spec.bands)), 2);
     expect(spec.preampDb).toBeLessThan(0);
+  });
+
+  it("an imported shelf's own Q doesn't deepen the auto preamp, since it plays at WebAudio's slope", () => {
+    const steep = processingSpec(importPreset(state(), "user:s", "Steep", { preamp: 0, bands: [band(60, 9, 1.5, "LOW_SHELF")] }), false);
+    const standard = processingSpec(importPreset(state(), "user:t", "Standard", { preamp: 0, bands: [band(60, 9, 0.707, "LOW_SHELF")] }), false);
+    expect(steep.bands[0]!.q).toBe(1.5);
+    expect(steep.preampDb).toBeCloseTo(standard.preampDb, 1);
   });
 
   it("manual preamp is used when auto preamp is off", () => {
@@ -209,6 +220,36 @@ describe("EqStateOps", () => {
       if ((b - a) * (c - b) < 0 && Math.abs(b - a) > 1.5 && Math.abs(c - b) > 1.5) zigzags++;
     }
     expect(zigzags).toBe(0);
+  });
+
+  it("a custom curve reverts to flat in either mode, and undo brings it back (#1084)", () => {
+    for (const mode of ["GRAPHIC", "PARAMETRIC"] as const) {
+      const start = state({ mode });
+      const custom = withWorkingCopy(start, {
+        presetId: null,
+        curve: mode === "GRAPHIC" ? GraphicEq.curveOf([0, 8, 0, 0, 0, -8.5, 0, 0, 7.5, 0]) : { preamp: 0, bands: [band(1_000, 5)] },
+      });
+      expect(isEdited(custom)).toBe(true);
+      const [flat, reverted] = revertWithUndo(custom);
+      expect(isEdited(flat)).toBe(false);
+      expect(activeCopy(flat).curve.bands.every((b) => b.gain === 0)).toBe(true);
+      expect(statesEqual(undoRevert(flat, reverted), custom)).toBe(true);
+    }
+  });
+
+  it("undoing a revert does nothing once the curve has changed again", () => {
+    const edited = withBand(selectPreset(state(), rock), 0, band(60, 1, 0.707, "LOW_SHELF"));
+    const [reverted, undo] = revertWithUndo(edited);
+    expect(canUndoRevert(reverted, undo)).toBe(true);
+    const changed = withBassBoost(withBand(reverted, 1, band(250, 4)), 0);
+    expect(canUndoRevert(changed, undo)).toBe(false);
+    expect(undoRevert(changed, undo)).toBe(changed);
+    expect(canUndoRevert({ ...reverted, mode: "GRAPHIC" }, undo)).toBe(false);
+  });
+
+  it("a revert keeps bass boost", () => {
+    const boosted = withBassBoost(withBand(selectPreset(state(), rock), 0, band(60, 1, 0.707, "LOW_SHELF")), 6);
+    expect(revert(boosted).bassBoost).toBe(6);
   });
 
   it("revert in graphic mode returns to the fitted preset", () => {

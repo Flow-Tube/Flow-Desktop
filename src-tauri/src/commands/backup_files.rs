@@ -17,8 +17,8 @@ use crate::backup::archive::write_json;
 use crate::backup::auto::{self, AutoBackupState, AutoBackupStatus};
 use crate::backup::build::{now_ms, write_backup};
 use crate::backup::exports;
-use crate::backup::import::save::{ImportReport, save_found};
-use crate::backup::import::{Found, ImportKind, read_import};
+use crate::backup::import::save::{ImportReport, Saved, save_found};
+use crate::backup::import::{Found, ImportError, ImportKind, read_import};
 use crate::backup::reader::{BackupFile, ReadError, read_backup_file};
 use crate::commands::backup::flush_brains;
 use crate::errors::{AppError, ErrorResponse};
@@ -243,15 +243,25 @@ pub async fn import_other_app(
     };
     resolve_channel_links(&mut found, &youtube).await;
     fill_blank_titles(&mut found).await;
-    let saved = match save_found(&pool, &found, now).await {
-        Ok(saved) => saved,
-        Err(error) => {
-            tracing::warn!(%error, "[import] could not save what was read");
-            return Ok(ImportOutcome::Failed {
-                reason: error.reason(),
-            });
-        }
+    let outcome = match save_found(&pool, &found, now).await {
+        Ok(saved) => learn_from_import(saved, &recommendations).await,
+        Err(error) => not_saved(&error),
     };
+    Ok(outcome)
+}
+
+pub(super) fn not_saved(error: &ImportError) -> ImportOutcome {
+    tracing::warn!(%error, "[import] could not save what was read");
+    ImportOutcome::Failed {
+        reason: error.reason(),
+    }
+}
+
+/// Hands the engines what a saved import found, and gives its report.
+pub(super) async fn learn_from_import(
+    saved: Saved,
+    recommendations: &RecommendationService,
+) -> ImportOutcome {
     if !saved.learn_from.is_empty()
         && let Err(error) = recommendations
             .bootstrap_from_history(saved.learn_from)
@@ -266,9 +276,9 @@ pub async fn import_other_app(
     {
         tracing::warn!(%error, "[import] the engine could not learn from the subscriptions");
     }
-    Ok(ImportOutcome::Done {
+    ImportOutcome::Done {
         report: saved.report,
-    })
+    }
 }
 
 /// Gives the schedule what only the frontend knows. Called once at launch; the worker starts then.

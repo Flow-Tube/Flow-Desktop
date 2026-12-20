@@ -26,6 +26,19 @@ const asShort = (video: VideoSummary): ShortVideoSummary => ({
   publishedText: video.publishedText ?? null,
 });
 
+/** On air now: a video that already has a length is a finished stream, whatever an older answer said. */
+const isOnAir = (video: VideoSummary) => Boolean(video.isLive) && !((video.durationSeconds ?? 0) > 0);
+
+/** Live streams first, then upcoming ones by how soon they start, then uploads in feed order (#2837). */
+function streamsFirst(videos: VideoSummary[]): VideoSummary[] {
+  const live = videos.filter(isOnAir);
+  const upcoming = videos
+    .filter((video) => !isOnAir(video) && video.isUpcoming)
+    .sort((a, b) => (a.upcomingStartMs ?? Number.MAX_SAFE_INTEGER) - (b.upcomingStartMs ?? Number.MAX_SAFE_INTEGER));
+  const rest = videos.filter((video) => !isOnAir(video) && !video.isUpcoming);
+  return [...live, ...upcoming, ...rest];
+}
+
 /** The Subscriptions feed as its Shorts shelf and its grid, each holding only what will really show. */
 export function splitSubscriptionFeed(
   videos: VideoSummary[],
@@ -42,5 +55,5 @@ export function splitSubscriptionFeed(
       regularVideos.push(video);
     }
   }
-  return { shortsForShelf, regularVideos };
+  return { shortsForShelf, regularVideos: streamsFirst(regularVideos) };
 }

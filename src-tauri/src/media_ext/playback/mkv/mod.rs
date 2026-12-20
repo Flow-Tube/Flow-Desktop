@@ -430,7 +430,7 @@ impl Remuxer {
             .unwrap_or(FALLBACK_FRAME_NS);
         Ok(Self {
             init: fmp4::init(&tracks, duration_ms),
-            reorder_ns: (frame_ns * REORDER_FRAMES).min(MAX_REORDER_NS),
+            reorder_ns: frame_ns.saturating_mul(REORDER_FRAMES).min(MAX_REORDER_NS),
             frame_ns,
             audio,
             segments,
@@ -483,7 +483,7 @@ impl Remuxer {
         let first = video.first()?;
         let presented: Vec<u64> = video
             .iter()
-            .map(|f| self.ns(f.ticks) + self.reorder_ns)
+            .map(|f| self.ns(f.ticks).saturating_add(self.reorder_ns))
             .collect();
         let mut decoded: Vec<u64> = video.iter().map(|f| self.ns(f.ticks)).collect();
         decoded.sort_unstable();
@@ -519,8 +519,13 @@ impl Remuxer {
     /// The audio frames of a segment as one run, back to back from the first one's time.
     fn audio_run(&self, audio: &[&blocks::Frame], timing: AudioTiming) -> Option<fmp4::Run> {
         let first = audio.first()?;
-        let frame_ns = u64::from(timing.samples) * 1_000_000_000 / u64::from(timing.timescale);
-        let start = self.ns(first.ticks) + first.lace as u64 * frame_ns + self.reorder_ns;
+        // A damaged track can claim a rate of 0, and its times can run past u64.
+        let frame_ns =
+            (u64::from(timing.samples) * 1_000_000_000).checked_div(u64::from(timing.timescale))?;
+        let start = self
+            .ns(first.ticks)
+            .saturating_add((first.lace as u64).saturating_mul(frame_ns))
+            .saturating_add(self.reorder_ns);
         Some(fmp4::Run {
             track: 2,
             base: to_scale(start, timing.timescale),

@@ -24,6 +24,8 @@ mod linux_nvidia;
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod linux_open_files;
 #[cfg(any(target_os = "linux", test))]
+mod linux_page_height;
+#[cfg(any(target_os = "linux", test))]
 mod linux_startup;
 mod linux_system;
 mod local_media;
@@ -53,6 +55,7 @@ mod update_support;
 mod web_process;
 #[cfg(any(windows, test))]
 mod webview2;
+mod window_chrome;
 
 use std::sync::Arc;
 use tauri::Manager;
@@ -84,9 +87,10 @@ use commands::downloads::{
     DownloadManager, cancel_download, clear_downloads, create_download_collection,
     delete_download_collections, delete_downloads, discard_download, find_earlier_downloads,
     get_download_formats, get_download_logs, get_downloaded_video_ids, get_offline_stream,
-    list_download_collections, list_downloads, pause_download, restore_downloads, resume_download,
-    retag_older_downloads, retry_download, reveal_download, set_download_concurrency,
-    show_download_notification, start_download,
+    get_thumbnail_options, list_download_collections, list_downloads, pause_download,
+    restore_downloads, resume_download, retag_older_downloads, retry_download, reveal_download,
+    reveal_saved_thumbnail, save_thumbnail, set_download_concurrency, show_download_notification,
+    start_download,
 };
 use commands::external::open_external;
 use commands::files::{
@@ -106,8 +110,8 @@ use commands::linked::{
 };
 use commands::live::{live_consents, live_now, live_send, live_set_consent, live_status};
 use commands::lyrics::{
-    clear_lyrics_cache, evict_cached_lyrics, get_cached_lyrics, lyrics_cache_size,
-    put_cached_lyrics, save_download_lyrics,
+    clear_lyrics_cache, delete_own_lyrics, evict_cached_lyrics, get_cached_lyrics, get_own_lyrics,
+    lyrics_cache_size, put_cached_lyrics, put_own_lyrics, save_download_lyrics,
 };
 use commands::media_keys::{
     global_media_keys_set, global_media_keys_supported, system_output_watch,
@@ -190,13 +194,12 @@ use commands::youtube::{
     get_channel_page, get_channel_tab, get_comments, get_dearrow_override, get_explore_destination,
     get_explore_grid, get_explore_page, get_live_chat, get_mix_playlist, get_more_related_videos,
     get_non_music_segments, get_original_title, get_paid_promotion, get_playlist_details,
-    get_post_comments, get_related_videos, get_return_youtube_dislike, get_sabr_debug_state,
-    get_search_suggestions, get_short_comments, get_sponsorblock_segments, get_stream_info,
-    get_subscription_rotation_feed, get_subscription_rss_feed, get_timed_comments,
-    get_unplayable_video_ids, get_video_category, get_video_details, get_video_metadata,
-    get_video_storyboard, parse_subscription_export, resolve_channel_id,
-    scan_subscription_collaborations, search_videos, stream_subscription_rss_feed,
-    submit_sponsorblock_segment, warm_search_suggestions,
+    get_post_comments, get_related_videos, get_return_youtube_dislike, get_search_suggestions,
+    get_short_comments, get_sponsorblock_segments, get_stream_info, get_subscription_rotation_feed,
+    get_subscription_rss_feed, get_timed_comments, get_unplayable_video_ids, get_video_category,
+    get_video_details, get_video_end_screen, get_video_metadata, get_video_storyboard,
+    parse_subscription_export, resolve_channel_id, scan_subscription_collaborations, search_videos,
+    stream_subscription_rss_feed, submit_sponsorblock_segment, warm_search_suggestions,
 };
 use services::discord_presence::DiscordPresence;
 use services::music_service::MusicService;
@@ -314,6 +317,11 @@ pub fn run() {
         }
         portable::apply(context.config_mut());
     }
+    // The main window is built from this config, so its frame is chosen before it exists.
+    let window_buttons = profiles::app_data_dir(context.config().identifier.as_str())
+        .map(|dir| window_chrome::read(&dir))
+        .unwrap_or_default();
+    window_chrome::apply_to_config(context.config_mut(), window_buttons);
     relaunch::capture_launch_env();
     let crash_folder = profiles::app_data_dir(context.config().identifier.as_str())
         .map(|dir| services::crash_report::folder(&dir));
@@ -366,6 +374,7 @@ pub fn run() {
         tauri::utils::platform::resource_dir(context.package_info(), &tauri::Env::default())
             .ok()
             .as_deref(),
+        context.config().identifier.as_str(),
     );
 
     let mut builder = tauri::Builder::default();
@@ -510,6 +519,8 @@ pub fn run() {
                 open_files_before = open_file_limit.map(|limit| limit.before),
                 open_files_after = open_file_limit.map(|limit| limit.after),
                 processor_painting,
+                gl_video_sink_off = std::env::var("WEBKIT_GST_DISABLE_GL_SINK")
+                    .is_ok_and(|value| value.trim() == "1"),
                 render_gpus = linux_system::render_gpus().join(","),
                 "linux_startup_workarounds_applied"
             );
@@ -554,6 +565,7 @@ pub fn run() {
             extractor.keep_identity_in(profile_root.join("visitor_identity.json"));
             let youtube_service = YoutubeService::new(extractor.clone());
             let link_resolver = commands::youtube::link_resolver(youtube_service.clone());
+            let sabr_renewer = commands::youtube::sabr_renewer(extractor.clone());
             app.manage(youtube_service);
             app.manage(extractor.clone());
 
@@ -715,6 +727,7 @@ pub fn run() {
                 db::device::pool(&pool).clone(),
             );
             app.manage(PlayerFullscreenState::default());
+            app.manage(window_chrome::WindowChrome::new(window_buttons));
             app.manage(PipState::default());
             app.manage(AppWindowState::default());
             app.manage(commands::theme::ThemeFileWatch::default());
@@ -731,6 +744,7 @@ pub fn run() {
             // Initialize and manage streaming proxy
             let (streaming_manager, proxy_listeners) = streaming::proxy::StreamingManager::new();
             streaming_manager.set_link_resolver(link_resolver);
+            streaming_manager.sabr().set_renewer(sabr_renewer);
             tauri::async_runtime::spawn(streaming::proxy::start_proxy_server(
                 streaming_manager.clone(),
                 proxy_listeners.media,
@@ -788,6 +802,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             if let Some(main_window) = app.get_webview_window("main") {
                 web_process::watch(&main_window);
+                linux_page_height::watch(&main_window);
             }
             #[cfg(target_os = "linux")]
             linux_startup::watch_trial(app.handle().clone());
@@ -807,6 +822,7 @@ pub fn run() {
                         if let Some(pip) = handle.get_webview_window(PIP_WINDOW_LABEL) {
                             let _ = pip.destroy();
                         }
+                        api::innertube::core::page_token::close_for_exit(&handle);
                     }
                 });
             }
@@ -823,6 +839,7 @@ pub fn run() {
             get_more_related_videos,
             get_video_category,
             get_paid_promotion,
+            get_video_end_screen,
             get_video_metadata,
             get_video_storyboard,
             get_stream_info,
@@ -886,6 +903,9 @@ pub fn run() {
             evict_cached_lyrics,
             lyrics_cache_size,
             clear_lyrics_cache,
+            get_own_lyrics,
+            put_own_lyrics,
+            delete_own_lyrics,
             save_download_lyrics,
             export_backup_data,
             commands::cache::cache_usage,
@@ -894,6 +914,10 @@ pub fn run() {
             commands::backup_files::export_backup_file,
             commands::backup_files::read_backup,
             commands::backup_files::import_other_app,
+            commands::browser_history::browser_profiles,
+            commands::browser_history::read_browser_history,
+            commands::browser_history::import_browser_history,
+            commands::browser_history::stop_browser_history_lookup,
             commands::backup_files::auto_backup_register,
             commands::backup_files::auto_backup_status,
             commands::backup_files::auto_backup_run_now,
@@ -911,6 +935,9 @@ pub fn run() {
             get_download_logs,
             set_download_concurrency,
             reveal_download,
+            get_thumbnail_options,
+            save_thumbnail,
+            reveal_saved_thumbnail,
             show_download_notification,
             list_downloads,
             find_earlier_downloads,
@@ -1143,7 +1170,6 @@ pub fn run() {
             resolve_channel_id,
             fetch_subtitles,
             read_subtitle_file,
-            get_sabr_debug_state,
             log_frontend_event,
             crash_report_read,
             crash_report_dismiss,
@@ -1171,6 +1197,8 @@ pub fn run() {
             update_package_check,
             updates_supported,
             set_player_fullscreen,
+            window_chrome::set_window_buttons,
+            window_chrome::window_buttons_at_launch,
             commands::window::set_window_background,
             commands::gestures::haptic_tick,
             commands::app_font::save_custom_font,

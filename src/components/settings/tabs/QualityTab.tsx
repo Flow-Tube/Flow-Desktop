@@ -8,16 +8,18 @@ import { APP_LOCALE, getString } from '../../../lib/i18n/index';
 import { SETTINGS } from '../../../lib/settings/schema';
 import { isSettingDisabledUntilWired } from '../../../lib/settings/values';
 import { audioLanguageOptions } from '../../../lib/audioLanguages';
+import { qualityTier } from '../../../lib/qualityTier';
 import { deviceSupportsCodec, isCodecFailingOnDevice, type VideoCodecFamily } from '../../../lib/codecHealth';
 import { useCodecHealthStore } from '../../../store/useCodecHealthStore';
 import { Button } from '../../ui/Button';
 import { TitlesPlaybackSettingsGroup } from '../TitlesPlaybackSettingsGroup';
 
 const QUALITY_OPTIONS = [
-  { value: 'Auto', label: getString('quality_auto') }, { value: '4320p', label: '4320p (8K)' }, { value: '2160p', label: '2160p (4K)' },
-  { value: '1440p', label: '1440p' }, { value: '1080p', label: '1080p' },
-  { value: '720p', label: '720p' }, { value: '480p', label: '480p' },
-  { value: '360p', label: '360p' }, { value: '240p', label: '240p' }, { value: '144p', label: '144p' },
+  { value: 'Auto', label: getString('quality_auto') },
+  ...[4320, 2160, 1440, 1080, 720, 480, 360, 240, 144].map((height) => {
+    const tier = qualityTier(height);
+    return { value: `${height}p`, label: tier ? `${height}p (${tier})` : `${height}p` };
+  }),
 ];
 
 const CODECS: Array<{ value: string; family: VideoCodecFamily }> = [

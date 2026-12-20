@@ -1,5 +1,5 @@
 import { builtInPreset, FLAT_PRESET_ID, isBuiltInPreset } from "./builtInPresets";
-import { autoPreampDb, isBypassed, REFERENCE_SAMPLE_RATE } from "./filterMath";
+import { asPlayed, autoPreampDb, isBypassed, REFERENCE_SAMPLE_RATE } from "./filterMath";
 import { GraphicEq, sanitizeCurve } from "./limits";
 import {
   band,
@@ -44,7 +44,7 @@ export const curvesEqual = (a: EqCurve, b: EqCurve): boolean =>
     return y !== undefined && bandsEqual(x, y);
   });
 
-const copiesEqual = (a: EqWorkingCopy, b: EqWorkingCopy) => a.presetId === b.presetId && curvesEqual(a.curve, b.curve);
+export const copiesEqual = (a: EqWorkingCopy, b: EqWorkingCopy) => a.presetId === b.presetId && curvesEqual(a.curve, b.curve);
 
 const presetsEqual = (a: EqPreset, b: EqPreset) =>
   a.id === b.id && a.name === b.name && a.mode === b.mode && a.imported === b.imported && curvesEqual(a.curve, b.curve);
@@ -145,6 +145,25 @@ export function selectPreset(state: EqState, id: string): EqState {
 
 export const revert = (state: EqState): EqState =>
   withActiveCurve(state, presetCurveFor(state, state.mode, activeCopy(state).presetId) ?? defaultCurve(state.mode));
+
+/** A revert and what it replaced, so Undo can put the curve back while nothing else has changed it. */
+export interface RevertedEqCurve {
+  mode: EqMode;
+  before: EqWorkingCopy;
+  after: EqWorkingCopy;
+}
+
+export function revertWithUndo(state: EqState): [EqState, RevertedEqCurve] {
+  const next = revert(state);
+  return [next, { mode: state.mode, before: activeCopy(state), after: activeCopy(next) }];
+}
+
+/** Whether the curve is still the one the revert left, so Undo would only bring back what it replaced. */
+export const canUndoRevert = (state: EqState, reverted: RevertedEqCurve): boolean =>
+  state.mode === reverted.mode && copiesEqual(activeCopy(state), reverted.after);
+
+export const undoRevert = (state: EqState, reverted: RevertedEqCurve): EqState =>
+  canUndoRevert(state, reverted) ? withWorkingCopy(state, reverted.before) : state;
 
 export function saveActive(state: EqState): EqState {
   if (!canSaveActive(state)) return state;
@@ -280,7 +299,7 @@ export function processingSpec(state: EqState, bypass: boolean, preview?: EqCurv
   if (state.bassBoost > 0) {
     bands.push(band(EqLimits.BASS_BOOST_FREQUENCY, state.bassBoost, EqLimits.DEFAULT_SHELF_Q, "LOW_SHELF"));
   }
-  const preampDb = state.autoPreamp ? autoPreampDb(bands) : curve.preamp;
+  const preampDb = state.autoPreamp ? autoPreampDb(asPlayed(bands)) : curve.preamp;
   return { enabled: true, preampDb, bands };
 }
 

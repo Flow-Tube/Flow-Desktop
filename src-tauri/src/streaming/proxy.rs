@@ -8,7 +8,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tracing::{debug, error, info, warn};
 
 use super::fill_ahead::{self, FillAhead};
-use super::sabr::{SabrError, SabrSessionManager, SabrTrack};
+use super::sabr::{SabrError, SabrSessionManager};
 use super::swap::{LinkResolver, RefusedStreamSwapper, StreamLink};
 use crate::api::innertube::core::clients;
 
@@ -551,7 +551,7 @@ pub async fn keep_tidy(manager: StreamingManager) {
     loop {
         tick.tick().await;
         let sessions = manager.prune_expired();
-        manager.sabr().prune_expired();
+        manager.sabr().stop_idle();
         debug!(sessions, "proxy_sessions_tidied");
     }
 }
@@ -627,17 +627,12 @@ async fn handle_connection(
 
     // Hidden WebView jobs (see api::innertube::core::hidden_webview): the pages
     // they open, the player script the n solver runs, and the result sink.
-    if path == "/potmint" || path == "/nsolve" {
-        let page = if path == "/potmint" {
-            crate::api::innertube::core::webview_pot::MINT_PAGE_HTML
-        } else {
-            crate::api::innertube::core::webview_nsig::SOLVE_PAGE_HTML
-        };
+    if let Some((content_type, body)) = hidden_page(&path) {
         return write_full_body(
             &mut socket,
-            "text/html; charset=utf-8",
+            content_type,
             "no-store",
-            page.as_bytes(),
+            body.as_bytes(),
             head_only,
         )
         .await;
@@ -675,7 +670,14 @@ async fn handle_connection(
         return write_full_body(&mut socket, "text/plain", "no-store", b"ok", head_only).await;
     }
     if path.starts_with("/sabr/") {
-        return handle_sabr_route(&mut socket, &manager, &path, head_only).await;
+        return handle_sabr_route(
+            &mut socket,
+            &manager,
+            &path,
+            head.range.as_deref(),
+            head_only,
+        )
+        .await;
     }
 
     if let Some(token) = path.strip_prefix("/img/") {
@@ -1343,173 +1345,182 @@ async fn relay_remote(
 // SABR routes
 // ---------------------------------------------------------------------------
 
-fn sabr_track_content_type(mime: &str, is_audio: bool) -> &'static str {
-    let webm = mime.contains("webm");
-    match (is_audio, webm) {
-        (true, true) => "audio/webm",
-        (true, false) => "audio/mp4",
-        (false, true) => "video/webm",
-        (false, false) => "video/mp4",
-    }
-}
-
 fn sabr_error_status(err: &SabrError) -> (u16, &'static str) {
     match err {
         SabrError::SegmentTimeout | SabrError::BackoffExceeded => (503, "Service Unavailable"),
         SabrError::AttestationRequired | SabrError::ReloadRequired => (409, "Conflict"),
-        SabrError::NoPlayableFormats | SabrError::NoStreamingData => (404, "Not Found"),
-        SabrError::HttpStatus(code) => {
-            if *code == 403 || *code == 401 {
-                (403, "Forbidden")
-            } else {
-                (502, "Bad Gateway")
-            }
-        }
+        SabrError::HttpStatus(401 | 403) => (403, "Forbidden"),
         _ => (502, "Bad Gateway"),
     }
 }
 
+/// Completes when the player closes the connection, as it does with a request it aborts.
+async fn closed(socket: &TcpStream) {
+    let mut byte = [0; 1];
+    while let Ok(1..) = socket.peek(&mut byte).await {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+    }
+}
+
+/// dash.js opens a `WebM` file by reading this much of it, whatever the manifest says of its index.
+const HEAD_PROBE_BYTES: u64 = 8192;
+
+/// Where a read of a SABR format stops, one past its last byte. A probe of the head that runs into
+/// the first segment ends at the head: fetching that segment would move the session to the start.
+fn sabr_read_end(start: u64, last: Option<u64>, head_len: u64, total: u64) -> u64 {
+    let Some(last) = last else {
+        return total;
+    };
+    let end = total.min(last.saturating_add(1));
+    if start < head_len && end - start <= HEAD_PROBE_BYTES + 1 {
+        end.min(head_len)
+    } else {
+        end
+    }
+}
+
+/// A page a hidden `WebView` job opens, or a script of one.
+fn hidden_page(path: &str) -> Option<(&'static str, &'static str)> {
+    use crate::api::innertube::core::{signatures, webview_nsig, webview_pot};
+    const HTML: &str = "text/html; charset=utf-8";
+    const SCRIPT: &str = "text/javascript; charset=utf-8";
+    match path {
+        "/potmint" => Some((HTML, webview_pot::MINT_PAGE_HTML)),
+        "/nsolve" => Some((HTML, webview_nsig::SOLVE_PAGE_HTML)),
+        "/sigsolve" => Some((HTML, signatures::PAGE_HTML)),
+        "/sigsolve/lib.js" => Some((SCRIPT, signatures::LIB_JS)),
+        "/sigsolve/core.js" => Some((SCRIPT, signatures::CORE_JS)),
+        _ => None,
+    }
+}
+
+/// `/sabr/{session}/{format}`: a SABR session's format, read like a file. The bytes come from the
+/// session as they are asked for, so a seek is a range request like any other.
 async fn handle_sabr_route(
     socket: &mut TcpStream,
     manager: &StreamingManager,
     path: &str,
+    client_range: Option<&str>,
     head_only: bool,
 ) -> std::io::Result<()> {
-    // /sabr/{session}/{...}
-    let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
-    if segments.len() < 3 {
-        return write_status_only(socket, 404, "Not Found", "Bad SABR route").await;
+    let mut segments = path.trim_start_matches("/sabr/").split('/');
+    let session_id = segments.next().unwrap_or_default();
+    let format_number = segments.next().and_then(|number| number.parse().ok());
+    let (Some(engine), Some(number)) = (manager.sabr().activate(session_id), format_number) else {
+        return write_status_only(socket, 404, "Not Found", "Unknown SABR session").await;
+    };
+    let Some(format) = engine.format(number) else {
+        return write_status_only(socket, 404, "Not Found", "Unknown SABR format").await;
+    };
+    let total = format.content_length;
+    let content_type = format.mime_type.split(';').next().unwrap_or_default();
+
+    let (start, last) = parse_range_spec(client_range);
+    if start >= total {
+        let headers = format!(
+            "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */{total}\r\nContent-Length: 0\r\n{CORS_HEADERS}Connection: close\r\n\r\n"
+        );
+        return socket.write_all(headers.as_bytes()).await;
     }
-    let session_id = segments[1];
-
-    let handle = match manager.sabr().activate(session_id) {
-        Ok(h) => h,
-        Err(e) => {
-            let (code, reason) = sabr_error_status(&e);
-            return write_status_only(socket, code, reason, &format!("SABR: {e}")).await;
-        }
+    let end = sabr_read_end(start, last, format.head_len, total);
+    let length = end.saturating_sub(start);
+    let status = if client_range.is_some() {
+        format!(
+            "206 Partial Content\r\nContent-Range: bytes {start}-{}/{total}",
+            end.saturating_sub(1)
+        )
+    } else {
+        "200 OK".to_string()
     };
-    let engine = handle.engine.clone();
+    let headers = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {length}\r\nAccept-Ranges: bytes\r\n{CORS_HEADERS}Cache-Control: no-store\r\nConnection: close\r\n\r\n"
+    );
+    if head_only {
+        return socket.write_all(headers.as_bytes()).await;
+    }
 
-    // Resolve the content-type of an audio track by its manifest key.
-    let audio_ct = |key: &str| -> &'static str {
-        let mime = engine
-            .audio_tracks()
-            .iter()
-            .find(|t| t.key == key)
-            .map(|t| t.format.mime_type.as_str())
-            .unwrap_or("audio/mp4");
-        sabr_track_content_type(mime, true)
-    };
-    let video_ct = sabr_track_content_type(&engine.selected().video.mime_type, false);
+    let mut at = start;
+    while at < end {
+        let chunk = tokio::select! {
+            chunk = engine.read(number, at) => chunk,
+            () = closed(socket) => return Ok(()),
+        };
+        let chunk = match chunk {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => return Ok(()),
+            Err(error) => {
+                debug!(session = %session_id, number, at, %error, "sabr_read_failed");
+                // Past the headers, a short body is what tells the player it failed.
+                if at > start {
+                    return Ok(());
+                }
+                let (code, reason) = sabr_error_status(&error);
+                return write_status_only(socket, code, reason, &format!("SABR: {error}")).await;
+            }
+        };
+        if at == start {
+            socket.write_all(headers.as_bytes()).await?;
+        }
+        let wanted = usize::try_from(end - at).unwrap_or(usize::MAX);
+        let bytes = chunk.bytes();
+        let bytes = &bytes[..bytes.len().min(wanted)];
+        socket.write_all(bytes).await?;
+        at += bytes.len() as u64;
+    }
+    Ok(())
+}
 
-    match segments[2..] {
-        ["manifest.mpd"] => {
-            let timing = match engine.wait_timing(std::time::Duration::from_secs(8)).await {
-                Ok(t) => t,
-                Err(e) => {
-                    let (code, reason) = sabr_error_status(&e);
-                    warn!(session = %session_id, error = %e, "sabr_manifest_timeout");
-                    return write_status_only(socket, code, reason, &format!("SABR manifest: {e}"))
-                        .await;
-                }
-            };
-            let base = format!(
-                "http://127.0.0.1:{}/sabr/{}",
-                manager.get_port(),
-                session_id
-            );
-            let xml = super::sabr::manifest::build_dash_manifest(
-                &base,
-                engine.audio_tracks(),
-                &engine.selected().video,
-                &timing,
-            );
-            info!(session = %session_id, tracks = engine.audio_tracks().len(), "sabr_manifest_served");
-            write_full_body(
-                socket,
-                "application/dash+xml",
-                "no-store",
-                xml.as_bytes(),
-                head_only,
-            )
+#[cfg(test)]
+mod sabr_route_tests {
+    use super::{StreamingManager, handle_sabr_route, sabr_read_end};
+    use crate::streaming::sabr::session::tests::descriptor;
+    use tokio::io::AsyncReadExt;
+    use tokio::net::{TcpListener, TcpStream};
+
+    #[test]
+    fn a_probe_of_the_head_stops_before_the_first_segment() {
+        assert_eq!(sabr_read_end(0, Some(8192), 875, 50_000), 875);
+        assert_eq!(sabr_read_end(0, Some(265), 875, 50_000), 266);
+        assert_eq!(sabr_read_end(266, Some(874), 875, 50_000), 875);
+        assert_eq!(sabr_read_end(875, Some(1999), 875, 50_000), 2000);
+        assert_eq!(sabr_read_end(0, None, 875, 5000), 5000);
+        assert_eq!(sabr_read_end(40_000, Some(99_999), 875, 50_000), 50_000);
+    }
+
+    async fn status(path: &str, range: Option<&str>, manager: &StreamingManager) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut player = TcpStream::connect(listener.local_addr().unwrap())
             .await
-        }
-        ["video", "init"] => match engine.get_init(SabrTrack::Video).await {
-            Ok(bytes) => {
-                write_full_body(socket, video_ct, "private, max-age=3600", &bytes, head_only).await
-            }
-            Err(e) => {
-                let (code, reason) = sabr_error_status(&e);
-                write_status_only(socket, code, reason, &format!("SABR init: {e}")).await
-            }
-        },
-        ["video", "seg", number] => {
-            let Ok(sequence) = number.parse::<i32>() else {
-                return write_status_only(socket, 400, "Bad Request", "Bad segment number").await;
-            };
-            match engine.get_segment(SabrTrack::Video, sequence).await {
-                Ok(bytes) => write_full_body(socket, video_ct, "no-store", &bytes, head_only).await,
-                Err(e) => {
-                    let (code, reason) = sabr_error_status(&e);
-                    debug!(session = %session_id, seq = sequence, error = %e, "sabr_segment_unavailable");
-                    write_status_only(socket, code, reason, &format!("SABR seg: {e}")).await
-                }
-            }
-        }
-        ["audio", key, "init"] => {
-            if !engine.set_active_audio(key).await {
-                return write_status_only(socket, 404, "Not Found", "Unknown audio track").await;
-            }
-            match engine.get_init(SabrTrack::Audio).await {
-                Ok(bytes) => {
-                    write_full_body(
-                        socket,
-                        audio_ct(key),
-                        "private, max-age=3600",
-                        &bytes,
-                        head_only,
-                    )
-                    .await
-                }
-                Err(e) => {
-                    let (code, reason) = sabr_error_status(&e);
-                    write_status_only(socket, code, reason, &format!("SABR init: {e}")).await
-                }
-            }
-        }
-        ["audio", key, "seg", number] => {
-            if !engine.set_active_audio(key).await {
-                return write_status_only(socket, 404, "Not Found", "Unknown audio track").await;
-            }
-            let Ok(sequence) = number.parse::<i32>() else {
-                return write_status_only(socket, 400, "Bad Request", "Bad segment number").await;
-            };
-            engine.ensure_audio_segment(sequence).await;
-            match engine.get_segment(SabrTrack::Audio, sequence).await {
-                Ok(bytes) => {
-                    write_full_body(socket, audio_ct(key), "no-store", &bytes, head_only).await
-                }
-                Err(e) => {
-                    let (code, reason) = sabr_error_status(&e);
-                    debug!(session = %session_id, key, seq = sequence, error = %e, "sabr_segment_unavailable");
-                    write_status_only(socket, code, reason, &format!("SABR seg: {e}")).await
-                }
-            }
-        }
-        ["health"] => {
-            let state = engine.debug_state().await;
-            let json = serde_json::to_string(&state).unwrap_or_else(|_| "{}".to_string());
-            write_full_body(
-                socket,
-                "application/json",
-                "no-store",
-                json.as_bytes(),
-                head_only,
-            )
+            .unwrap();
+        let (mut socket, _) = listener.accept().await.unwrap();
+        handle_sabr_route(&mut socket, manager, path, range, true)
             .await
+            .unwrap();
+        drop(socket);
+        let mut answer = String::new();
+        player.read_to_string(&mut answer).await.unwrap();
+        answer
+    }
+
+    #[tokio::test]
+    async fn a_format_answers_like_a_file() {
+        let (manager, _) = StreamingManager::new();
+        let id = manager.sabr().prepare(descriptor());
+        let total = descriptor().formats[0].content_length;
+        let path = format!("/sabr/{id}/0");
+
+        let whole = status(&path, None, &manager).await;
+        assert!(whole.starts_with("HTTP/1.1 200 OK"));
+        assert!(whole.contains(&format!("Content-Length: {total}")));
+        let part = status(&path, Some("bytes=1000-1099"), &manager).await;
+        assert!(part.starts_with("HTTP/1.1 206 Partial Content"));
+        assert!(part.contains(&format!("Content-Range: bytes 1000-1099/{total}")));
+        let beyond = status(&path, Some("bytes=999999-"), &manager).await;
+        assert!(beyond.starts_with("HTTP/1.1 416"));
+        for unknown in ["/sabr/nope/0".to_string(), format!("/sabr/{id}/99")] {
+            let answer = status(&unknown, None, &manager).await;
+            assert!(answer.starts_with("HTTP/1.1 404"), "{unknown}");
         }
-        _ => write_status_only(socket, 404, "Not Found", "Unknown SABR route").await,
     }
 }
 

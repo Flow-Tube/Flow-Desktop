@@ -6,7 +6,7 @@ import { useBoolPref, usePreference, useNumberPref } from '../../../lib/usePrefe
 import { getString } from '../../../lib/i18n/index';
 import { SETTINGS } from '../../../lib/settings/schema';
 import { isSettingDisabledUntilWired } from '../../../lib/settings/values';
-import { GRID_COLUMN_OPTIONS, GRID_COLUMNS_DEFAULT } from '../../../lib/useGridColumns';
+import { GRID_COLUMN_OPTIONS } from '../../../lib/useGridColumns';
 import { useHideWatched } from '../../../lib/useWatchedFilter';
 import { BlockedKeywordsPanel } from '../BlockedKeywordsPanel';
 import { LibrarySectionsGroup } from '../LibrarySectionsGroup';
@@ -16,10 +16,10 @@ import { startPageChoices, startPagePath, START_PAGES } from '../../../lib/start
 import { HOVER_PREVIEW_MODES, HOVER_PREVIEW_MODE_LABELS, useHoverPreviewMode } from '../../../lib/hoverPreviewMode';
 
 export function ContentTab() {
-  const [titleMaxLines, setTitleMaxLines] = useNumberPref(SETTINGS.VIDEO_TITLE_MAX_LINES, 1);
+  const [titleMaxLines, setTitleMaxLines] = useNumberPref(SETTINGS.VIDEO_TITLE_MAX_LINES);
   const hoverPreviewMode = useHoverPreviewMode();
   const [, setHoverPreviewMode] = usePreference(SETTINGS.VIDEO_HOVER_PREVIEW_MODE);
-  const [gridColumns, setGridColumns] = useNumberPref(SETTINGS.GRID_COLUMNS, GRID_COLUMNS_DEFAULT);
+  const [gridColumns, setGridColumns] = useNumberPref(SETTINGS.GRID_COLUMNS);
   const [homeFeed, setHomeFeed] = useBoolPref(SETTINGS.HOME_FEED_ENABLED, true);
   const [appLogo, setAppLogo] = useBoolPref(SETTINGS.SHOW_APP_LOGO_ICON, true);
   const [topbarProfile, setTopbarProfile] = useBoolPref(SETTINGS.SHOW_PROFILE_IN_TOP_BAR, true);
@@ -148,6 +148,10 @@ export function ContentTab() {
         <SettingItem title={getString('settings_hide_watched_shorts')} description={getString('settings_hide_watched_shorts_desc')} disabled={!shortsContent}><ToggleSwitch checked={hideWatchedShorts} onChange={setHideWatchedShorts} disabled={!shortsContent} /></SettingItem>
         <SettingItem title={getString('settings_watched_threshold')} description={getString('settings_watched_threshold_desc')}>
           <Select value={watchedThreshold} onChange={setWatchedThreshold} options={[
+            { value: 'PERCENT_70', label: getString('settings_watched_threshold_70') },
+            { value: 'PERCENT_75', label: getString('settings_watched_threshold_75') },
+            { value: 'PERCENT_80', label: getString('settings_watched_threshold_80') },
+            { value: 'PERCENT_85', label: getString('settings_watched_threshold_85') },
             { value: 'PERCENT_90', label: getString('settings_watched_threshold_90') },
             { value: 'PERCENT_95', label: getString('settings_watched_threshold_95') },
             { value: 'PERCENT_99', label: getString('settings_watched_threshold_99') },

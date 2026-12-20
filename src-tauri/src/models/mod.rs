@@ -1,5 +1,6 @@
 pub mod channel;
 pub mod comment;
+pub mod end_screen;
 pub mod explore;
 pub mod live_chat;
 pub mod music;

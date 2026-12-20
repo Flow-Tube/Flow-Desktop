@@ -391,6 +391,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Windows builds carry no symbols, so a crash report lists each frame as
+      # flow.exe+offset (#1025). This build's PDB turns those into function
+      # names. Its name doesn't start with "nightly-", so the jobs that collect
+      # the release files leave it out.
+      - name: Keep the Windows symbols
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: crash-symbols-${{ matrix.slug }}-${{ github.run_number }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/nightly/flow.exe
+            src-tauri/target/${{ matrix.target }}/nightly/flow.pdb
+          if-no-files-found: error
+          retention-days: 90
+
   # Signs the nightly packages with the nightly key, which only the
   # nightly-signing environment holds. The job builds nothing and installs only
   # the Tauri CLI locked in .github/signing.
@@ -723,6 +738,24 @@ jobs:
               gh release delete-asset "$tag" "$name" --yes
             fi
           done
+
+  # Points the dnf repository at the packages just published. It starts the
+  # workflow as a run of its own: called from here, its job got none of the
+  # nightly-signing environment's secrets and couldn't sign the metadata.
+  nightly-rpm-repository:
+    name: Nightly (RPM repository)
+    needs: nightly-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+
+    steps:
+      - name: Start the RPM repository workflow
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run rpm-repo.yml --ref main
 
   # The Flatpak builds offline inside flatpak-builder, so its Cargo and pnpm
   # sources are generated on the host first and handed to the build job.

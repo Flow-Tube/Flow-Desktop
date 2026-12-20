@@ -1,4 +1,4 @@
-use crate::api::innertube::core::{locale, remote_decoder};
+use crate::api::innertube::core::{locale, remote_decoder, stream_client};
 use crate::api::innertube::extractors::audio_preference;
 use crate::api::{app_proxy, ip_family};
 use crate::commands::linked::err as linked_err;
@@ -260,8 +260,9 @@ fn after_backend_setting_changed(app: &AppHandle, key: &str, value: &str) {
 }
 
 /// Settings the backend acts on itself, applied at startup and whenever saved.
-pub(crate) const BACKEND_SETTINGS: [&str; 15] = [
+pub(crate) const BACKEND_SETTINGS: [&str; 16] = [
     remote_decoder::SETTING_KEY,
+    stream_client::SETTING_KEY,
     audio_preference::STABLE_VOLUME_SETTING,
     locale::CONTENT_LANGUAGE_SETTING,
     locale::CONTENT_COUNTRY_SETTING,
@@ -294,6 +295,8 @@ pub(crate) fn apply_backend_setting(key: &str, value: Option<&str>) {
     if key == remote_decoder::SETTING_KEY {
         // On unless turned off, as on Flow for Android: it is the only way past a walled visitor.
         remote_decoder::set_enabled(value.is_none_or(|value| value.eq_ignore_ascii_case("true")));
+    } else if key == stream_client::SETTING_KEY {
+        stream_client::apply_setting(value);
     } else if key == audio_preference::STABLE_VOLUME_SETTING {
         audio_preference::set_stable_volume(enabled);
     } else if key == locale::CONTENT_LANGUAGE_SETTING {

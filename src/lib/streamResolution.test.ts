@@ -69,7 +69,7 @@ describe("resolveStreamInfo", () => {
     await mod.resolveStreamInfo("a", { refresh: true });
 
     expect(getStreamInfo).toHaveBeenCalledTimes(2);
-    expect(getStreamInfo).toHaveBeenLastCalledWith("a", true);
+    expect(getStreamInfo).toHaveBeenLastCalledWith("a", { refresh: true, plainLinks: false });
   });
 
   it("keeps a timed-out request running so a retry gets its answer for free", async () => {
@@ -141,7 +141,7 @@ describe("prefetchStreamInfo", () => {
     mod.prefetchStreamInfo("a");
     await mod.resolveStreamInfo("a");
 
-    expect(getStreamInfo).toHaveBeenCalledWith("a", false, true);
+    expect(getStreamInfo).toHaveBeenCalledWith("a", { background: true, plainLinks: false });
   });
 
   it("still asks once for the player when a joined prefetch was held", async () => {
@@ -158,7 +158,7 @@ describe("prefetchStreamInfo", () => {
 
     await expect(play).resolves.toEqual(makeInfo("a"));
     expect(getStreamInfo).toHaveBeenCalledTimes(2);
-    expect(getStreamInfo).toHaveBeenLastCalledWith("a");
+    expect(getStreamInfo).toHaveBeenLastCalledWith("a", { background: false, plainLinks: false });
   });
 
   it("passes on any other failure of a joined prefetch", async () => {
@@ -209,5 +209,51 @@ describe("cross-window stream priming", () => {
     const entry = mod.readStreamInfoEntry("a");
     expect(entry?.info).toBe(resolved);
     expect(entry?.resolvedAt).toBeTypeOf("number");
+  });
+});
+
+describe("a picked stream client", () => {
+  async function loadWithClient(client: string) {
+    const getStreamInfo = vi.fn().mockImplementation((id: string) => Promise.resolve(makeInfo(id)));
+    const mod = await loadModule(getStreamInfo);
+    const { useAppSettingsStore } = await import("../store/useAppSettingsStore");
+    const pick = (value: string) =>
+      useAppSettingsStore.setState((s) => ({ values: { ...s.values, stream_client: value } }));
+    pick(client);
+    return { mod, getStreamInfo, pick };
+  }
+
+  it("asks again once another client is picked", async () => {
+    const { mod, getStreamInfo, pick } = await loadWithClient("automatic");
+    await mod.resolveStreamInfo("a");
+    pick("tv");
+    await mod.resolveStreamInfo("a");
+    expect(getStreamInfo).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a web client's answer from a surface that plays plain links", async () => {
+    const { mod, getStreamInfo } = await loadWithClient("web");
+    await mod.resolveStreamInfo("a");
+    await mod.resolveStreamInfo("a", { plainLinks: true });
+    expect(getStreamInfo).toHaveBeenLastCalledWith("a", { background: false, plainLinks: true });
+    mod.invalidateStreamInfo("a");
+    await mod.resolveStreamInfo("a", { plainLinks: true });
+    expect(getStreamInfo).toHaveBeenCalledTimes(3);
+  });
+
+  it("shares one answer between surfaces for any other client", async () => {
+    const { mod, getStreamInfo } = await loadWithClient("tv");
+    await mod.resolveStreamInfo("a", { plainLinks: true });
+    await mod.resolveStreamInfo("a");
+    expect(getStreamInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays a handed over stream whichever client this window has picked", async () => {
+    const { mod, getStreamInfo, pick } = await loadWithClient("automatic");
+    mod.primeStreamInfo("a", makeInfo("a"), Date.now());
+    pick("web");
+    await mod.resolveStreamInfo("a");
+    expect(getStreamInfo).not.toHaveBeenCalled();
+    expect(mod.readStreamInfoEntry("a")?.info.streamId).toBe("a");
   });
 });

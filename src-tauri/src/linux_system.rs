@@ -108,6 +108,8 @@ pub struct GraphicsReport {
     pub decoders: Option<String>,
     /// The page is painted on the processor (`WEBKIT_SKIA_ENABLE_CPU_RENDERING=1`).
     pub processor_painting: bool,
+    /// Video frames skip the GStreamer GL sink (`WEBKIT_GST_DISABLE_GL_SINK=1`).
+    pub gl_video_sink_off: bool,
     /// The graphics vendors that can draw, such as `["amd", "nvidia"]` on a hybrid laptop.
     pub gpus: Vec<&'static str>,
 }
@@ -173,6 +175,8 @@ pub fn graphics_report() -> Option<GraphicsReport> {
         webkitgtk: crate::linux_startup::webkit_string(),
         decoders: crate::codec_probe::summary(),
         processor_painting: std::env::var("WEBKIT_SKIA_ENABLE_CPU_RENDERING")
+            .is_ok_and(|value| value.trim() == "1"),
+        gl_video_sink_off: std::env::var("WEBKIT_GST_DISABLE_GL_SINK")
             .is_ok_and(|value| value.trim() == "1"),
         gpus: render_gpus(),
     })

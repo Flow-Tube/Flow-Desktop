@@ -6,6 +6,7 @@ import {
   RECOVERY_SUCCESS_GRACE_MS,
   RecoveryLedger,
   classifyMediaFailure,
+  codecOfMime,
 } from "./musicRecoveryPolicy";
 
 describe("classifyMediaFailure", () => {
@@ -49,15 +50,33 @@ describe("RecoveryLedger", () => {
     expect(ledger.decide("a", "link", 11)).toBe("retry");
   });
 
-  it("switches to AAC once, and gives up when AAC never played", () => {
+  it("switches from Opus to AAC once, and gives up when AAC never played", () => {
     const ledger = new RecoveryLedger();
-    expect(ledger.prefersAac("a")).toBe(false);
-    expect(ledger.decide("a", "decode", 0)).toBe("retry");
-    expect(ledger.prefersAac("a")).toBe(true);
-    expect(ledger.decide("a", "decode", 1)).toBe("giveUp");
+    expect(ledger.retryCodec("a")).toBeNull();
+    expect(ledger.decide("a", "decode", 0, "opus")).toBe("retry");
+    expect(ledger.retryCodec("a")).toBe("aac");
+    expect(ledger.decide("a", "decode", 1, "aac")).toBe("giveUp");
   });
 
-  it("treats a later failure of AAC that did play as a dead link", () => {
+  it("switches to Opus when AAC is the one that could not be decoded", () => {
+    const ledger = new RecoveryLedger();
+    expect(ledger.decide("a", "decode", 0, "aac")).toBe("retry");
+    expect(ledger.retryCodec("a")).toBe("opus");
+  });
+
+  it("asks for AAC when the failed link's codec is unknown", () => {
+    const ledger = new RecoveryLedger();
+    ledger.decide("a", "decode", 0);
+    expect(ledger.retryCodec("a")).toBe("aac");
+  });
+
+  it("reads the codec from a mime type", () => {
+    expect(codecOfMime('audio/webm; codecs="opus"')).toBe("opus");
+    expect(codecOfMime('audio/mp4; codecs="opus"')).toBe("opus");
+    expect(codecOfMime('audio/mp4; codecs="mp4a.40.2"')).toBe("aac");
+  });
+
+  it("treats a later failure of the other codec that did play as a dead link", () => {
     const ledger = new RecoveryLedger();
     ledger.decide("a", "decode", 0);
     ledger.notePlaying("a", 1);
@@ -69,5 +88,15 @@ describe("RecoveryLedger", () => {
     for (let i = 0; i < MAX_RECOVERIES_PER_TRACK; i++) ledger.decide("a", "link", 0);
     ledger.forgive("a");
     expect(ledger.decide("a", "link", 1)).toBe("retry");
+  });
+
+  it("tries the first format again when the user retries after the other codec failed too", () => {
+    const ledger = new RecoveryLedger();
+    ledger.decide("a", "decode", 0, "opus");
+    expect(ledger.decide("a", "decode", 1, "aac")).toBe("giveUp");
+    ledger.forgive("a");
+    expect(ledger.retryCodec("a")).toBeNull();
+    expect(ledger.decide("a", "decode", 2, "opus")).toBe("retry");
+    expect(ledger.retryCodec("a")).toBe("aac");
   });
 });

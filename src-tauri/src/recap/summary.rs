@@ -227,6 +227,56 @@ pub struct RecapSummary {
     pub insights: Vec<RecapInsight>,
     /// Whether any month in the period includes the rough fold of watch history.
     pub estimated: bool,
+    /// How much of `combined`'s time linked devices sent.
+    pub other_devices_ms: i64,
+}
+
+impl RecapSummary {
+    /// Adds the time linked devices spent each day (already counted the way the page's source
+    /// counts it) to the total, the days and the comparison. What was watched stays this device's.
+    #[must_use]
+    pub fn with_other_devices(
+        mut self,
+        period: &RecapPeriod,
+        days: &BTreeMap<NaiveDate, i64>,
+    ) -> Self {
+        let within = |p: &RecapPeriod, date: &NaiveDate| p.contains(date.year(), date.month());
+        let previous: i64 = period.previous().map_or(0, |p| {
+            days.iter()
+                .filter(|(d, _)| within(&p, d))
+                .map(|(_, ms)| ms)
+                .sum()
+        });
+        if previous > 0 {
+            self.previous_total_ms = Some(self.previous_total_ms.unwrap_or(0) + previous);
+        }
+        let others: BTreeMap<NaiveDate, i64> = days
+            .iter()
+            .filter(|(date, ms)| within(period, date) && **ms > 0)
+            .map(|(date, ms)| (*date, *ms))
+            .collect();
+        let added: i64 = others.values().sum();
+        if added == 0 {
+            return self;
+        }
+        let mut merged: BTreeMap<NaiveDate, i64> = self
+            .combined
+            .day_ms
+            .iter()
+            .filter_map(|(day, ms)| Some((day.parse().ok()?, *ms)))
+            .collect();
+        for (date, ms) in others {
+            *merged.entry(date).or_insert(0) += ms;
+        }
+        self.combined = ActivityPattern::new(
+            self.combined.total_ms + added,
+            merged,
+            std::mem::take(&mut self.combined.hour_counts),
+            std::mem::take(&mut self.combined.weekday_counts),
+        );
+        self.other_devices_ms = added;
+        self
+    }
 }
 
 /// One ledger month with its row's flag.
@@ -692,6 +742,7 @@ pub fn summarize(
         combined,
         previous_total_ms,
         estimated,
+        other_devices_ms: 0,
     }
 }
 
@@ -937,5 +988,43 @@ mod tests {
         assert_eq!(item.detail, "Channel");
         assert!(item.image_url.contains("abc"));
         assert_eq!(item.kind, RankedKind::Video);
+    }
+
+    #[test]
+    fn other_devices_add_to_the_total_and_days_never_to_what_was_watched() {
+        let date = |m, d| NaiveDate::from_ymd_opt(2026, m, d).unwrap();
+        let mut month = video_month(2, 60_000);
+        month.day_ms = BTreeMap::from([(3, 60_000)]);
+        let video = vec![
+            row("2026-09", month),
+            row("2026-08", video_month(0, 10_000)),
+        ];
+        let period = RecapPeriod::Month(2026, 9);
+        let others = BTreeMap::from([
+            (date(9, 3), 40_000),
+            (date(9, 5), 20_000),
+            (date(8, 1), 5_000),
+        ]);
+
+        let out =
+            summarize(&period, RecapSource::All, &video, &[]).with_other_devices(&period, &others);
+
+        assert_eq!(out.combined.total_ms, 120_000);
+        assert_eq!(out.other_devices_ms, 60_000);
+        assert_eq!(out.combined.day_ms["2026-09-03"], 100_000);
+        assert_eq!(out.combined.active_days, 2);
+        assert_eq!(out.previous_total_ms, Some(15_000));
+        assert_eq!(out.video.activity.total_ms, 60_000);
+        assert_eq!(out.video.views, 2);
+    }
+
+    #[test]
+    fn a_period_only_other_devices_watched_in_is_not_empty() {
+        let date = NaiveDate::from_ymd_opt(2026, 10, 2).unwrap();
+        let period = RecapPeriod::Month(2026, 10);
+        let out = summarize(&period, RecapSource::All, &[], &[])
+            .with_other_devices(&period, &BTreeMap::from([(date, 30_000)]));
+        assert_eq!(out.combined.total_ms, 30_000);
+        assert_eq!(out.previous_total_ms, None);
     }
 }

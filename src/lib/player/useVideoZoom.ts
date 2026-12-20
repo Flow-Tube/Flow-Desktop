@@ -7,6 +7,7 @@ import {
   clampPan,
   isAtFill,
   panBy as panState,
+  pictureFillsFrame,
   visibleVideoRect,
   zoomAbout,
   zoomFrame,
@@ -34,6 +35,8 @@ export interface VideoZoom {
   panStep: (stepsX: number, stepsY: number) => boolean;
   reset: () => void;
   isZoomed: () => boolean;
+  /** Whether the video already fills the frame, so the Resize choices all look the same. */
+  fillsFrame: () => boolean;
   /** The part of the video on screen, in the video's own pixels; null when all of it shows. */
   visibleRect: () => { x: number; y: number; width: number; height: number } | null;
   subscribeReadout: (listener: () => void) => () => void;
@@ -155,6 +158,11 @@ export function useVideoZoom({ videoRef, frameRef, enabled, videoFit, resetKey }
       panStep,
       reset,
       isZoomed: () => stateRef.current.scale !== 1,
+      fillsFrame: () => {
+        const element = frameRef.current;
+        const video = videoRef.current;
+        return !!element && !!video && pictureFillsFrame(element.clientWidth, element.clientHeight, video.videoWidth, video.videoHeight);
+      },
       visibleRect: () => {
         const box = frame();
         const video = videoRef.current;
@@ -163,7 +171,7 @@ export function useVideoZoom({ videoRef, frameRef, enabled, videoFit, resetKey }
       subscribeReadout,
       readout: () => readoutRef.current,
     }),
-    [enabled, frame, panBy, panStep, reset, subscribeReadout, videoRef, zoomBy, zoomed],
+    [enabled, frame, frameRef, panBy, panStep, reset, subscribeReadout, videoRef, zoomBy, zoomed],
   );
 }
 

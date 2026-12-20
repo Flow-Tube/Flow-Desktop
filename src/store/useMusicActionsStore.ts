@@ -156,11 +156,22 @@ export const useMusicActionsStore = create<MusicActionsState>((set, get) => {
       const primary = song.artists?.[0] ?? null;
       const key = musicArtistKey(primary);
       const escalate = key.length > 0 && activeSuppressed(get().suppressedArtistKeys).has(key);
+      const previous = { dismissedTrackIds: get().dismissedTrackIds, suppressedArtistKeys: get().suppressedArtistKeys };
+      const rollBack = () => {
+        set(previous);
+        persist();
+        syncPlayer();
+      };
 
       if (escalate && primary) {
         // Second "not interested" on a still-suppressed artist → permanent block.
         set((s) => ({ dismissedTrackIds: addCapped(s.dismissedTrackIds, trackId, DISMISSED_CAP) }));
-        await get().blockArtist({ id: primary.id, name: primary.name });
+        try {
+          await get().blockArtist({ id: primary.id, name: primary.name });
+        } catch (e) {
+          rollBack();
+          throw e;
+        }
         return;
       }
 
@@ -178,6 +189,8 @@ export const useMusicActionsStore = create<MusicActionsState>((set, get) => {
           recapArtistSaidNo(primary.id ?? null, primary.name, false);
         } catch (e) {
           console.warn("Failed to record music not-interested", e);
+          rollBack();
+          throw e;
         }
       }
     },
@@ -185,6 +198,7 @@ export const useMusicActionsStore = create<MusicActionsState>((set, get) => {
     blockArtist: async ({ id, name }) => {
       const key = musicArtistKey({ id, name });
       if (!key) return;
+      const previous = { blockedArtists: get().blockedArtists, suppressedArtistKeys: get().suppressedArtistKeys };
       set((s) => {
         const blocked = addCappedMap(s.blockedArtists, key, name || key, BLOCKED_CAP);
         const suppressed = new Map(s.suppressedArtistKeys);
@@ -198,6 +212,10 @@ export const useMusicActionsStore = create<MusicActionsState>((set, get) => {
         recapArtistSaidNo(id ?? null, name, true);
       } catch (e) {
         console.warn("Failed to block music artist", e);
+        set(previous);
+        persist();
+        syncPlayer();
+        throw e;
       }
     },
 

@@ -3,9 +3,11 @@ import { Bug, CloudOff, Film, KeyRound, PackageX, SearchX, ShieldAlert, ShieldX,
 
 import type { BackendApiError } from "../../lib/api/errors";
 import { getString, type StringKey } from "../../lib/i18n/index";
+import type { SettingRowRouteState } from "../../lib/settings/highlightSettingRow";
 import { Button } from "../ui/Button";
 import { EmptyState } from "../ui/EmptyState";
 import { SkeletonLoader } from "../ui/SkeletonLoader";
+import { MEDIA_SOURCES_GROUP } from "./sources/MediaSourcesSettings";
 
 export function TitlesLoading({ rows = 2 }: { rows?: number }) {
   return (
@@ -61,18 +63,27 @@ function copyFor(kind: string): ErrorCopy {
   }
 }
 
+interface TitlesErrorProps {
+  error: BackendApiError;
+  onRetry: () => void;
+  /** Closes the dialog this state sits in before its button opens another page. */
+  onLeave?: () => void;
+}
+
 /** A specific, actionable state for each way TMDB or a source can fail. */
-export function TitlesError({ error, onRetry }: { error: BackendApiError; onRetry: () => void }) {
+export function TitlesError({ error, onRetry, onLeave }: TitlesErrorProps) {
   const navigate = useNavigate();
   const copy = copyFor(error.kind);
+  const openFix = () => {
+    onLeave?.();
+    if (copy.settings === "extensions") navigate("/sponsorblock", { state: { settingGroup: MEDIA_SOURCES_GROUP } satisfies SettingRowRouteState });
+    else navigate("/settings", { state: { settingsCategory: "content" } });
+  };
   return (
     <EmptyState icon={copy.icon} title={getString(copy.title)} body={copy.body ? getString(copy.body) : undefined}>
       <div className="flex flex-wrap justify-center gap-2">
         {copy.settings ? (
-          <Button
-            type="button"
-            onClick={() => (copy.settings === "extensions" ? navigate("/sponsorblock") : navigate("/settings", { state: { settingsCategory: "content" } }))}
-          >
+          <Button type="button" onClick={openFix}>
             {getString(copy.settings === "extensions" ? "titles_open_extensions" : "titles_open_settings")}
           </Button>
         ) : null}

@@ -27,7 +27,7 @@ use crate::api::innertube::extractors::playability::{
 use crate::api::innertube::extractors::player::playback_priority;
 use crate::api::innertube::json::xtags::decode_xtags;
 use crate::errors::{AppError, AppResult};
-use crate::models::music_stream::{MusicAudioQuality, MusicStreamInfo};
+use crate::models::music_stream::{MusicAudioQuality, MusicCodec, MusicStreamInfo};
 
 /// How long one client gets before the resolver moves on. Without it a single
 /// stalled request left the player spinning for as long as the socket lived.
@@ -50,13 +50,12 @@ impl InnertubeClient {
     /// itself (region, privacy, removal) ends the walk, since every client would
     /// give the same answer.
     ///
-    /// `prefer_aac` asks for AAC over Opus where a client offers both: the
-    /// player's retry after the media element could not decode the first one.
+    /// `codec` asks for AAC or Opus where a client offers both.
     pub(crate) async fn resolve_music_stream(
         &self,
         video_id: &str,
         audio_quality: MusicAudioQuality,
-        prefer_aac: bool,
+        codec: MusicCodec,
     ) -> AppResult<MusicStreamInfo> {
         let video_id = video_id.trim();
         if video_id.is_empty() {
@@ -71,13 +70,7 @@ impl InnertubeClient {
 
         for client in gated_last(clients::DIRECT_AUDIO_CLIENTS, |client| client.name) {
             let mut answer = self
-                .ask_music_client(
-                    client,
-                    video_id,
-                    audio_quality,
-                    prefer_aac,
-                    visitor.as_deref(),
-                )
+                .ask_music_client(client, video_id, audio_quality, codec, visitor.as_deref())
                 .await;
             if !identity_refreshed
                 && matches!(&answer, ClientAnswer::Refused(refusal) if is_bot_wall(&refusal.playability))
@@ -94,7 +87,7 @@ impl InnertubeClient {
                             client,
                             video_id,
                             audio_quality,
-                            prefer_aac,
+                            codec,
                             visitor.as_deref(),
                         )
                         .await;
@@ -136,7 +129,7 @@ impl InnertubeClient {
         client: &clients::MusicClient,
         video_id: &str,
         audio_quality: MusicAudioQuality,
-        prefer_aac: bool,
+        codec: MusicCodec,
         visitor: Option<&str>,
     ) -> ClientAnswer {
         // Only a client Flow can attest gets a token, and it is bound to the same
@@ -171,7 +164,7 @@ impl InnertubeClient {
         }
 
         let streaming = &res["streamingData"];
-        let Some((format, url)) = pick_audio_format(streaming, audio_quality, prefer_aac) else {
+        let Some((format, url)) = pick_audio_format(streaming, audio_quality, codec) else {
             debug!(client = client.name, "no clean direct audio format");
             return ClientAnswer::Unusable;
         };
@@ -203,7 +196,7 @@ impl InnertubeClient {
             itag,
             ?bitrate,
             audio_quality = audio_quality.as_str(),
-            prefer_aac,
+            codec = codec.as_str(),
             "music stream resolved"
         );
 
@@ -354,17 +347,47 @@ fn pick_targeted_quality(
         })
 }
 
-fn is_aac(format: &Value) -> bool {
+/// Surround (EC-3, AC-3, DTS:X), IAMF and xHE-AAC: the webviews Flow runs in can't decode them,
+/// and Auto would rank a 384 kbps EC-3 track above every stereo one.
+fn is_unsupported_browser_codec(mime: &str) -> bool {
+    let lower = mime.to_ascii_lowercase();
+    lower.contains("ec-3")
+        || lower.contains("ac-3")
+        || lower.contains("dtse")
+        || lower.contains("iamf")
+        || lower.contains("mp4a.40.42")
+}
+
+fn is_opus(format: &Value) -> bool {
     format["mimeType"]
         .as_str()
-        .is_some_and(|mime| mime.starts_with("audio/mp4"))
+        .is_some_and(|mime| mime.contains("webm") || mime.contains("opus"))
+}
+
+fn is_aac(format: &Value) -> bool {
+    format["mimeType"].as_str().is_some_and(|mime| {
+        mime.starts_with("audio/mp4")
+            && !is_unsupported_browser_codec(mime)
+            && !mime.to_ascii_lowercase().contains("opus")
+    })
+}
+
+/// Opus gets the same 10 kbps head start as in `audio_score`. Ranked by bitrate alone, a song
+/// whose Opus copy averages a few kbps below its AAC copy played as AAC, which `WebKitGTK` in
+/// the Flatpak and the AppImage refused for a reporter (#972) while Opus played.
+fn high_rank(candidate: &AudioCandidate) -> (i64, i64) {
+    let bitrate = i64::try_from(candidate.bitrate).unwrap_or(i64::MAX);
+    (
+        bitrate.saturating_add(codec_bonus(&candidate.format)),
+        candidate.score,
+    )
 }
 
 /// Choose a directly-playable audio-only format. Returns `(format, url)`.
 fn pick_audio_format(
     streaming: &Value,
     audio_quality: MusicAudioQuality,
-    prefer_aac: bool,
+    codec: MusicCodec,
 ) -> Option<(Value, String)> {
     let formats = streaming["adaptiveFormats"].as_array()?;
     let mut candidates: Vec<AudioCandidate> = Vec::new();
@@ -398,8 +421,21 @@ fn pick_audio_format(
     {
         candidates.retain(|candidate| !candidate.is_fallback_copy);
     }
-    if prefer_aac && candidates.iter().any(|candidate| is_aac(&candidate.format)) {
-        candidates.retain(|candidate| is_aac(&candidate.format));
+    let decodable = |candidate: &AudioCandidate| {
+        candidate.format["mimeType"]
+            .as_str()
+            .is_some_and(|mime| !is_unsupported_browser_codec(mime))
+    };
+    if candidates.iter().any(decodable) {
+        candidates.retain(decodable);
+    }
+    let wanted = |candidate: &AudioCandidate| match codec {
+        MusicCodec::Any => true,
+        MusicCodec::Aac => is_aac(&candidate.format),
+        MusicCodec::Opus => is_opus(&candidate.format),
+    };
+    if candidates.iter().any(wanted) {
+        candidates.retain(wanted);
     }
 
     let selected = match audio_quality {
@@ -407,11 +443,11 @@ fn pick_audio_format(
         MusicAudioQuality::High => candidates
             .iter()
             .filter(|candidate| candidate.is_original)
-            .max_by_key(|candidate| (candidate.bitrate, candidate.score))
+            .max_by_key(|candidate| high_rank(candidate))
             .or_else(|| {
                 candidates
                     .iter()
-                    .max_by_key(|candidate| (candidate.bitrate, candidate.score))
+                    .max_by_key(|candidate| high_rank(candidate))
             }),
         MusicAudioQuality::Medium => pick_targeted_quality(&candidates, 128_000, 160_000),
         MusicAudioQuality::Low => pick_targeted_quality(&candidates, 64_000, 96_000),
@@ -468,10 +504,11 @@ mod tests {
         };
         let streaming =
             json!({ "adaptiveFormats": [format(140_000, false), format(140_005, true)] });
-        let (picked, _) = pick_audio_format(&streaming, MusicAudioQuality::High, false).unwrap();
+        let (picked, _) =
+            pick_audio_format(&streaming, MusicAudioQuality::High, MusicCodec::Any).unwrap();
         assert_eq!(picked["isDrc"], false);
         let only_drc = json!({ "adaptiveFormats": [format(140_005, true)] });
-        assert!(pick_audio_format(&only_drc, MusicAudioQuality::High, false).is_some());
+        assert!(pick_audio_format(&only_drc, MusicAudioQuality::High, MusicCodec::Any).is_some());
     }
 
     #[test]
@@ -519,7 +556,7 @@ mod tests {
                   "url": "https://rr1.googlevideo.com/videoplayback?c=VISIONOS" },
             ],
         });
-        let (format, _) = pick_audio_format(&streaming, MusicAudioQuality::Auto, false)
+        let (format, _) = pick_audio_format(&streaming, MusicAudioQuality::Auto, MusicCodec::Any)
             .expect("one clean format");
         assert_eq!(format["itag"], 139);
     }
@@ -534,13 +571,74 @@ mod tests {
                   "url": "https://rr1.googlevideo.com/videoplayback?itag=140" },
             ],
         });
-        let (opus, _) = pick_audio_format(&streaming, MusicAudioQuality::Auto, false).unwrap();
+        let (opus, _) =
+            pick_audio_format(&streaming, MusicAudioQuality::Auto, MusicCodec::Any).unwrap();
         assert_eq!(opus["itag"], 251);
-        let (aac, _) = pick_audio_format(&streaming, MusicAudioQuality::Auto, true).unwrap();
+        let (aac, _) =
+            pick_audio_format(&streaming, MusicAudioQuality::Auto, MusicCodec::Aac).unwrap();
         assert_eq!(aac["itag"], 140);
 
         let opus_only = json!({ "adaptiveFormats": [streaming["adaptiveFormats"][0].clone()] });
-        let (fallback, _) = pick_audio_format(&opus_only, MusicAudioQuality::Auto, true).unwrap();
+        let (fallback, _) =
+            pick_audio_format(&opus_only, MusicAudioQuality::Auto, MusicCodec::Aac).unwrap();
         assert_eq!(fallback["itag"], 251);
+    }
+
+    #[test]
+    fn a_decoder_retry_after_aac_failed_takes_opus() {
+        let streaming = json!({
+            "adaptiveFormats": [
+                { "itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "averageBitrate": 129_544,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=140" },
+                { "itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "averageBitrate": 125_258,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=251" },
+            ],
+        });
+        for quality in [MusicAudioQuality::Auto, MusicAudioQuality::High] {
+            let (opus, _) = pick_audio_format(&streaming, quality, MusicCodec::Opus).unwrap();
+            assert_eq!(opus["itag"], 251);
+        }
+    }
+
+    #[test]
+    fn high_quality_takes_opus_over_aac_a_few_kbps_ahead() {
+        // zkngq4iXPC4 from #972: AAC averages 4 kbps more than Opus.
+        let streaming = json!({
+            "adaptiveFormats": [
+                { "itag": 139, "mimeType": "audio/mp4; codecs=\"mp4a.40.5\"", "averageBitrate": 48_838,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=139" },
+                { "itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "averageBitrate": 129_544,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=140" },
+                { "itag": 251, "mimeType": "audio/webm; codecs=\"opus\"", "averageBitrate": 125_258,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=251" },
+            ],
+        });
+        let (picked, _) =
+            pick_audio_format(&streaming, MusicAudioQuality::High, MusicCodec::Any).unwrap();
+        assert_eq!(picked["itag"], 251);
+
+        // A clearly higher AAC copy still wins.
+        let mut premium = streaming.clone();
+        premium["adaptiveFormats"][1]["averageBitrate"] = json!(256_000);
+        let (picked, _) =
+            pick_audio_format(&premium, MusicAudioQuality::High, MusicCodec::Any).unwrap();
+        assert_eq!(picked["itag"], 140);
+    }
+
+    #[test]
+    fn audio_picker_skips_surround_and_xhe_aac_when_standard_codecs_exist() {
+        let streaming = json!({
+            "adaptiveFormats": [
+                { "itag": 328, "mimeType": "audio/mp4; codecs=\"ec-3\"", "bitrate": 384_000,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=328" },
+                { "itag": 140, "mimeType": "audio/mp4; codecs=\"mp4a.40.2\"", "bitrate": 128_000,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=140" },
+                { "itag": 774, "mimeType": "audio/mp4; codecs=\"opus\"", "bitrate": 256_000,
+                  "url": "https://rr1.googlevideo.com/videoplayback?itag=774" },
+            ],
+        });
+        let (picked, _) =
+            pick_audio_format(&streaming, MusicAudioQuality::Auto, MusicCodec::Aac).unwrap();
+        assert_eq!(picked["itag"], 140);
     }
 }

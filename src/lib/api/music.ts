@@ -208,13 +208,16 @@ export function getMusicLyricsTyped(videoId: string): Promise<MusicLyrics | null
  * — feed it straight to an `<audio>` element. `loudnessDb` is for volume
  * normalization.
  */
-/** `preferAac` asks for AAC over Opus, for a retry after the element could not decode a track. */
+/** The codec a lookup asks for where a client offers both. */
+export type MusicCodec = "aac" | "opus";
+
+/** `codec` asks for AAC or Opus: for a retry after the element could not decode the other one, or for WebAudio. */
 export function getMusicStream(
   videoId: string,
   audioQuality: MusicAudioQuality = "Auto",
-  preferAac = false,
+  codec: MusicCodec | null = null,
 ): Promise<MusicStreamInfo> {
-  return invokeBackend<MusicStreamInfo>("get_music_stream", { videoId, audioQuality, preferAac });
+  return invokeBackend<MusicStreamInfo>("get_music_stream", { videoId, audioQuality, codec });
 }
 
 // --- Music brain (dedicated, entity-based; separate from the video engine) -----

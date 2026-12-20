@@ -13,6 +13,9 @@ export interface OfflineLyrics {
 /** The provider name lyrics saved with a download are shown under. */
 export const OFFLINE_LYRICS_PROVIDER = "Downloaded";
 
+/** The provider name lyrics the user wrote, edited or synced are shown under. */
+export const OWN_LYRICS_PROVIDER = "Own";
+
 /** The provider names a library file's own lyrics are shown under. */
 export const LOCAL_FILE_LYRICS_PROVIDER = "LocalFile";
 export const LOCAL_EMBEDDED_LYRICS_PROVIDER = "LocalEmbedded";
@@ -22,6 +25,8 @@ export function lyricsSourceLabel(providerName: string): string {
   switch (providerName) {
     case OFFLINE_LYRICS_PROVIDER:
       return getString("lyrics_source_downloaded");
+    case OWN_LYRICS_PROVIDER:
+      return getString("lyrics_source_own");
     case LOCAL_FILE_LYRICS_PROVIDER:
       return getString("lyrics_source_local_file");
     case LOCAL_EMBEDDED_LYRICS_PROVIDER:

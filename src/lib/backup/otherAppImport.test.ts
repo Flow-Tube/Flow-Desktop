@@ -31,7 +31,7 @@ describe("imports from other apps", () => {
   });
 
   it("has a message for every failure", () => {
-    for (const reason of ["invalid_format", "too_large", "no_content", "no_entries", "no_videos", "no_likes", "failed"] as const) {
+    for (const reason of ["invalid_format", "too_large", "no_content", "no_entries", "no_videos", "no_likes", "in_use", "no_access", "failed"] as const) {
       expect(importFailureMessage(reason).length).toBeGreaterThan(0);
     }
   });
@@ -51,6 +51,6 @@ describe("imports from other apps", () => {
     const options = IMPORT_SOURCES.flatMap((source) => source.options);
     expect(options.filter((option) => option.several).map((option) => option.kind)).toEqual(["TAKEOUT"]);
     expect(new Set(options.map((option) => option.kind)).size).toBe(options.length);
-    expect(IMPORT_SOURCES.map((source) => source.id)).toEqual(["youtube", "newpipe", "libretube", "freetube", "metrolist"]);
+    expect(IMPORT_SOURCES.map((source) => source.id)).toEqual(["youtube", "browser", "newpipe", "libretube", "freetube", "metrolist"]);
   });
 });

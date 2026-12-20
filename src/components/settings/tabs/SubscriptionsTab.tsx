@@ -17,6 +17,8 @@ export function SubscriptionsTab() {
   const [subsCollaborations, setSubsCollaborations] = useBoolPref(SETTINGS.SUBSCRIPTION_COLLABORATIONS_ENABLED, true);
   const [subsCheckedCount, setSubsCheckedCount] = useBoolPref(SETTINGS.SUBS_SHOW_CHECKED_VIDEO_COUNT, true);
   const [postsChip, setPostsChip] = useBoolPref(SETTINGS.SUBS_POSTS_CHIP, true);
+  const [ungroupedChip, setUngroupedChip] = useBoolPref(SETTINGS.SUBS_UNGROUPED_ENABLED, false);
+  const [sidebarGroups, setSidebarGroups] = useBoolPref(SETTINGS.SUBS_SIDEBAR_GROUPS, false);
   const [notificationsEnabled, setNotificationsEnabled] = useBoolPref(SETTINGS.NOTIFICATIONS_ENABLED, true);
   const [notifShorts, setNotifShorts] = useBoolPref(SETTINGS.NOTIF_SHORTS_ENABLED, true);
   const [notificationInterval, setNotificationInterval] = usePreference(SETTINGS.NOTIFICATION_CHECK_INTERVAL, '360');
@@ -32,6 +34,8 @@ export function SubscriptionsTab() {
         <SettingItem title={getString('settings_subs_collaborations')} description={getString('settings_subs_collaborations_desc')}><ToggleSwitch checked={subsCollaborations} onChange={setSubsCollaborations} /></SettingItem>
         <SettingItem title={getString('settings_subs_checked_count')} description={getString('settings_subs_checked_count_desc')}><ToggleSwitch checked={subsCheckedCount} onChange={setSubsCheckedCount} /></SettingItem>
         <SettingItem title={getString('settings_subs_posts_chip')} description={getString('settings_subs_posts_chip_desc')}><ToggleSwitch checked={postsChip} onChange={setPostsChip} /></SettingItem>
+        <SettingItem title={getString('settings_subs_ungrouped')} description={getString('settings_subs_ungrouped_desc')}><ToggleSwitch checked={ungroupedChip} onChange={setUngroupedChip} /></SettingItem>
+        <SettingItem title={getString('settings_subs_sidebar_groups')} description={getString('settings_subs_sidebar_groups_desc')}><ToggleSwitch checked={sidebarGroups} onChange={setSidebarGroups} /></SettingItem>
       </SettingsGroup>
 
       <SettingsGroup title={getString('settings_group_notifications')}>

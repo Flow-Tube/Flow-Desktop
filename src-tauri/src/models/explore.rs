@@ -57,5 +57,8 @@ pub struct ExplorePage {
 #[serde(rename_all = "camelCase")]
 pub struct ExploreGrid {
     pub videos: Vec<VideoSummary>,
+    /// Shows and playlists, as Popular podcasts lists them.
+    #[serde(default)]
+    pub playlists: Vec<PlaylistSummary>,
     pub continuation: Option<String>,
 }

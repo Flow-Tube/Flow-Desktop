@@ -89,16 +89,6 @@ impl TimeRange {
         }
         out
     }
-
-    // Convert to milliseconds using the timescale (defaults to 1000).
-    pub fn to_ms(&self, ticks: i64) -> i64 {
-        let ts = if self.timescale > 0 {
-            self.timescale
-        } else {
-            1000
-        };
-        (ticks.saturating_mul(1000)) / i64::from(ts)
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -360,28 +350,6 @@ impl MediaHeader {
         }
         out
     }
-
-    // Effective segment start time in ms (direct field or derived from range).
-    pub fn effective_start_ms(&self) -> i64 {
-        if self.start_ms != 0 {
-            return self.start_ms;
-        }
-        if let Some(tr) = &self.time_range {
-            return tr.to_ms(tr.start_ticks);
-        }
-        0
-    }
-
-    // Effective segment duration in ms (direct field or derived from range).
-    pub fn effective_duration_ms(&self) -> i64 {
-        if self.duration_ms != 0 {
-            return self.duration_ms;
-        }
-        if let Some(tr) = &self.time_range {
-            return tr.to_ms(tr.duration_ticks);
-        }
-        0
-    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -412,10 +380,6 @@ impl FormatInitializationMetadata {
             }
         }
         out
-    }
-
-    pub fn itag(&self) -> i32 {
-        self.format_id.as_ref().map_or(0, |f| f.itag)
     }
 }
 
@@ -662,8 +626,7 @@ mod tests {
     }
 
     #[test]
-    fn media_header_decodes_time_range_fallback() {
-        // Build a MediaHeader with only a time_range (no direct start/duration).
+    fn media_header_decodes_its_time_range() {
         let mut tr = PbWriterShim::new();
         tr.int64(1, 2000); // start_ticks
         tr.int64(2, 4000); // duration_ticks
@@ -682,8 +645,8 @@ mod tests {
         assert_eq!(mh.header_id, 42);
         assert_eq!(mh.itag, 251);
         assert_eq!(mh.sequence_number, 3);
-        assert_eq!(mh.effective_start_ms(), 2000);
-        assert_eq!(mh.effective_duration_ms(), 4000);
+        let range = mh.time_range.expect("time range");
+        assert_eq!((range.start_ticks, range.duration_ticks), (2000, 4000));
     }
 
     #[test]

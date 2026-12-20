@@ -7,7 +7,8 @@ import { useFeedHiddenFilter } from "../store/useFeedActionsStore";
 import { useSubscriptionStore } from "../store/useSubscriptionStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { setSettingValue, useAppSettingsStore } from "../store/useAppSettingsStore";
-import { firstPlaylistPage } from "../lib/playlistPages";
+import { firstPlaylistPage, loadRemainingPlaylistVideos } from "../lib/playlistPages";
+import { queueLaterPages } from "../lib/playlistQueue";
 import { getReturnYouTubeDislike, getDeArrowOverride } from "../lib/api/foss";
 import { useDownloadedVideoRecord, downloadRecordToVideo } from "../lib/useDownloads";
 import { useWatchVideoDetails } from "../lib/useWatchVideoDetails";
@@ -31,7 +32,6 @@ import type { RelatedContentItem, VideoSummary } from "../types/video";
 import { configuredProxyUrl } from "../lib/settings/appProxy";
 import { SETTINGS } from "../lib/settings/schema";
 import { isTitleTrailer } from "../lib/titles/trailerOrigin";
-import { armStartPausedFor } from "../lib/startPaused";
 
 const CommentsSection = lazy(() => import("../components/watch/CommentsSection"));
 
@@ -200,13 +200,13 @@ export function Watch() {
               const safeIndex = startIndex >= 0 ? startIndex : 0;
               const startVideo = playlist.videos[safeIndex];
               if (startVideo) {
-                setQueue(playlist.videos, safeIndex, {
-                  id: item.playlistId,
-                  title: item.title,
-                  editable: false,
-                  reorderable: false,
-                });
+                const { playlistId } = item;
+                const context = { id: playlistId, title: item.title, editable: false, reorderable: false };
+                setQueue(playlist.videos, safeIndex, context);
                 navigate(`/watch/${startVideo.id}`);
+                void queueLaterPages(context, playlist.videos, () =>
+                  loadRemainingPlaylistVideos(playlistId, playlist.videos, playlist.nextPageToken),
+                );
                 return;
               }
             }
@@ -222,7 +222,6 @@ export function Watch() {
       }
 
       const targetVideoId = item.videoId || item.id;
-      armStartPausedFor(targetVideoId);
       setQueue([relatedItemToVideoSummary(item)], 0);
       navigate(`/watch/${targetVideoId}`);
     },

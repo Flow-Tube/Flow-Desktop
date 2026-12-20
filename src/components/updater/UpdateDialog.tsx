@@ -4,6 +4,7 @@ import { getString } from "../../lib/i18n/index";
 import { alignToEnd } from "../../lib/direction";
 import { openExternal } from "../../lib/openExternal";
 import { nightlyRun } from "../../lib/updateNotes";
+import { dnfRepoCommand } from "../../lib/updatePackage";
 import { useUpdaterStore } from "../../store/useUpdaterStore";
 import { Button } from "../ui/Button";
 import { CommandLine } from "../ui/CommandLine";
@@ -67,6 +68,7 @@ export function UpdateDialog() {
   const date = releaseDate ? formatReleaseDate(releaseDate.slice(0, 10)) : null;
 
   const manual = phase === "manual" ? manualPackage : null;
+  const repoCommand = manual ? dnfRepoCommand(isNightly ? "nightly" : isBeta ? "beta" : "stable") : null;
   const actionLabel = manual
     ? getString("updater_download_rpm")
     : phase === "error"
@@ -140,6 +142,12 @@ export function UpdateDialog() {
                 <span>{getString("updater_rpm_manual")}</span>
               </div>
               <CommandLine command={manual.command} />
+              {repoCommand && (
+                <>
+                  <span>{getString("updater_rpm_repository")}</span>
+                  <CommandLine command={repoCommand} />
+                </>
+              )}
             </div>
           )}
           {isNightly && (

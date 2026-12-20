@@ -104,6 +104,9 @@
   --color-chrome-searchbar: #121212;
   --color-chrome-dropdown: #181818;
   --color-chrome-input-surface: #0F0F0F;
+
+  /* The app root and other blocks carry font-sans, so it follows the Font setting too. */
+  --font-sans: var(--flow-app-font);
 }
 
 /*
@@ -153,6 +156,19 @@
 }
 
 /*
+  Tabs beside the player, outside theater mode, fits the window (#867). The player may be as tall
+  as the page pane less the page's 1.5rem top padding, the 1.25rem gap, the block under the player
+  (measured into --watch-meta-h; one title line and the channel row until then) and the pane's end
+  padding, and the page is as wide as that player allows. There is no 1800px floor here: on a wide,
+  short window it made the player taller than the window. Below a 360px player the page scrolls.
+  The player slot reads --watch-player-max-h for videos taller than 16:9.
+*/
+@utility watch-fit {
+  --watch-player-max-h: max(22.5rem, calc(100vh - var(--app-titlebar-height, 0px) - 7.75rem - var(--watch-meta-h, 5.25rem) - var(--app-bottom-inset, 0px)));
+  max-width: calc(var(--watch-player-max-h) * 16 / 9 + 400px + 4.5rem);
+}
+
+/*
   The end of a scrolling area clears the bars docked at the bottom of the window (#794). Scroll
   padding keeps a row focused by keyboard clear of them as well. See src/lib/bottomChrome.ts.
 */
@@ -163,6 +179,10 @@
 
 @layer base {
   :root {
+    /* The Font setting's default. Inter has no Arabic letters. Naming Arabic fonts keeps Linux from
+       falling back to whatever fontconfig finds first, which can lose the dots and the joins
+       between letters. */
+    --flow-app-font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --color-secondary-val: #606060;
     --color-background-val: #FFFFFF;
     --color-surface-val: #F9F9F9;
@@ -239,9 +259,7 @@
 
   body {
     @apply bg-background text-chrome-zinc-100 antialiased overflow-hidden select-none;
-    /* Inter has no Arabic letters. Naming Arabic fonts keeps Linux from falling back to whatever
-       fontconfig finds first, which can lose the dots and the joins between letters. */
-    font-family: 'Inter', system-ui, -apple-system, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+    font-family: var(--flow-app-font);
   }
 
   /* A title or name in another script keeps its own word order and ellipsis (dir="auto") but
@@ -291,6 +309,16 @@
   min-height: 40px;
   border-radius: 9999px;
   background-color: color-mix(in srgb, var(--color-on-surface) 28%, transparent);
+}
+
+:root[data-scrollbars="shown"][data-scrollbar-size="wide"] ::-webkit-scrollbar {
+  width: 12px;
+}
+
+/* The wide thumb keeps a 2 px clear edge, so it reads as a bar rather than filling the gutter. */
+:root[data-scrollbars="shown"][data-scrollbar-size="wide"] ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  background-clip: padding-box;
 }
 
 :root[data-scrollbars="shown"] ::-webkit-scrollbar-thumb:hover,
@@ -1781,7 +1809,6 @@
   height: 100% !important;
   max-width: none !important;
   max-height: none !important;
-  object-fit: contain !important;
 }
 
 /*
@@ -1804,7 +1831,7 @@
     auto-fill,
     minmax(
       max(
-        var(--flow-grid-card-min, 13rem),
+        var(--flow-grid-card-min, 15rem),
         calc(100% / var(--flow-grid-columns, 4) - var(--flow-grid-gap, 1rem))
       ),
       1fr
@@ -1815,7 +1842,9 @@
 /*
   Offscreen feed cards are skipped by content-visibility, so their placeholder
   height has to track the column count — a stale guess makes the scrollbar jump
-  as cards paint in. 0.5625 is the 16:9 thumbnail; the addend is the meta row.
+  as cards paint in. 0.5625 is the 16:9 thumbnail; the addend is the meta row
+  with a one-line title, and each further title line adds its 1.2rem
+  (text-sm, leading-snug).
 */
 .flow-grid-card {
   content-visibility: auto;
@@ -1829,6 +1858,7 @@
   */
   contain-intrinsic-size: auto calc(
     var(--flow-grid-track-w, calc(100vw / var(--flow-grid-columns, 4))) * 0.5625 + 4.5rem
+      + (var(--flow-grid-title-lines, 2) - 1) * 1.2rem
   );
 }
 
@@ -1838,23 +1868,26 @@
   outline-offset: -2px;
 }
 
-:root[data-app-font="system"] body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+:root[data-app-font="system"] {
+  --flow-app-font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
 }
 
 /* Each system's narrow sans: Android's sans-serif-condensed is Roboto Condensed. */
+:root[data-app-font="condensed"] {
+  --flow-app-font: "Roboto Condensed", "Arial Narrow", "Helvetica Neue", "Ubuntu Condensed", "DejaVu Sans Condensed", system-ui, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+}
+
 :root[data-app-font="condensed"] body {
-  font-family: "Roboto Condensed", "Arial Narrow", "Helvetica Neue", "Ubuntu Condensed", "DejaVu Sans Condensed", system-ui, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
   font-stretch: condensed;
 }
 
-:root[data-app-font="serif"] body {
-  font-family: ui-serif, "New York", Georgia, "Noto Serif", "DejaVu Serif", "Times New Roman", "Noto Naskh Arabic", serif;
+:root[data-app-font="serif"] {
+  --flow-app-font: ui-serif, "New York", Georgia, "Noto Serif", "DejaVu Serif", "Times New Roman", "Noto Naskh Arabic", serif;
 }
 
 /* Letters the custom font lacks come from the system font. */
-:root[data-app-font="custom"] body {
-  font-family: "FlowCustomFont", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
+:root[data-app-font="custom"] {
+  --flow-app-font: "FlowCustomFont", system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans Arabic", "Noto Naskh Arabic", sans-serif;
 }
 
 /*

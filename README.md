@@ -92,6 +92,17 @@ Release builds are published through [GitHub Releases](https://github.com/Flow-T
 
 Linux builds require a compatible glibc, GTK 3, and WebKitGTK 4.1 environment. Legacy 32-bit systems are not supported. See [docs/LINUX.md](docs/LINUX.md) for which package to pick, graphics problems, codecs, sync and moving from Beta to Stable.
 
+### Updating with dnf on Fedora
+
+Flow Nightly has its own signed dnf repository, so `sudo dnf upgrade` updates it with the rest of your system:
+
+```sh
+sudo dnf config-manager addrepo --from-repofile=https://flow-tube.github.io/Flow-Desktop/rpm/flow-desktop-nightly.repo
+sudo dnf install flow-desktop-nightly
+```
+
+Flow Beta gets its repository (`flow-desktop-beta.repo`) with the next beta. Once a repository is set up, Flow's own updater stays off. See [Updating with dnf](docs/LINUX.md#updating-with-dnf) for dnf 4 and rpm-ostree.
+
 ### Portable Windows copy
 
 `Flow_<version>_windows_x64-portable.zip` (or `arm64`) runs Flow from any folder you can write to, such as a USB drive, without installing it. Unzip it and run `Flow.exe`. Everything Flow writes stays in that folder: `data\` for your library, history, settings and the web view's cache, and `Downloads\` for downloads. The empty `portable` file next to `Flow.exe` turns this on, so keep it.

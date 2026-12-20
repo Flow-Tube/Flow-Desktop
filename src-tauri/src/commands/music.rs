@@ -25,7 +25,7 @@ use crate::models::music_pages::{
     AlbumPage, CachedMusicHomePage, MoodGenrePage, MusicHomePage, MusicPlaylistPage,
     MusicSearchResponse, MusicSearchSuggestions, QueuePage, RelatedPage, SearchSummaryPage,
 };
-use crate::models::music_stream::{MusicAudioQuality, MusicStreamInfo};
+use crate::models::music_stream::{MusicAudioQuality, MusicCodec, MusicStreamInfo};
 use crate::music_brain::store::MusicBrainStore;
 use crate::security::validation::{MAX_MUSIC_SEARCH_CHARS, search_query, validate_video_id};
 use crate::services::music_service::{Freshness, MusicService};
@@ -399,7 +399,7 @@ pub async fn lyrics_http_get(
 pub async fn get_music_stream(
     video_id: String,
     audio_quality: Option<String>,
-    prefer_aac: Option<bool>,
+    codec: Option<MusicCodec>,
     music: State<'_, MusicService>,
     streaming_manager: State<'_, StreamingManager>,
 ) -> CmdResult<MusicStreamInfo> {
@@ -412,7 +412,7 @@ pub async fn get_music_stream(
         .unwrap_or_default();
 
     let mut info = music
-        .resolve_stream(&video_id, audio_quality, prefer_aac.unwrap_or(false))
+        .resolve_stream(&video_id, audio_quality, codec.unwrap_or_default())
         .await
         .map_err(ErrorResponse::from)?;
 

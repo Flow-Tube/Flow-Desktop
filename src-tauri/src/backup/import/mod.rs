@@ -2,6 +2,8 @@
 //! [`save`] then writes through the same collection restore as a backup, and the engines only ever
 //! learn through the existing bootstraps. Files can come from anywhere, so every reader is bounded.
 
+pub mod browser;
+pub mod browser_profiles;
 pub mod db_file;
 pub mod newpipe;
 pub mod other_apps;
@@ -57,12 +59,31 @@ pub enum ImportError {
     NoVideos,
     #[error("no_likes")]
     NoLikes,
+    /// Another program holds the file, or keeps writing to it.
+    #[error("in_use")]
+    InUse,
+    #[error("no_access")]
+    NoAccess,
     #[error("failed: {0}")]
     Failed(String),
 }
 
 impl From<io::Error> for ImportError {
     fn from(error: io::Error) -> Self {
+        // Windows: another program has the file open and shares it with no one, or locked part of it.
+        const SHARING_VIOLATION: i32 = 32;
+        const LOCK_VIOLATION: i32 = 33;
+        if cfg!(windows)
+            && matches!(
+                error.raw_os_error(),
+                Some(SHARING_VIOLATION | LOCK_VIOLATION)
+            )
+        {
+            return Self::InUse;
+        }
+        if error.kind() == io::ErrorKind::PermissionDenied {
+            return Self::NoAccess;
+        }
         Self::Failed(error.to_string())
     }
 }
@@ -90,6 +111,8 @@ impl ImportError {
             Self::NoEntries => "no_entries",
             Self::NoVideos => "no_videos",
             Self::NoLikes => "no_likes",
+            Self::InUse => "in_use",
+            Self::NoAccess => "no_access",
             Self::Failed(_) => "failed",
         }
     }
@@ -110,6 +133,7 @@ pub struct Watch {
     pub channel_id: String,
     pub watched_at: u64,
     pub is_music: bool,
+    pub is_short: bool,
     pub position_seconds: u64,
     pub duration_seconds: u64,
 }

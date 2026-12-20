@@ -47,6 +47,18 @@ export function zoomFrame(width: number, height: number, videoWidth: number, vid
   return { width, height, pictureWidth: videoWidth * ratio, pictureHeight: videoHeight * ratio };
 }
 
+/** How far apart the frame's shape and the video's may be and still count as the same. */
+const SAME_SHAPE = 0.01;
+
+/**
+ * Whether the video already fills a frame of this size under Fit, so Fit, Fill and Zoom all draw
+ * it the same. False until the video's size is known.
+ */
+export function pictureFillsFrame(width: number, height: number, videoWidth: number, videoHeight: number): boolean {
+  if (width <= 0 || height <= 0 || videoWidth <= 0 || videoHeight <= 0) return false;
+  return Math.abs(videoWidth / videoHeight / (width / height) - 1) <= SAME_SHAPE;
+}
+
 /** The scale at which the picture covers the frame edge to edge, or null when it already nearly does. */
 export function fillScale(frame: ZoomFrame): number | null {
   if (frame.pictureWidth <= 0 || frame.pictureHeight <= 0) return null;

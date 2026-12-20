@@ -63,6 +63,12 @@ pub async fn signature_timestamp() -> Option<i64> {
     player_script().await?.signature_timestamp
 }
 
+/// The id of the player Flow holds the script of, and its signature timestamp.
+pub async fn current() -> Option<(String, i64)> {
+    let player = player_script().await?;
+    Some((player.id.clone(), player.signature_timestamp?))
+}
+
 /// `url` with its `n` parameter solved. A URL without `n` is returned as is;
 /// `None` means `n` is present but could not be solved, which googlevideo
 /// would answer with a 403.

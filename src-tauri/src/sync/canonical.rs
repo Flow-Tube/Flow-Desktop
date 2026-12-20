@@ -27,6 +27,8 @@ pub enum Collection {
     Subscriptions,
     SubscribedChannels,
     Notes,
+    /// Each device's daily watch time. Linked sync only: never in [`Collection::ALL`].
+    WatchTime,
 }
 
 impl Collection {
@@ -43,6 +45,21 @@ impl Collection {
         Collection::Notes,
     ];
 
+    /// Every collection linked sync carries: [`Collection::ALL`] and `watch_time`, which goes
+    /// beyond FLOW-SYNC/1 (spec/protocol.md, change batches).
+    pub const LINKED: [Collection; 10] = [
+        Collection::WatchHistory,
+        Collection::Playlists,
+        Collection::Likes,
+        Collection::Settings,
+        Collection::FlowNeuroBrain,
+        Collection::MusicBrain,
+        Collection::Subscriptions,
+        Collection::SubscribedChannels,
+        Collection::Notes,
+        Collection::WatchTime,
+    ];
+
     /// The stable wire key (matches the `snake_case` serde form), e.g. `"watch_history"`.
     pub fn key(self) -> &'static str {
         match self {
@@ -55,6 +72,7 @@ impl Collection {
             Collection::Subscriptions => "subscriptions",
             Collection::SubscribedChannels => "subscribed_channels",
             Collection::Notes => "notes",
+            Collection::WatchTime => "watch_time",
         }
     }
 }
@@ -651,7 +669,29 @@ pub struct SubscriptionGroup {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<GroupMember>,
     pub name: String,
+    /// The group this one is in. Absent means unknown, from a device that has never placed it or
+    /// an app that can't, and leaves the other side's alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<GroupParent>,
     pub sort_order: i32,
+}
+
+/// Where a group sits, with its own stamp: an app that doesn't know groups nest still edits the
+/// rest of the record, and must not undo this by doing so.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct GroupParent {
+    pub hlc: Hlc,
+    /// Empty for a group at the top level.
+    pub name: String,
+}
+
+impl SubscriptionGroup {
+    /// The group this one is in, or an empty name at the top level.
+    #[must_use]
+    pub fn parent_name(&self) -> &str {
+        self.parent.as_ref().map_or("", |p| p.name.as_str())
+    }
 }
 
 /// One channel of a group, merged like a playlist item.
@@ -719,4 +759,19 @@ pub struct Note {
     pub channel_avatar_url: Option<String>,
     pub channel_handle: Option<String>,
     pub subscriber_count_text: Option<String>,
+}
+
+/// One day of one device's recap ledger, the `watch_time` record. `id` is `ledger:date`; `date` is
+/// the device's local date. A receiver keeps the larger `video_ms` and `music_ms`, and `device`
+/// from the higher `hlc`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchTimeRecord {
+    pub id: String,
+    pub ledger: String,
+    pub date: String,
+    pub device: String,
+    pub video_ms: i64,
+    pub music_ms: i64,
+    pub hlc: String,
 }

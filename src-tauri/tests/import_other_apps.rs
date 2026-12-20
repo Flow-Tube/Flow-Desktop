@@ -5,8 +5,10 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
 
+use flow_desktop_lib::backup::import::browser::{BrowserHistory, compare};
 use flow_desktop_lib::backup::import::save::save_found;
 use flow_desktop_lib::backup::import::{Channel, Found, TakenLike, TakenPlaylist, Track, Watch};
+use flow_desktop_lib::sync::local_edits;
 
 const NOW: u64 = 1_800_000_000_000;
 const YEAR_MS: u64 = 365 * 24 * 60 * 60 * 1000;
@@ -265,6 +267,111 @@ async fn a_newer_watch_here_is_not_overridden() {
     assert_eq!(title, "Newer");
 }
 
+/// The title, channel name, channel id, seconds watched and length of the only history row.
+async fn only_row(pool: &SqlitePool) -> (String, Option<String>, Option<String>, i64, Option<i64>) {
+    sqlx::query_as(
+        "SELECT title, channel_name, channel_id, watch_duration_seconds, total_duration_seconds \
+         FROM watch_history",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+fn full_watch(at: u64) -> Watch {
+    Watch {
+        title: "Real title".into(),
+        channel_id: "UCreal".into(),
+        position_seconds: 100,
+        duration_seconds: 200,
+        ..watch("video000000", at, false)
+    }
+}
+
+/// What a browser knows about a visit.
+fn page_visit(at: u64) -> Watch {
+    Watch {
+        video_id: "video000000".into(),
+        title: "Tab title".into(),
+        watched_at: at,
+        ..Watch::default()
+    }
+}
+
+#[tokio::test]
+async fn a_newer_watch_without_details_moves_the_date_and_keeps_the_rest() {
+    let pool = memory_pool().await;
+    let first = Found {
+        watches: vec![full_watch(1_000_000)],
+        ..Found::default()
+    };
+    save_found(&pool, &first, NOW).await.unwrap();
+    let visit = Found {
+        watches: vec![page_visit(2_000_000)],
+        ..Found::default()
+    };
+    save_found(&pool, &visit, NOW).await.unwrap();
+
+    assert_eq!(
+        only_row(&pool).await,
+        (
+            "Real title".into(),
+            Some("Chan".into()),
+            Some("UCreal".into()),
+            100,
+            Some(200)
+        )
+    );
+    let date: String = sqlx::query_scalar("SELECT watch_date FROM watch_history")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(date.starts_with("1970-01-01T00:33:20"), "{date}");
+}
+
+#[tokio::test]
+async fn a_newer_watch_with_details_still_replaces_them() {
+    let pool = memory_pool().await;
+    let first = Found {
+        watches: vec![full_watch(1_000_000)],
+        ..Found::default()
+    };
+    save_found(&pool, &first, NOW).await.unwrap();
+    let renamed = Found {
+        watches: vec![Watch {
+            title: "Renamed".into(),
+            ..full_watch(2_000_000)
+        }],
+        ..Found::default()
+    };
+    save_found(&pool, &renamed, NOW).await.unwrap();
+    assert_eq!(only_row(&pool).await.0, "Renamed");
+}
+
+#[tokio::test]
+async fn a_watch_removed_here_later_stays_removed() {
+    let pool = memory_pool().await;
+    let visit = Found {
+        watches: vec![page_visit(1_000_000)],
+        ..Found::default()
+    };
+    save_found(&pool, &visit, NOW).await.unwrap();
+    // As the command that deletes from the history does.
+    local_edits::record_watch_deletion(&pool, Some("video000000"))
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM watch_history")
+        .execute(&pool)
+        .await
+        .unwrap();
+    save_found(&pool, &visit, NOW).await.unwrap();
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM watch_history")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 0);
+}
+
 #[tokio::test]
 async fn a_held_like_stays_and_only_new_recent_video_likes_teach() {
     let pool = memory_pool().await;
@@ -339,4 +446,51 @@ async fn the_engine_is_handed_music_marked_so_it_can_leave_it_out() {
             .iter()
             .any(|v| v.video_id == "video000000" && !v.is_music)
     );
+}
+
+#[tokio::test]
+async fn a_browser_history_says_what_is_new_and_what_to_look_up() {
+    let pool = memory_pool().await;
+    let here = Found {
+        watches: vec![
+            watch("known000000", 10, false),
+            Watch {
+                channel_name: String::new(),
+                ..watch("unnamed0000", 10, false)
+            },
+            watch("removed0000", 10, false),
+        ],
+        ..Found::default()
+    };
+    save_found(&pool, &here, NOW).await.unwrap();
+    local_edits::record_watch_deletion(&pool, Some("removed0000"))
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM watch_history WHERE video_id = 'removed0000'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let history = BrowserHistory {
+        watches: ["new00000000", "known000000", "unnamed0000", "removed0000"]
+            .into_iter()
+            .map(|id| Watch {
+                video_id: id.into(),
+                watched_at: 2_000,
+                ..Watch::default()
+            })
+            .collect(),
+        visits: 4,
+        oldest_visit: 2_000,
+    };
+    let comparison = compare(&pool, &history).await.unwrap();
+    assert_eq!(comparison.new, 1);
+    assert_eq!(comparison.unknown, [0, 2]);
+
+    save_found(&pool, &history.into(), NOW).await.unwrap();
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM watch_history")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, 3, "the removed one stays out, as the preview said");
 }

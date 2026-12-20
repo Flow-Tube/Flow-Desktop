@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { SETTINGS } from "./settings/schema";
-import { useBoolPref } from "./usePreference";
+import { useBoolPref, usePreference } from "./usePreference";
 
 /**
  * WebKit keeps a scroller's bar at the width it was built with until the scroller is rebuilt,
@@ -21,16 +21,23 @@ function rebuildScrollers(root: HTMLElement): void {
   }
 }
 
+/** Easier to grab and drag (#931); thin is the default. */
+export type ScrollbarSize = "thin" | "wide";
+
 /** Marks the page for App.css's scrollbar rules, which keep bars zero-wide unless the setting is on. */
-export function applyScrollbars(root: HTMLElement, shown: boolean): void {
-  if ((root.dataset.scrollbars === "shown") === shown) return;
+export function applyScrollbars(root: HTMLElement, shown: boolean, size: ScrollbarSize = "thin"): void {
+  const wide = shown && size === "wide";
+  if ((root.dataset.scrollbars === "shown") === shown && (root.dataset.scrollbarSize === "wide") === wide) return;
   if (shown) root.dataset.scrollbars = "shown";
   else delete root.dataset.scrollbars;
+  if (wide) root.dataset.scrollbarSize = "wide";
+  else delete root.dataset.scrollbarSize;
   rebuildScrollers(root);
 }
 
-/** Follows Settings > Appearance > Show scrollbars. */
+/** Follows Settings > Appearance > Show scrollbars and Scrollbar size. */
 export function useScrollbars(): void {
   const [shown] = useBoolPref(SETTINGS.SHOW_SCROLLBARS, false);
-  useEffect(() => applyScrollbars(document.documentElement, shown), [shown]);
+  const [size] = usePreference(SETTINGS.SCROLLBAR_SIZE, "thin");
+  useEffect(() => applyScrollbars(document.documentElement, shown, size === "wide" ? "wide" : "thin"), [shown, size]);
 }

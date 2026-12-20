@@ -62,6 +62,8 @@ export type MusicItemCardProps = BaseProps &
         position?: number;
         /** Adds an album column, for a table with a header. */
         showAlbum?: boolean;
+        /** Set when the row around it already has the cover's colour. */
+        plain?: boolean;
       }
   );
 
@@ -556,11 +558,13 @@ function ListRow({
   suspectedAi,
   position,
   showAlbum = false,
+  plain = false,
 }: {
   item: SongItem;
   suspectedAi: boolean;
   position?: number;
   showAlbum?: boolean;
+  plain?: boolean;
   onPlay?: () => void;
   onNavigate?: () => void;
   appendActions?: MusicMenuAction[];
@@ -624,7 +628,7 @@ function ListRow({
         className,
       )}
     >
-      <ColorWash active={isHighlighted} color={activeColor} radius="rounded-lg" spread="row" />
+      {plain ? null : <ColorWash active={isHighlighted} color={activeColor} radius="rounded-lg" spread="row" />}
       {position !== undefined && (
         <span className="w-6 shrink-0 text-center text-sm tabular-nums text-chrome-neutral-500">{position}</span>
       )}
@@ -843,6 +847,7 @@ export function MusicItemCard(props: MusicItemCardProps) {
           menuActions={props.menuActions}
           position={props.position}
           showAlbum={props.showAlbum}
+          plain={props.plain}
           className={className}
         />
       );

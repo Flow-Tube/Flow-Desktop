@@ -48,6 +48,40 @@ export function linkifyPlain(text: string): RichText {
   return { text, spans, emojis: [] };
 }
 
+/** `text` with each span cut out, a space left in its place so the words on either side stay apart. */
+function withoutSpans(text: string, spans: readonly { start: number; length: number }[]): string {
+  let rest = "";
+  let cursor = 0;
+  for (const span of [...spans].sort((a, b) => a.start - b.start)) {
+    if (span.start < cursor) continue;
+    rest += `${text.slice(cursor, span.start)} `;
+    cursor = span.start + span.length;
+  }
+  return rest + text.slice(cursor);
+}
+
+/** The letters of each word outside links, timestamps, hashtags and @handles. */
+function wordsOutsideLinks(text: string): string[] {
+  return withoutSpans(text, linkifyPlain(text).spans)
+    .normalize("NFC")
+    .split(/\s+/)
+    // A link the plain pattern misses, such as "Http://Site.com", is still one YouTube links.
+    .filter((word) => !word.includes("://") && !/^[^\p{L}\p{N}]*@/u.test(word))
+    .map((word) => word.replace(/[^\p{L}]/gu, ""))
+    .filter(Boolean);
+}
+
+/**
+ * Whether YouTube's formatted description says the same as the plain one. The server rewrites
+ * every link it recognises (a video link becomes "• title", a profile "/ handle"), so the two texts
+ * never match once there is a link; a machine translation changes the words around the links too.
+ */
+export function sameWording(rich: RichText, plain: string): boolean {
+  const formatted = wordsOutsideLinks(withoutSpans(rich.text, rich.spans));
+  const original = wordsOutsideLinks(plain);
+  return formatted.length === original.length && formatted.every((word, index) => word === original[index]);
+}
+
 /**
  * `rich` cut into plain, linked and emoji pieces, in order. A run overlapping an earlier one is
  * dropped. An icon YouTube inserts before or inside a link is placed where it points, splitting the

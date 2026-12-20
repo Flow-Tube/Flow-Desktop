@@ -8,17 +8,16 @@ import { currentInterfaceZoom, setInterfaceZoom, stepInterfaceZoom } from "../in
 import { refreshPage } from "../pageRefresh";
 import { IS_MACOS_RUNTIME } from "../platform";
 import { FOCUS_SEARCH_EVENT } from "../windowEvents";
+import { toggleWindowFullscreen } from "../windowFullscreenKey";
 import { APP_COMMANDS, appShortcut } from "./appCommands";
 import { awaitingSequence } from "./command";
 import { shortcutKey } from "./eventKey";
 import { chordCaption } from "./format";
-import { keyBelongsToTarget } from "./target";
+import { keyBelongsToTarget, modalDialogOpen } from "./target";
 
 export const TOGGLE_SHORTCUT_HELP_EVENT = "flow:toggle-shortcut-help";
 /** Carries the first key of a sequence while Flow waits for the second, then null. */
 export const SHORTCUT_SEQUENCE_EVENT = "flow:shortcut-sequence";
-
-const modalOpen = () => document.querySelector('[aria-modal="true"]:not([aria-hidden="true"])') !== null;
 
 /** Mod+P would open the webview's print dialog on Windows; Flow has nothing to print. */
 const isPrint = (event: KeyboardEvent) =>
@@ -75,8 +74,11 @@ export function useAppShortcuts(): void {
         case "side-rail":
           useUiStore.getState().toggleSidebar();
           break;
+        case "window-fullscreen":
+          void toggleWindowFullscreen();
+          break;
         case "settings":
-          if (modalOpen()) return;
+          if (modalDialogOpen()) return;
           navigateRef.current("/settings");
           break;
         case "interface-zoom": {
@@ -86,7 +88,7 @@ export function useAppShortcuts(): void {
           break;
         }
         case "go":
-          if (modalOpen()) return;
+          if (modalDialogOpen()) return;
           navigateRef.current(shortcut.path);
           break;
       }

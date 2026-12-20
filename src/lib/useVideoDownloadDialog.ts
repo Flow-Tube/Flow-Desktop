@@ -21,7 +21,6 @@ import {
   displayHeight,
   preferredCodec,
   qualityRows,
-  resolutionBadge,
   type CodecChoice,
 } from "./downloadOptions";
 import { IS_MACOS_RUNTIME } from "./platform";
@@ -32,7 +31,7 @@ import type { SongItem } from "../types/music";
 import type { VideoSummary } from "../types/video";
 import { useOriginalTitle } from "./useOriginalTitle";
 
-export type VideoDownloadMode = "video" | "audio";
+export type VideoDownloadMode = "video" | "audio" | "thumbnail";
 
 /** A short description of a format for the dock: "1080p · VP9 · 60 fps". */
 export function describeFormat(format: DownloadableFormat): string {
@@ -40,8 +39,6 @@ export function describeFormat(format: DownloadableFormat): string {
   const height = displayHeight(format);
   return `${height ? `${height}p` : format.resolution} · ${format.videoCodec}${fps}`;
 }
-
-export { resolutionBadge };
 
 /** A video's audio saved on its own: kept as an AAC song tagged with the video. */
 function audioOnlySong(video: VideoSummary): SongItem {

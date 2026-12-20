@@ -23,6 +23,18 @@ export function parsePackageCheck(value: unknown): PackageCheck {
 /** Flow's RPM signing key; once rpm trusts it, later updates install in the app again. */
 export const RPM_KEY_URL = "https://raw.githubusercontent.com/Flow-Tube/Flow-Desktop/main/packaging/rpm/flow-rpm.asc";
 
+/** Where Flow's dnf repositories are published (#963), one per channel that has one. */
+export const DNF_REPO_URL = "https://flow-tube.github.io/Flow-Desktop/rpm";
+
+/**
+ * The dnf 5 command that adds the channel's repository, after which `dnf upgrade` brings Flow's
+ * updates and the app leaves them to it. Stable releases have no repository yet.
+ */
+export function dnfRepoCommand(channel: "beta" | "nightly" | "stable"): string | null {
+  if (channel === "stable") return null;
+  return `sudo dnf config-manager addrepo --from-repofile=${DNF_REPO_URL}/flow-desktop-${channel}.repo`;
+}
+
 const quoteForShell = (file: string) => (/^[\w.+-]+$/.test(file) ? file : `'${file.replace(/'/g, "'\\''")}'`);
 
 /**

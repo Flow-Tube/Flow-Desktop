@@ -206,7 +206,7 @@ export function selectShortPlaybackSource(
 }
 
 function fetchShortStreamInfo(videoId: string): Promise<StreamInfo> {
-  return resolveStreamInfo(videoId, { timeoutMs: RESOLVE_TIMEOUT_MS });
+  return resolveStreamInfo(videoId, { timeoutMs: RESOLVE_TIMEOUT_MS, plainLinks: true });
 }
 
 /**
@@ -218,7 +218,7 @@ function fetchShortStreamInfo(videoId: string): Promise<StreamInfo> {
  * Short's own resolve is never queued behind a neighbour's.
  */
 export function prefetchShortStreams(videoIds: readonly (string | null | undefined)[]) {
-  for (const videoId of videoIds) prefetchStreamInfo(videoId);
+  for (const videoId of videoIds) prefetchStreamInfo(videoId, { plainLinks: true });
 }
 
 function visibleShortQualities(variants: StreamVariant[]): StreamVariant[] {

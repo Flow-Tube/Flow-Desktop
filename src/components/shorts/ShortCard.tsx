@@ -13,7 +13,7 @@ import {
 import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { MediaMenu } from "../ui/MediaMenu";
 import { useDownloadStore } from "../../store/useDownloadStore";
-import { useFeedActionsStore } from "../../store/useFeedActionsStore";
+import { useFeedbackToasts } from "../video/useFeedbackToasts";
 import { useUiStore } from "../../store/useUiStore";
 import { showSaveFailedToast, showSaveToast } from "../../lib/saveToast";
 import { buildShortQueue, shortSummaryToItem } from "../../lib/shortsQueue";
@@ -23,7 +23,6 @@ import {
   removeShortFromLibrary,
   saveShortToLibrary,
 } from "../../lib/savedShortsLibrary";
-import { dontRecommendLabel } from "../../lib/dontRecommendLabel";
 import { getString } from "../../lib/i18n/index";
 import { youtubeShortsUrl } from "../../lib/youtubeUrl";
 import { copyText } from "../../lib/clipboard";
@@ -47,8 +46,7 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
   const navigate = useNavigate();
   const toSrc = useProxyImageSrc();
   const showToast = useUiStore((s) => s.showToast);
-  const notInterestedAction = useFeedActionsStore((s) => s.notInterested);
-  const blockChannelAction = useFeedActionsStore((s) => s.blockChannel);
+  const feedback = useFeedbackToasts();
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
   const [savedToLibrary, setSavedToLibrary] = useState(false);
   const disableShortsPlayer = useShortsPlayerDisabled();
@@ -89,7 +87,7 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
     if (openedInBackgroundTab(event, shortRoute, title)) return;
     // Resolution starts on the click rather than after the route has changed and
     // the player has mounted; the surface that plays it joins this request.
-    prefetchStreamInfo(short.id);
+    prefetchStreamInfo(short.id, { plainLinks: !disableShortsPlayer });
     if (disableShortsPlayer) {
       navigate(`/watch/${short.id}`);
       return;
@@ -164,15 +162,13 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
 
   const notInterested = () => {
     setMenuAnchor(null);
-    void notInterestedAction(video).catch(() => showToast({ variant: "error", message: getString("feed_action_failed") }));
-    showToast({ variant: "success", message: getString("shorts_not_interested") });
+    void feedback.notInterested(video);
   };
 
   const dontRecommendChannel = () => {
     setMenuAnchor(null);
     if (!short.channelId) return;
-    void blockChannelAction(video).catch(() => showToast({ variant: "error", message: getString("feed_action_failed") }));
-    showToast({ variant: "success", message: getString("shorts_channel_not_recommended") });
+    void feedback.blockChannel(video);
   };
 
   const downloadShort = () => {
@@ -281,7 +277,7 @@ export function ShortCard({ short, queue, variant = "grid", finiteQueue = false 
             ...(short.channelId
               ? [{
                 id: "block-channel",
-                label: dontRecommendLabel(short.channelName),
+                label: getString("shorts_menu_dont_recommend_channel"),
                 icon: <EyeOff size={16} />,
                 group: "feed" as const,
                 danger: true,

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as dashjs from "dashjs";
 import { createProxiedDashPlayer } from "../../lib/dashSetup";
 import {
@@ -24,6 +24,7 @@ import { SETTINGS } from "../../lib/settings/schema";
 import { useSubtitlesByDefault } from "../../lib/settings/useSubtitlesByDefault";
 import { youtubeShortsUrl, youtubeWatchUrl } from "../../lib/youtubeUrl";
 import { copyText } from "../../lib/clipboard";
+import { setMediaSpeed } from "../../lib/setMediaSpeed";
 import { getString } from "../../lib/i18n/index";
 import { setSettingValue, useAppSettingsStore } from "../../store/useAppSettingsStore";
 import {
@@ -46,6 +47,8 @@ import { useVideoEq } from "../../lib/audio/useVideoEq";
 import { useVideoEqAvailable } from "../../lib/audio/useVideoEqAvailable";
 import { useEqActive } from "../../lib/audio/eq/useEqualizer";
 import { useEqStore } from "../../store/useEqStore";
+import { QualityTierMark } from "../ui/QualityTierMark";
+import { qualityTier, variantHeight } from "../../lib/qualityTier";
 
 interface ShortVideoSurfaceProps {
   videoId: string;
@@ -233,14 +236,8 @@ export function ShortVideoSurface({
   useEffect(() => {
     const video = videoRef.current;
     const audio = audioRef.current;
-    if (video && Math.abs(video.playbackRate - playbackRate) > 0.001) {
-      video.playbackRate = playbackRate;
-      video.preservesPitch = true;
-    }
-    if (audio && Math.abs(audio.playbackRate - playbackRate) > 0.001) {
-      audio.playbackRate = playbackRate;
-      audio.preservesPitch = true;
-    }
+    if (video) setMediaSpeed(video, playbackRate);
+    if (audio) setMediaSpeed(audio, playbackRate);
   }, [playbackRate, videoUrl, audioUrl]);
 
   useEffect(() => {
@@ -309,10 +306,7 @@ export function ShortVideoSurface({
         audio.loop = shouldLoop;
         audio.muted = mutedRef.current;
         audio.volume = volumeRef.current;
-        if (Math.abs(audio.playbackRate - playbackRate) > 0.001) {
-          audio.playbackRate = playbackRate;
-        }
-        audio.preservesPitch = true;
+        setMediaSpeed(audio, playbackRate);
       }
 
       const realignAudio = (force: boolean) => {
@@ -433,10 +427,7 @@ export function ShortVideoSurface({
     if (audio.getAttribute("src") === audioUrl) return;
     lastAudioResyncAtRef.current = performance.now();
     audio.src = audioUrl;
-    if (Math.abs(audio.playbackRate - playbackRate) > 0.001) {
-      audio.playbackRate = playbackRate;
-    }
-    audio.preservesPitch = true;
+    setMediaSpeed(audio, playbackRate);
     audio.currentTime = video.currentTime;
     if (!video.paused && !userPausedRef.current) void audio.play().catch(() => {});
   }, [active, audioUrl, hasSeparateAudio, playbackRate]);
@@ -655,6 +646,7 @@ export function ShortVideoSurface({
   );
 
   const seekIntervalSeconds = useAppSettingsStore((state) => Number(state.values[SETTINGS.DOUBLE_TAP_SEEK_SECONDS] ?? 10));
+  const qualityNames = useAppSettingsStore((state) => state.values[SETTINGS.PLAYER_QUALITY_NAMES] !== "false");
   useEffect(() => {
     if (!active) return;
     return listenForShortsKeys((action) => {
@@ -886,6 +878,7 @@ export function ShortVideoSurface({
                     selectedQualityId === quality.qualityLabel
                   }
                   label={quality.qualityLabel}
+                  mark={qualityNames ? <QualityTierMark tier={qualityTier(variantHeight(quality))} /> : null}
                   detail={quality.isVideoOnly ? "video" : undefined}
                   onClick={() => {
                     onSelectQuality(quality);
@@ -1075,11 +1068,13 @@ function SettingsRow({
 function MenuChoice({
   checked,
   label,
+  mark = null,
   detail,
   onClick,
 }: {
   checked: boolean;
   label: string;
+  mark?: ReactNode;
   detail?: string;
   onClick: () => void;
 }) {
@@ -1091,6 +1086,7 @@ function MenuChoice({
     >
       <span className="min-w-0 truncate text-start">
         {label}
+        {mark}
         {detail && <span className="ms-1 text-xs text-chrome-zinc-400">{detail}</span>}
       </span>
       {checked && <Check size={17} />}

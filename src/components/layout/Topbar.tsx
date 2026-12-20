@@ -14,7 +14,7 @@ import { activeTab, useTabsStore } from '../../store/useTabsStore';
 import { ProfileMenuButton } from '../profiles/ProfileMenuButton';
 import { useSidebarDrawer } from '../../lib/useSidebarDrawer';
 import { IS_MACOS_RUNTIME } from '../../lib/platform';
-import { useWindowButtonsPlace } from '../../lib/windowButtons';
+import { useMacButtonsInTopBar, useMacTrafficLightsRoom, useWindowButtonsPlace } from '../../lib/windowButtons';
 import { WindowButtons } from './WindowButtons';
 
 /** PageWrapper returns focus here when Escape closes the drawer. */
@@ -45,12 +45,16 @@ export function Topbar() {
     return tab.index < tab.entries.length - 1;
   });
   const windowButtons = useWindowButtonsPlace();
+  const macButtons = useMacButtonsInTopBar();
+  const trafficLightsRoom = useMacTrafficLightsRoom();
   // Without the title bar, the top bar's empty space moves the window, and a double click maximizes it.
-  const dragRegion = !IS_MACOS_RUNTIME && windowButtons !== 'titlebar' ? { 'data-tauri-drag-region': true } : {};
+  const movesWindow = IS_MACOS_RUNTIME ? macButtons : windowButtons === 'topbar' || windowButtons === 'none';
+  const dragRegion = movesWindow ? { 'data-tauri-drag-region': true } : {};
 
   return (
     <header
       {...dragRegion}
+      style={trafficLightsRoom ? { paddingLeft: trafficLightsRoom } : undefined}
       className={`sticky top-0 z-40 flex h-14 items-center justify-between border-b border-transparent px-3 ${
         seeThrough ? 'bg-transparent transition-colors duration-200 ease-out' : 'bg-background'
       }`}

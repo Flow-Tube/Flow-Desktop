@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyScrollbars } from "./scrollbars";
 
 describe("applyScrollbars", () => {
@@ -13,6 +13,26 @@ describe("applyScrollbars", () => {
     expect(root.dataset.scrollbars).toBe("shown");
     applyScrollbars(root, false);
     expect(root.hasAttribute("data-scrollbars")).toBe(false);
+  });
+
+  it("marks a wide bar only while bars show", () => {
+    const root = document.documentElement;
+    applyScrollbars(root, true, "wide");
+    expect(root.dataset.scrollbarSize).toBe("wide");
+    applyScrollbars(root, true, "thin");
+    expect(root.hasAttribute("data-scrollbar-size")).toBe(false);
+    applyScrollbars(root, false, "wide");
+    expect(root.hasAttribute("data-scrollbar-size")).toBe(false);
+  });
+
+  it("rebuilds scrollers when only the size changes, and not when nothing changes", () => {
+    applyScrollbars(document.documentElement, true, "thin");
+    const look = vi.spyOn(window, "getComputedStyle");
+    applyScrollbars(document.documentElement, true, "thin");
+    expect(look).not.toHaveBeenCalled();
+    applyScrollbars(document.documentElement, true, "wide");
+    expect(look).toHaveBeenCalled();
+    look.mockRestore();
   });
 
   it("rebuilds scrollers without losing their own overflow or position", () => {

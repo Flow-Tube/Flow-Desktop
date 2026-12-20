@@ -1,13 +1,13 @@
 import type { StringKey } from "./i18n/index";
 
-export type UpdateBlockReason = "flatpak" | "package-manager" | "unbundled" | "read-only-location" | "portable";
+export type UpdateBlockReason = "flatpak" | "package-manager" | "unbundled" | "read-only-location" | "portable" | "dnf-repository";
 
 export interface UpdateSupport {
   supported: boolean;
   reason: UpdateBlockReason | null;
 }
 
-const BLOCK_REASONS: readonly UpdateBlockReason[] = ["flatpak", "package-manager", "unbundled", "read-only-location", "portable"];
+const BLOCK_REASONS: readonly UpdateBlockReason[] = ["flatpak", "package-manager", "unbundled", "read-only-location", "portable", "dnf-repository"];
 
 /**
  * Reads the backend's `updates_supported` payload. Anything unexpected counts as
@@ -34,5 +34,7 @@ export function updateBlockedStringKey(reason: UpdateBlockReason): StringKey {
       return "settings_updates_move_to_applications";
     case "portable":
       return "settings_updates_portable";
+    case "dnf-repository":
+      return "settings_updates_dnf_repository";
   }
 }

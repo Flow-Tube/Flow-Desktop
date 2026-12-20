@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { bedtimeState, nextBedtimeAt, sleepWindowMs } from "./bedtime";
 import { BreakClock } from "./breakClock";
-import { weekIsEstimated, weekTotals } from "./useWatchTimeWeek";
+import { combinedDays, weekIsEstimated, weekSeries, weekTotals } from "./useWatchTimeWeek";
 
 const MINUTE = 60_000;
 
@@ -82,7 +82,24 @@ describe("the week's figures", () => {
 
   it("is an estimate while the ledger started inside the week", () => {
     const days: [string, number][] = [["2026-09-01", 0]];
-    expect(weekIsEstimated({ days, startedAt: new Date(2026, 8, 3).getTime() })).toBe(true);
-    expect(weekIsEstimated({ days, startedAt: new Date(2026, 7, 3).getTime() })).toBe(false);
+    expect(weekIsEstimated({ days, startedAt: new Date(2026, 8, 3).getTime(), others: [] })).toBe(true);
+    expect(weekIsEstimated({ days, startedAt: new Date(2026, 7, 3).getTime(), others: [] })).toBe(false);
+  });
+
+  it("keeps two linked devices apart and shares the rest as one", () => {
+    const week = {
+      days: [["2026-09-01", 10], ["2026-09-02", 20]] as [string, number][],
+      startedAt: 0,
+      others: [
+        { name: "Desktop", days: [100, 0] },
+        { name: "TV", days: [5, 7] },
+        { name: "Tablet", days: [1, 1] },
+      ],
+    };
+    const series = weekSeries(week, "This device", "Other devices");
+    expect(series.map((item) => item.name)).toEqual(["This device", "Desktop", "Other devices"]);
+    expect(series[2]!.values).toEqual([6, 8]);
+    expect(combinedDays(week, series)).toEqual([["2026-09-01", 116], ["2026-09-02", 28]]);
+    expect(weekSeries({ ...week, others: week.others.slice(0, 2) }, "This device", "Other devices")).toHaveLength(3);
   });
 });

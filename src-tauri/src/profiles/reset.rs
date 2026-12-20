@@ -18,13 +18,15 @@ use crate::errors::AppResult;
 /// Tables that hold one profile's own data. Every table a migration creates is in exactly one of
 /// this list, [`DOWNLOAD_TABLES`], [`SOURCE_TABLES`], [`SYNC_TABLES`] and [`KEPT_TABLES`]; a test
 /// enforces it, so a new table can't escape a reset.
-pub const PROFILE_TABLES: [&str; 50] = [
+pub const PROFILE_TABLES: [&str; 53] = [
     "watch_history",
     "recommendation_events",
     "notes",
     "recap_months",
     "recap_known",
     "recap_state",
+    "recap_ledger",
+    "linked_watch_time",
     "local_media_plays",
     "music_queue_state",
     "music_resume_positions",
@@ -43,6 +45,7 @@ pub const PROFILE_TABLES: [&str; 50] = [
     "known_shorts",
     "unplayable_videos",
     "seen_videos",
+    "own_lyrics",
     "video_kind_checks",
     "scrobble_queue",
     "scrobble_loves",

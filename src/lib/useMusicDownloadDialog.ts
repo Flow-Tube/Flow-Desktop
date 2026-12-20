@@ -69,7 +69,7 @@ export function useMusicDownloadDialog(track: SongItem | null) {
     if (!track) return;
     let cancelled = false;
     setLoading(true);
-    void getMusicStream(track.videoId ?? track.id, "High", true)
+    void getMusicStream(track.videoId ?? track.id, "High", "aac")
       .then((stream) => {
         if (!cancelled) setHighKbps(stream.bitrate ? Math.round(stream.bitrate / 1000) : null);
       })

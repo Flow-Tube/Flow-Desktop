@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { SLEEP_TIMER_PRESETS, fadeLevel, formatRemaining, parseCustomMinutes } from "./sleepTimer";
+import { SLEEP_TIMER_PRESETS, fadeLevel, formatRemaining, parseCustomMinutes, parseCustomSongs } from "./sleepTimer";
 
 describe("sleep timer choices", () => {
   it("offers Android's presets", () => {
@@ -15,6 +15,16 @@ describe("sleep timer choices", () => {
     expect(parseCustomMinutes("2.5")).toBeNull();
     expect(parseCustomMinutes("")).toBeNull();
     expect(parseCustomMinutes("ten")).toBeNull();
+  });
+
+  it("takes a song count of whole songs from 1 to 100", () => {
+    expect(parseCustomSongs("3")).toBe(3);
+    expect(parseCustomSongs(" 100 ")).toBe(100);
+    expect(parseCustomSongs("1")).toBe(1);
+    expect(parseCustomSongs("0")).toBeNull();
+    expect(parseCustomSongs("101")).toBeNull();
+    expect(parseCustomSongs("3.5")).toBeNull();
+    expect(parseCustomSongs("")).toBeNull();
   });
 });
 

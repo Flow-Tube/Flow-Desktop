@@ -1,4 +1,4 @@
-import { getMusicStream, type MusicAudioQuality } from "./api/music";
+import { getMusicStream, type MusicAudioQuality, type MusicCodec } from "./api/music";
 import type { MusicStreamInfo } from "../types/music";
 
 /**
@@ -29,9 +29,12 @@ const MUSIC_STREAM_TIMEOUT_MS = 15_000;
 const MAX_CACHED_TRACKS = 8;
 
 export interface MusicStreamOptions {
-  /** Ask for AAC over Opus: after the element could not decode the first answer, or for WebAudio. */
-  preferAac?: boolean;
+  /** Ask for AAC or Opus: after the element could not decode the other one, or AAC for WebAudio. */
+  codec?: MusicCodec | null;
 }
+
+/** Where a link came from, for the log when the element refuses it. */
+export type MusicStreamSource = Pick<MusicStreamInfo, "usedClient" | "itag" | "mimeType">;
 
 type CacheKey = string;
 type CacheEntry = { info: MusicStreamInfo; resolvedAt: number };
@@ -39,9 +42,27 @@ type CacheEntry = { info: MusicStreamInfo; resolvedAt: number };
 const cache = new Map<CacheKey, CacheEntry>();
 /** Backend walks still running, which may outlive the wait that started them. */
 const walks = new Map<CacheKey, Promise<MusicStreamInfo>>();
+/** The last link handed out per song. Kept through an invalidate, which runs before the error is logged. */
+const handedOut = new Map<string, MusicStreamSource>();
+
+function noteHandedOut(info: MusicStreamInfo): MusicStreamInfo {
+  handedOut.delete(info.videoId);
+  handedOut.set(info.videoId, { usedClient: info.usedClient, itag: info.itag, mimeType: info.mimeType });
+  while (handedOut.size > MAX_CACHED_TRACKS) {
+    const oldest = handedOut.keys().next().value;
+    if (oldest === undefined) break;
+    handedOut.delete(oldest);
+  }
+  return info;
+}
+
+/** The client and format of the last link handed out for `videoId`, preloads included. */
+export function lastMusicStreamSource(videoId: string): MusicStreamSource | null {
+  return handedOut.get(videoId) ?? null;
+}
 
 const keyFor = (videoId: string, quality: MusicAudioQuality, options?: MusicStreamOptions): CacheKey =>
-  `${videoId}::${quality}${options?.preferAac ? "::aac" : ""}`;
+  `${videoId}::${quality}${options?.codec ? `::${options.codec}` : ""}`;
 
 /** The rejection a wait gives when the backend has not answered in time. */
 interface ResolveTimeout {
@@ -67,7 +88,7 @@ function readCache(key: CacheKey): MusicStreamInfo | null {
 function walk(key: CacheKey, videoId: string, quality: MusicAudioQuality, options?: MusicStreamOptions) {
   const existing = walks.get(key);
   if (existing) return existing;
-  const tracked: Promise<MusicStreamInfo> = getMusicStream(videoId, quality, options?.preferAac ?? false)
+  const tracked: Promise<MusicStreamInfo> = getMusicStream(videoId, quality, options?.codec ?? null)
     .then((info) => {
       // An invalidate while this was in flight means the caller no longer trusts
       // the answer; caching it would hand the dead link straight back.
@@ -109,8 +130,8 @@ export function resolveMusicStream(
   options?: MusicStreamOptions,
 ): Promise<MusicStreamInfo> {
   const cached = readCache(keyFor(videoId, quality, options));
-  if (cached) return Promise.resolve(cached);
-  return request(videoId, quality, options);
+  if (cached) return Promise.resolve(noteHandedOut(cached));
+  return request(videoId, quality, options).then(noteHandedOut);
 }
 
 /**

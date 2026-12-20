@@ -35,7 +35,14 @@ export function OverviewCard({
   return (
     <RecapCard span="col-span-12" title={getString("recap_total_time")}>
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
-        <Figure emphasized value={spentTimeLabel(activity.totalMs)} label={deltaLabel(activity.totalMs, summary.previousTotalMs)} />
+        <div className="flex flex-col gap-1">
+          <Figure emphasized value={spentTimeLabel(activity.totalMs)} label={deltaLabel(activity.totalMs, summary.previousTotalMs)} />
+          {summary.otherDevicesMs > 0 && (
+            <p className="text-sm text-on-surface-variant">
+              {getString("recap_other_devices_time", spentTimeLabel(summary.otherDevicesMs))}
+            </p>
+          )}
+        </div>
         <div className="flex flex-wrap gap-x-10 gap-y-3">
           {source !== "MUSIC" && <Figure value={String(summary.video.views)} label={getString("recap_views")} />}
           {source !== "VIDEO" && <Figure value={String(summary.music.plays)} label={getString("recap_plays")} />}

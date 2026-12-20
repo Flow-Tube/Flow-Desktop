@@ -9,6 +9,7 @@ use tauri::State;
 
 use crate::errors::{AppError, ErrorResponse};
 use crate::music_brain::store::MusicBrainStore;
+use crate::recap::linked::{self, OtherDevice};
 use crate::recap::model::{MusicMonth, RecapEntry, TOPICS_PER_VIEW, VideoMonth};
 use crate::recap::store;
 use crate::recap::summary::{RecapPeriod, RecapSource, RecapSummary, daily_time, summarize};
@@ -64,7 +65,8 @@ pub async fn recap_record_batch(
 pub struct RecapIndex {
     /// When the ledger started, Unix milliseconds. It holds only estimates from before then.
     pub started_at: i64,
-    /// Every month it holds, newest first, with that month's views and plays.
+    /// Every month it or a linked device holds, newest first, with that month's views and plays
+    /// here.
     pub months: Vec<(String, i64)>,
     /// Distinct videos per channel in watch history: id, name, videos.
     pub history_channels: Vec<(String, String, i64)>,
@@ -80,9 +82,17 @@ pub async fn recap_index(
 ) -> Result<RecapIndex, ErrorResponse> {
     let seen = seen_artists(&music_brain).await;
     let started_at = store::ensure_started(&pool, &seen, now_ms()).await?;
+    let mut months = store::month_activity(&pool).await?;
+    for day in linked::time_per_day(&other_days(&pool).await?, RecapSource::All).keys() {
+        let month = day.format("%Y-%m").to_string();
+        if !months.iter().any(|(held, _)| *held == month) {
+            months.push((month, 0));
+        }
+    }
+    months.sort_by(|a, b| b.0.cmp(&a.0));
     Ok(RecapIndex {
         started_at,
-        months: store::month_activity(&pool).await?,
+        months,
         history_channels: store::history_channels(&pool, HISTORY_CHANNELS).await?,
     })
 }
@@ -98,15 +108,52 @@ pub async fn recap_summary(
         .ok_or_else(|| AppError::Validation(format!("unknown recap period: {period}")))?;
     let video = store::read_months::<VideoMonth>(&pool, true).await?;
     let music = store::read_months::<MusicMonth>(&pool, false).await?;
-    Ok(summarize(&period, source, &video, &music))
+    let others = linked::time_per_day(&other_days(&pool).await?, source);
+    Ok(summarize(&period, source, &video, &music).with_other_devices(&period, &others))
+}
+
+async fn other_days(
+    pool: &SqlitePool,
+) -> Result<Vec<crate::sync::canonical::WatchTimeRecord>, ErrorResponse> {
+    linked::other_days(pool)
+        .await
+        .map_err(|e| ErrorResponse::from(AppError::from(e)))
 }
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RecapWeek {
-    /// The seven local days ending today, oldest first: date and time spent.
+    /// The seven local days ending today, oldest first: date and time spent on this device.
     pub days: Vec<(String, i64)>,
     pub started_at: i64,
+    /// Linked devices with time in the week, the busiest first, each with its time on `days`.
+    pub others: Vec<WeekDevice>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WeekDevice {
+    pub name: String,
+    pub days: Vec<i64>,
+}
+
+fn week_devices(devices: Vec<OtherDevice>, days: &[(String, i64)]) -> Vec<WeekDevice> {
+    devices
+        .into_iter()
+        .map(|device| WeekDevice {
+            days: days
+                .iter()
+                .map(|(day, _)| {
+                    day.parse()
+                        .ok()
+                        .and_then(|date| device.day_ms.get(&date).copied())
+                        .unwrap_or(0)
+                })
+                .collect(),
+            name: device.name,
+        })
+        .filter(|device| device.days.iter().any(|ms| *ms > 0))
+        .collect()
 }
 
 const WEEK_DAYS: u32 = 7;
@@ -122,8 +169,11 @@ pub async fn recap_week(
     let video = store::read_months::<VideoMonth>(&pool, true).await?;
     let music = store::read_months::<MusicMonth>(&pool, false).await?;
     let today = chrono::Local::now().date_naive();
+    let days = daily_time(&video, &music, today, WEEK_DAYS);
+    let others = week_devices(linked::by_device(&other_days(&pool).await?), &days);
     Ok(RecapWeek {
-        days: daily_time(&video, &music, today, WEEK_DAYS),
+        days,
         started_at,
+        others,
     })
 }

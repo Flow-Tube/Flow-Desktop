@@ -73,6 +73,7 @@ async fn read_history_rows(pool: &sqlx::SqlitePool, now: u64) -> Result<Vec<Watc
             watched_at: timestamp_of(&text_at(row, 5))
                 .unwrap_or_else(|| now.saturating_sub(index as u64)),
             is_music: false,
+            is_short: false,
             duration_seconds,
             position_seconds: if duration_seconds > 0 {
                 position_seconds.min(duration_seconds)

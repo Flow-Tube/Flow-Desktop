@@ -5,7 +5,7 @@
 
 /// Device settings defined in `src/lib/settings/schema.ts` (`SETTING_SCOPES`); a test keeps the
 /// two lists equal.
-pub const SCHEMA_DEVICE_KEYS: [&str; 81] = [
+pub const SCHEMA_DEVICE_KEYS: [&str; 84] = [
     "allow_volume_boost",
     "player_volume",
     "player_volume_boost",
@@ -15,11 +15,13 @@ pub const SCHEMA_DEVICE_KEYS: [&str; 81] = [
     "spherical_drag_speed",
     "double_click_seek_enabled",
     "seek_frame_hold_enabled",
+    "stream_client",
     "player_wheel_action",
     "idle_progress_strip_enabled",
     "player_controls_shade",
     "player_feedback_animations",
     "player_controls_hide_delay",
+    "player_quality_names",
     "frame_step_buttons_enabled",
     "show_region_picker_in_explore",
     "trending_region",
@@ -56,6 +58,7 @@ pub const SCHEMA_DEVICE_KEYS: [&str; 81] = [
     "download_threads",
     "download_location",
     "music_download_location",
+    "thumbnail_download_location",
     "download_poster_sidecar",
     "download_video_codec",
     "download_music_quality",

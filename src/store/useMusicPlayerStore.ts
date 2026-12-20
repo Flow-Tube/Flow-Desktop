@@ -8,6 +8,7 @@ import { getOfflineStream } from "../lib/api/downloads";
 import {
   invalidateMusicStream,
   isResolveTimeout,
+  lastMusicStreamSource,
   prefetchMusicStream,
   resolveMusicStream,
 } from "../lib/musicStreamResolution";
@@ -47,7 +48,7 @@ import { POOL_LOW_WATER } from "../lib/musicRadioPlanner";
 import { SETTINGS } from "../lib/settings/schema";
 import { getSettingValue } from "./useAppSettingsStore";
 import { shouldSkipUnplayable } from "../lib/musicSkip";
-import { MEDIA_FAILURE_KIND, RecoveryLedger, classifyMediaFailure } from "../lib/musicRecoveryPolicy";
+import { MEDIA_FAILURE_KIND, RecoveryLedger, classifyMediaFailure, codecOfMime } from "../lib/musicRecoveryPolicy";
 
 export type MusicViewState = "dock" | "full" | "queue" | "lyrics";
 export type MusicRepeatMode = QueueRepeatMode;
@@ -339,7 +340,7 @@ export const selectRadioOn = (s: Pick<MusicPlayerState, "radioEnabled" | "radioS
 /** Resolves a song's stream ahead of playing it; a downloaded one plays from disk and needs none. */
 export function warmMusicStream(videoId: string): void {
   if (findDownloadedRecord(videoId, "audio") || isLocalMediaId(videoId)) return;
-  prefetchMusicStream(videoId, getMusicAudioQualitySetting(), { preferAac: musicAudioEngine.wantsAac() });
+  prefetchMusicStream(videoId, getMusicAudioQualitySetting(), { codec: musicAudioEngine.wantsAac() ? "aac" : null });
 }
 
 /** A song the listener just started opens the full player, if that's their setting, as on Android. */
@@ -539,7 +540,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
     const audioQuality = getMusicAudioQualitySetting();
     const lookup = () =>
       resolveMusicStream(videoId, audioQuality, {
-        preferAac: recovery.prefersAac(videoId) || musicAudioEngine.wantsAac(),
+        codec: recovery.retryCodec(videoId) ?? (musicAudioEngine.wantsAac() ? "aac" : null),
       });
 
     try {
@@ -1107,7 +1108,19 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
       return;
     }
     const failure = classifyMediaFailure(code, navigator.onLine);
-    recordPlayerEvent(`music playback error (media element ${code ?? "stall"}, ${failure})`);
+    const source = lastMusicStreamSource(videoId);
+    const reason = musicAudioEngine.getErrorMessage();
+    const from = source ? ` from ${source.usedClient}, itag ${source.itag}, ${source.mimeType}` : "";
+    recordPlayerEvent(`music playback error (media element ${code ?? "stall"}, ${failure})${from}${reason ? `: ${reason}` : ""}`);
+    void logToBackend("warn", "music playback error", {
+      videoId,
+      code,
+      failure,
+      client: source?.usedClient ?? null,
+      itag: source?.itag ?? null,
+      mimeType: source?.mimeType ?? null,
+      reason,
+    });
     // The element rejected the URL it was given, so drop it rather than let any
     // later attempt be served the same dead one from cache.
     invalidateMusicStream(videoId);
@@ -1118,7 +1131,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
       if (!entry || s.queue[s.currentIndex] !== entry) return;
       void s._loadIndex(s.currentIndex, { resumeAt: progress, autoplay: !userPaused });
     };
-    const decision = recovery.decide(videoId, failure, Date.now());
+    const decision = recovery.decide(videoId, failure, Date.now(), source ? codecOfMime(source.mimeType) : null);
     const shown = {
       isPlaying: false,
       isBuffering: false,

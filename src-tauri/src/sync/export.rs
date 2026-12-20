@@ -18,6 +18,9 @@ use sqlx::SqlitePool;
 
 use crate::flow_neuro::scoring::UserBrain;
 use crate::music_brain::model::MusicBrain;
+use crate::recap::linked;
+use crate::recap::model::{MusicMonth, VideoMonth};
+use crate::recap::store as recap_store;
 use crate::sync::apply::{MUSIC_BRAIN_KEY, MUSIC_MERGED_KEY, NEURO_BRAIN_KEY, NEURO_MERGED_KEY};
 use crate::sync::brain_attrib::{
     self, MUSIC_BASELINE_KEY, MusicBaseline, NEURO_BASELINE_KEY, NeuroBaseline, attribution,
@@ -27,6 +30,7 @@ use crate::sync::brainmap;
 use crate::sync::canonical::{Collection, Hlc, Playlist, SettingEntry, WatchHistoryRecord};
 use crate::sync::changes::{self, Stamp};
 use crate::sync::error::SyncError;
+use crate::sync::ledger;
 use crate::sync::mapping::{self, WatchRow};
 use crate::sync::merge::{MergedFlowNeuroBrain, MergedMusicBrain};
 use crate::sync::notes;
@@ -81,10 +85,28 @@ async fn export_with(
             Collection::Subscriptions => export_subscriptions(pool, device_id).await?,
             Collection::SubscribedChannels => export_subscribed_channels(pool, device_id).await?,
             Collection::Notes => export_notes(pool).await?,
+            Collection::WatchTime => export_watch_time(pool, device_id).await?,
         };
         out.push(OutgoingCollection { collection, ndjson });
     }
     Ok(out)
+}
+
+/// This profile's own days, stamped now: the hash leaves the stamp out, so a day goes again only when
+/// its time changes.
+async fn export_watch_time(pool: &SqlitePool, device_id: &str) -> Result<Vec<u8>, SyncError> {
+    let ledger = linked::ledger_id(pool).await?;
+    let device = ledger::device_name(pool).await?;
+    let video = recap_store::read_months::<VideoMonth>(pool, true)
+        .await
+        .map_err(|e| SyncError::Db(e.to_string()))?;
+    let music = recap_store::read_months::<MusicMonth>(pool, false)
+        .await
+        .map_err(|e| SyncError::Db(e.to_string()))?;
+    let hlc = Hlc::new(now_ms(), 0, device_id).to_string();
+    Ok(to_ndjson(&linked::own_days(
+        &ledger, &device, &hlc, &video, &music,
+    )))
 }
 
 async fn export_watch_history(pool: &SqlitePool, device_id: &str) -> Result<Vec<u8>, SyncError> {
@@ -220,7 +242,14 @@ async fn export_subscriptions(pool: &SqlitePool, device_id: &str) -> Result<Vec<
     };
     let stamps = load_changes(pool, changes::GROUPS).await?;
     let member_stamps = load_changes(pool, changes::GROUP_MEMBERS).await?;
-    tombstones::stamp_groups(&mut groups, &stamps, &member_stamps, device_id);
+    let parent_stamps = load_changes(pool, changes::GROUP_PARENTS).await?;
+    tombstones::stamp_groups(
+        &mut groups,
+        &stamps,
+        &member_stamps,
+        &parent_stamps,
+        device_id,
+    );
     let live: BTreeSet<String> = groups.iter().map(|g| g.name.clone()).collect();
     groups.extend(tombstones::groups(&stamps, &live, device_id));
     groups.sort_by(|a, b| a.name.cmp(&b.name));

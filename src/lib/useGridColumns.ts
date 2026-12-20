@@ -1,9 +1,10 @@
 import { useLayoutEffect, useMemo, useState, type CSSProperties, type RefObject } from 'react';
 import { SETTINGS } from './settings/schema';
+import { getSettingDefinition } from './settings/values';
 import { useNumberPref } from './usePreference';
 
 export const GRID_COLUMN_OPTIONS = [2, 3, 4, 5, 6, 7, 8] as const;
-export const GRID_COLUMNS_DEFAULT = 4;
+export const GRID_COLUMNS_DEFAULT = Number(getSettingDefinition(SETTINGS.GRID_COLUMNS).defaultValue);
 
 /**
  * Square/portrait cards (shorts, albums, artists, channels) carry no meta column,
@@ -11,11 +12,16 @@ export const GRID_COLUMNS_DEFAULT = 4;
  */
 const DENSE_COLUMN_OFFSET = 2;
 
+const UNLIMITED_TITLE_LINES_GUESS = 3;
+
 export type GridDensity = 'video' | 'dense';
 
-/** Below this a card's title/avatar row stops being legible, so a column is dropped instead. */
+/**
+ * Below this a column is dropped instead. A video card narrower than about 240 px cuts most titles
+ * short even on two lines, so a window around 1300 px wide shows three per row, not four.
+ */
 const CARD_MIN_REM: Record<GridDensity, number> = {
-  video: 13,
+  video: 15,
   dense: 8,
 };
 
@@ -32,6 +38,7 @@ interface GridStyleOptions {
  */
 export function useGridStyle({ density = 'video', gapRem = 1 }: GridStyleOptions = {}): CSSProperties {
   const [columns] = useNumberPref(SETTINGS.GRID_COLUMNS, GRID_COLUMNS_DEFAULT);
+  const [titleLines] = useNumberPref(SETTINGS.VIDEO_TITLE_MAX_LINES);
 
   return useMemo(() => {
     const target = density === 'dense' ? columns + DENSE_COLUMN_OFFSET : columns;
@@ -39,8 +46,10 @@ export function useGridStyle({ density = 'video', gapRem = 1 }: GridStyleOptions
       '--flow-grid-columns': String(target),
       '--flow-grid-card-min': `${CARD_MIN_REM[density]}rem`,
       '--flow-grid-gap': `${gapRem}rem`,
+      // Sizes `.flow-grid-card`'s placeholder; an unlimited title is guessed at the longest clamp.
+      '--flow-grid-title-lines': String(titleLines > 0 ? titleLines : UNLIMITED_TITLE_LINES_GUESS),
     } as CSSProperties;
-  }, [columns, density, gapRem]);
+  }, [columns, density, gapRem, titleLines]);
 }
 
 /**

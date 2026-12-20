@@ -73,15 +73,15 @@ describe("the shared sleep timer", () => {
   });
 
   it("stops at the end of the song in End of song mode, fading the song's last seconds", () => {
-    expect(sleepTimerTakesEnd()).toBe(false);
+    expect(sleepTimerTakesEnd("music")).toBe(false);
     timer().startEndOfSong(false);
     engine.getCurrentTime.mockReturnValue(190);
     tickSleepTimer();
     expect(engine.fadeOut).toHaveBeenLastCalledWith(0.5, 10);
 
-    expect(sleepTimerTakesEnd()).toBe(true);
+    expect(sleepTimerTakesEnd("music")).toBe(true);
     expect(timer().mode).toBe("off");
-    expect(sleepTimerTakesEnd()).toBe(false);
+    expect(sleepTimerTakesEnd("music")).toBe(false);
   });
 
   it("puts the volume back when the timer is turned off mid-fade", () => {
@@ -91,5 +91,35 @@ describe("the shared sleep timer", () => {
     timer().cancel();
     tickSleepTimer();
     expect(engine.resetFade).toHaveBeenCalled();
+  });
+
+  it("counts down N songs, fades only on the final song, and pauses or quits after it", () => {
+    timer().startSongs(2, true);
+    engine.getCurrentTime.mockReturnValue(190);
+    // First song is not the final song, so no fade yet and playback continues.
+    tickSleepTimer();
+    expect(engine.fadeOut).not.toHaveBeenCalled();
+    expect(sleepTimerTakesEnd("music")).toBe(false);
+    expect(timer().mode).toBe("songs");
+    expect(timer().remainingSongs).toBe(1);
+
+    // Final song fades out in its last 20s and expires on end.
+    tickSleepTimer();
+    expect(engine.fadeOut).toHaveBeenLastCalledWith(0.5, 10);
+    expect(sleepTimerTakesEnd("music")).toBe(true);
+    expect(music.pause).toHaveBeenCalled();
+    expect(timer().mode).toBe("off");
+    vi.advanceTimersByTime(1_000);
+    expect(quitApp).toHaveBeenCalledTimes(1);
+  });
+
+  it("doesn't count a video toward a song count, but stops one in End of song mode", () => {
+    timer().startSongs(1, false);
+    expect(sleepTimerTakesEnd("video")).toBe(false);
+    expect(timer().remainingSongs).toBe(1);
+
+    timer().startEndOfSong(false);
+    expect(sleepTimerTakesEnd("video")).toBe(true);
+    expect(timer().mode).toBe("off");
   });
 });

@@ -5,6 +5,7 @@ import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { SETTINGS } from "../../lib/settings/schema";
 import { useShortsEnabled } from "../../lib/useShortsContent";
 import { ShortCard } from "../shorts/ShortCard";
+import { useShelfWindow } from "../../lib/useShelfWindow";
 
 interface ShortsShelfProps {
   title: string;
@@ -21,6 +22,7 @@ export const ShortsShelf: React.FC<ShortsShelfProps> = ({
 }) => {
   const shortsShelfEnabled = useAppSettingsStore((state) => state.values[SETTINGS.SHORTS_SHELF_ENABLED] !== "false");
   const shortsEnabled = useShortsEnabled();
+  const { count, onNearEnd } = useShelfWindow(shorts?.length ?? 0);
   if (!shortsShelfEnabled || !shortsEnabled || !shorts?.length) return null;
 
   return (
@@ -31,8 +33,9 @@ export const ShortsShelf: React.FC<ShortsShelfProps> = ({
         {action}
       </div>
 
-      <ShelfScroller className="flex gap-4 px-3 -mx-3 pt-3 -mt-2 pb-3">
-        {shorts.map((short) => (
+      <ShelfScroller className="flex gap-4 px-3 -mx-3 pt-3 -mt-2 pb-3" onNearEnd={onNearEnd}>
+        {/* Only the cards are windowed: the player still gets every Short as its queue. */}
+        {shorts.slice(0, count).map((short) => (
           <ShortCard
             key={short.id}
             short={short}

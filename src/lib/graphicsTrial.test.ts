@@ -14,6 +14,7 @@ const report: GraphicsReport = {
   webkitgtk: "2.54.2",
   decoders: null,
   processorPainting: false,
+  glVideoSinkOff: false,
   gpus: [],
 };
 

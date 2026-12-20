@@ -1,6 +1,7 @@
 import type { SubscribedChannel } from '../../store/useSubscriptionStore';
 import { QuickAccessAvatar } from './QuickAccessAvatar';
 import { ShelfScroller } from '../ui/ShelfScroller';
+import { useShelfWindow } from '../../lib/useShelfWindow';
 
 export interface ChannelSwiperProps {
   channels: SubscribedChannel[];
@@ -15,9 +16,12 @@ export function ChannelSwiper({
   channelsWithNewVideos,
   onSelectChannel,
 }: ChannelSwiperProps) {
+  // The picked channel can come from the side menu, so it is rendered however far along it is.
+  const selectedIndex = selectedChannelId ? channels.findIndex((channel) => channel.id === selectedChannelId) : -1;
+  const { count, onNearEnd } = useShelfWindow(channels.length, selectedIndex + 1);
   return (
-    <ShelfScroller className="flex flex-row gap-4 py-4 snap-x">
-      {channels.map((channel) => (
+    <ShelfScroller className="flex flex-row gap-4 py-4 snap-x" onNearEnd={onNearEnd}>
+      {channels.slice(0, count).map((channel) => (
         <QuickAccessAvatar
           key={channel.id}
           name={channel.name}

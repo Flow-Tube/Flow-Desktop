@@ -118,19 +118,25 @@ interface FragmentLoadedEvent {
   };
 }
 
+/** How long a video segment took to load and at what speed, from dash.js's event. Null for anything else. */
+export function videoSegmentTiming(event: unknown): { elapsedMs: number; bytes: number; kbps: number } | null {
+  const { error, mediaType, request } = (event ?? {}) as FragmentLoadedEvent;
+  if (error || mediaType !== "video" || request?.type !== "MediaSegment") return null;
+  if (!request.startDate || !request.endDate) return null;
+  const bytes = request.bytesLoaded ?? 0;
+  const elapsedMs = new Date(request.endDate).getTime() - new Date(request.startDate).getTime();
+  return bytes > 0 && elapsedMs > 0 ? { elapsedMs, bytes, kbps: (bytes * 8) / elapsedMs } : null;
+}
+
 /**
  * Times the download itself. dash.js's getAverageThroughput read 16-34 Mbps on a
  * 5 Mbps link in testing, so it can't decide what a connection will carry.
  */
 export function recordVideoSegmentSpeed(event: unknown): void {
-  const { error, mediaType, request } = (event ?? {}) as FragmentLoadedEvent;
-  if (error || mediaType !== "video" || request?.type !== "MediaSegment") return;
-  if (!request.startDate || !request.endDate || (request.bytesLoaded ?? 0) < MIN_SAMPLE_BYTES) return;
+  const timing = videoSegmentTiming(event);
+  if (!timing || timing.bytes < MIN_SAMPLE_BYTES) return;
 
-  const elapsedMs = new Date(request.endDate).getTime() - new Date(request.startDate).getTime();
-  if (!(elapsedMs > 0)) return;
-
-  const sampleKbps = ((request.bytesLoaded ?? 0) * 8) / elapsedMs;
+  const sampleKbps = timing.kbps;
   const previous = readMeasuredSpeedKbps();
   const next = previous === null ? sampleKbps : previous + (sampleKbps - previous) * SAMPLE_WEIGHT;
   try {

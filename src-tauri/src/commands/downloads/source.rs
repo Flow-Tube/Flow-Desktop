@@ -7,10 +7,12 @@ use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex;
 
 use super::{DownloadMediaKind, MusicSelection, StartDownloadRequest, VideoSelection};
+use crate::api::innertube::core::stream_client::StreamUse;
 use crate::api::innertube::download::{
     DownloadContainer, DownloadableFormat, container_from_mime, pair_downloadable_formats_with,
     video_codec_name,
 };
+use crate::models::music_stream::MusicCodec;
 use crate::models::video::{CaptionTrack, StreamInfo};
 use crate::services::music_service::MusicService;
 use crate::services::youtube_service::YoutubeService;
@@ -128,7 +130,7 @@ async fn resolve(
                 .inner()
                 .clone();
             let info = service
-                .get_stream_info(&request.video_id, refresh)
+                .get_stream_info(&request.video_id, StreamUse::PlainLinks, refresh)
                 .await
                 .map_err(|error| error.to_string())?;
             resolve_video(&info, selection)
@@ -151,7 +153,15 @@ async fn resolve_music(
         .inner()
         .clone();
     let info = service
-        .resolve_stream(video_id, selection.quality, selection.prefer_aac)
+        .resolve_stream(
+            video_id,
+            selection.quality,
+            if selection.prefer_aac {
+                MusicCodec::Aac
+            } else {
+                MusicCodec::Any
+            },
+        )
         .await
         .map_err(|error| error.to_string())?;
     Ok(Resolved::Single(StreamSource {

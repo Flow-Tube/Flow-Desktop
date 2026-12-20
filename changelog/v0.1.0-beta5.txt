@@ -17,6 +17,7 @@ LINUX
 - Your own WebKitGTK renderer variables are now respected.
 - The AppImage registers itself for flow:// links again, so videos sent from the browser extension open in Flow (#770).
 - The RPMs are now signed. On Fedora and other systems that only install signed packages, the update dialog offers the new RPM and a command that trusts Flow's key and installs it, instead of asking for your password twice and failing; later updates install in the app (#942).
+- Flow Beta and Flow Nightly have their own signed dnf repository, so dnf and GNOME Software keep them up to date with the rest of the system (#963). docs/LINUX.md has the command to add it, and Flow's own updater then steps aside.
 
 HOME AND RECOMMENDATIONS
 - Refresh brings new videos and Shorts instead of reusing lists up to 45 minutes old, and videos you just saw move behind the new ones (#785).
@@ -24,6 +25,7 @@ HOME AND RECOMMENDATIONS
 - When the connection comes back, Home offers Refresh instead of swapping the cards while you read.
 - Home loads more videos and hides one without redrawing every card.
 - Coming back to Home after a long video keeps the feed you were scrolling through, for up to eight hours, instead of loading a new one (#912).
+- More like this, Mark as watched, Not interested and Don't recommend on video cards now show a toast, as on Shorts and music. Don't recommend and Mark as watched can be undone from it, and a failed save says so instead of hiding the video or song anyway. The Shorts player offers Don't recommend for every Short whose channel it knows (#989).
 
 SEARCH
 - Channels and Artists are separate tabs (#842).
@@ -35,52 +37,73 @@ SEARCH
 - Going back to a search keeps its tab, filters and the results you had scrolled through (#912).
 - The result tabs stay at the top while you scroll, and switching tabs, sorting or filtering starts from the top of the new results (#952).
 - Search, channels, Explore, Home and the music pages load again by themselves when the connection comes back. The music pages say when you are offline, rate limited or stopped by a bot check.
+- A Settings search result that is hidden behind a switch names that switch and opens it, even when it is on another page (#1083). Speed Values stays in the Player settings, greyed out until Custom speed presets is on. Results leave out settings this computer does not have.
+- Settings search also points at section titles such as Built-in themes and App icon, the About links and the shortcut search, and opens the Blocked view of Your taste for its blocking results.
 
 EXPLORE
-- Music and Gaming show the shelves YouTube shows for your country (#885). Music adds mixes and playlists below the Trending 20 chart, and Gaming adds featured videos, Shorts and top live games around its trending videos. A shelf whose See all is a playlist opens that playlist.
+- Music and Gaming show the shelves YouTube shows for your country (#885). Music has YouTube's mixes and playlists, and Gaming adds featured videos, Shorts and top live games around its trending videos. A shelf whose See all is a playlist opens that playlist.
+- The category bar stays at the top while you scroll Explore, and a new category, tab or See all opens at its top (#962).
+- Explore has Podcasts, Shopping, Courses and YouTube Originals categories. Podcasts shows every section YouTube has for your country, such as New shows and Popular podcasts, and a section without See all opens with Show more. YouTube offers Podcasts, Shopping and Courses only in some countries, and elsewhere Explore says so instead of showing an empty page (#968, #1009).
 
 SUBSCRIPTIONS AND CHANNELS
 - Pin channels to the top from Subscriptions > Manage, the side rail or the Subscribed menu. Pins sync with Flow for Android.
 - Manage adds Your order, where you drag channels into place, and Most watched. The side rail follows the sort you pick.
 - Right-click a channel in the side rail for Notifications, Unsubscribe with Undo, Sort channels and Pin to top (#795).
 - Artists you follow on YouTube Music open their artist page from the side rail and Manage, marked with a music note (#796).
-- Subscriptions opens on its first 120 videos and adds more as you scroll. Coming back returns to where you were, with the channel, search and Posts view you had picked (#912).
+- Subscriptions opens on its first 120 videos and adds more as you scroll, and its Shorts and channel rows draw only what is near instead of every Short and channel at once, which froze the page with a few hundred subscriptions (#660). Coming back returns to where you were, with the channel, search and Posts view you had picked (#912).
+- An optional Ungrouped chip beside your groups lists the channels that are in no group, as on Flow for Android. Turn it on in Settings > Subscriptions.
+- Subscription groups can hold other groups (#1090). In Manage Groups, pull a group sideways to nest it, or choose which group it goes inside. Picking a group on the Subscriptions page also shows the videos of the groups inside it, with a second row of chips to narrow it down, and Groups in the side rail in Settings > Subscriptions lists them as a tree. Your groups stay as they are until you nest one, and the nesting syncs between your computers.
 - Posts that share a playlist show it as a card you can open.
 - Going back to a channel opens the tab and search you were on (#912).
+- Live streams from your subscriptions stay at the top of Subscriptions while they are on air, with a LIVE badge, as on Flow for Android. Upcoming streams and premieres follow, the soonest first.
 
 CARDS
 - DeArrow thumbnails show again, and DeArrow picks titles and thumbnails the way its own extension does (#817). When its video frame isn't ready, cards show YouTube's own frame from the middle of the video.
 - DeArrow thumbnails only, on the Extensions page, never shows the uploader's thumbnail.
 - DeArrow now starts off, as on Flow for Android, so cards show the uploader's own titles and thumbnails. If you never changed it, turn it back on in Extensions (#928).
-- Thumbnails, channel pictures and music artwork load at the size they are drawn, and as WebP where YouTube has it, so pages load less.
+- Thumbnails, channel pictures and music artwork load at the size they are drawn, and as WebP where YouTube has it, so pages load less. Video cards start loading them two rows before they scroll into view, so rows no longer arrive empty, and thumbnails no longer go blank for a moment when you scroll back to them on a HiDPI screen (#660).
 - Playlist and mix cards have a new stack tinted with the cover's colour, as on Flow for Android, old playlists no longer show a broken cover, and square covers show whole (#929).
 - Post cards are the same size everywhere, and clicking one opens the post with its comments.
+- Video titles show up to two lines by default, and windows narrower than about 1300 px show three videos per row instead of four, so titles get cut off less. A number you already picked in Settings > Content stays (#983).
 - See all buttons are rounded, shelves no longer show how many items they hold, and Continue Watching has View all.
 - Dates and video counts on cards follow the app's language.
 - Hover a title on a video, Shorts, music or playlist card to read all of it when the card cuts it off (#901).
+- Don't recommend in card menus says "this channel" or "this artist" instead of the name, so long names no longer get cut off (#986).
+- Mark as watched in Settings > Content can also be set to 85, 80, 75 or 70 percent. Lower steps hide videos you stopped near the end credits (#2745).
 
 PLAYER
-- The description is laid out like Flow for Android's, with tiles, link chips, Chapters and Transcript rows and an optional tint from the thumbnail. Show YouTube's AI summaries, off by default, adds YouTube's summary marked as AI-written (#779).
+- The description is laid out like Flow for Android's, with tiles, link chips, Chapters and Transcript rows and an optional tint from the thumbnail. Show YouTube's AI summaries, off by default, adds YouTube's summary marked as AI-written (#779). A Mentioned in this video list shows the videos and links the creator points to (#1042).
 - Tabs beside the player, a new watch page layout in Settings > Content & UI, puts the Queue, Info with the full description, Chapters, Live chat, Comments and Related in tabs next to the player, and opens the Queue when a playlist starts (#819, #884, #919).
 - Zoom into a video from 1x to 6x with a pinch, Ctrl or Cmd and the wheel, or Z and Shift+Z, and drag to move around it (#700). Wheel over the video can scroll the page, change the volume or zoom.
 - Swipe sideways with two fingers over a video to seek, and turn the wheel over the seek bar to move by the seek step.
 - Copy frame and Save frame in the right-click menu keep the picture at the video's own resolution (#658).
 - When the controls hide, the seek bar slides to the bottom edge across the whole video. The shade behind the controls is lighter and only covers their band, and Shade behind the controls picks Standard, Light or Off (#719).
 - Seek and play animations, in Settings > Player, can turn off the tint and arrows on a skip and the big play and pause icon, leaving a small label, and Hide controls after picks 1, 2.4 or 4 seconds (#958).
+- The player and Shorts quality menus show 8K, 4K and HD next to each quality, as YouTube does. Quality names in Settings > Player turns them off. The download dialog now calls 4320p 8K instead of 4K (#967).
 - Auto quality stops at the size that fills the player on your screen, and on Linux it stays on H.264 up to 1080p. A quality you pick yourself is never limited.
 - The gear menu shows a More button when it holds more than fits (#803).
 - Loop repeats only the video you are watching, instead of turning on Loop every video.
 - The pop-out and the full player keep your speed when a video moves between them (#807), and the pop-out's title and buttons stay readable over a bright video (#664).
-- Start videos paused, in Settings > Player, opens a video you pick on its thumbnail with a Play button instead of playing it, as on Flow for Android. Playlists, Next and autoplay still play (#910).
+- Show end screens, off by default in Settings > Player, draws the videos, playlists, channel and links a creator places over the last seconds of a video. Hide on them takes them off that video and turns into Show to bring them back, and the arrow beside it hides them on the whole channel, with an Undo (#1040, #1056).
+- Start videos paused, in Settings > Player, opens every video with a Play button instead of playing it, however you reach it: a thumbnail, a link, Back and Forward, Next and Previous, a playlist or autoplay (#910).
+- Play in more than one window, off by default in Settings > Player, lets videos in separate Flow windows play at the same time instead of pausing each other (#1026).
 - Closed captions in Settings > Player has separate Videos and Shorts switches, so Shorts with captions in the picture can stay clean while videos still open with subtitles (#933).
 - A Speed button for the player bar, off by default in Settings > Player > Player buttons, shows the speed between slower and faster steps and lists every speed, your own included, when you point at it (#879).
 - A video that opens as Flow starts plays at your default speed instead of 1x, and changing the speed with the keyboard shows the new speed over the video.
+- The queue numbers its videos, matching the 9 / 60 of a playlist, and fills the playing one with the colour of its thumbnail. It opens on that video, and a Now playing button brings you back after scrolling away. The music queue colours its playing song the same way (#1060).
 - Hover Next on the player bar to see what plays next, and Next plays a suggestion instead of pausing when the queue runs out. The related column starts with the video autoplay will play, and the autoplay countdown shows the same title and thumbnail as its card.
+- Videos that only YouTube's web players can serve no longer stop after about a minute. If YouTube refuses to go on partway through, Flow gets new links and playback continues from the same place.
+- Videos that only YouTube's web players can serve can be seeked anywhere at once. Every quality and dubbed track they have can be picked, and they follow your quality setting. If the connection can't keep up, Flow drops to a quality it can carry, unless you picked one yourself.
+- New: Settings > Player has a Stream client choice. Flow asks the client you pick first and tries the others if it fails. Automatic keeps Flow's own order.
+- Some streams come with a signature that has to be solved first. Flow now does that on your device and asks the outside decoder only if it fails.
+- Flow reads the version YouTube's own sites run today and uses it for its web requests, instead of one that ages between updates.
 - When Google blocks your network, a video says so and what to try instead of reporting a stream error (#770).
 - Space and Enter press a button you reached with Tab instead of pausing, and the buffering circle no longer flashes after a short refill.
 - Volume boost and the video equalizer no longer stay off for the whole session after one failed sound check. Settings > Player shows Volume boost off when it cannot work, with a Try again button (#866).
 - The player redraws far less while a video plays.
 - Related videos beside the player have larger thumbnails, and their titles and channel names use the whole row.
+- Fixed Resize doing nothing in full screen, where Fill and Zoom now stretch or crop a video of another shape (#1017).
+- Seeking back right after changing the quality no longer jumps to where you were.
 
 COMMENTS
 - Replies show as threads, as on Flow for Android, with lines from each avatar.
@@ -92,11 +115,19 @@ COMMENTS
 LIBRARY AND PLAYLISTS
 - The Save menu shows which playlists hold the video, and choosing one again takes it out, as on Flow for Android (#868). The remove button on the playing video in the queue takes it out of its playlist too.
 - A video's menu on Watch Later and your own playlists can remove it, with Undo, and those pages update when a video is added or removed elsewhere, such as by Sync.
+- The download dialog has a Thumbnail mode that saves the video's thumbnail as JPG or WebP in any size YouTube has, to your Pictures folder or the one set in Settings > Downloads (#966). The dialog shows the video's real thumbnail instead of a grey placeholder when YouTube has no large size for it (#1038).
+- Play all and Shuffle use the whole playlist, not only the part that has loaded (#1089). The first video starts at once and the rest joins the queue as it loads.
 
 MUSIC
 - Songs start sooner, most of all on Linux, where AAC songs now play too (#806).
+- The music sleep timer can stop after a number of songs, from 1 to 100, fading out the last one and quitting Flow if you ask it to (#984).
+- Imported equalizer presets with shelf filters draw and set the automatic preamp the way they sound, so they no longer turn the music down more than they need to (#985).
+- Search lyrics by title and artist when a song's own names find nothing, or write your own and time them line by line with Sync. Your lyrics stay with your profile, even after clearing the lyrics cache (#1010).
 - Fixed the full music player sliding under the title bar on Windows and Linux (#693).
 - A paused song or video no longer starts again by itself when you come back to Flow or wake your computer (#890, #944).
+- The equalizer graph puts each point on the curve and keeps it under the pointer while you drag, also for narrow filters (#1085). When the curve gets taller than the graph, the graph zooms out to fit it.
+- Revert in the equalizer also works on a Custom curve, in Graphic and Parametric, taking it back to flat. Undo brings the curve back (#1084).
+- Auto preamp now measures the top of narrow equalizer boosts, so imported presets with sharp filters get the headroom they need.
 
 RECAP
 - The recap story is restaged: each page stands on a stage that fits it, with new faces for figures and labels, title-card animations, rolling digits and quick cuts between pages. Nothing moves with reduced motion on.
@@ -110,11 +141,14 @@ KEYBOARD AND GESTURES
 - Music keys work while only the music bar shows, and the wheel over the music progress bar seeks.
 - Cards can be reached with Tab and the arrow keys, and Ctrl+Enter opens one in a new tab.
 - Interface size, in Settings > Appearance, goes from 67% to 200%, and Ctrl and = or - change it anywhere.
+- F11 makes the whole window fullscreen on Linux and Windows, and the title bar shows when the pointer reaches the top (#931). A video leaving fullscreen keeps the window fullscreen.
 - Swipe sideways with two fingers on a trackpad to go back or forward, and pinch a feed to change how many thumbnails share a row. Trackpad gestures in Settings > Keyboard turns them off.
 - Keyboard shortcuts work with Arabic, Russian, Greek and other non-Latin keyboard layouts.
 
 BACKUPS AND IMPORT
 - Reset this profile, in Settings > Data & Backup and in the profile's menu in Settings > Profiles, erases everything the profile keeps and restarts Flow into setup (#865). With other profiles, they and the settings they share stay. With only one profile, Flow goes back to a fresh install, every setting included, and can delete your downloads too. The dialog offers a backup first.
+- Browser history, in Import, adds the YouTube videos you watched in Chrome, Edge, Brave, Firefox and other browsers built on them (#1061). Flow finds the profile or takes a folder or file you pick, shows how many videos are new before saving anything, and looks up the titles and channels of the newest 500.
+- An import without channel names or lengths no longer erases the ones your history already has, or how far you watched.
 - Fixed Flow closing while it read a Google Takeout export with folder names in Russian, Chinese and other non-Latin languages (#661).
 
 SYNC
@@ -126,6 +160,7 @@ SYNC
 - When a sync server or WebDAV folder can't be reached, Flow says why.
 - Linked devices shows when this computer last really synced, not when it last tried, and says when no device or server answered (#936).
 - DeArrow's Use a video frame switch syncs with Flow for Android.
+- Time watched on your linked devices now counts in Recap and in Digital wellbeing, the same way Flow for Android counts it. Recap adds it to your time in Flow and says how much came from other devices. The week chart in Digital wellbeing splits each day by device, with a legend that gives each device's time on the day you pick. It syncs with Watch history.
 
 DESKTOP
 - A portable Windows zip runs Flow from any folder, such as a USB drive, and keeps its data and downloads in that folder (#326). Settings > About can remove the keys and notification entry it leaves on a computer.
@@ -133,13 +168,13 @@ DESKTOP
 - The update dialog is redesigned like Flow for Android's and lists only what changed since your version.
 - YouTube links open in Flow from the browser extension (#777) or from an Open in Flow bookmark in Safari and other browsers, starting at the link's time.
 - App icon offers every launcher icon from Flow for Android, also on the Dock, Start menu and app menu shortcuts (#802). Flow Nightly has its own icon with a moon badge, and on macOS 26 the icon sits on a white square.
-- On Linux and Windows, Window buttons can move the window buttons into the top bar or hide them.
+- On Linux and Windows, Window buttons can move the window buttons into the top bar, hide them, or switch to the system's own title bar (#931). On macOS it can put the close, minimize and full screen buttons at the start of Flow's top bar, for a window with no title bar.
 - Profile in the top bar and Deep Flow button switches in Settings > Content (#783).
 - The watch page uses the width of wide windows (#783), and every page leaves room at its end for the music bar (#794).
 - Cards and panels drop their outline for a lighter look.
 - Azerbaijani is fully translated (#950).
 - Setup starts with Language and region (#882). App language and content language follow your system when Flow has them, and the content country is the one YouTube places your connection in, so Explore and charts match where you are. All three can be changed there or later in Settings.
-- Settings > Appearance > Show scrollbars shows a theme-coloured scrollbar on pages and lists that scroll up and down, which you can drag (#883). It is off by default.
+- Settings > Appearance > Show scrollbars shows a theme-coloured scrollbar on pages and lists that scroll up and down, which you can drag (#883). It is off by default, and Scrollbar size makes it wide enough to grab easily (#931).
 - Flow starts faster: Settings, Sync, Recap and other rarely used pages load when first opened.
 - Going back, or back to a page from the side rail, returns to the card you were on, even when shelves or cards load above it. History, playlists, Watch later and music albums keep their place too (#912).
 
@@ -164,15 +199,25 @@ FIXES
 - Flow no longer slows down or grows in memory over long sessions: helper windows close, old stream links are let go, and covers no longer turn into placeholders after about six hours.
 - Opening Diagnostics & logs no longer freezes the window, and the Downloads page and dock no longer redraw constantly while something downloads.
 - Scrolling a feed no longer rewrites your recommendation profile to disk every few seconds.
+- Reset Brain no longer opens the first-time setup again (#1087).
 - Fixed a possible freeze after hours of use when Flow was started by a launcher.
 - Extension settings such as Discord, SponsorBlock and DeArrow start with their saved values (#763).
+- A song that can't be decoded tries the other format (AAC or Opus) instead of the same one, Retry tries it again instead of failing at once, High quality prefers Opus over AAC at about the same bitrate, and music never picks a surround track the app can't play (#972).
 - Changing the content country builds Home again in the new country (#786), and Explore reloads with it. Changing the proxy starts a new visitor identity.
 - Reporting an AI channel works for one- and two-character handles.
 - The chapters and transcript panel is readable in light themes: the open tab, the loop and share buttons and the playing chapter no longer show in white.
 - Opening comments or the description on a Short keeps the video at full height instead of shrinking it to the bottom of the window (#856). The channel name and title line up with the avatar.
+- Sharing a lyric card no longer crashes when the next song starts while you pick a style.
 - Subtitles open on the creator's track when the video has one, instead of YouTube's auto-generated one, also when the creator's track is tagged with a region like en-GB (#933).
 - A video that fails to decode after you seek or continue it switches to another codec, and on Linux to HLS, instead of showing a black picture for up to a minute while the sound plays (#935).
 - Leaving the watch page during the Up next countdown stops it, so the next video no longer starts in the mini player. Opening the mini player with its button keeps the countdown.
+- Deep Flow's description in Settings says learning is on while Deep Flow is off (#988).
+- A long queue name in the full music player's "Playing from" pill ends with an ellipsis instead of showing part of a second line (#804).
+- Default speed and Remember speed apply to every video and Short you open, instead of showing the speed while playing at 1x (#1062).
+- The Font setting changes the whole window, not only menus and dialogs, for every choice including your own font file (#1054).
+- When a queued video ends, Flow no longer starts it again for a moment, and a next video that can't play is skipped instead of stopping the playlist (#1089). A shuffled playlist starts its first video from the beginning, and Flow says so when the system refuses to start a video.
+- English text uses one spelling throughout, so "equalizer", "color" and "favorites" read the same everywhere (#1086).
 
 UNDER THE HOOD
 - While Google blocks your network, Flow pauses the requests you didn't ask for and waits 15 minutes, then 30, then an hour before trying again (#770).
+- On Windows, crash reports list where in Flow each step of the crash happened, so a crash can be traced to its cause (#1025).

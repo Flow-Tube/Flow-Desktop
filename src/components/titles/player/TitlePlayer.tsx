@@ -4,6 +4,7 @@ import type { SkipMark } from "../../../lib/api/titles";
 
 import { resolveStreams } from "../../../lib/api/mediaExt";
 import { getString, type StringKey } from "../../../lib/i18n/index";
+import { setMediaSpeed } from "../../../lib/setMediaSpeed";
 import { SETTINGS } from "../../../lib/settings/schema";
 import { keyBelongsToTarget } from "../../../lib/shortcuts/target";
 import { useSearchOptions } from "../../../lib/titles/useSearchOptions";
@@ -381,7 +382,7 @@ export function TitlePlayer({ playback }: { playback: TitlePlayback }) {
     video.volume = volume;
     // The extra track carries the sound; the video's own audio stays silent under it.
     video.muted = muted || extraActive;
-    video.playbackRate = speed;
+    setMediaSpeed(video, speed);
   }, [video, volume, muted, speed, extraActive]);
 
   // The YouTube player's keys and the viewer's own bindings, taken before the YouTube player sees

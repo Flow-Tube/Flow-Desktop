@@ -8,11 +8,14 @@ import {
   isNameAvailable,
   normalizedPresetName,
   renamePreset,
+  canUndoRevert,
   restorePreset,
-  revert,
+  revertWithUndo,
   saveActive,
   saveActiveAs,
+  undoRevert,
   type DeletedEqPreset,
+  type RevertedEqCurve,
 } from "../../../lib/audio/eq/stateOps";
 import {
   builtInPresetNames,
@@ -26,6 +29,9 @@ import { Chip } from "../../ui/Chip";
 
 type NameAction = "saveAs" | "rename" | "duplicate";
 
+/** The last change that can be undone: a deleted preset, or a curve sent back by Revert. */
+type UndoNotice = { kind: "deleted"; deleted: DeletedEqPreset } | { kind: "reverted"; reverted: RevertedEqCurve };
+
 const UNDO_MS = 6_000;
 
 const ACTION_BUTTON =
@@ -37,13 +43,16 @@ export function EqPresetBar() {
   const update = useEqStore((s) => s.update);
   const [naming, setNaming] = useState<NameAction | null>(null);
   const [name, setName] = useState("");
-  const [deleted, setDeleted] = useState<DeletedEqPreset | null>(null);
+  const [notice, setNotice] = useState<UndoNotice | null>(null);
 
   useEffect(() => {
-    if (!deleted) return;
-    const timer = setTimeout(() => setDeleted(null), UNDO_MS);
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), UNDO_MS);
     return () => clearTimeout(timer);
-  }, [deleted]);
+  }, [notice]);
+
+  // Once the curve, preset or mode moves on, Undo would throw that away too, so it goes.
+  const shownNotice = notice?.kind === "reverted" && !canUndoRevert(eq.state, notice.reverted) ? null : notice;
 
   const selectedId = eq.active.presetId;
   const exceptId = naming === "rename" ? selectedId : null;
@@ -69,7 +78,20 @@ export function EqPresetBar() {
     const [, removed] = deletePreset(eq.state, selectedId);
     if (!removed) return;
     update((s) => deletePreset(s, selectedId)[0]);
-    setDeleted(removed);
+    setNotice({ kind: "deleted", deleted: removed });
+  };
+
+  const revertCurve = () => {
+    const [next, reverted] = revertWithUndo(useEqStore.getState().state);
+    update(() => next);
+    setNotice({ kind: "reverted", reverted });
+  };
+
+  const undo = () => {
+    if (!shownNotice) return;
+    if (shownNotice.kind === "deleted") update((s) => restorePreset(s, shownNotice.deleted));
+    else update((s) => undoRevert(s, shownNotice.reverted));
+    setNotice(null);
   };
 
   return (
@@ -102,12 +124,10 @@ export function EqPresetBar() {
             <span className="rounded-full border border-chrome-neutral-700 px-2 py-0.5 text-[11px] uppercase tracking-widest text-chrome-neutral-400">
               {getString("eq_edited")}
             </span>
-            {selectedId && (
-              <button type="button" className={ACTION_BUTTON} onClick={() => update(revert)}>
-                <RotateCcw className="h-3.5 w-3.5" />
-                {getString("eq_revert")}
-              </button>
-            )}
+            <button type="button" className={ACTION_BUTTON} onClick={revertCurve}>
+              <RotateCcw className="h-3.5 w-3.5" />
+              {getString("eq_revert")}
+            </button>
           </>
         )}
         {eq.canSave && (
@@ -178,17 +198,14 @@ export function EqPresetBar() {
         </form>
       )}
 
-      {deleted && (
+      {shownNotice && (
         <div className="flex items-center justify-between gap-3 rounded-lg border border-chrome-neutral-800 bg-surface-container-low px-3 py-2 text-sm text-chrome-neutral-300">
-          <span>{getString("eq_deleted", deleted.preset.name)}</span>
-          <button
-            type="button"
-            className={ACTION_BUTTON}
-            onClick={() => {
-              update((s) => restorePreset(s, deleted));
-              setDeleted(null);
-            }}
-          >
+          <span>
+            {shownNotice.kind === "deleted"
+              ? getString("eq_deleted", shownNotice.deleted.preset.name)
+              : getString("eq_reset_done")}
+          </span>
+          <button type="button" className={ACTION_BUTTON} onClick={undo}>
             {getString("undo")}
           </button>
         </div>

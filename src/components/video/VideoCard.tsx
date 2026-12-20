@@ -9,7 +9,6 @@ import type { VideoSummary } from '../../types/video';
 import { Button } from '../ui/Button';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useCardArt } from './useCardArt';
-import { dontRecommendLabel } from '../../lib/dontRecommendLabel';
 import { getVideoDetails } from '../../lib/api/youtube';
 import { useAppSettingsStore } from '../../store/useAppSettingsStore';
 import { useChannelAvatar } from '../../lib/useChannelAvatar';
@@ -18,6 +17,7 @@ import { thumbnailColorSample } from '../../lib/thumbnailTiers';
 import { IS_LINUX_RUNTIME, hoverMotion } from '../../lib/platform';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
 import { SETTINGS } from '../../lib/settings/schema';
+import { getSettingDefinition } from '../../lib/settings/values';
 import type { MenuAnchor } from '../ui/AnchoredPortalMenu';
 import { MediaMenu, type MediaMenuAction } from '../ui/MediaMenu';
 import { useAiReportAction } from './useAiReportAction';
@@ -35,6 +35,7 @@ import { VideoDetailsDialog } from './VideoDetailsDialog';
 import { useUiStore } from '../../store/useUiStore';
 import { showSaveToast, type SavedItem } from '../../lib/saveToast';
 import { toggleWatchLaterWithToast } from '../../lib/watchLaterToggle';
+import { useFeedbackToasts } from './useFeedbackToasts';
 import { usePlaylistModalStore } from '../../store/usePlaylistModalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { useDownloadStore } from '../../store/useDownloadStore';
@@ -52,6 +53,8 @@ import { alignToEnd, growFromPoint } from "../../lib/direction";
 import { VideoHoverPreview } from './VideoHoverPreview';
 import { continueFromPreview } from '../../lib/inlinePreviewHandoff';
 import { highlightTerms } from '../../lib/highlightTerms';
+import { useNearViewport } from '../../lib/nearViewport';
+import { useSettledDecoding } from '../../lib/useSettledDecoding';
 
 export interface VideoCardProps {
   video: VideoSummary;
@@ -122,7 +125,7 @@ function LiveBadge({ className }: { className?: string }) {
 }
 
 function getTitleClampStyle(maxLines: string | undefined): React.CSSProperties | undefined {
-  const lines = Number(maxLines ?? '1');
+  const lines = Number(maxLines ?? getSettingDefinition(SETTINGS.VIDEO_TITLE_MAX_LINES).defaultValue);
   if (!Number.isFinite(lines) || lines <= 0) return undefined;
   return {
     display: '-webkit-box',
@@ -165,12 +168,9 @@ function VideoCardComponent({
   const navigate = useNavigate();
   const subscribe = useSubscriptionStore((s) => s.subscribe);
   const unsubscribe = useSubscriptionStore((s) => s.unsubscribe);
-  const notInterested = useFeedActionsStore((s) => s.notInterested);
-  const blockChannelAction = useFeedActionsStore((s) => s.blockChannel);
-  const markWatched = useFeedActionsStore((s) => s.markWatched);
   const markUnwatched = useFeedActionsStore((s) => s.markUnwatched);
   const isMarkedWatched = useFeedActionsStore((s) => s.watchedVideoIds.has(video.id));
-  const moreLikeThis = useFeedActionsStore((s) => s.moreLikeThis);
+  const feedback = useFeedbackToasts();
   const showToast = useUiStore((s) => s.showToast);
   const openAddToPlaylist = usePlaylistModalStore((s) => s.openAddToPlaylist);
   const openVideoDownload = useDownloadStore((s) => s.openVideo);
@@ -191,6 +191,10 @@ function VideoCardComponent({
   // The hover wash samples its colour once the pointer first reaches the card, not for every card in a feed.
   const [washPrimed, setWashPrimed] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
+  // A lazy image waits until its card is on screen, and one inside a card `content-visibility`
+  // skips never gets a head start, so a row scrolled in sat empty while its pictures were fetched.
+  // Once the card nears the screen they load at once, two rows ahead of the reader.
+  const imageLoading = useNearViewport(cardRef, true) ? "eager" : "lazy";
   const thumbnailRef = useRef<HTMLImageElement>(null);
 
   const isChannel = video.id.startsWith("channel:");
@@ -292,6 +296,8 @@ function VideoCardComponent({
     setIsHovered(false);
   }, []);
 
+  const { decoding: thumbnailDecoding, settle: settleThumbnailDecoding } = useSettledDecoding(displayThumbnail);
+
   const handleThumbnailLoad = useCallback((event: React.SyntheticEvent<HTMLImageElement>) => {
     const img = event.currentTarget;
     if (
@@ -302,7 +308,8 @@ function VideoCardComponent({
       return;
     }
     rememberThumbnailLoad();
-  }, [handleThumbnailError, isLastThumbnail, rememberThumbnailLoad]);
+    settleThumbnailDecoding(img);
+  }, [handleThumbnailError, isLastThumbnail, rememberThumbnailLoad, settleThumbnailDecoding]);
 
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     if (isChannel) return;
@@ -573,13 +580,16 @@ function VideoCardComponent({
       group: "go",
       onSelect: () => handleChannelNavigate(),
     },
-    {
-      id: "more-like-this",
-      label: getString("menu_more_like_this"),
-      icon: <ThumbsUp size={16} />,
-      group: "feed",
-      onSelect: () => moreLikeThis(video),
-    },
+    // The video engine never learns from music, so the row would do nothing there.
+    ...(isMusicVideo(video)
+      ? []
+      : [{
+        id: "more-like-this",
+        label: getString("menu_more_like_this"),
+        icon: <ThumbsUp size={16} />,
+        group: "feed" as const,
+        onSelect: () => feedback.moreLikeThis(video),
+      }]),
     isWatched
       ? {
         id: "mark-unwatched",
@@ -593,7 +603,7 @@ function VideoCardComponent({
         label: getString("menu_mark_watched"),
         icon: <Eye size={16} />,
         group: "feed" as const,
-        onSelect: () => markWatched(video),
+        onSelect: () => feedback.markWatched(video),
       },
     {
       id: "details",
@@ -608,16 +618,16 @@ function VideoCardComponent({
       icon: <Ban size={16} />,
       group: "feed",
       danger: true,
-      onSelect: () => notInterested(video).catch(feedActionFailed),
+      onSelect: () => feedback.notInterested(video),
     },
     ...(video.channelId
       ? [{
         id: "block-channel",
-        label: dontRecommendLabel(video.channelName),
+        label: getString('shorts_menu_dont_recommend_channel'),
         icon: <EyeOff size={16} />,
         group: "feed" as const,
         danger: true,
-        onSelect: () => blockChannelAction(video).catch(feedActionFailed),
+        onSelect: () => feedback.blockChannel(video),
       }]
       : []),
     ...aiReportActions,
@@ -661,7 +671,7 @@ function VideoCardComponent({
               src={channelCardAvatarUrl}
               alt={video.title}
               className="w-full h-full object-cover"
-              loading="lazy"
+              loading={imageLoading}
             />
           ) : (
             <div className="w-full h-full bg-chrome-zinc-800 flex items-center justify-center text-xl font-bold text-chrome-zinc-400">
@@ -713,8 +723,8 @@ function VideoCardComponent({
               src={displayThumbnail}
               alt={displayTitle}
               className="h-full w-full object-cover"
-              loading="lazy"
-              decoding="async"
+              loading={imageLoading}
+              decoding={thumbnailDecoding}
               onLoad={handleThumbnailLoad}
               onError={handleThumbnailError}
             />
@@ -818,8 +828,8 @@ function VideoCardComponent({
               src={displayThumbnail}
               alt={displayTitle}
               className="h-full w-full object-cover"
-              loading="lazy"
-              decoding="async"
+              loading={imageLoading}
+              decoding={thumbnailDecoding}
               onLoad={handleThumbnailLoad}
               onError={handleThumbnailError}
             />
@@ -861,7 +871,7 @@ function VideoCardComponent({
                 <span className="-m-1.5 shrink-0 scale-[0.67]"><CollabAvatars collaborators={collaborators} /></span>
               ) : (
                 <span className="h-6 w-6 shrink-0 overflow-hidden rounded-full bg-chrome-zinc-800">
-                  {resolvedAvatarUrl && <img src={resolvedAvatarUrl} alt="" className="h-full w-full object-cover" loading="lazy" />}
+                  {resolvedAvatarUrl && <img src={resolvedAvatarUrl} alt="" className="h-full w-full object-cover" loading={imageLoading} />}
                 </span>
               )}
               <ChannelLabel name={byline} verified={video.isVerified} />
@@ -948,8 +958,8 @@ function VideoCardComponent({
             src={displayThumbnail}
             alt={displayTitle}
             className={`w-full h-full object-cover ${hoverMotion("transition-transform duration-300 group-hover:scale-[1.03]")}`}
-            loading="lazy"
-            decoding="async"
+            loading={imageLoading}
+            decoding={thumbnailDecoding}
             onLoad={handleThumbnailLoad}
             onError={handleThumbnailError}
           />
@@ -1005,7 +1015,7 @@ function VideoCardComponent({
                 src={resolvedAvatarUrl}
                 alt={video.channelName}
                 className="h-full w-full object-cover"
-                loading="lazy"
+                loading={imageLoading}
                 decoding="async"
               />
             ) : (

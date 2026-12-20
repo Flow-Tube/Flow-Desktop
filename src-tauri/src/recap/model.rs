@@ -246,6 +246,9 @@ pub struct RecapBackup {
     pub started_at: i64,
     /// Months that include an estimate from watch history, as "video/2026-09" or "music/2026-09".
     pub estimated: Vec<String>,
+    /// The ledger id this profile's days go to linked devices under, so a restored device keeps it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ledger: Option<String>,
 }
 
 impl RecapBackup {

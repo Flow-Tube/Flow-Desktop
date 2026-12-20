@@ -158,6 +158,9 @@ windows = { version = "0.62", features = [
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Variant",
   "Win32_System_Diagnostics_ToolHelp",
+  # Crash report frames as module and offset (crash_frames.rs).
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_LibraryLoader",
   # The portable build's folder lock and startup message (portable.rs).
   "Win32_Security",
   "Win32_System_Threading",
@@ -196,6 +199,8 @@ oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_
 rust-ini = "=0.21.3"
 # The version wry uses, for the web-process-terminated signal (src/web_process.rs).
 webkit2gtk = { version = "=2.0.2", features = ["v2_20"] }
+# The version wry uses, for the web view's margin (src/linux_page_height.rs).
+gtk = "=0.18.2"
 # Probes for the AppIndicator library before building the tray (src/services/music_tray.rs).
 libloading = "0.9"
 # setrlimit, to lift the open-file limit the web process inherits (src/linux_open_files.rs).
@@ -212,6 +217,10 @@ strip = "symbols"
 # profile at a fraction of the link time. Tagged releases still use [profile.release].
 [profile.nightly]
 inherits = "release"
+# Keeps function names, so a Linux or macOS crash report names each frame (#1025). The symbol
+# table stays in the binary; debug info is still left out. Windows keeps its names in a PDB
+# beside the exe instead, which CI saves.
+strip = "debuginfo"
 lto = "thin"
 codegen-units = 16
 

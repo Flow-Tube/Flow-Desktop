@@ -15,8 +15,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::sync::canonical::{
-    Hlc, Like, LikeKind, LikeState, Playlist, PlaylistItem, PlaylistOrigin, SubscribedChannel,
-    SubscriptionGroup, WatchHistoryRecord,
+    GroupParent, Hlc, Like, LikeKind, LikeState, Playlist, PlaylistItem, PlaylistOrigin,
+    SubscribedChannel, SubscriptionGroup, WatchHistoryRecord,
 };
 
 /// Frontend settings key holding the liked-items JSON array.
@@ -46,6 +46,8 @@ struct GroupBlobIn {
     #[serde(default)]
     channel_ids: Vec<String>,
     #[serde(default)]
+    parent: String,
+    #[serde(default)]
     sort_order: i32,
 }
 
@@ -54,6 +56,8 @@ struct GroupBlobIn {
 struct GroupBlobOut<'a> {
     name: &'a str,
     channel_ids: &'a [String],
+    #[serde(skip_serializing_if = "str::is_empty")]
+    parent: &'a str,
     sort_order: i32,
 }
 
@@ -76,6 +80,10 @@ pub fn parse_subscription_groups_blob(raw: &str, hlc: &Hlc) -> Vec<SubscriptionG
                 hlc: hlc.clone(),
                 members: Vec::new(),
                 name: e.name,
+                parent: (!e.parent.trim().is_empty()).then(|| GroupParent {
+                    hlc: hlc.clone(),
+                    name: e.parent,
+                }),
                 sort_order: e.sort_order,
             }
         })
@@ -219,6 +227,7 @@ pub fn subscription_groups_to_blob(groups: &[SubscriptionGroup]) -> String {
         .map(|g| GroupBlobOut {
             name: &g.name,
             channel_ids: &g.channel_ids,
+            parent: g.parent_name(),
             sort_order: g.sort_order,
         })
         .collect();

@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { armStartPausedFor } from "./startPaused";
+vi.mock("./streamResolution", () => ({ prefetchStreamInfo: vi.fn() }));
+
 import { SETTINGS } from "./settings/schema";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
@@ -9,61 +10,78 @@ import type { VideoSummary } from "../types/video";
 const video = (id: string): VideoSummary => ({ id, title: id, channelName: "c" });
 const startPaused = (on: boolean) =>
   useAppSettingsStore.setState((s) => ({ values: { ...s.values, [SETTINGS.START_VIDEOS_PAUSED]: String(on) } }));
-const open = (id: string) => {
-  armStartPausedFor(id);
-  usePlayerStore.getState().setQueue([video(id)], 0);
-};
+const player = () => usePlayerStore.getState();
+const open = (id: string) => player().setQueue([video(id)], 0);
+const openedPaused = (id: string) => expect(player()).toMatchObject({ currentVideo: { id }, isPlaying: false, startPausedVideoId: id });
 
 describe("Start videos paused", () => {
   beforeEach(() => {
     startPaused(false);
-    usePlayerStore.setState({ currentVideo: null, queue: [], currentIndex: -1, isPlaying: false, startPausedVideoId: null });
+    usePlayerStore.setState({
+      currentVideo: null, queue: [], currentIndex: -1, isPlaying: false, startPausedVideoId: null,
+      autoplayCandidates: [], repeatMode: "none", pipHandoff: null,
+    });
   });
 
-  it("is off by default, so a picked video plays", () => {
+  it("is off by default, so an opened video plays", () => {
     useAppSettingsStore.getState().hydrateSettings({});
     open("a");
-    expect(usePlayerStore.getState().isPlaying).toBe(true);
-    expect(usePlayerStore.getState().startPausedVideoId).toBeNull();
+    expect(player().isPlaying).toBe(true);
+    expect(player().startPausedVideoId).toBeNull();
   });
 
-  it("opens a picked video paused until play is pressed", () => {
+  it("opens a video paused until play is pressed", () => {
     startPaused(true);
     open("a");
-    expect(usePlayerStore.getState()).toMatchObject({ isPlaying: false, startPausedVideoId: "a" });
-    usePlayerStore.getState().setIsPlaying(true);
-    expect(usePlayerStore.getState()).toMatchObject({ isPlaying: true, startPausedVideoId: null });
+    openedPaused("a");
+    player().setIsPlaying(true);
+    expect(player()).toMatchObject({ isPlaying: true, startPausedVideoId: null });
   });
 
-  it("leaves the video already playing alone when its card is picked again", () => {
+  it("leaves the video already open alone when it is opened again", () => {
     open("a");
     startPaused(true);
     open("a");
-    expect(usePlayerStore.getState().isPlaying).toBe(true);
+    expect(player().isPlaying).toBe(true);
   });
 
-  it("plays whatever comes next, and a queue opened without a pick", () => {
+  it("opens playlists, Next, Previous and autoplay paused too (#1019)", () => {
+    startPaused(true);
+    player().setQueue([video("a"), video("b"), video("c")], 0);
+    openedPaused("a");
+    player().setIsPlaying(true);
+
+    player().playNext();
+    openedPaused("b");
+    player().setIsPlaying(true);
+
+    player().playPrevious();
+    openedPaused("a");
+
+    player().playQueueItem(2);
+    openedPaused("c");
+
+    usePlayerStore.setState({ autoplayCandidates: [video("d")] });
+    player().playNext(true);
+    openedPaused("d");
+  });
+
+  it("opens a video reached by a link or Back paused, which starts a stub (#1016, #1019)", () => {
     startPaused(true);
     open("a");
-    usePlayerStore.getState().addToQueue(video("b"));
-    usePlayerStore.getState().playNext();
-    expect(usePlayerStore.getState()).toMatchObject({ isPlaying: true, startPausedVideoId: null });
-
-    usePlayerStore.getState().setQueue([video("c"), video("d")], 0);
-    expect(usePlayerStore.getState().isPlaying).toBe(true);
+    player().setIsPlaying(true);
+    player().setQueue([{ id: "b", title: "", channelName: "" }], 0);
+    openedPaused("b");
   });
 
-  it("forgets a paused open once another video plays", () => {
-    usePlayerStore.setState({
-      queue: [video("x"), video("a")],
-      currentIndex: 1,
-      currentVideo: video("a"),
-      isPlaying: false,
-      startPausedVideoId: "a",
-    });
-    usePlayerStore.getState().playPrevious();
-    expect(usePlayerStore.getState()).toMatchObject({ isPlaying: true, startPausedVideoId: null });
-    usePlayerStore.getState().playQueueItem(1);
-    expect(usePlayerStore.getState().isPlaying).toBe(true);
+  it("keeps the state a handoff carries, since that moves playback already open", () => {
+    startPaused(true);
+    open("a");
+    player().setPipHandoff("a", 30, true);
+    expect(player()).toMatchObject({ isPlaying: true, startPausedVideoId: null });
+
+    open("b");
+    player().setPipHandoff("b", 0, false);
+    expect(player()).toMatchObject({ isPlaying: false, startPausedVideoId: null });
   });
 });

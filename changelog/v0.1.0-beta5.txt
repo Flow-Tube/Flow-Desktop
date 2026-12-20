@@ -89,6 +89,7 @@ PLAYER
 - Start videos paused, in Settings > Player, opens every video with a Play button instead of playing it, however you reach it: a thumbnail, a link, Back and Forward, Next and Previous, a playlist or autoplay (#910).
 - Play in more than one window, off by default in Settings > Player, lets videos in separate Flow windows play at the same time instead of pausing each other (#1026).
 - Closed captions in Settings > Player has separate Videos and Shorts switches, so Shorts with captions in the picture can stay clean while videos still open with subtitles (#933).
+- Settings > Player > Shorts speed gives Shorts a speed of their own, and a speed you pick on a Short becomes the new one, without changing the speed videos start at. Same as videos keeps one speed for both, as before (#1082).
 - A Speed button for the player bar, off by default in Settings > Player > Player buttons, shows the speed between slower and faster steps and lists every speed, your own included, when you point at it (#879).
 - A video that opens as Flow starts plays at your default speed instead of 1x, and changing the speed with the keyboard shows the new speed over the video.
 - The queue numbers its videos, matching the 9 / 60 of a playlist, and fills the playing one with the colour of its thumbnail. It opens on that video, and a Now playing button brings you back after scrolling away. The music queue colours its playing song the same way (#1060).

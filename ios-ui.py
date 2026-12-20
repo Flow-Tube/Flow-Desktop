@@ -247,8 +247,8 @@ replace(
 )
 replace(
     "src/pages/Subscriptions.tsx",
-    'import { ChevronDown, ChevronUp, ListChecks, Loader2, Pencil, Plus, RefreshCw, Trash2, Upload, User } from "lucide-react";\n',
-    'import { ChevronDown, ChevronUp, ListChecks, Loader2, Pencil, Plus, RefreshCw, Trash2, Upload, User } from "lucide-react";\n'
+    'import { useNavigate } from "react-router-dom";\n',
+    'import { useNavigate } from "react-router-dom";\n'
     'import { registerPullRefresh } from "../lib/touchNavigation";\n',
 )
 replace(

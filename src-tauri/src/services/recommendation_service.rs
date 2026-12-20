@@ -1067,8 +1067,10 @@ impl RecommendationService {
 
     /// Replaces the resident brain with an imported one, after checking it reads as a brain.
     pub async fn import_brain(&self, brain: serde_json::Value) -> AppResult<()> {
-        let brain: UserBrain = serde_json::from_value(brain)
+        let mut brain: UserBrain = serde_json::from_value(brain)
             .map_err(|error| AppError::Validation(format!("Not a FlowNeuro brain: {error}")))?;
+        // A file from a device that never did setup must not reopen it here.
+        brain.has_completed_onboarding |= self.brain_store.read().await.has_completed_onboarding;
         self.brain_store.replace(brain).await
     }
 
@@ -1118,5 +1120,31 @@ mod tests {
         assert!(!RecommendationService::has_meaningful_brain_data(
             &empty_brain
         ));
+    }
+
+    async fn service() -> RecommendationService {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let brain_store = BrainStore::load(pool.clone()).await.unwrap();
+        let stores = Arc::new(SideStores::load(pool.clone()).await.unwrap());
+        RecommendationService::new(pool, brain_store, stores)
+    }
+
+    #[tokio::test]
+    async fn a_reset_or_an_empty_import_does_not_reopen_setup() {
+        let service = service().await;
+        assert!(!service.get_onboarding_status().await.unwrap());
+        service.brain_store.write().await.has_completed_onboarding = true;
+
+        service.reset_brain().await.unwrap();
+        assert!(service.get_onboarding_status().await.unwrap());
+
+        let empty = serde_json::to_value(UserBrain::default()).unwrap();
+        service.import_brain(empty).await.unwrap();
+        assert!(service.get_onboarding_status().await.unwrap());
     }
 }

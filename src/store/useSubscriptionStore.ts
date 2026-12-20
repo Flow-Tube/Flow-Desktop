@@ -20,6 +20,8 @@ export interface SubscriptionGroup {
   name: string;
   channelIds: string[];
   sortOrder: number;
+  /** The group this one is in; none at the top level. It can name a group another device removed. */
+  parent?: string;
 }
 
 interface FollowOptions {
@@ -69,10 +71,13 @@ function cleanChannelId(channelId: string) {
 }
 
 function cleanGroup(group: SubscriptionGroup, sortOrder: number): SubscriptionGroup {
+  const name = group.name.trim();
+  const parent = group.parent?.trim();
   return {
-    name: group.name.trim(),
+    name,
     channelIds: Array.from(new Set(group.channelIds.map(cleanChannelId).filter(Boolean))),
     sortOrder,
+    ...(parent && parent !== name ? { parent } : {}),
   };
 }
 
@@ -305,8 +310,8 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
       .filter((group) => group.name !== trimmedName || group.name === oldName)
       .map((group, index) => (
         group.name === oldName
-          ? cleanGroup({ name: trimmedName, channelIds, sortOrder: group.sortOrder }, index)
-          : cleanGroup(group, index)
+          ? cleanGroup({ ...group, name: trimmedName, channelIds }, index)
+          : cleanGroup(group.parent === oldName ? { ...group, parent: trimmedName } : group, index)
       ));
 
     const updated = existingIndex >= 0
@@ -318,9 +323,12 @@ export const useSubscriptionStore = create<SubscriptionState>((set, get) => ({
   },
 
   deleteSubscriptionGroup: async (name) => {
-    const updated = get().subscriptionGroups
+    const groups = get().subscriptionGroups;
+    // Its subgroups move up to where it was.
+    const parent = groups.find((group) => group.name === name)?.parent;
+    const updated = groups
       .filter((group) => group.name !== name)
-      .map((group, index) => cleanGroup(group, index));
+      .map((group, index) => cleanGroup(group.parent === name ? { ...group, parent } : group, index));
     set({ subscriptionGroups: updated });
     await persistGroups(updated);
   },

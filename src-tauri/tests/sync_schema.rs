@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use flow_desktop_lib::sync::canonical::{
-    FlowNeuroBrainSnapshot, Like, LikeKind, LikeState, MusicBrainSnapshot, Playlist,
+    FlowNeuroBrainSnapshot, GroupParent, Like, LikeKind, LikeState, MusicBrainSnapshot, Playlist,
     PlaylistOrigin, SettingEntry, SubscribedChannel, SubscriptionGroup, WatchHistoryRecord,
     to_canonical_json,
 };
@@ -180,12 +180,25 @@ fn subscription_group_canonical_bytes_match_android() {
         hlc: "1781000000000:0:deviceaa".parse().unwrap(),
         members: Vec::new(),
         name: "Tech".to_string(),
+        parent: None,
         sort_order: 0,
     };
     let json = String::from_utf8(to_canonical_json(&group)).unwrap();
     assert_eq!(
         json,
         r#"{"channelIds":["UC1","UC2"],"deleted":false,"hlc":"1781000000000:0:deviceaa","name":"Tech","sortOrder":0}"#
+    );
+
+    let nested = SubscriptionGroup {
+        parent: Some(GroupParent {
+            hlc: "1781000000500:0:deviceaa".parse().unwrap(),
+            name: "Science".to_string(),
+        }),
+        ..group
+    };
+    assert_eq!(
+        String::from_utf8(to_canonical_json(&nested)).unwrap(),
+        r#"{"channelIds":["UC1","UC2"],"deleted":false,"hlc":"1781000000000:0:deviceaa","name":"Tech","parent":{"hlc":"1781000000500:0:deviceaa","name":"Science"},"sortOrder":0}"#
     );
 }
 

@@ -9,8 +9,8 @@ use rand::rngs::StdRng;
 use rand::{RngExt, SeedableRng};
 
 use flow_desktop_lib::sync::canonical::{
-    AffinityWire, FlowNeuroBrainSnapshot, GCounter, GroupMember, Hlc, Like, LikeKind, LikeState,
-    Lww, MusicBrainSnapshot, Playlist, PlaylistItem, PlaylistOrigin, SettingEntry,
+    AffinityWire, FlowNeuroBrainSnapshot, GCounter, GroupMember, GroupParent, Hlc, Like, LikeKind,
+    LikeState, Lww, MusicBrainSnapshot, Playlist, PlaylistItem, PlaylistOrigin, SettingEntry,
     SubscribedChannel, SubscriptionGroup, WatchHistoryRecord,
 };
 use flow_desktop_lib::sync::merge;
@@ -212,6 +212,10 @@ fn subscriptions_merge_obeys_crdt_laws() {
                     hlc: hlc(&mut r),
                     members,
                     name: name.to_string(),
+                    parent: r.random_bool(0.6).then(|| GroupParent {
+                        hlc: hlc(&mut r),
+                        name: ["", "News", "Tech"][r.random_range(0..3)].to_string(),
+                    }),
                     sort_order: r.random_range(0..5),
                 });
             }
@@ -370,6 +374,22 @@ fn group(hlc: &str, channel_ids: &[&str], members: Vec<GroupMember>) -> Subscrip
         name: "Tech".to_string(),
         ..SubscriptionGroup::default()
     }
+}
+
+/// The app that can't nest edits the group last, yet where the group sits stays.
+#[test]
+fn an_edit_without_a_parent_leaves_the_group_where_it_is() {
+    let placed = SubscriptionGroup {
+        parent: Some(GroupParent {
+            hlc: "200:0:d1".parse().unwrap(),
+            name: "Science".to_string(),
+        }),
+        ..group("200:0:d1", &["c1"], Vec::new())
+    };
+    let from_old_app = group("300:0:d2", &["c1", "c2"], Vec::new());
+    let merged = merge::merge_subscriptions(vec![placed], vec![from_old_app]);
+    assert_eq!(merged[0].parent_name(), "Science");
+    assert_eq!(merged[0].channel_ids, ["c1", "c2"]);
 }
 
 fn member(channel_id: &str, hlc: &str, deleted: bool) -> GroupMember {

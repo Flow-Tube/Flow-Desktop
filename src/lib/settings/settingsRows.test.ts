@@ -19,7 +19,8 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { getString } from "../i18n/index";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
-import { availableSettings, revealChain, type SettingsCategory } from "./settingsIndex";
+import { useSettingsSearchStore } from "../../store/useSettingsSearchStore";
+import { availableSettings, revealChain, type SettingEntry, type SettingsCategory } from "./settingsIndex";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -39,28 +40,14 @@ const NOT_ON_A_FRESH_PAGE = new Set([
   "taste_current_interests",
   "taste_remembered_title",
   "taste_hidden_channels",
-  // Headings and links, not rows.
-  "about_changelog",
-  "about_notices",
-  "settings_app_icon",
-  "settings_group_library_sections",
-  "settings_shortcuts_search",
-  "settings_version",
-  "taste_add_interest",
-  "taste_browse_interests",
-  "taste_groups_title",
-  "theme_file",
-  "theme_presets",
-  "theme_variant",
-  // On the Blocked view of Your taste.
-  "taste_block_topic",
   "taste_current_blocked",
-  "taste_quick_block",
 ]);
 
 const tabs = import.meta.glob("../../components/settings/tabs/*Tab.tsx");
 
-async function rowsOn(category: SettingsCategory): Promise<Set<string>> {
+/** The rows `category`'s page shows; given `opening`, as when search opens that result. */
+async function rowsOn(category: SettingsCategory, opening: SettingEntry["title"] | null = null): Promise<Set<string>> {
+  useSettingsSearchStore.getState().setOpening(opening);
   const name = category === "extensions" ? "ExtensionsPage" : `${category[0]!.toUpperCase()}${category.slice(1)}Tab`;
   const load = category === "extensions" ? () => import("../../pages/ExtensionsPage") : tabs[`../../components/settings/tabs/${name}.tsx`]!;
   const page = ((await load()) as Record<string, ComponentType>)[name]!;
@@ -81,10 +68,15 @@ describe("settings search", () => {
     const pages = new Map<SettingsCategory, Set<string>>();
     for (const category of new Set(entries.map((entry) => entry.category))) pages.set(category, await rowsOn(category));
 
-    const unreachable = entries
-      .filter((entry) => !NOT_ON_A_FRESH_PAGE.has(entry.title))
-      .filter((entry) => !revealChain(entry).some((step) => pages.get(step.category)!.has(getString(step.title))))
-      .map((entry) => `${entry.category}: ${entry.title}`);
+    const reached = async (entry: SettingEntry) =>
+      revealChain(entry).some((step) => pages.get(step.category)!.has(getString(step.title))) ||
+      // A page with several views opens on the one holding the result.
+      (await rowsOn(entry.category, entry.title)).has(getString(entry.title));
+    const unreachable: string[] = [];
+    for (const entry of entries) {
+      if (!NOT_ON_A_FRESH_PAGE.has(entry.title) && !(await reached(entry))) unreachable.push(`${entry.category}: ${entry.title}`);
+    }
+    useSettingsSearchStore.getState().setOpening(null);
     expect(unreachable).toEqual([]);
   }, 30_000);
 

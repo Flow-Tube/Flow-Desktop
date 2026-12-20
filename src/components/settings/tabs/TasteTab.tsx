@@ -3,10 +3,11 @@ import { Ban, ChartNoAxesColumn, Heart, Loader2, RotateCw, UserSearch } from "lu
 import { Link, useNavigate } from "react-router-dom";
 
 import { TOPIC_CATEGORIES } from "../../onboarding/constants";
-import { getString } from "../../../lib/i18n/index";
+import { getString, type StringKey } from "../../../lib/i18n/index";
 import { useTastePreferences } from "../../../lib/useTastePreferences";
 import { evidenceLabel, useTasteOverview } from "../../../lib/useTasteOverview";
 import { useFeedActionsStore } from "../../../store/useFeedActionsStore";
+import { useSettingsSearchStore } from "../../../store/useSettingsSearchStore";
 import { AddTopicForm, RemovableChip, TopicChip, cx } from "../taste/TasteChips";
 import { TasteGroups } from "../taste/TasteGroups";
 import { TasteMusicData } from "../taste/TasteMusicData";
@@ -18,6 +19,9 @@ import { SettingItem } from "../SettingItem";
 import { Button } from "../../ui/Button";
 
 type TasteView = "interests" | "blocked";
+
+/** Search results that live on the Blocked view, which opens when one of them is picked. */
+const BLOCKED_VIEW_ROWS: ReadonlySet<StringKey> = new Set(["taste_block_topic", "taste_current_blocked", "taste_quick_block"]);
 
 const BLOCKED_SUGGESTIONS = [
   "asmr",
@@ -35,7 +39,10 @@ const BLOCKED_SUGGESTIONS = [
 
 export function TasteTab() {
   const navigate = useNavigate();
-  const [view, setView] = useState<TasteView>("interests");
+  const [view, setView] = useState<TasteView>(() => {
+    const opening = useSettingsSearchStore.getState().opening;
+    return opening && BLOCKED_VIEW_ROWS.has(opening) ? "blocked" : "interests";
+  });
   const [interestInput, setInterestInput] = useState("");
   const [blockedInput, setBlockedInput] = useState("");
   const {
@@ -168,7 +175,7 @@ export function TasteTab() {
 
       {view === "interests" ? (
         <>
-          <section className="col-span-12 rounded-2xl surface-panel p-5 xl:col-span-5">
+          <section className="col-span-12 rounded-2xl surface-panel p-5 xl:col-span-5" data-setting-title={getString("taste_add_interest")}>
             <div className="mb-4">
               <h2 className="text-base font-medium text-chrome-neutral-200">
                 {getString("taste_add_interest")}
@@ -287,7 +294,7 @@ export function TasteTab() {
 
           <TasteMusicData />
 
-          <section className="col-span-12 space-y-10">
+          <section className="col-span-12 space-y-10" data-setting-title={getString("taste_browse_interests")}>
             <div>
               <h2 className="text-base font-medium text-chrome-neutral-200">
                 {getString("taste_browse_interests")}
@@ -324,7 +331,7 @@ export function TasteTab() {
         </>
       ) : (
         <>
-          <section className="col-span-12 rounded-2xl surface-panel p-5 xl:col-span-5">
+          <section className="col-span-12 rounded-2xl surface-panel p-5 xl:col-span-5" data-setting-title={getString("taste_block_topic")}>
             <div className="mb-4">
               <h2 className="text-base font-medium text-chrome-neutral-200">
                 {getString("taste_block_topic")}
@@ -344,7 +351,7 @@ export function TasteTab() {
           </section>
 
           {(loading || blockedTopics.length > 0) && (
-            <section className="col-span-12 rounded-2xl surface-panel p-5 xl:col-span-7">
+            <section className="col-span-12 rounded-2xl surface-panel p-5 xl:col-span-7" data-setting-title={getString("taste_current_blocked")}>
               <div className="mb-4">
                 <h2 className="text-base font-medium text-chrome-neutral-200">
                   {getString("taste_current_blocked")}
@@ -390,7 +397,7 @@ export function TasteTab() {
             </TasteSection>
           )}
 
-          <section className="col-span-12 rounded-2xl surface-panel p-5">
+          <section className="col-span-12 rounded-2xl surface-panel p-5" data-setting-title={getString("taste_quick_block")}>
             <div className="mb-4">
               <h2 className="text-base font-medium text-chrome-neutral-200">
                 {getString("taste_quick_block")}

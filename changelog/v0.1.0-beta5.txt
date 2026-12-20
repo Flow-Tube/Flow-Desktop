@@ -207,6 +207,7 @@ FIXES
 - A long queue name in the full music player's "Playing from" pill ends with an ellipsis instead of showing part of a second line (#804).
 - Default speed and Remember speed apply to every video and Short you open, instead of showing the speed while playing at 1x (#1062).
 - The Font setting changes the whole window, not only menus and dialogs, for every choice including your own font file (#1054).
+- When a queued video ends, Flow no longer starts it again for a moment, and a next video that can't play is skipped instead of stopping the playlist (#1089).
 
 UNDER THE HOOD
 - While Google blocks your network, Flow pauses the requests you didn't ask for and waits 15 minutes, then 30, then an hour before trying again (#770).

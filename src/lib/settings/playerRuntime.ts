@@ -17,10 +17,30 @@ export function formatPlaybackRate(value: PlaybackRate): string {
 
 const DEFAULT_SPEED_CHOICES = ["0.25", "0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0", "2.5", "3.0", "4.0"];
 
+/** The Shorts speed that leaves Shorts at the video speed, as before Shorts had one of their own. */
+export const SAME_AS_VIDEOS = "same";
+
 /** The speeds Settings offers to start at, plus a saved one from the slider or a custom preset. */
 export function defaultSpeedChoices(saved: string): string[] {
   if (DEFAULT_SPEED_CHOICES.includes(saved)) return DEFAULT_SPEED_CHOICES;
   return [...DEFAULT_SPEED_CHOICES, saved].sort((left, right) => Number(left) - Number(right));
+}
+
+/** The Shorts speed choices: the video speed, or a speed of their own as Default speed lists them. */
+export function shortsSpeedChoices(saved: string): string[] {
+  return [SAME_AS_VIDEOS, ...defaultSpeedChoices(saved === SAME_AS_VIDEOS ? "1.0" : saved)];
+}
+
+/**
+ * The speed a Short starts at and the setting a speed picked on one saves to: the Shorts speed once
+ * it has one, otherwise the video speed, saved only with Remember speed.
+ */
+export function shortsSpeedRule(shortsSpeed: string, videoSpeed: string, rememberSpeed: boolean) {
+  const ownSpeed = shortsSpeed !== SAME_AS_VIDEOS;
+  return {
+    startRate: normalizePlaybackRate(ownSpeed ? shortsSpeed : videoSpeed),
+    savesTo: ownSpeed ? "shorts" : rememberSpeed ? "videos" : null,
+  } as const;
 }
 
 export function parseCustomSpeedPresets(rawValue: string, enabled: boolean): PlaybackRate[] {

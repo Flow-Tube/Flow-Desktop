@@ -30,7 +30,9 @@ import {
   formatPlaybackRate,
   normalizePlaybackRate,
   parseCustomSpeedPresets,
+  SAME_AS_VIDEOS,
   selectPreferredCaptionId,
+  shortsSpeedRule,
 } from "../../lib/settings/playerRuntime";
 import { LONG_PRESS_MS, longPressRate } from "../../lib/pointerGesture";
 import {
@@ -162,6 +164,7 @@ export function ShortVideoSurface({
 
   const rememberPlaybackSpeed = useAppSettingsStore((state) => state.values[SETTINGS.REMEMBER_PLAYBACK_SPEED] === "true");
   const playbackSpeedSetting = useAppSettingsStore((state) => state.values[SETTINGS.PLAYBACK_SPEED] ?? "1.0");
+  const shortsSpeedSetting = useAppSettingsStore((state) => state.values[SETTINGS.SHORTS_PLAYBACK_SPEED] ?? SAME_AS_VIDEOS);
   const customSpeedsEnabled = useAppSettingsStore((state) => state.values[SETTINGS.CUSTOM_SPEEDS_ENABLED] === "true");
   const customSpeedPresets = useAppSettingsStore((state) => state.values[SETTINGS.CUSTOM_SPEED_PRESETS] ?? "");
   const longPressSpeedSetting = useAppSettingsStore((state) => state.values[SETTINGS.LONG_PRESS_PLAYBACK_SPEED] ?? "2.0");
@@ -171,7 +174,9 @@ export function ShortVideoSurface({
 
   useSubtitleSettingsSync();
 
-  const defaultPlaybackRate = normalizePlaybackRate(playbackSpeedSetting);
+  const speedRule = shortsSpeedRule(shortsSpeedSetting, playbackSpeedSetting, rememberPlaybackSpeed);
+  const defaultPlaybackRate = speedRule.startRate;
+  const pickedSpeedSavesTo = speedRule.savesTo;
   // Kept here, not in the player store: a video in the mini player plays at the store's speed.
   const [playbackRate, setPlaybackRate] = useState<PlaybackRate>(defaultPlaybackRate);
   const longPressPlaybackRate = longPressRate(longPressSpeedSetting);
@@ -505,11 +510,13 @@ export function ShortVideoSurface({
     (nextRate: number) => {
       const normalized = normalizePlaybackRate(nextRate);
       setPlaybackRate(normalized);
-      if (rememberPlaybackSpeed) {
+      if (pickedSpeedSavesTo === "shorts") {
+        void setSettingValue(SETTINGS.SHORTS_PLAYBACK_SPEED, formatPlaybackRate(normalized));
+      } else if (pickedSpeedSavesTo === "videos") {
         void setSettingValue(SETTINGS.PLAYBACK_SPEED, formatPlaybackRate(normalized));
       }
     },
-    [rememberPlaybackSpeed, setPlaybackRate],
+    [pickedSpeedSavesTo, setPlaybackRate],
   );
 
   const restorePlaybackRate = useCallback(() => {
@@ -755,7 +762,7 @@ export function ShortVideoSurface({
             >
               <ChevronLeft className="rtl:-scale-x-100" size={18} />
               {settingsPane === "speed"
-                ? "Playback speed"
+                ? getString("player_menu_speed")
                 : settingsPane === "quality"
                 ? "Quality"
                 : settingsPane === "audio"
@@ -769,7 +776,7 @@ export function ShortVideoSurface({
               <SettingsRow
                 icon={<Gauge size={18} />}
                 label={getString('player_menu_speed')}
-                value={playbackRate === 1 ? "Normal" : `${playbackRate}x`}
+                value={playbackRate === 1 ? getString("player_menu_speed_normal") : `${playbackRate}x`}
                 onClick={() => setSettingsPane("speed")}
               />
               <SettingsRow
@@ -847,7 +854,7 @@ export function ShortVideoSurface({
                 <MenuChoice
                   key={speed}
                   checked={playbackRate === speed}
-                  label={speed === 1 ? "Normal" : `${speed}x`}
+                  label={speed === 1 ? getString("player_menu_speed_normal") : `${speed}x`}
                   onClick={() => {
                     selectPlaybackRate(speed);
                     setSettingsPane("root");

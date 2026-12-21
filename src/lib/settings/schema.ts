@@ -6,7 +6,7 @@ import { AUTOMATIC_STREAM_CLIENT, STREAM_CLIENTS } from "../player/streamClient"
 import { PLAYER_WHEEL_ACTIONS } from "../player/wheelAction";
 import { CONTROLS_SHADES } from "../player/controlsShade";
 import { CONTROLS_HIDE_DELAYS } from "../playerChrome";
-import { formatPlaybackRate } from "./playerRuntime";
+import { SAME_AS_VIDEOS, formatPlaybackRate } from "./playerRuntime";
 
 export type SettingValueType = "boolean" | "number" | "string" | "json";
 export type SettingArea =
@@ -79,6 +79,7 @@ export const SETTINGS = {
   CUSTOM_SPEED_PRESETS: "custom_speed_presets",
   LONG_PRESS_PLAYBACK_SPEED: "long_press_playback_speed",
   SPEED_SLIDER_ENABLED: "speed_slider_enabled",
+  SHORTS_PLAYBACK_SPEED: "shorts_playback_speed",
   DOUBLE_TAP_SEEK_SECONDS: "double_tap_seek_seconds",
   DOUBLE_CLICK_SEEK_ENABLED: "double_click_seek_enabled",
   SEEK_FRAME_HOLD_ENABLED: "seek_frame_hold_enabled",
@@ -421,6 +422,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.CUSTOM_SPEED_PRESETS]: "profile",
   [SETTINGS.LONG_PRESS_PLAYBACK_SPEED]: "device",
   [SETTINGS.SPEED_SLIDER_ENABLED]: "profile",
+  [SETTINGS.SHORTS_PLAYBACK_SPEED]: "profile",
   [SETTINGS.DOUBLE_TAP_SEEK_SECONDS]: "device",
   [SETTINGS.DOUBLE_CLICK_SEEK_ENABLED]: "device",
   [SETTINGS.SEEK_FRAME_HOLD_ENABLED]: "device",
@@ -844,6 +846,7 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.CUSTOM_SPEED_PRESETS, "player", "", "wired"),
   str(SETTINGS.LONG_PRESS_PLAYBACK_SPEED, "player", "2.0", "wired", ["1.5", "2.0", "2.5", "3.0", "4.0", "off"]),
   bool(SETTINGS.SPEED_SLIDER_ENABLED, "player", false, "wired"),
+  str(SETTINGS.SHORTS_PLAYBACK_SPEED, "player", SAME_AS_VIDEOS, "wired", [SAME_AS_VIDEOS, ...SPEED_VALUES]),
   num(SETTINGS.DOUBLE_TAP_SEEK_SECONDS, "player", 10, "wired", 5, 30),
   bool(SETTINGS.DOUBLE_CLICK_SEEK_ENABLED, "player", true, "wired"),
   bool(SETTINGS.SEEK_FRAME_HOLD_ENABLED, "player", true, "wired"),

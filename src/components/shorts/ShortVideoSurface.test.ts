@@ -2,6 +2,7 @@
 import { act, createElement, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SettingKey } from "../../lib/settings/schema";
 
 vi.mock("dashjs", () => ({ MediaPlayer: vi.fn() }));
 vi.mock("../../lib/audio/useVideoEq", () => ({ useVideoEq: vi.fn() }));
@@ -146,5 +147,67 @@ describe("the speed of a Short", () => {
     await pickSpeed("1.5x");
     expect(video().playbackRate).toBe(1.5);
     expect(usePlayerStore.getState().playbackRate).toBe(1.75);
+  });
+});
+
+describe("the Shorts speed setting (#1082)", () => {
+  const setting = (key: SettingKey) => useAppSettingsStore.getState().values[key];
+  const configure = (values: Record<string, string>) =>
+    useAppSettingsStore.setState((state) => ({ values: { ...state.values, ...values } }));
+
+  beforeEach(() => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    configure({ [SETTINGS.PLAYBACK_SPEED]: "2.0", [SETTINGS.REMEMBER_PLAYBACK_SPEED]: "true" });
+  });
+  afterEach(() => {
+    useAppSettingsStore.setState(useAppSettingsStore.getInitialState());
+  });
+
+  it("works as before with Same as videos: the video speed, saved with Remember speed", async () => {
+    expect(setting(SETTINGS.SHORTS_PLAYBACK_SPEED)).toBe("same");
+    await render({});
+    expect(video().playbackRate).toBe(2);
+    await pickSpeed("1.5x");
+    expect(setting(SETTINGS.PLAYBACK_SPEED)).toBe("1.5");
+    expect(setting(SETTINGS.SHORTS_PLAYBACK_SPEED)).toBe("same");
+  });
+
+  it("starts at the Shorts speed and saves a pick there, leaving the video speed alone", async () => {
+    configure({ [SETTINGS.SHORTS_PLAYBACK_SPEED]: "1.25" });
+    await render({});
+    expect(video().playbackRate).toBe(1.25);
+    await pickSpeed("1.5x");
+    expect(video().playbackRate).toBe(1.5);
+    expect(setting(SETTINGS.SHORTS_PLAYBACK_SPEED)).toBe("1.5");
+    expect(setting(SETTINGS.PLAYBACK_SPEED)).toBe("2.0");
+  });
+
+  it("saves a pick to the Shorts speed even with Remember speed off", async () => {
+    configure({ [SETTINGS.SHORTS_PLAYBACK_SPEED]: "1.25", [SETTINGS.REMEMBER_PLAYBACK_SPEED]: "false" });
+    await render({});
+    await pickSpeed("0.75x");
+    expect(setting(SETTINGS.SHORTS_PLAYBACK_SPEED)).toBe("0.75");
+  });
+
+  it("never saves the hold-for-speed boost", async () => {
+    vi.useFakeTimers();
+    try {
+      configure({ [SETTINGS.SHORTS_PLAYBACK_SPEED]: "1.25" });
+      await render({});
+      Element.prototype.setPointerCapture ??= () => {};
+      const surface = host.querySelector<HTMLElement>(".inset-0.cursor-default")!;
+      await act(async () => {
+        surface.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+        vi.advanceTimersByTime(1000);
+      });
+      expect(video().playbackRate).toBe(2);
+      await act(async () => {
+        surface.dispatchEvent(new MouseEvent("pointerup", { bubbles: true, button: 0 }));
+      });
+      expect(video().playbackRate).toBe(1.25);
+      expect(setting(SETTINGS.SHORTS_PLAYBACK_SPEED)).toBe("1.25");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

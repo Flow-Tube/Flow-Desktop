@@ -124,6 +124,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_speed_per_channel", summary: "settings_speed_per_channel_desc" },
     { title: "settings_music_normal_speed", summary: "settings_music_normal_speed_desc" },
     { title: "settings_default_speed" },
+    { title: "settings_shorts_speed", summary: "settings_shorts_speed_desc", keywords: ["shorts", "playback speed", "remember"] },
     { title: "settings_custom_speed_presets", summary: "settings_custom_speed_presets_desc" },
     { title: "settings_speed_values", summary: "settings_speed_values_desc", under: "settings_custom_speed_presets" },
     { title: "settings_long_press_speed", summary: "settings_long_press_speed_desc" },

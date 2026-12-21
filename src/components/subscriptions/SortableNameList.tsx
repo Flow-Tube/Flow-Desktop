@@ -1,13 +1,11 @@
 import { useState, type ReactNode } from "react";
 import { closestCenter, DndContext } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { ChevronDown, ChevronUp, GripVertical, MoreVertical, Pencil, Tag, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, GripVertical, MoreVertical, Pencil, Trash2 } from "lucide-react";
 
-import { channelCountLabel } from "../../lib/channelGroupLabels";
 import { alignToEnd } from "../../lib/direction";
 import { getString } from "../../lib/i18n/index";
 import { resolveDragMove, sortableRowStyle, useListDragSensors } from "../../lib/sortableList";
-import type { ChannelTag } from "../../lib/subscriptionTags";
 import type { MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { MediaMenu, type MediaMenuAction } from "../ui/MediaMenu";
 
@@ -16,20 +14,30 @@ const ICON_BUTTON =
 
 const action = (id: string, label: string, icon: ReactNode, onSelect: () => void): MediaMenuAction => ({ id, label, icon, onSelect });
 
-interface TagRowProps {
+/** A row of a sortable list: its name, a line under it, and menu actions of its own. */
+export interface NamedItem {
   name: string;
-  count: number;
-  onEdit: () => void;
+  detail: string;
+  actions?: MediaMenuAction[];
+}
+
+interface ItemRowProps {
+  item: NamedItem;
+  icon: ReactNode;
+  editLabel: string;
+  onEdit?: () => void;
   onDelete: () => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
 }
 
-function TagRow({ name, count, onEdit, onDelete, onMoveUp, onMoveDown }: TagRowProps) {
+function ItemRow({ item, icon, editLabel, onEdit, onDelete, onMoveUp, onMoveDown }: ItemRowProps) {
+  const { name, detail } = item;
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: name });
 
   const actions: MediaMenuAction[] = [
+    ...(item.actions ?? []),
     ...(onMoveUp ? [action("up", getString("notes_move_up"), <ChevronUp size={16} />, onMoveUp)] : []),
     ...(onMoveDown ? [action("down", getString("notes_move_down"), <ChevronDown size={16} />, onMoveDown)] : []),
     { ...action("delete", getString("delete"), <Trash2 size={16} />, onDelete), group: "feed", danger: true },
@@ -51,14 +59,23 @@ function TagRow({ name, count, onEdit, onDelete, onMoveUp, onMoveDown }: TagRowP
       >
         <GripVertical size={15} />
       </button>
-      <Tag size={15} className="shrink-0 text-chrome-neutral-400" />
-      <button type="button" className="min-w-0 flex-1 rounded-md px-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={onEdit}>
-        <div dir="auto" className="line-clamp-1 text-sm font-medium text-chrome-neutral-100">{name}</div>
-        <div className="text-xs text-chrome-neutral-400">{channelCountLabel(count)}</div>
-      </button>
-      <button type="button" aria-label={getString("subscriptions_tags_edit")} className={ICON_BUTTON} onClick={onEdit}>
-        <Pencil size={15} />
-      </button>
+      <span className="shrink-0 text-chrome-neutral-400">{icon}</span>
+      {onEdit ? (
+        <button type="button" className="min-w-0 flex-1 rounded-md px-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={onEdit}>
+          <div dir="auto" className="line-clamp-1 text-sm font-medium text-chrome-neutral-100">{name}</div>
+          <div dir="auto" className="line-clamp-1 text-xs text-chrome-neutral-400">{detail}</div>
+        </button>
+      ) : (
+        <div className="min-w-0 flex-1 px-1">
+          <div dir="auto" className="line-clamp-1 text-sm font-medium text-chrome-neutral-100">{name}</div>
+          <div dir="auto" className="line-clamp-1 text-xs text-chrome-neutral-400">{detail}</div>
+        </div>
+      )}
+      {onEdit ? (
+        <button type="button" aria-label={editLabel} className={ICON_BUTTON} onClick={onEdit}>
+          <Pencil size={15} />
+        </button>
+      ) : null}
       <button
         type="button"
         aria-label={getString("more_options")}
@@ -83,19 +100,20 @@ function TagRow({ name, count, onEdit, onDelete, onMoveUp, onMoveDown }: TagRowP
   );
 }
 
-interface TagListProps {
-  tags: ChannelTag[];
-  /** How many followed channels each tag has. */
-  countOf: (tag: ChannelTag) => number;
-  onEdit: (tag: ChannelTag) => void;
+interface SortableNameListProps {
+  items: NamedItem[];
+  icon: ReactNode;
+  editLabel: string;
+  /** Absent when the items are not edited here. */
+  onEdit?: (name: string) => void;
   onDelete: (name: string) => void;
   onMove: (from: number, to: number) => void;
 }
 
-/** The viewer's tags in their chip order, dragged by their handles or moved from their menus. */
-export function TagList({ tags, countOf, onEdit, onDelete, onMove }: TagListProps) {
+/** Named items in their chip order, such as tags or saved feeds, dragged by their handles or moved from their menus. */
+export function SortableNameList({ items, icon, editLabel, onEdit, onDelete, onMove }: SortableNameListProps) {
   const sensors = useListDragSensors();
-  const names = tags.map((tag) => tag.name);
+  const names = items.map((item) => item.name);
 
   return (
     <DndContext
@@ -108,15 +126,16 @@ export function TagList({ tags, countOf, onEdit, onDelete, onMove }: TagListProp
     >
       <SortableContext items={names} strategy={verticalListSortingStrategy}>
         <div className="divide-y divide-outline-soft">
-          {tags.map((tag, index) => (
-            <TagRow
-              key={tag.name}
-              name={tag.name}
-              count={countOf(tag)}
-              onEdit={() => onEdit(tag)}
-              onDelete={() => onDelete(tag.name)}
+          {items.map((item, index) => (
+            <ItemRow
+              key={item.name}
+              item={item}
+              icon={icon}
+              editLabel={editLabel}
+              onEdit={onEdit ? () => onEdit(item.name) : undefined}
+              onDelete={() => onDelete(item.name)}
               onMoveUp={index > 0 ? () => onMove(index, index - 1) : undefined}
-              onMoveDown={index < tags.length - 1 ? () => onMove(index, index + 1) : undefined}
+              onMoveDown={index < items.length - 1 ? () => onMove(index, index + 1) : undefined}
             />
           ))}
         </div>

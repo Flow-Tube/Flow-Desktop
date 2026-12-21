@@ -1,12 +1,13 @@
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Tag } from "lucide-react";
 
+import { channelCountLabel } from "../../lib/channelGroupLabels";
 import { getString } from "../../lib/i18n/index";
 import { followedCount, type ChannelTag } from "../../lib/subscriptionTags";
 import type { SubscribedChannel } from "../../store/useSubscriptionStore";
 import { Button } from "../ui/Button";
 import { ChannelChecklist } from "./ChannelChecklist";
-import { TagList } from "./TagList";
+import { SortableNameList } from "./SortableNameList";
 
 interface TagsDialogProps {
   tags: ChannelTag[];
@@ -66,10 +67,11 @@ export function TagsDialog({ tags, channels, onClose, onSave, onDelete, onMove }
 
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-lg border border-chrome-neutral-800 bg-surface-container-low">
             {tags.length > 0 ? (
-              <TagList
-                tags={tags}
-                countOf={(tag) => followedCount(tag, followed)}
-                onEdit={open}
+              <SortableNameList
+                items={tags.map((tag) => ({ name: tag.name, detail: channelCountLabel(followedCount(tag, followed)) }))}
+                icon={<Tag size={15} />}
+                editLabel={getString("subscriptions_tags_edit")}
+                onEdit={(tagName) => open(tags.find((tag) => tag.name === tagName) ?? null)}
                 onDelete={(tagName) => {
                   if (editing === tagName) open(null);
                   onDelete(tagName);

@@ -61,7 +61,12 @@ export function TagsDialog({ tags, channels, onClose, onSave, onDelete, onMove, 
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-chrome-black/70 p-4">
-      <div className="grid h-[86vh] w-full max-w-4xl grid-cols-1 overflow-hidden rounded-2xl border border-outline-soft bg-surface-container md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={getString("subscriptions_tags_manage")}
+        className="grid h-[86vh] w-full max-w-4xl grid-cols-1 overflow-hidden rounded-2xl border border-outline-soft bg-surface-container md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"
+      >
         <section className="flex min-h-0 flex-col border-b border-outline-soft p-5 md:border-b-0 md:border-e">
           <h3 className="mb-4 text-lg font-semibold text-chrome-neutral-100">{getString("subscriptions_tags_manage")}</h3>
 

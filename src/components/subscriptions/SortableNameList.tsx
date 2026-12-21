@@ -24,14 +24,14 @@ export interface NamedItem {
 interface ItemRowProps {
   item: NamedItem;
   icon: ReactNode;
-  editLabel: string;
-  onEdit?: () => void;
+  /** Absent when the item is not edited here. */
+  edit?: { label: string; onEdit: () => void };
   onDelete: () => void;
   onMoveUp?: () => void;
   onMoveDown?: () => void;
 }
 
-function ItemRow({ item, icon, editLabel, onEdit, onDelete, onMoveUp, onMoveDown }: ItemRowProps) {
+function ItemRow({ item, icon, edit, onDelete, onMoveUp, onMoveDown }: ItemRowProps) {
   const { name, detail } = item;
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: name });
@@ -60,8 +60,8 @@ function ItemRow({ item, icon, editLabel, onEdit, onDelete, onMoveUp, onMoveDown
         <GripVertical size={15} />
       </button>
       <span className="shrink-0 text-chrome-neutral-400">{icon}</span>
-      {onEdit ? (
-        <button type="button" className="min-w-0 flex-1 rounded-md px-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={onEdit}>
+      {edit ? (
+        <button type="button" className="min-w-0 flex-1 rounded-md px-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" onClick={edit.onEdit}>
           <div dir="auto" className="line-clamp-1 text-sm font-medium text-chrome-neutral-100">{name}</div>
           <div dir="auto" className="line-clamp-1 text-xs text-chrome-neutral-400">{detail}</div>
         </button>
@@ -71,8 +71,8 @@ function ItemRow({ item, icon, editLabel, onEdit, onDelete, onMoveUp, onMoveDown
           <div dir="auto" className="line-clamp-1 text-xs text-chrome-neutral-400">{detail}</div>
         </div>
       )}
-      {onEdit ? (
-        <button type="button" aria-label={editLabel} className={ICON_BUTTON} onClick={onEdit}>
+      {edit ? (
+        <button type="button" aria-label={edit.label} className={ICON_BUTTON} onClick={edit.onEdit}>
           <Pencil size={15} />
         </button>
       ) : null}
@@ -103,15 +103,14 @@ function ItemRow({ item, icon, editLabel, onEdit, onDelete, onMoveUp, onMoveDown
 interface SortableNameListProps {
   items: NamedItem[];
   icon: ReactNode;
-  editLabel: string;
   /** Absent when the items are not edited here. */
-  onEdit?: (name: string) => void;
+  edit?: { label: string; onEdit: (name: string) => void };
   onDelete: (name: string) => void;
   onMove: (from: number, to: number) => void;
 }
 
 /** Named items in their chip order, such as tags or saved feeds, dragged by their handles or moved from their menus. */
-export function SortableNameList({ items, icon, editLabel, onEdit, onDelete, onMove }: SortableNameListProps) {
+export function SortableNameList({ items, icon, edit, onDelete, onMove }: SortableNameListProps) {
   const sensors = useListDragSensors();
   const names = items.map((item) => item.name);
 
@@ -131,8 +130,7 @@ export function SortableNameList({ items, icon, editLabel, onEdit, onDelete, onM
               key={item.name}
               item={item}
               icon={icon}
-              editLabel={editLabel}
-              onEdit={onEdit ? () => onEdit(item.name) : undefined}
+              edit={edit && { label: edit.label, onEdit: () => edit.onEdit(item.name) }}
               onDelete={() => onDelete(item.name)}
               onMoveUp={index > 0 ? () => onMove(index, index - 1) : undefined}
               onMoveDown={index < items.length - 1 ? () => onMove(index, index + 1) : undefined}

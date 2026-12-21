@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from "react";
-import { Pencil, SlidersHorizontal } from "lucide-react";
+import { ListFilter, Pencil, SlidersHorizontal } from "lucide-react";
 
 import { addsToSelection } from "../../lib/clickIntent";
 import { getString } from "../../lib/i18n/index";
 import { IS_MACOS_RUNTIME } from "../../lib/platform";
-import { filterTerms, isEmptyFilter, roleOf } from "../../lib/subscriptionTagFilter";
+import { feedOfFilter } from "../../lib/subscriptionSavedFeeds";
+import { EMPTY_FILTER, filterTerms, isEmptyFilter, roleOf } from "../../lib/subscriptionTagFilter";
 import { filterSummary } from "../../lib/tagFilterSummary";
 import { useChannelTags } from "../../lib/useChannelTags";
+import { useSavedFeeds } from "../../lib/useSavedFeeds";
 import { useTagFilter } from "../../lib/useTagFilter";
 import type { SubscribedChannel, SubscriptionGroup } from "../../store/useSubscriptionStore";
 import { CategoryChips } from "../layout/CategoryChips";
@@ -33,6 +35,8 @@ interface TagChipsProps {
 export function TagChips({ channels, besideGroups, groups, scopeIds, leading, onChange }: TagChipsProps) {
   const { tags, save, remove, move } = useChannelTags();
   const { filter, setFilter, pickOnly, toggleAny } = useTagFilter();
+  const savedFeeds = useSavedFeeds();
+  const activeFeed = feedOfFilter(savedFeeds.feeds, filter);
   const [managing, setManaging] = useState(false);
   const [filtering, setFiltering] = useState(false);
   const termCount = filterTerms(filter).length;
@@ -49,7 +53,7 @@ export function TagChips({ channels, besideGroups, groups, scopeIds, leading, on
               <Chip
                 active={isEmptyFilter(filter)}
                 onClick={() => {
-                  setFilter({ any: [], all: [], none: [] });
+                  setFilter(EMPTY_FILTER);
                   onChange();
                 }}
               >
@@ -76,6 +80,22 @@ export function TagChips({ channels, besideGroups, groups, scopeIds, leading, on
                   </Chip>
                 );
               })}
+              {savedFeeds.feeds.map((feed) => (
+                <Chip
+                  key={`feed:${feed.name}`}
+                  dir="auto"
+                  aria-pressed={activeFeed === feed}
+                  active={activeFeed === feed}
+                  className="gap-1.5"
+                  onClick={() => {
+                    setFilter(activeFeed === feed ? EMPTY_FILTER : feed.filter);
+                    onChange();
+                  }}
+                >
+                  <ListFilter size={14} className="shrink-0" />
+                  {feed.name}
+                </Chip>
+              ))}
             </>
           }
           sticky={false}
@@ -103,6 +123,8 @@ export function TagChips({ channels, besideGroups, groups, scopeIds, leading, on
           tags={tags}
           groups={groups}
           scopeIds={scopeIds}
+          feeds={savedFeeds.feeds}
+          onSaveFeed={savedFeeds.save}
           onApply={(next) => {
             setFilter(next);
             onChange();
@@ -111,7 +133,18 @@ export function TagChips({ channels, besideGroups, groups, scopeIds, leading, on
         />
       ) : null}
       {managing ? (
-        <TagsDialog tags={tags} channels={channels} onClose={() => setManaging(false)} onSave={save} onDelete={(name) => void remove(name)} onMove={move} />
+        <TagsDialog
+          tags={tags}
+          channels={channels}
+          feeds={savedFeeds.feeds}
+          onClose={() => setManaging(false)}
+          onSave={save}
+          onDelete={(name) => void remove(name)}
+          onMove={move}
+          onDeleteFeed={savedFeeds.remove}
+          onMoveFeed={savedFeeds.move}
+          onTogglePinnedFeed={savedFeeds.togglePinned}
+        />
       ) : null}
     </div>
   );

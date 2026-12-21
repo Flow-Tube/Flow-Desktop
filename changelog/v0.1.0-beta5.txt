@@ -75,7 +75,7 @@ PLAYER
 - The description is laid out like Flow for Android's, with tiles, link chips, Chapters and Transcript rows and an optional tint from the thumbnail. Show YouTube's AI summaries, off by default, adds YouTube's summary marked as AI-written (#779). A Mentioned in this video list shows the videos and links the creator points to (#1042).
 - Tabs beside the player, a new watch page layout in Settings > Content & UI, puts the Queue, Info with the full description, Chapters, Live chat, Comments and Related in tabs next to the player, and opens the Queue when a playlist starts (#819, #884, #919).
 - Zoom into a video from 1x to 6x with a pinch, Ctrl or Cmd and the wheel, or Z and Shift+Z, and drag to move around it (#700). Wheel over the video can scroll the page, change the volume or zoom.
-- Swipe sideways with two fingers over a video to seek, and turn the wheel over the seek bar to move by the seek step.
+- Swipe sideways with two fingers over a video to seek, and in full screen or the pop-out player turn the wheel over the seek bar to move by the seek step. In a window the wheel scrolls the page (#1048).
 - Copy frame and Save frame in the right-click menu keep the picture at the video's own resolution (#658).
 - When the controls hide, the seek bar slides to the bottom edge across the whole video. The shade behind the controls is lighter and only covers their band, and Shade behind the controls picks Standard, Light or Off (#719).
 - Seek and play animations, in Settings > Player, can turn off the tint and arrows on a skip and the big play and pause icon, leaving a small label, and Hide controls after picks 1, 2.4 or 4 seconds (#958).

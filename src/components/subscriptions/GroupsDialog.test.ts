@@ -56,6 +56,12 @@ afterEach(async () => {
 });
 
 describe("GroupsDialog", () => {
+  it("tells screen readers it is the Manage Groups dialog", () => {
+    const dialog = host.querySelector('[role="dialog"]');
+    expect(dialog?.getAttribute("aria-modal")).toBe("true");
+    expect(dialog?.getAttribute("aria-label")).toBe(getString("subscriptions_groups_manage"));
+  });
+
   it("makes a group without channels, then one inside it from its menu", async () => {
     await typeName("Science");
     await click(getString("subscriptions_groups_create"));

@@ -1665,7 +1665,7 @@
   "settings_music_resume_long_tracks": "Uzun treklərə davam et",
   "settings_music_resume_long_tracks_desc": "10 dəqiqə və ya daha uzun mikslər, podkastlar və bölümlər qaldığınız yerdən başlayır",
   "settings_music_sleep_timer_button": "Yuxu taymeri düyməsi",
-  "settings_music_sleep_timer_button_desc": "Tam musiqi oynadıcısında Bəyən düyməsinin yanında yuxu taymeri düyməsi göstər",
+  "settings_music_sleep_timer_button_desc": "Tam musiqi oynadıcısının yuxarı düymələri arasında yuxu taymeri düyməsi göstər",
   "settings_open_music_player_on_play": "Yeni mahnılar üçün tam oynadıcını aç",
   "settings_open_music_player_on_play_desc": "Qapalı olduqda yeni mahnı musiqi zolağında saxlanılır",
   "settings_pause_when_muted": "Səs kəsildikdə musiqini dayandır",

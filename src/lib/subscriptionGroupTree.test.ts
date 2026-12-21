@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SubscriptionGroup } from "../store/useSubscriptionStore";
-import { branchOf, dragPlace, groupPath, groupTree, openRows, placeGroup, placeGroupLast, stepPlace } from "./subscriptionGroupTree";
+import { branchOf, dragPlace, groupPath, groupTree, openRows, placeGroup, placeGroupLast, railRows, stepPlace, type RailRow } from "./subscriptionGroupTree";
 
 /** "Physics<Science" is Physics inside Science. */
 const groups = (...specs: string[]): SubscriptionGroup[] =>
@@ -114,5 +114,54 @@ describe("dragPlace", () => {
 
   it("takes a row pulled out to the top level", () => {
     expect(dragPlace(rows, at("Maths"), at("Maths"), -1)).toEqual({ parent: null, after: "Science", depth: 0 });
+  });
+});
+
+describe("railRows", () => {
+  const order = ["c1", "c2", "c3", "c4"];
+  const withChannels = (list: SubscriptionGroup[], channels: Record<string, string[]>) =>
+    list.map((group) => ({ ...group, channelIds: channels[group.name] ?? [] }));
+  const tree = withChannels(groups("Tech", "Reviews<Tech", "Music"), { Tech: ["c3"], Reviews: ["c4", "c1", "gone"], Music: ["c2"] });
+  const lines = (rows: RailRow[]) =>
+    rows.map((row) => {
+      const indent = "-".repeat(row.depth);
+      if (row.kind === "group") return `${indent}${row.group.name}${row.canOpen ? (row.open ? " v" : " >") : ""}`;
+      if (row.kind === "channel") return `${indent}@${row.channelId}`;
+      return `${indent}${row.showingAll ? "less" : "more"}`;
+    });
+
+  it("lists closed groups only", () => {
+    expect(lines(railRows(tree, order, new Set(), new Set(), 7))).toEqual(["Tech >", "Music >"]);
+  });
+
+  it("puts subgroups first, then the group's own channels in the rail's order", () => {
+    expect(lines(railRows(tree, order, new Set(["Tech", "Reviews"]), new Set(), 7))).toEqual([
+      "Tech v",
+      "-Reviews v",
+      "--@c1",
+      "--@c4",
+      "-@c3",
+      "Music >",
+    ]);
+  });
+
+  it("keeps a closed group's subgroups hidden even when they are open", () => {
+    expect(lines(railRows(tree, order, new Set(["Reviews"]), new Set(), 7))).toEqual(["Tech >", "Music >"]);
+  });
+
+  it("gives nothing to open to a group with no channels and no subgroups", () => {
+    const empty = withChannels(groups("Empty", "Gone"), { Gone: ["unfollowed"] });
+    expect(lines(railRows(empty, order, new Set(["Empty", "Gone"]), new Set(), 7))).toEqual(["Empty", "Gone"]);
+  });
+
+  it("shows a channel in each group it is in, once per group", () => {
+    const both = withChannels(groups("A", "B"), { A: ["c1", "c1"], B: ["c1"] });
+    expect(lines(railRows(both, order, new Set(["A", "B"]), new Set(), 7))).toEqual(["A v", "-@c1", "B v", "-@c1"]);
+  });
+
+  it("cuts a long group to the limit until it is unfolded", () => {
+    const big = withChannels(groups("Big"), { Big: ["c4", "c3", "c2", "c1"] });
+    expect(lines(railRows(big, order, new Set(["Big"]), new Set(), 2))).toEqual(["Big v", "-@c1", "-@c2", "-more"]);
+    expect(lines(railRows(big, order, new Set(["Big"]), new Set(["Big"]), 2))).toEqual(["Big v", "-@c1", "-@c2", "-@c3", "-@c4", "-less"]);
   });
 });

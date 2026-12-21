@@ -66,9 +66,33 @@ describe("Sidebar", () => {
     expect(host.textContent).toContain("Science");
     expect(host.textContent).not.toContain("Physics");
 
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Show the groups in Science"]')!.click());
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Show what is in Science"]')!.click());
     const physics = [...host.querySelectorAll("a")].find((link) => link.textContent === "Physics")!;
     act(() => physics.click());
     expect(useAppSettingsStore.getState().values[SETTINGS.SUBS_SELECTED_GROUP]).toBe("Physics");
+  });
+
+  it("moves grouped channels into their folders and keeps pins in the list", () => {
+    const channel = (id: string) => ({ id, name: `Channel ${id}`, avatarUrl: "https://yt3.ggpht.com/a" });
+    useSubscriptionStore.setState({
+      subscriptions: [channel("a"), channel("b"), channel("c")],
+      subscriptionGroupsLoaded: true,
+      subscriptionGroups: [{ name: "Tech", channelIds: ["b", "c"], sortOrder: 0 }],
+    });
+    useAppSettingsStore.setState({
+      values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_SIDEBAR_GROUPS]: "false", [SETTINGS.SUBS_PINNED_CHANNELS]: "" },
+    });
+    const channelLinks = () => [...host.querySelectorAll("a")].map((link) => link.textContent).filter((text) => text?.startsWith("Channel"));
+
+    renderSidebar(true);
+    expect(channelLinks()).toEqual(["Channel a", "Channel b", "Channel c"]);
+
+    act(() => useAppSettingsStore.setState({
+      values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_SIDEBAR_GROUPS]: "true", [SETTINGS.SUBS_PINNED_CHANNELS]: "c" },
+    }));
+    expect(channelLinks()).toEqual(["Channel c", "Channel a"]);
+
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Show what is in Tech"]')!.click());
+    expect(channelLinks()).toEqual(["Channel c", "Channel b", "Channel c", "Channel a"]);
   });
 });

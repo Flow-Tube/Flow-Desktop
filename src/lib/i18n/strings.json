@@ -31,6 +31,8 @@
   "subscriptions_groups_show_contents": "Show what is in %s",
   "subscriptions_groups_hide_contents": "Hide what is in %s",
   "subscriptions_tags_manage": "Manage Tags",
+  "subscriptions_tags_all": "All tags",
+  "subscriptions_tags_multi_hint": "%s-click to pick more than one",
   "subscriptions_tags_new": "New Tag",
   "subscriptions_tags_edit": "Edit Tag",
   "subscriptions_tags_name": "Tag name",

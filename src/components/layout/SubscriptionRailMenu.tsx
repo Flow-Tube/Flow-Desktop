@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { BellOff, BellRing, ListOrdered, Pin, PinOff, UserMinus } from 'lucide-react';
+import { BellOff, BellRing, ListOrdered, Pin, PinOff, Tag, UserMinus } from 'lucide-react';
 import type { SubscribedChannel } from '../../store/useSubscriptionStore';
 import { useAppSettingsStore } from '../../store/useAppSettingsStore';
 import { useNotificationStore } from '../../store/useNotificationStore';
@@ -10,6 +10,7 @@ import { getString } from '../../lib/i18n/index';
 import { unsubscribeWithUndo } from '../../lib/subscriptionActions';
 import { SUBSCRIPTION_SORT_OPTIONS } from '../../lib/subscriptionSort';
 import { useSubscriptionOrder } from '../../lib/useSubscriptionOrder';
+import { showsTags, useOrganizeMode } from '../../lib/subscriptionOrganizeMode';
 import { avatarSize, upgradeAvatarUrl } from '../../lib/thumbnails';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
 
@@ -22,17 +23,21 @@ export function SubscriptionRailMenu({
   pinned,
   anchor,
   onClose,
+  onEditTags,
 }: {
   channel: SubscribedChannel;
   pinned: boolean;
   anchor: MenuAnchor;
   onClose: () => void;
+  /** Opens the channel's tags; the menu closes first, so whoever opened it keeps the dialog. */
+  onEditTags: () => void;
 }) {
   const navigate = useNavigate();
   const { sortMode, setSortMode, togglePin } = useSubscriptionOrder();
   const notificationsOn = useNotificationStore((state) => state.channelNotifications[channel.id] !== false);
   const allNotificationsOn = useAppSettingsStore((state) => state.values[SETTINGS.NOTIFICATIONS_ENABLED] !== 'false');
   const avatar = useProxiedImageUrl(upgradeAvatarUrl(channel.avatarUrl, avatarSize(40)));
+  const tagsShown = showsTags(useOrganizeMode());
 
   const actions: MediaMenuAction[] = [
     {
@@ -50,6 +55,15 @@ export function SubscriptionRailMenu({
       active: notificationsOn,
       onSelect: () => useNotificationStore.getState().setChannelNotification(channel.id, !notificationsOn),
     },
+    ...(tagsShown
+      ? [{
+        id: 'tags',
+        label: getString('channel_tags'),
+        icon: <Tag size={16} />,
+        group: 'library',
+        onSelect: onEditTags,
+      } satisfies MediaMenuAction]
+      : []),
     ...SUBSCRIPTION_SORT_OPTIONS.map(
       (option): MediaMenuAction => ({
         id: `sort-${option.value || 'default'}`,

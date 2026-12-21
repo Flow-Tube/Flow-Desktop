@@ -89,6 +89,8 @@
   "upcoming_reminder_failed": "Couldn't save the reminder",
   "notifications_dismiss": "Dismiss",
   "channel_add_to_group": "Add to group",
+  "channel_tags": "Tags",
+  "channel_tags_add": "Add tag",
   "hide_channel_shorts": "Hide this channel's Shorts",
   "show_channel_shorts": "Show this channel's Shorts",
   "subscription_notifications_label": "Notifications",

@@ -1,0 +1,86 @@
+import { useState, type ReactNode } from "react";
+import { Pencil } from "lucide-react";
+
+import { addsToSelection } from "../../lib/clickIntent";
+import { getString } from "../../lib/i18n/index";
+import { IS_MACOS_RUNTIME } from "../../lib/platform";
+import { isEmptyFilter, roleOf } from "../../lib/subscriptionTagFilter";
+import { useChannelTags } from "../../lib/useChannelTags";
+import { useTagFilter } from "../../lib/useTagFilter";
+import type { SubscribedChannel } from "../../store/useSubscriptionStore";
+import { CategoryChips } from "../layout/CategoryChips";
+import { Button } from "../ui/Button";
+import { Chip } from "../ui/Chip";
+import { TagsDialog } from "./TagsDialog";
+
+interface TagChipsProps {
+  /** Every followed channel, to tick into tags. */
+  channels: SubscribedChannel[];
+  /** Beside the groups, the row narrows the picked group and its first chip says so. */
+  besideGroups: boolean;
+  leading: ReactNode;
+  /** Called when a chip changes what the feed shows. */
+  onChange: () => void;
+}
+
+/** A chip per tag: a click shows only that tag's channels, Ctrl- or Cmd-click adds it to the ones shown. */
+export function TagChips({ channels, besideGroups, leading, onChange }: TagChipsProps) {
+  const { tags, save, remove, move } = useChannelTags();
+  const { filter, setFilter, pickOnly, toggleAny } = useTagFilter();
+  const [managing, setManaging] = useState(false);
+  const hint = getString("subscriptions_tags_multi_hint", IS_MACOS_RUNTIME ? "⌘" : "Ctrl");
+
+  return (
+    <div className={besideGroups ? "border-b border-outline-soft" : "border-y border-outline-soft"}>
+      <div className="flex items-center gap-3">
+        <CategoryChips
+          categories={[]}
+          leading={
+            <>
+              {leading}
+              <Chip
+                active={isEmptyFilter(filter)}
+                onClick={() => {
+                  setFilter({ any: [], all: [], none: [] });
+                  onChange();
+                }}
+              >
+                {getString(besideGroups ? "subscriptions_tags_all" : "subscriptions_group_all")}
+              </Chip>
+              {tags.map(({ name }) => {
+                const term = { kind: "tag" as const, name };
+                const role = roleOf(filter, term);
+                return (
+                  <Chip
+                    key={name}
+                    dir="auto"
+                    title={hint}
+                    aria-pressed={role !== null}
+                    active={role === "any" || role === "all"}
+                    className={role === "none" ? "line-through" : ""}
+                    onClick={(event) => {
+                      if (addsToSelection(event)) toggleAny(term);
+                      else pickOnly(term);
+                      onChange();
+                    }}
+                  >
+                    {name}
+                  </Chip>
+                );
+              })}
+            </>
+          }
+          sticky={false}
+          className="min-w-0 flex-1"
+        />
+        <Button variant="ghost" size="sm" className="me-1 shrink-0" onClick={() => setManaging(true)}>
+          <Pencil size={15} />
+          {getString("subscriptions_tags_manage")}
+        </Button>
+      </div>
+      {managing ? (
+        <TagsDialog tags={tags} channels={channels} onClose={() => setManaging(false)} onSave={save} onDelete={(name) => void remove(name)} onMove={move} />
+      ) : null}
+    </div>
+  );
+}

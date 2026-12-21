@@ -94,5 +94,9 @@ describe("Sidebar", () => {
 
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Show what is in Tech"]')!.click());
     expect(channelLinks()).toEqual(["Channel c", "Channel b", "Channel c", "Channel a"]);
+
+    act(() => useAppSettingsStore.setState({ values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_ORGANIZE_MODE]: "tags" } }));
+    expect(channelLinks()).toEqual(["Channel c", "Channel a", "Channel b"]);
+    act(() => useAppSettingsStore.setState({ values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_ORGANIZE_MODE]: "groups" } }));
   });
 });

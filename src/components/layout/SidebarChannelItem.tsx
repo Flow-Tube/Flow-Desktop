@@ -5,6 +5,7 @@ import { SidebarItem } from '../ui/SidebarItem';
 import { AvatarMusicBadge } from '../ui/AvatarMusicBadge';
 import type { MenuAnchor } from '../ui/AnchoredPortalMenu';
 import { SubscriptionRailMenu } from './SubscriptionRailMenu';
+import { ChannelTagsDialog } from '../subscriptions/ChannelTagsDialog';
 import { growFromPoint } from '../../lib/direction';
 import { getString } from '../../lib/i18n/index';
 import { openInNewTab } from '../../lib/openTarget';
@@ -40,6 +41,7 @@ export function SidebarChannelItem({
   onNavigate?: () => void;
 }) {
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
+  const [tagsOpen, setTagsOpen] = useState(false);
 
   return (
     <>
@@ -53,8 +55,15 @@ export function SidebarChannelItem({
         onContextMenu={(point) => setMenuAnchor({ top: point.y, ...growFromPoint(point.x) })}
       />
       {menuAnchor && (
-        <SubscriptionRailMenu channel={channel} pinned={pinned} anchor={menuAnchor} onClose={() => setMenuAnchor(null)} />
+        <SubscriptionRailMenu
+          channel={channel}
+          pinned={pinned}
+          anchor={menuAnchor}
+          onClose={() => setMenuAnchor(null)}
+          onEditTags={() => setTagsOpen(true)}
+        />
       )}
+      {tagsOpen && <ChannelTagsDialog channelId={channel.id} channelName={channel.name} onClose={() => setTagsOpen(false)} />}
     </>
   );
 }

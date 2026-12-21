@@ -1946,7 +1946,7 @@
   "settings_subs_ungrouped": "Ungrouped group",
   "settings_subs_ungrouped_desc": "A chip for channels in no group",
   "settings_subs_sidebar_groups": "Groups in the side rail",
-  "settings_subs_sidebar_groups_desc": "Lists your groups above your channels, as a tree that opens and closes",
+  "settings_subs_sidebar_groups_desc": "Lists your groups as a tree with their channels inside, above the channels in no group",
   "settings_hide_unplayable": "Hide Videos That Can't Play",
   "settings_hide_unplayable_desc": "Hide members-only, private and region-blocked videos once one fails to open",
   "settings_region_picker": "Region Picker",

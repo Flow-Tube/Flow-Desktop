@@ -254,6 +254,7 @@ export const SETTINGS = {
   SUBS_ORGANIZE_MODE: "subs_organize_mode",
   SUBS_TAGS: "subs_tags",
   SUBS_TAG_FILTER: "subs_tag_filter",
+  SUBS_SAVED_FEEDS: "subs_saved_feeds",
   SUBSCRIPTION_COLLABORATIONS_ENABLED: "subscription_collaborations_enabled",
   SUBS_SORT_MODE: "subs_sort_mode",
   SUBS_PINNED_CHANNELS: "subs_pinned_channels",
@@ -600,6 +601,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.SUBS_ORGANIZE_MODE]: "profile",
   [SETTINGS.SUBS_TAGS]: "profile",
   [SETTINGS.SUBS_TAG_FILTER]: "profile",
+  [SETTINGS.SUBS_SAVED_FEEDS]: "profile",
   [SETTINGS.SUBSCRIPTION_COLLABORATIONS_ENABLED]: "profile",
   [SETTINGS.SUBS_SORT_MODE]: "profile",
   [SETTINGS.SUBS_PINNED_CHANNELS]: "profile",
@@ -1047,6 +1049,8 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.SUBS_TAGS, "content", "", "wired", undefined, "internal"),
   // The tags and groups the feed is filtered by, as JSON, like the picked group chip.
   str(SETTINGS.SUBS_TAG_FILTER, "content", "", "wired", undefined, "internal", "internal"),
+  // Named tag filters as JSON, in their order. Not synced; backups carry them.
+  str(SETTINGS.SUBS_SAVED_FEEDS, "content", "", "wired", undefined, "internal"),
   bool(SETTINGS.SUBSCRIPTION_SHOW_VIDEOS, "content", true, "wired"),
   bool(SETTINGS.SUBSCRIPTION_SHOW_SHORTS, "content", true, "wired"),
   bool(SETTINGS.SUBSCRIPTION_SHOW_LIVE, "content", true, "wired"),

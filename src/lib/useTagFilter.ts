@@ -1,13 +1,18 @@
 import { useCallback, useMemo } from "react";
 import { SETTINGS } from "./settings/schema";
+import { parseSavedFeeds, renameInFeeds, savedFeedsToStorage } from "./subscriptionSavedFeeds";
 import { EMPTY_FILTER, filterToStorage, parseTagFilter, renameTerm, roleOf, withRole, type FilterTerm, type TagFilter } from "./subscriptionTagFilter";
 import { setSettingValue, useAppSettingsStore } from "../store/useAppSettingsStore";
 
-/** Keeps the feed's filter on a tag or group that was renamed, and drops one that was deleted (`name` null). */
+/** Keeps the feed's filter and the saved feeds on a tag or group that was renamed, and drops one that was deleted (`name` null). */
 export function followRename(kind: FilterTerm["kind"], oldName: string, name: string | null) {
-  const filter = parseTagFilter(useAppSettingsStore.getState().values[SETTINGS.SUBS_TAG_FILTER]);
+  const { values } = useAppSettingsStore.getState();
+  const filter = parseTagFilter(values[SETTINGS.SUBS_TAG_FILTER]);
   const next = renameTerm(filter, kind, oldName, name);
   if (next !== filter) void setSettingValue(SETTINGS.SUBS_TAG_FILTER, filterToStorage(next));
+  const feeds = parseSavedFeeds(values[SETTINGS.SUBS_SAVED_FEEDS]);
+  const renamed = renameInFeeds(feeds, kind, oldName, name);
+  if (renamed.some((feed, index) => feed !== feeds[index])) void setSettingValue(SETTINGS.SUBS_SAVED_FEEDS, savedFeedsToStorage(renamed));
 }
 
 /** The tags and groups the Subscriptions feed is filtered by, remembered per profile like the picked group. */

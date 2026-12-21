@@ -1,12 +1,16 @@
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { ListFilter, PanelLeft, Plus, Tag } from "lucide-react";
 
+import { channelCountLabel } from "../../lib/channelGroupLabels";
+import { joinIsolated } from "../../lib/direction";
 import { getString } from "../../lib/i18n/index";
+import type { SavedFeed } from "../../lib/subscriptionSavedFeeds";
 import { followedCount, type ChannelTag } from "../../lib/subscriptionTags";
+import { filterSummary } from "../../lib/tagFilterSummary";
 import type { SubscribedChannel } from "../../store/useSubscriptionStore";
 import { Button } from "../ui/Button";
 import { ChannelChecklist } from "./ChannelChecklist";
-import { TagList } from "./TagList";
+import { SortableNameList } from "./SortableNameList";
 
 interface TagsDialogProps {
   tags: ChannelTag[];
@@ -16,10 +20,14 @@ interface TagsDialogProps {
   onSave: (oldName: string | null, name: string, channelIds: string[]) => Promise<void>;
   onDelete: (name: string) => void;
   onMove: (from: number, to: number) => void;
+  feeds: SavedFeed[];
+  onDeleteFeed: (name: string) => void;
+  onMoveFeed: (from: number, to: number) => void;
+  onTogglePinnedFeed: (name: string) => void;
 }
 
 /** Makes, edits, orders and deletes the viewer's channel tags, and ticks many channels into one at a time. */
-export function TagsDialog({ tags, channels, onClose, onSave, onDelete, onMove }: TagsDialogProps) {
+export function TagsDialog({ tags, channels, onClose, onSave, onDelete, onMove, feeds, onDeleteFeed, onMoveFeed, onTogglePinnedFeed }: TagsDialogProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [checkedIds, setCheckedIds] = useState<Set<string>>(new Set());
@@ -53,7 +61,12 @@ export function TagsDialog({ tags, channels, onClose, onSave, onDelete, onMove }
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-chrome-black/70 p-4">
-      <div className="grid h-[86vh] w-full max-w-4xl grid-cols-1 overflow-hidden rounded-2xl border border-outline-soft bg-surface-container md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={getString("subscriptions_tags_manage")}
+        className="grid h-[86vh] w-full max-w-4xl grid-cols-1 overflow-hidden rounded-2xl border border-outline-soft bg-surface-container md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]"
+      >
         <section className="flex min-h-0 flex-col border-b border-outline-soft p-5 md:border-b-0 md:border-e">
           <h3 className="mb-4 text-lg font-semibold text-chrome-neutral-100">{getString("subscriptions_tags_manage")}</h3>
 
@@ -66,10 +79,13 @@ export function TagsDialog({ tags, channels, onClose, onSave, onDelete, onMove }
 
           <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden rounded-lg border border-chrome-neutral-800 bg-surface-container-low">
             {tags.length > 0 ? (
-              <TagList
-                tags={tags}
-                countOf={(tag) => followedCount(tag, followed)}
-                onEdit={open}
+              <SortableNameList
+                items={tags.map((tag) => ({ name: tag.name, detail: channelCountLabel(followedCount(tag, followed)) }))}
+                icon={<Tag size={15} />}
+                edit={{
+                  label: getString("subscriptions_tags_edit"),
+                  onEdit: (tagName) => open(tags.find((tag) => tag.name === tagName) ?? null),
+                }}
                 onDelete={(tagName) => {
                   if (editing === tagName) open(null);
                   onDelete(tagName);
@@ -80,6 +96,28 @@ export function TagsDialog({ tags, channels, onClose, onSave, onDelete, onMove }
               <p className="p-4 text-sm text-chrome-neutral-400">{getString("subscriptions_tags_empty")}</p>
             )}
           </div>
+
+          <h4 className="mb-1 mt-4 text-sm font-semibold text-chrome-neutral-100">{getString("subscriptions_feeds")}</h4>
+          <p className="mb-3 text-xs text-chrome-neutral-400">{getString("subscriptions_feeds_hint")}</p>
+          {feeds.length > 0 ? (
+            <div className="max-h-[30%] shrink-0 overflow-y-auto overflow-x-hidden rounded-lg border border-chrome-neutral-800 bg-surface-container-low">
+              <SortableNameList
+                items={feeds.map((feed) => ({
+                  name: feed.name,
+                  detail: joinIsolated([feed.pinned && getString("subscriptions_feed_pinned"), filterSummary(feed.filter)], " · "),
+                  actions: [{
+                    id: "pin",
+                    label: getString(feed.pinned ? "subscriptions_feed_unpin" : "subscriptions_feed_pin"),
+                    icon: <PanelLeft size={16} />,
+                    onSelect: () => onTogglePinnedFeed(feed.name),
+                  }],
+                }))}
+                icon={<ListFilter size={15} />}
+                onDelete={onDeleteFeed}
+                onMove={onMoveFeed}
+              />
+            </div>
+          ) : null}
         </section>
 
         <section className="flex min-h-0 flex-col p-5">

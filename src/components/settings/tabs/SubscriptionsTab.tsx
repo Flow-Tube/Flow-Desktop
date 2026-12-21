@@ -6,6 +6,7 @@ import { useBoolPref, usePreference } from '../../../lib/usePreference';
 import { getString } from '../../../lib/i18n/index';
 import { SETTINGS } from '../../../lib/settings/schema';
 import { isSettingDisabledUntilWired } from '../../../lib/settings/values';
+import { showsGroups, useOrganizeMode } from '../../../lib/subscriptionOrganizeMode';
 
 export function SubscriptionsTab() {
   const [shortsContent] = useBoolPref(SETTINGS.SHORTS_CONTENT_ENABLED, true);
@@ -20,6 +21,7 @@ export function SubscriptionsTab() {
   const [organizeMode, setOrganizeMode] = usePreference(SETTINGS.SUBS_ORGANIZE_MODE, 'groups');
   const [ungroupedChip, setUngroupedChip] = useBoolPref(SETTINGS.SUBS_UNGROUPED_ENABLED, false);
   const [sidebarGroups, setSidebarGroups] = useBoolPref(SETTINGS.SUBS_SIDEBAR_GROUPS, false);
+  const groupsOff = !showsGroups(useOrganizeMode());
   const [notificationsEnabled, setNotificationsEnabled] = useBoolPref(SETTINGS.NOTIFICATIONS_ENABLED, true);
   const [notifShorts, setNotifShorts] = useBoolPref(SETTINGS.NOTIF_SHORTS_ENABLED, true);
   const [notificationInterval, setNotificationInterval] = usePreference(SETTINGS.NOTIFICATION_CHECK_INTERVAL, '360');
@@ -46,8 +48,8 @@ export function SubscriptionsTab() {
             ]}
           />
         </SettingItem>
-        <SettingItem title={getString('settings_subs_ungrouped')} description={getString('settings_subs_ungrouped_desc')}><ToggleSwitch checked={ungroupedChip} onChange={setUngroupedChip} /></SettingItem>
-        <SettingItem title={getString('settings_subs_sidebar_groups')} description={getString('settings_subs_sidebar_groups_desc')}><ToggleSwitch checked={sidebarGroups} onChange={setSidebarGroups} /></SettingItem>
+        <SettingItem title={getString('settings_subs_ungrouped')} description={getString('settings_subs_ungrouped_desc')} disabled={groupsOff}><ToggleSwitch checked={ungroupedChip} onChange={setUngroupedChip} disabled={groupsOff} /></SettingItem>
+        <SettingItem title={getString('settings_subs_sidebar_groups')} description={getString('settings_subs_sidebar_groups_desc')} disabled={groupsOff}><ToggleSwitch checked={sidebarGroups} onChange={setSidebarGroups} disabled={groupsOff} /></SettingItem>
       </SettingsGroup>
 
       <SettingsGroup title={getString('settings_group_notifications')}>

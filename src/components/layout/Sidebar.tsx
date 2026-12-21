@@ -18,6 +18,7 @@ import { openInNewTab } from '../../lib/openTarget';
 import { useShortsEnabled } from '../../lib/useShortsContent';
 import { useMusicEnabled } from '../../lib/useMusicContent';
 import { SETTINGS } from '../../lib/settings/schema';
+import { showsGroups, useOrganizeMode } from '../../lib/subscriptionOrganizeMode';
 import { useNotesEnabled } from '../../lib/useNotes';
 import { useTitlesEnabled } from '../../lib/titles/useTitlesEnabled';
 
@@ -69,7 +70,9 @@ export function Sidebar({ mode = 'normal' }: SidebarProps) {
   const musicNavEnabled = useAppSettingsStore((state) => state.values[SETTINGS.MUSIC_NAVIGATION_ENABLED] !== 'false');
   const showMusicNav = musicEnabled && musicNavEnabled;
   const showCategoriesNav = useAppSettingsStore((state) => state.values[SETTINGS.CATEGORIES_NAV_TAB_ENABLED] !== 'false');
-  const showGroups = useAppSettingsStore((state) => state.values[SETTINGS.SUBS_SIDEBAR_GROUPS] === 'true');
+  const sidebarGroups = useAppSettingsStore((state) => state.values[SETTINGS.SUBS_SIDEBAR_GROUPS] === 'true');
+  const groupsShown = showsGroups(useOrganizeMode());
+  const showGroups = sidebarGroups && groupsShown;
   const groups = useSubscriptionStore((state) => state.subscriptionGroups);
   // With the groups in the rail, a grouped channel shows inside its folder; pins still show here.
   const looseSubscriptions = useMemo(() => {

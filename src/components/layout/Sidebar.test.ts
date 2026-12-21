@@ -99,4 +99,30 @@ describe("Sidebar", () => {
     expect(channelLinks()).toEqual(["Channel c", "Channel a", "Channel b"]);
     act(() => useAppSettingsStore.setState({ values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_ORGANIZE_MODE]: "groups" } }));
   });
+
+  it("lists the saved feeds shown in the rail while tags show, and opens one", () => {
+    const quiet = { any: [{ kind: "tag", name: "Physics" }], all: [], none: [] };
+    useAppSettingsStore.setState({
+      values: {
+        ...useAppSettingsStore.getState().values,
+        [SETTINGS.SUBS_ORGANIZE_MODE]: "groups",
+        [SETTINGS.SUBS_TAG_FILTER]: "",
+        [SETTINGS.SUBS_SELECTED_GROUP]: "Science",
+        [SETTINGS.SUBS_SAVED_FEEDS]: JSON.stringify([
+          { name: "Quiet", filter: quiet, pinned: true },
+          { name: "Hidden", filter: quiet, pinned: false },
+        ]),
+      },
+    });
+    renderSidebar(true);
+    const feedLink = () => [...host.querySelectorAll("a")].find((link) => link.textContent === "Quiet");
+    expect(feedLink()).toBeUndefined();
+
+    act(() => useAppSettingsStore.setState({ values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_ORGANIZE_MODE]: "tags" } }));
+    expect(host.textContent).not.toContain("Hidden");
+    act(() => feedLink()!.click());
+    const values = useAppSettingsStore.getState().values;
+    expect(JSON.parse(values[SETTINGS.SUBS_TAG_FILTER]!)).toEqual(quiet);
+    expect(values[SETTINGS.SUBS_SELECTED_GROUP]).toBe("");
+  });
 });

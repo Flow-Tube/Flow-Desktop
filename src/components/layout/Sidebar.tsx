@@ -10,6 +10,7 @@ import { SidebarItem } from '../ui/SidebarItem';
 import { SidebarNavIcon, type SidebarNavIconName } from '../ui/SidebarNavIcon';
 import { ShortsIcon, ShortsAIcon } from '../ui/ShortsIcon';
 import { SectionHeader, SubscriptionsNav } from './SidebarSections';
+import { SidebarFeeds } from './SidebarFeeds';
 import { SidebarGroups } from './SidebarGroups';
 import { SidebarTabs } from './SidebarTabs';
 import { getString } from '../../lib/i18n/index';
@@ -141,6 +142,7 @@ export function Sidebar({ mode = 'normal' }: SidebarProps) {
                 collapsed={isSubsSectionCollapsed}
                 onToggleCollapse={toggleSubsSection}
               />
+              {!isSubsSectionCollapsed && <SidebarFeeds closeOverlay={closeOverlay} />}
               {!isSubsSectionCollapsed && showGroups && <SidebarGroups channels={subscriptions} pinnedCount={pinnedCount} closeOverlay={closeOverlay} />}
               {!isSubsSectionCollapsed && (
                 <SubscriptionsNav

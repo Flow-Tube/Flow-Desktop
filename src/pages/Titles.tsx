@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from "react";
 
+import { PinnedBar } from "../components/layout/PinnedBar";
 import { AnimeRows } from "../components/titles/AnimeRows";
 import { BrandsShelf } from "../components/titles/BrandsShelf";
 import { ContinueWatchingShelf } from "../components/titles/ContinueWatchingShelf";
@@ -39,16 +40,18 @@ function jumpTo(id: SectionId) {
   document.getElementById(`titles-${id}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
 }
 
-/** Chips that scroll to each section of the page. */
+/** Chips that scroll to each section of the page, pinned at the top while the page scrolls. */
 function JumpBar({ sections }: { sections: SectionId[] }) {
   return (
-    <nav aria-label={getString("titles_jump_to")} className="hide-scrollbar -mx-3 -mt-2 flex gap-2 overflow-x-auto px-3 pb-1">
-      {sections.map((id) => (
-        <Chip key={id} onClick={() => jumpTo(id)}>
-          {getString(SECTION_TITLES[id])}
-        </Chip>
-      ))}
-    </nav>
+    <PinnedBar className="-mx-4 -mt-5 -mb-3 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+      <nav aria-label={getString("titles_jump_to")} className="hide-scrollbar -mx-3 flex gap-2 overflow-x-auto px-3 pb-1">
+        {sections.map((id) => (
+          <Chip key={id} onClick={() => jumpTo(id)}>
+            {getString(SECTION_TITLES[id])}
+          </Chip>
+        ))}
+      </nav>
+    </PinnedBar>
   );
 }
 
@@ -111,7 +114,7 @@ export default function Titles() {
   }
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1">
       <TitlesHero />
       {/* The first rows start inside the hero's fade, so the two read as one surface. */}
       <div className="relative z-10 mx-auto -mt-[18vh] flex w-full max-w-[1600px] flex-col gap-8 px-4 pb-20 sm:px-6 lg:px-8">

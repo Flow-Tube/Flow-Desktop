@@ -63,7 +63,7 @@ export function BrowseSection({ id, group, title, credit, eager = false, savedId
   const rows = useBrowseRows(group, eager || near);
   if (rows.data?.length === 0) return null;
   return (
-    <section ref={ref} id={id} className="flex scroll-mt-4 flex-col gap-8">
+    <section ref={ref} id={id} className="flex scroll-mt-20 flex-col gap-8">
       <TitleSectionHeading title={title} credit={credit} />
       {rows.error && !rows.data ? (
         <TitlesError error={rows.error} onRetry={rows.reload} />
@@ -79,7 +79,7 @@ export function BrowseSection({ id, group, title, credit, eager = false, savedId
 /** Continue watching and the rows like what was watched or saved lately. */
 export function ForYouSection({ id, rows, savedIds, idOf }: Pick<BrowseSectionProps, "id" | "savedIds" | "idOf"> & { rows: TitleRow[] }) {
   return (
-    <section id={id} className="flex scroll-mt-4 flex-col gap-8">
+    <section id={id} className="flex scroll-mt-20 flex-col gap-8">
       <TitleSectionHeading title={getString("titles_section_for_you")} />
       <Shelves rows={rows} savedIds={savedIds} idOf={idOf} lazy={false} />
     </section>

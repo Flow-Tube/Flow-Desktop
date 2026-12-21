@@ -185,7 +185,7 @@ DESKTOP
 - Going back, or back to a page from the side rail, returns to the card you were on, even when shelves or cards load above it. History, playlists, Watch later and music albums keep their place too (#912).
 
 MOVIES AND TV
-- New Movies & TV section, off until you turn it on in Settings > Content & UI. Browse a featured carousel and rows from TMDB and AniList, filter and sort any See all list, and open title, people, studio, network and collection pages.
+- New Movies & TV section, off until you turn it on in Settings > Content & UI. Browse a featured carousel and rows from TMDB and AniList, jump between sections from a bar that stays at the top as you scroll, filter and sort any See all list, and open title, people, studio, network and collection pages.
 - Title pages have cast, trailers, where to watch in your country (from JustWatch), a ratings grid for every episode, and a note when there is a scene during or after the credits. Trailers never touch your YouTube history, recommendations or Recap.
 - Track every title and episode: a status, half-star ratings, notes and rewatches, Mark up to here and I've seen this show with Undo, a Library tab per status, a dated Diary, Continue watching and Up next.
 - A Calendar of upcoming movies, episodes and anime by month, week or agenda, with .ics export and Remind me notifications.

@@ -29,7 +29,7 @@ export function AnimeRows({ id, savedIds, idOf }: { id: string; savedIds: Readon
   const { update, error } = useAnimeRows(enabled);
   if (!enabled || (error && !update)) return null;
   return (
-    <section id={id} className="flex scroll-mt-4 flex-col gap-8">
+    <section id={id} className="flex scroll-mt-20 flex-col gap-8">
       <TitleSectionHeading
         title={getString("titles_anime")}
         credit={getString("titles_anime_attribution")}

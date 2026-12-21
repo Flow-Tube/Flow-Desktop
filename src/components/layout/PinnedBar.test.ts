@@ -55,13 +55,16 @@ describe("PinnedBar", () => {
 
   it("shows its line only once it has reached the top", async () => {
     expect(bar().className).toContain("border-transparent");
+    expect(bar().className).not.toContain("bg-background");
     await act(async () => report(80));
     expect(bar().dataset.pinned).toBe("false");
     await act(async () => report(56, 0.982));
     expect(bar().dataset.pinned).toBe("true");
     expect(bar().className).toContain("border-outline-soft");
+    expect(bar().className).toContain("bg-background");
     await act(async () => report(80));
     expect(bar().className).toContain("border-transparent");
+    expect(bar().className).not.toContain("bg-background");
   });
 
   it("isn't pinned while its page is hidden", async () => {

@@ -29,7 +29,7 @@ describe("TagChips", () => {
         [SETTINGS.SUBS_TAG_FILTER]: "",
       },
     });
-    act(() => root.render(createElement(TagChips, { channels: [], besideGroups: false, leading: null, onChange: () => {} })));
+    act(() => root.render(createElement(TagChips, { channels: [], besideGroups: false, groups: [], scopeIds: [], leading: null, onChange: () => {} })));
   });
 
   afterEach(() => {

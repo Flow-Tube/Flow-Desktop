@@ -236,6 +236,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
     () => selectedSubscriptionGroup(selectedGroupName, subscriptionGroups, showUngroupedChip ? ungroupedIds : null),
     [selectedGroupName, showUngroupedChip, subscriptionGroups, ungroupedIds],
   );
+  const subscribedIds = useMemo(() => subscriptions.map((channel) => channel.id), [subscriptions]);
   const scope = useMemo(
     () => subscriptionScope({
       mode: organizeMode,
@@ -243,10 +244,16 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
       filter: tagFilter,
       tags,
       groups: subscriptionGroups,
-      subscribedIds: subscriptions.map((channel) => channel.id),
+      subscribedIds,
     }),
-    [organizeMode, selectedGroup, subscriptionGroups, subscriptions, tagFilter, tags],
+    [organizeMode, selectedGroup, subscribedIds, subscriptionGroups, tagFilter, tags],
   );
+  // Beside a picked group, tags narrow that group.
+  const tagScopeIds = useMemo(() => {
+    if (!groupsShown || !selectedGroup) return subscribedIds;
+    const inGroup = new Set(selectedGroup.channelIds);
+    return subscribedIds.filter((id) => inGroup.has(id));
+  }, [groupsShown, selectedGroup, subscribedIds]);
   usePageRefresh(() => {
     if (scanProgress != null || feedLoading) return;
     if (scope) void refreshChannels(scope.channelIds);
@@ -456,6 +463,8 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
                   <TagChips
                     channels={enrichedChannels}
                     besideGroups={groupsShown}
+                    groups={groupsShown ? subscriptionGroups : []}
+                    scopeIds={tagScopeIds}
                     leading={groupsShown ? null : postsChipElement}
                     onChange={() => setPickedChannel(null)}
                   />

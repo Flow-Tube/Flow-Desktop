@@ -1,37 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { NavLink } from 'react-router-dom';
-import { ChevronDown, ChevronRight, ChevronUp, Pin } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import type { SubscribedChannel } from '../../store/useSubscriptionStore';
 import { SidebarItem } from '../ui/SidebarItem';
-import { AvatarMusicBadge } from '../ui/AvatarMusicBadge';
-import type { MenuAnchor } from '../ui/AnchoredPortalMenu';
-import { SubscriptionRailMenu } from './SubscriptionRailMenu';
-import { growFromPoint } from '../../lib/direction';
+import { SidebarChannelItem } from './SidebarChannelItem';
 import { getString } from '../../lib/i18n/index';
-import { openInNewTab } from '../../lib/openTarget';
-import { subscriptionRoute } from '../../lib/youtubeUrl';
-import { upgradeAvatarUrl, avatarSize } from '../../lib/thumbnails';
-import { useImageFallback } from '../../lib/useImageFallback';
-import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
 import { useSubscriptionAvatarHydration } from '../../lib/useSubscriptionAvatarHydration';
 
 const SUBS_DEFAULT_LIMIT = 7;
-
-function SidebarAvatar({ src, isMusic }: { src?: string | null; isMusic?: boolean }) {
-  const imageSrc = useProxiedImageUrl(upgradeAvatarUrl(src, avatarSize(24)));
-  const { src: displaySrc, onError } = useImageFallback([imageSrc]);
-
-  return (
-    <span className="relative block h-6 w-6 shrink-0">
-      {displaySrc ? (
-        <img src={displaySrc} alt="" className="h-6 w-6 rounded-full object-cover" onError={onError} />
-      ) : (
-        <span className="block h-6 w-6 rounded-full bg-surface-container-high" />
-      )}
-      {isMusic && <AvatarMusicBadge size="sm" />}
-    </span>
-  );
-}
 
 export function SectionHeader({
   label,
@@ -111,7 +87,6 @@ export function SubscriptionsNav({
   onToggleExpanded: () => void;
   closeOverlay?: () => void;
 }) {
-  const [menu, setMenu] = useState<{ channel: SubscribedChannel; pinned: boolean; anchor: MenuAnchor } | null>(null);
   const limit = Math.max(SUBS_DEFAULT_LIMIT, pinnedCount);
   const visibleSubs = useMemo(
     () => (subsExpanded ? subscriptions : subscriptions.slice(0, limit)),
@@ -122,21 +97,9 @@ export function SubscriptionsNav({
   return (
     <nav className="mt-1 flex flex-col gap-1.5">
       <div className={`flex flex-col gap-1.5 ${subsExpanded ? 'max-h-[45vh] overflow-y-auto' : ''}`}>
-        {visibleSubs.map((channel, index) => {
-          const pinned = index < pinnedCount;
-          return (
-            <SidebarItem
-              key={channel.id}
-              to={subscriptionRoute(channel)}
-              icon={<SidebarAvatar src={channel.avatarUrl} isMusic={channel.isMusic} />}
-              label={channel.name}
-              rightElement={pinned ? <Pin aria-label={getString('subscriptions_pinned')} className="h-3.5 w-3.5 text-chrome-neutral-400" /> : undefined}
-              onClick={closeOverlay}
-              onOpenInNewTab={openInNewTab}
-              onContextMenu={(point) => setMenu({ channel, pinned, anchor: { top: point.y, ...growFromPoint(point.x) } })}
-            />
-          );
-        })}
+        {visibleSubs.map((channel, index) => (
+          <SidebarChannelItem key={channel.id} channel={channel} pinned={index < pinnedCount} onNavigate={closeOverlay} />
+        ))}
       </div>
       {subscriptions.length > limit && (
         <SidebarItem
@@ -144,9 +107,6 @@ export function SubscriptionsNav({
           label={subsExpanded ? getString('sidebar_show_less') : getString('sidebar_show_more')}
           onClick={onToggleExpanded}
         />
-      )}
-      {menu && (
-        <SubscriptionRailMenu channel={menu.channel} pinned={menu.pinned} anchor={menu.anchor} onClose={() => setMenu(null)} />
       )}
     </nav>
   );

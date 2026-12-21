@@ -308,6 +308,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_hide_unplayable", summary: "settings_hide_unplayable_desc" },
     { title: "settings_subs_checked_count", summary: "settings_subs_checked_count_desc" },
     { title: "settings_subs_posts_chip", summary: "settings_subs_posts_chip_desc", keywords: ["community", "posts"] },
+    { title: "settings_subs_organize", summary: "settings_subs_organize_desc", keywords: ["tags", "groups", "labels", "filter"] },
     { title: "settings_subs_ungrouped", summary: "settings_subs_ungrouped_desc", keywords: ["groups", "chip"] },
     { title: "settings_subs_sidebar_groups", summary: "settings_subs_sidebar_groups_desc", keywords: ["sidebar", "folders", "tree"] },
     { title: "settings_subs_collaborations", summary: "settings_subs_collaborations_desc" },

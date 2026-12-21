@@ -122,6 +122,7 @@ LIBRARY AND PLAYLISTS
 
 MUSIC
 - Songs start sooner, most of all on Linux, where AAC songs now play too (#806).
+- The category bar stays at the top while you scroll Music, and picking a category opens it at the top (#1074).
 - The music sleep timer can stop after a number of songs, from 1 to 100, fading out the last one and quitting Flow if you ask it to (#984).
 - The sleep timer menu is shorter, with time and song presets one click away, also in the video player's settings. Its button in the full music player sits with the buttons at the top. In the mini player, the sleep timer and Play on menus open above the bar instead of over it.
 - Imported equalizer presets with shelf filters draw and set the automatic preamp the way they sound, so they no longer turn the music down more than they need to (#985).

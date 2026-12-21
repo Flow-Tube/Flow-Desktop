@@ -130,7 +130,7 @@ export function Sidebar({ mode = 'normal' }: SidebarProps) {
                 collapsed={isSubsSectionCollapsed}
                 onToggleCollapse={toggleSubsSection}
               />
-              {!isSubsSectionCollapsed && showGroups && <SidebarGroups closeOverlay={closeOverlay} />}
+              {!isSubsSectionCollapsed && showGroups && <SidebarGroups channels={subscriptions} pinnedCount={pinnedCount} closeOverlay={closeOverlay} />}
               {!isSubsSectionCollapsed && (
                 <SubscriptionsNav
                   subscriptions={subscriptions}

@@ -66,7 +66,7 @@ describe("Sidebar", () => {
     expect(host.textContent).toContain("Science");
     expect(host.textContent).not.toContain("Physics");
 
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Show the groups in Science"]')!.click());
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Show what is in Science"]')!.click());
     const physics = [...host.querySelectorAll("a")].find((link) => link.textContent === "Physics")!;
     act(() => physics.click());
     expect(useAppSettingsStore.getState().values[SETTINGS.SUBS_SELECTED_GROUP]).toBe("Physics");

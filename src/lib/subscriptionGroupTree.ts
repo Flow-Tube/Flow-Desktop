@@ -139,3 +139,46 @@ export function dragPlace(
   const after = before.find((row) => row.parent === parent)?.group.name ?? null;
   return { parent, after, depth };
 }
+
+/** A line of the side rail's group tree: a group, a channel inside an open one, or a folder's Show more. */
+export type RailRow =
+  | { kind: "group"; group: SubscriptionGroup; depth: number; canOpen: boolean; open: boolean }
+  | { kind: "channel"; channelId: string; group: string; depth: number }
+  | { kind: "more"; group: string; depth: number; showingAll: boolean };
+
+/**
+ * The groups as the side rail lists them. An open group shows its subgroups, then its own channels
+ * in `channelOrder`, the rail's order; channels no longer followed are left out. Past `limit`
+ * channels a group shows a Show more line, unless it is in `unfolded`.
+ */
+export function railRows(
+  groups: readonly SubscriptionGroup[],
+  channelOrder: readonly string[],
+  open: ReadonlySet<string>,
+  unfolded: ReadonlySet<string>,
+  limit: number,
+): RailRow[] {
+  const rank = new Map(channelOrder.map((id, index) => [id, index]));
+  const rows = groupTree(groups);
+  const walk = (parent: string | null, depth: number): RailRow[] =>
+    rows
+      .filter((row) => row.parent === parent)
+      .flatMap(({ group, hasSubgroups }): RailRow[] => {
+        const channels = [...new Set(group.channelIds)]
+          .filter((id) => rank.has(id))
+          .sort((a, b) => rank.get(a)! - rank.get(b)!);
+        const canOpen = hasSubgroups || channels.length > 0;
+        const isOpen = canOpen && open.has(group.name);
+        const head: RailRow = { kind: "group", group, depth, canOpen, open: isOpen };
+        if (!isOpen) return [head];
+        const showingAll = unfolded.has(group.name);
+        const shown = showingAll ? channels : channels.slice(0, limit);
+        return [
+          head,
+          ...walk(group.name, depth + 1),
+          ...shown.map((channelId): RailRow => ({ kind: "channel", channelId, group: group.name, depth: depth + 1 })),
+          ...(channels.length > limit ? [{ kind: "more" as const, group: group.name, depth: depth + 1, showingAll }] : []),
+        ];
+      });
+  return walk(null, 0);
+}

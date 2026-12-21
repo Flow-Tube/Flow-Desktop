@@ -25,7 +25,7 @@ import {
 } from "../lib/useHomeChips";
 import { homeOriginLabel, homeReasonLine } from "../lib/homeOrigin";
 import { HOME_RESELECTED_EVENT, homeReselectAction } from "../lib/homeReselect";
-import { useScrollContainer } from "../lib/useScrollContainer";
+import { useScrollContainer, useScrollPageToTop } from "../lib/useScrollContainer";
 import { PAGE_SCROLL_SCOPE, savedPlace } from "../lib/tabs/usePageScrollMemory";
 import { useScrollAnchor } from "../lib/useScrollAnchor";
 import type { HomeMix } from "../lib/api/homeFeed";
@@ -40,6 +40,7 @@ import { HomeFeedFooter } from "../components/home/HomeFeedFooter";
 import { HomeFeedMessage } from "../components/home/HomeFeedMessage";
 import { HomeFeedButton } from "../components/home/HomeFeedButton";
 import { HomeChipRow } from "../components/home/HomeChipRow";
+import { PinnedBar } from "../components/layout/PinnedBar";
 import { HomeMixCard } from "../components/home/HomeMixCard";
 import { usePageRefresh } from "../lib/pageRefresh";
 import { useBackOnline } from "../lib/useBackOnline";
@@ -121,7 +122,17 @@ export const Home: React.FC<HomeProps> = ({ onPlay, onAddToQueue }) => {
   }, [refresh]);
   usePageRefresh(handleRefresh);
 
-  const { feed: chipFeed, reload: reloadChip } = chips;
+  const { feed: chipFeed, reload: reloadChip, selected: selectedChip, select: selectChip } = chips;
+  // The category bar stays pinned (#1072), so another category would otherwise open wherever this
+  // one was scrolled to.
+  const scrollPageToTop = useScrollPageToTop();
+  const pickChip = useCallback(
+    (key: string) => {
+      if (key !== selectedChip) scrollPageToTop();
+      selectChip(key);
+    },
+    [selectedChip, selectChip, scrollPageToTop],
+  );
   useEffect(() => {
     const handleReselected = () => {
       const scroller = scrollContainer?.current;
@@ -318,7 +329,9 @@ export const Home: React.FC<HomeProps> = ({ onPlay, onAddToQueue }) => {
   return (
     <div ref={pageRef} className="flex-1 space-y-6 px-8 py-6">
       {homeFeedEnabled && (
-        <HomeChipRow chips={chipOptions} selected={chips.selected} onSelect={chips.select} />
+        <PinnedBar className="-mx-8 -mt-3 mb-3 px-8 py-3">
+          <HomeChipRow chips={chipOptions} selected={chips.selected} onSelect={pickChip} />
+        </PinnedBar>
       )}
       {body}
     </div>

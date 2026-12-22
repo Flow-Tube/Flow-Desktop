@@ -138,6 +138,37 @@ describe("removeVideoFromStoredPlaylist", () => {
     await removeVideoFromStoredPlaylist(WATCH_LATER_PLAYLIST_ID, "gone");
     expect(setSetting).not.toHaveBeenCalled();
   });
+
+  it("clears the thumbnail and count when the last Watch Later track is removed", async () => {
+    seed([{
+      id: WATCH_LATER_PLAYLIST_ID,
+      name: "Watch Later",
+      tracks: [video("only")],
+      createdAt: "2024-01-01T00:00:00.000Z",
+      source: "Owned",
+    }]);
+
+    const updated = await removeVideoFromStoredPlaylist(WATCH_LATER_PLAYLIST_ID, "only");
+
+    expect(updated?.tracks).toEqual([]);
+    expect(updated?.thumbnailUrl).toBeNull();
+    expect(updated?.videoCount).toBeNull();
+    expect(updated?.videoCountText).toBeNull();
+    const stored = await getStoredPlaylistById(WATCH_LATER_PLAYLIST_ID);
+    expect(stored?.thumbnailUrl).toBeNull();
+  });
+});
+
+describe("addVideoToWatchLater", () => {
+  beforeEach(seedLibrary);
+
+  it("uses the new first track's thumbnail", async () => {
+    await addVideoToWatchLater(video("new"));
+
+    const stored = await getStoredPlaylistById(WATCH_LATER_PLAYLIST_ID);
+    expect(stored?.tracks.map((track) => track.id)).toEqual(["new", "a", "b", "c"]);
+    expect(stored?.thumbnailUrl).toBe("thumb-new");
+  });
 });
 
 describe("restoreStoredPlaylistTrack", () => {

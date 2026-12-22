@@ -217,7 +217,9 @@ export const updateStoredPlaylistTracks = async (
     id: current.id,
     name: current.name,
     tracks: nextTracks,
-    thumbnailUrl: nextTracks[0]?.thumbnailUrl ?? current.thumbnailUrl ?? null,
+    // Saved playlists keep their remote card thumbnail when the local snapshot has no art.
+    thumbnailUrl: nextTracks.map((track) => track.thumbnailUrl).find(Boolean)
+      ?? (current.source === "Saved" ? current.thumbnailUrl ?? null : null),
     // A saved playlist may store only part of what YouTube lists; keep its remote count.
     ...(current.source === "Saved"
       ? {}
@@ -539,7 +541,7 @@ export const addVideoToWatchLater = async (video: VideoSummary) => withLibraryWr
     return normalizePlaylist({
       ...playlist,
       tracks,
-      thumbnailUrl: playlist.thumbnailUrl ?? video.thumbnailUrl ?? null,
+      thumbnailUrl: tracks.map((track) => track.thumbnailUrl).find(Boolean) ?? null,
       videoCount: tracks.length,
       videoCountText: formatVideoCountText(tracks.length),
     });

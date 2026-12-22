@@ -1,5 +1,8 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { useAppSettingsStore } from "../../../store/useAppSettingsStore";
 import { usePlayerStore } from "../../../store/usePlayerStore";
+import { isNativePlayerActive } from "../../../lib/nativeVideoFacade";
+import { SETTINGS } from "../../../lib/settings/schema";
 import { MINIMIZE_REQUEST_EVENT, SHEET_ATTR, startPlayerSheet, type PlayerSheet, type SheetAction } from "../../../lib/playerSheet";
 import { planPlayerSheet } from "../../../lib/playerSheetTargets";
 import {
@@ -40,6 +43,20 @@ const EDGE_SIDE_PX = 24;
 const CENTER_ZONE_START = 0.33;
 const CENTER_ZONE_END = 0.67;
 export type LevelKind = "brightness" | "volume";
+
+/** How far two fingers spread or close before a pinch on the native picture counts. */
+const PINCH_FIT_RATIO = 1.12;
+
+const LEVEL_SETTINGS = { brightness: SETTINGS.BRIGHTNESS_GESTURE, volume: SETTINGS.VOLUME_GESTURE } as const;
+
+const isGestureOn = (key: (typeof LEVEL_SETTINGS)[LevelKind] | typeof SETTINGS.PINCH_ZOOM) =>
+  useAppSettingsStore.getState().values[key] !== "false";
+
+/** The level a drag on this side half changes, or null when that gesture is off in Settings. */
+function levelOfZone(zone: string | null): LevelKind | null {
+  const kind = zone === "left" ? "brightness" : zone === "right" ? "volume" : null;
+  return kind && isGestureOn(LEVEL_SETTINGS[kind]) ? kind : null;
+}
 
 /** How long the level read-out stays after the finger lifts. */
 const LEVEL_LINGER_MS = 700;
@@ -89,7 +106,8 @@ function clamp(value: number, min: number, max: number) {
  * a sideways drag scrubs, a vertical drag moves the player between the watch page, the mini
  * player and fullscreen with the frame following the finger (in fullscreen the left and right
  * halves change brightness and volume instead, and only the middle leaves fullscreen), and two
- * fingers pinch to zoom and pan.
+ * fingers pinch to zoom and pan. On the native player's picture, which can't be scaled from the page,
+ * a pinch switches between the whole picture and one that fills the screen.
  * Taps, double taps and hold-to-speed-up stay with the overlay.
  */
 export function useTouchPlayerGestures(options: Options) {
@@ -370,9 +388,8 @@ export function useTouchPlayerGestures(options: Options) {
         mode = "pending";
         dropPrefetch();
         if (usePlayerStore.getState().isVideoFullscreen) {
-          const zone = zoneAt(start);
-          if (zone === "left" || zone === "right") {
-            const kind: LevelKind = zone === "left" ? "brightness" : "volume";
+          const kind = levelOfZone(zoneAt(start));
+          if (kind) {
             prefetchTimer = window.setTimeout(() => {
               prefetchTimer = undefined;
               prefetched = { kind, levels: beginScreenLevels(kind === "volume") };
@@ -384,6 +401,11 @@ export function useTouchPlayerGestures(options: Options) {
         sheet = null;
         dropPrefetch();
         endLevel();
+        if (!isGestureOn(SETTINGS.PINCH_ZOOM)) {
+          begin("done");
+          latest.current.onScrub(null);
+          return;
+        }
         begin("pinch");
         latest.current.onScrub(null);
         pinchStartDistance = distanceBetween();
@@ -399,6 +421,12 @@ export function useTouchPlayerGestures(options: Options) {
 
       if (mode === "pinch" && pointers.size >= 2) {
         const ratio = distanceBetween() / pinchStartDistance;
+        if (isNativePlayerActive()) {
+          const fit = ratio > PINCH_FIT_RATIO ? "zoom" : ratio < 1 / PINCH_FIT_RATIO ? "fit" : null;
+          const { videoFit, setVideoFit } = usePlayerStore.getState();
+          if (fit && fit !== videoFit) setVideoFit(fit);
+          return;
+        }
         scale = clamp(pinchStartScale * ratio, ZOOM_OVERSHOOT_MIN, ZOOM_OVERSHOOT_MAX);
         const mid = midpoint();
         offsetX = pinchStartOffset.x + (mid.x - pinchStartMid.x);
@@ -438,8 +466,9 @@ export function useTouchPlayerGestures(options: Options) {
             begin("done");
             return;
           }
-          if (zone === "left" || zone === "right") {
-            beginLevel(zone === "left" ? "brightness" : "volume", event.clientY);
+          const level = levelOfZone(zone);
+          if (level) {
+            beginLevel(level, event.clientY);
           } else {
             const frame = layer.closest<HTMLElement>("[data-flow-player-frame]");
             begin("vertical");

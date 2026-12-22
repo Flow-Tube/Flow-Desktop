@@ -10,8 +10,10 @@ use serde::Deserialize;
 use tauri::AppHandle;
 use tokio::sync::oneshot;
 
-use crate::ios_chrome::root_view_controller;
-use crate::ios_glass::{CGPoint, CGRect, CGSize, ns_string, topmost_view_controller};
+use crate::ios_chrome::{on_main_thread, root_view_controller};
+use crate::ios_glass::{
+    CGPoint, CGRect, CGSize, MAIN_THREAD_TIMEOUT, ns_string, topmost_view_controller,
+};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,4 +161,14 @@ pub async fn ios_glass_show_action_sheet(
     // Tapping outside an iPad popover deallocates the alert and drops all action blocks, which
     // closes the channel cleanly; treat that the same as tapping Cancel (`None`).
     Ok(receiver.await.ok().flatten())
+}
+
+/// Copies text to the system pasteboard, also when the tap came from native controls: the web view
+/// only lets the page copy during a tap on the page itself.
+#[tauri::command]
+pub async fn ios_glass_copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+        let pasteboard: *mut AnyObject = msg_send![class!(UIPasteboard), generalPasteboard];
+        let _: () = msg_send![pasteboard, setString: ns_string(&text)];
+    })
 }

@@ -1113,6 +1113,81 @@ fn close_on_main() -> f64 {
     seconds
 }
 
+/// Gives a new item what every item of the player gets: how it sounds at other speeds, how far it
+/// loads ahead, its Now Playing texts and the quality it is held to.
+///
+/// SAFETY: `item` must be a live `AVPlayerItem`. Main thread.
+unsafe fn prepare_item(item: *mut AnyObject, title: &str, artist: &str, max_size: f64) {
+    // SAFETY: per the contract.
+    unsafe {
+        // Spectral keeps the voice's pitch at any speed, as the page's own video does.
+        let spectral: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: c"Spectral".as_ptr()];
+        let _: () = msg_send![item, setAudioTimePitchAlgorithm: spectral];
+        // AVPlayer would otherwise fetch most of a long video ahead; half a minute keeps seeks quick
+        // without spending mobile data on what may never be watched.
+        let _: () = msg_send![item, setPreferredForwardBufferDuration: FORWARD_BUFFER_SECONDS];
+        set_now_playing_metadata(item, title, artist);
+        cap_quality(item, max_size);
+    }
+}
+
+/// Plays `url` from where the player is, in the same player: the picture stays in place, floats on in
+/// Picture in Picture, and goes on playing if it was. For another quality or codec of the same video.
+fn replace_on_main(url: &str, max_size: f64) -> Result<(), String> {
+    let player = PLAYER.load(Ordering::Acquire);
+    if player.is_null() {
+        return Err("the player is closed".to_string());
+    }
+    let c_url = CString::new(url).map_err(|_| "the address has a stray zero byte".to_string())?;
+    let (title, artist) = now_playing_meta()
+        .lock()
+        .map(|meta| (meta.title.clone(), meta.artist.clone()))
+        .unwrap_or_default();
+    // SAFETY: `player` and the frame output are live while stored; main thread.
+    unsafe {
+        let text: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: c_url.as_ptr()];
+        let address: *mut AnyObject = msg_send![class!(NSURL), URLWithString: text];
+        if address.is_null() {
+            return Err("the address is not a valid URL".to_string());
+        }
+        let item: *mut AnyObject = msg_send![class!(AVPlayerItem), playerItemWithURL: address];
+        if item.is_null() {
+            return Err("AVPlayerItem could not be created".to_string());
+        }
+        let old: *mut AnyObject = msg_send![player, currentItem];
+        let time: CMTime = msg_send![player, currentTime];
+        let control: isize = msg_send![player, timeControlStatus];
+        prepare_item(item, &title, &artist, max_size);
+        // An output belongs to one item at a time.
+        let output = VIDEO_OUTPUT.load(Ordering::Acquire);
+        if !output.is_null() {
+            if !old.is_null() {
+                let _: () = msg_send![old, removeOutput: output];
+            }
+            let _: () = msg_send![item, addOutput: output];
+        }
+        let _: () = msg_send![player, replaceCurrentItemWithPlayerItem: item];
+        let start = cm_seconds(time);
+        if start > 0.15 {
+            // Exactly there: by default AVPlayer takes the nearest key frame, seconds before.
+            let _: () = msg_send![
+                player,
+                seekToTime: cm_time(start),
+                toleranceBefore: cm_time(0.0),
+                toleranceAfter: cm_time(0.0)
+            ];
+        }
+        if control != 0 {
+            let _: () = msg_send![player, setRate: desired_rate()];
+        }
+    }
+    // The new item starts on its default audio track, so a picked one is picked again once it loads.
+    if let Ok(mut picked) = audio_selection().lock() {
+        picked.pending = picked.language_code.is_some() || picked.label.is_some();
+    }
+    Ok(())
+}
+
 /// Puts a player for `url` behind the web view at `frame`, starting at `start` seconds, and plays it.
 fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settings: &Settings) -> Result<(), String> {
     close_on_main();
@@ -1185,15 +1260,8 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         let _: () = msg_send![parent, insertSubview: view, belowSubview: web_view];
         let _: () = msg_send![controller, didMoveToParentViewController: root];
 
-        // Spectral keeps the voice's pitch at any speed, as the page's own video does.
         let item: *mut AnyObject = msg_send![player, currentItem];
-        let spectral: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: c"Spectral".as_ptr()];
-        let _: () = msg_send![item, setAudioTimePitchAlgorithm: spectral];
-        // AVPlayer would otherwise fetch most of a long video ahead; half a minute keeps seeks quick
-        // without spending mobile data on what may never be watched.
-        let _: () = msg_send![item, setPreferredForwardBufferDuration: FORWARD_BUFFER_SECONDS];
-        set_now_playing_metadata(item, &settings.title, &settings.artist);
-        cap_quality(item, settings.max_size);
+        prepare_item(item, &settings.title, &settings.artist, settings.max_size);
 
         // Attach an AVPlayerItemVideoOutput so Ambient Mode can sample live frames from AVPlayer.
         let mut raw_output: *mut AnyObject = std::ptr::null_mut();
@@ -1498,6 +1566,13 @@ pub async fn native_player_open(
     })?
 }
 
+/// Switches the playing video to another playlist of it at the same moment (`max_size` as in
+/// `native_player_set_max_size`).
+#[tauri::command]
+pub async fn native_player_replace(app: AppHandle, url: String, max_size: f64) -> Result<(), String> {
+    on_main_thread(&app, OPEN_CLOSE_TIMEOUT, move || replace_on_main(&url, max_size))?
+}
+
 /// Moves the native player to where the page's player now is.
 #[tauri::command]
 pub fn native_player_set_frame(app: AppHandle, frame: Frame) -> Result<(), String> {
@@ -1590,6 +1665,29 @@ pub fn native_player_select_audio_track(
                 label,
                 pending: !applied,
             };
+        }
+    })
+    .map_err(|error| error.to_string())
+}
+
+/// How the picture fills the player: "fit" shows all of it, "zoom" crops it to fill, "fill" stretches it.
+#[tauri::command]
+pub fn native_player_set_fit(app: AppHandle, fit: String) -> Result<(), String> {
+    // These are the values of AVFoundation's `AVLayerVideoGravity` constants.
+    let gravity = match fit.as_str() {
+        "zoom" => c"AVLayerVideoGravityResizeAspectFill",
+        "fill" => c"AVLayerVideoGravityResize",
+        _ => c"AVLayerVideoGravityResizeAspect",
+    };
+    app.run_on_main_thread(move || {
+        let controller = CONTROLLER.load(Ordering::Acquire);
+        if controller.is_null() {
+            return;
+        }
+        // SAFETY: live while stored; main thread.
+        unsafe {
+            let value: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: gravity.as_ptr()];
+            let _: () = msg_send![controller, setVideoGravity: value];
         }
     })
     .map_err(|error| error.to_string())

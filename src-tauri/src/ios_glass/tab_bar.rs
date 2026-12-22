@@ -27,6 +27,8 @@ pub struct TabItemSpec {
     pub label: String,
     pub icon: String,
     pub selected_icon: String,
+    /// Whether the label stands under the icon; `VoiceOver` reads it either way.
+    pub show_label: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -403,7 +405,8 @@ pub async fn ios_glass_configure_tab_bar(
             let ns_items: *mut AnyObject =
                 msg_send![class!(NSMutableArray), arrayWithCapacity: items.len()];
             for (idx, spec) in items.iter().enumerate() {
-                let title = ns_string(&spec.label);
+                let label = ns_string(&spec.label);
+                let title = if spec.show_label { label } else { ns_string("") };
                 let image = sf_symbol(&spec.icon);
                 let selected_image = sf_symbol(&spec.selected_icon);
                 let alloc_item: Allocated<AnyObject> = msg_send![class!(UITabBarItem), alloc];
@@ -415,6 +418,7 @@ pub async fn ios_glass_configure_tab_bar(
                 ];
                 if let Some(tab_item) = tab_item {
                     let _: () = msg_send![&*tab_item, setTag: idx as isize];
+                    let _: () = msg_send![&*tab_item, setAccessibilityLabel: label];
                     let _: () = msg_send![ns_items, addObject: &*tab_item];
                 }
             }

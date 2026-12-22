@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""Settings on iOS as Flow for Android groups them (src/components/iosSettings/), and what they switch.
+
+Upstream's settings tabs stay the source of their rows: `SettingItem` and `SettingsGroup` learn to hand
+a row to the page that wants it (slots.tsx), so nothing about a row is written twice. The settings only
+iOS has are added to the schema here, with their texts from ios-strings/.
+
+Run from the repository root LAST, after ios-codecs.py. Every edit is an exact-text replacement and the
+script stops with an error if a snippet is not found.
+"""
+import glob
+import json
+import re
+import sys
+
+
+def replace(path, old, new, count=1):
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    found = text.count(old)
+    if found != count:
+        sys.exit(f"ios-settings: {path}: expected {count} match(es), found {found} for:\n{old}")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text.replace(old, new))
+    print(f"patched {path}")
+
+
+def before(path, marker, added):
+    replace(path, marker, added + marker)
+
+
+def after(path, marker, added):
+    replace(path, marker, marker + added)
+
+
+# 1. Texts. Languages without their own show English, as everywhere in the app.
+def merge_strings(source, target):
+    with open(source, encoding="utf-8") as f:
+        ours = json.load(f)
+    with open(target, encoding="utf-8") as f:
+        theirs = json.load(f)
+    clash = sorted(set(ours) & set(theirs))
+    if clash:
+        sys.exit(f"ios-settings: {target} already has {clash}")
+    with open(target, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({**theirs, **ours}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    print(f"merged {source} into {target}")
+
+
+# A phone isn't a computer, and has no pointer.
+EN_WORDS = [(r"\b([Tt]his|[Yy]our) computer\b", r"\1 device"), (r"after the pointer stops moving", "after your last tap")]
+DE_WORDS = [
+    (r"\b([Dd]iesem|[Dd]einem|[Dd]ein) Computer\b", r"\1 Gerät"),
+    (r"\b([Dd]iesen) Computer\b", "dieses Gerät"),
+    (r"\b([Dd]einen) Computer\b", "dein Gerät"),
+    (r"\b([Dd]ieses|[Dd]eines) Computers\b", r"\1 Geräts"),
+]
+
+
+def reword(target, words):
+    with open(target, encoding="utf-8") as f:
+        text = f.read()
+    for pattern, wording in words:
+        text = re.sub(pattern, wording, text)
+    with open(target, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    print(f"reworded {target}")
+
+
+reword("src/lib/i18n/strings.json", EN_WORDS)
+reword("src/lib/i18n/locales/de.json", DE_WORDS)
+merge_strings("ios-strings/en.json", "src/lib/i18n/strings.json")
+merge_strings("ios-strings/de.json", "src/lib/i18n/locales/de.json")
+
+# 2. The settings only iOS has: (constant, key, area, default, allowed values or None for a switch, scope).
+QUALITIES = "QUALITY_VALUES"
+SETTINGS = [
+    ("DEFAULT_QUALITY_CELLULAR", "default_quality_cellular", "quality", "720p", QUALITIES, "device"),
+    ("SHORTS_QUALITY_CELLULAR", "shorts_quality_cellular", "quality", "480p", QUALITIES, "device"),
+    ("FALLBACK_VIDEO_CODEC", "fallback_video_codec", "quality", "Auto", ["Auto", "H.264", "VP9"], "device"),
+    ("REMEMBER_VIDEO_QUALITY", "remember_video_quality", "quality", False, None, "device"),
+    ("LOWER_QUALITY_IN_MINI_PLAYER", "lower_quality_in_mini_player", "quality", False, None, "device"),
+    ("LIMIT_30_FPS", "limit_30_fps", "quality", False, None, "device"),
+    ("QUALITY_MENU_SIZES", "quality_menu_sizes", "quality", False, None, "device"),
+    ("GROUPED_QUALITY_MENU", "grouped_quality_menu", "player", False, None, "device"),
+    ("TILT_FULLSCREEN", "tilt_fullscreen_enabled", "player", True, None, "device"),
+    ("BRIGHTNESS_GESTURE", "brightness_gesture_enabled", "player", True, None, "device"),
+    ("VOLUME_GESTURE", "volume_gesture_enabled", "player", True, None, "device"),
+    ("PINCH_ZOOM", "pinch_zoom_enabled", "player", True, None, "device"),
+    ("APP_LOCK", "app_lock_enabled", "content", False, None, "device"),
+    ("APP_LOCK_GRACE_SECONDS", "app_lock_grace_seconds", "content", "0", ["0", "60", "300", "900", "1800"], "device"),
+    ("HIDE_IN_APP_SWITCHER", "hide_in_app_switcher", "content", False, None, "device"),
+    ("DOWNLOAD_ASK_EVERY_TIME", "download_ask_every_time", "downloads", True, None, "device"),
+    ("DOWNLOAD_WIFI_ONLY", "download_wifi_only", "downloads", False, None, "device"),
+    ("DAILY_LIMIT", "daily_limit_enabled", "content", False, None, "profile"),
+    ("DAILY_LIMIT_MINUTES", "daily_limit_minutes", "content", "60", ["15", "30", "45", "60", "90", "120", "180", "240"], "profile"),
+    ("SCREEN_TIME_REMINDERS", "screen_time_reminders", "content", True, None, "device"),
+    ("DEEP_FLOW_ON_SEARCH", "deep_flow_on_search", "content", False, None, "profile"),
+    ("HAPTICS", "haptics_enabled", "appearance", True, None, "device"),
+    ("TAB_LABELS", "tab_labels_enabled", "appearance", True, None, "device"),
+    ("HIDE_NAV_ON_SCROLL", "hide_nav_on_scroll", "appearance", True, None, "device"),
+    ("CARD_FEEDBACK_BUTTONS", "card_feedback_buttons", "appearance", False, None, "profile"),
+    ("THUMBNAIL_SIZE", "thumbnail_size", "appearance", "medium", ["compact", "medium", "large"], "device"),
+]
+
+
+def definition(name, _key, area, default, allowed, _scope):
+    if allowed is None:
+        return f'  bool(SETTINGS.{name}, "{area}", {str(default).lower()}, "wired"),\n'
+    values = allowed if isinstance(allowed, str) else json.dumps(allowed)
+    return f'  str(SETTINGS.{name}, "{area}", "{default}", "wired", {values}),\n'
+
+
+SCHEMA = "src/lib/settings/schema.ts"
+before(SCHEMA, '  DEFAULT_QUALITY_WIFI: "default_quality_wifi",\n', "".join(f'  {s[0]}: "{s[1]}",\n' for s in SETTINGS))
+before(SCHEMA, '  [SETTINGS.DEFAULT_QUALITY_WIFI]: "device",\n', "".join(f'  [SETTINGS.{s[0]}]: "{s[5]}",\n' for s in SETTINGS))
+before(
+    SCHEMA,
+    '  str(SETTINGS.DEFAULT_QUALITY_WIFI, "quality", "1080p", "wired", QUALITY_VALUES),\n',
+    "".join(definition(*s) for s in SETTINGS),
+)
+# The backend keeps its own list of the settings every profile shares, with its length in the type.
+KEYS = "src-tauri/src/profiles/device_keys.rs"
+with open(KEYS, encoding="utf-8") as f:
+    head = re.search(r"pub const SCHEMA_DEVICE_KEYS: \[&str; (\d+)\] = \[\n", f.read())
+if not head:
+    sys.exit(f"ios-settings: {KEYS}: SCHEMA_DEVICE_KEYS not found")
+device = [s[1] for s in SETTINGS if s[5] == "device"]
+replace(
+    KEYS,
+    head.group(0),
+    f"pub const SCHEMA_DEVICE_KEYS: [&str; {int(head.group(1)) + len(device)}] = [\n"
+    + "".join(f'    "{key}",\n' for key in device),
+)
+
+# 3. The rows and cards.
+ITEM = "src/components/settings/SettingItem.tsx"
+before(ITEM, "import { ChevronRight } from 'lucide-react';\n", "import { createPortal } from 'react-dom';\n")
+after(
+    ITEM,
+    "import { useNewSettingLabels } from '../../lib/settings/useNewSettingLabels';\n",
+    "import { useRowSlot } from '../iosSettings/slots';\n",
+)
+replace(
+    ITEM,
+    "export function SettingItem({ title,",
+    "/** The row where it stands, or in the place an iOS page keeps for it. */\n"
+    "export function SettingItem({ rowId, ...props }: SettingItemProps) {\n"
+    "  const slot = useRowSlot(rowId);\n"
+    "  if (slot === undefined) return <SettingRow {...props} />;\n"
+    "  return slot && createPortal(<SettingRow {...props} />, slot);\n"
+    "}\n\n"
+    "function SettingRow({ title,",
+)
+replace(
+    ITEM,
+    "export interface SettingItemProps {\n",
+    "export interface SettingItemProps {\n"
+    "  /** The key of the title, by which an iOS page finds the row. */\n"
+    "  rowId?: StringKey;\n",
+)
+replace(ITEM, "import { getString } from '../../lib/i18n/index';\n", "import { getString, type StringKey } from '../../lib/i18n/index';\n")
+
+# Every row names the key its title comes from.
+ROW_TITLE = re.compile(r"(<SettingItem\b[^<]*?)\btitle=\{getString\(([^(){},]+)\)\}")
+named = 0
+for source in sorted(
+    glob.glob("src/components/settings/**/*.tsx", recursive=True)
+    + glob.glob("src/components/scrobbling/*.tsx")
+    + glob.glob("src/components/extensions/*.tsx")
+    + ["src/pages/ExtensionsPage.tsx"]
+):
+    with open(source, encoding="utf-8") as f:
+        text = f.read()
+    text, found = ROW_TITLE.subn(r"\1rowId={\2} title={getString(\2)}", text)
+    named += found
+    if found:
+        with open(source, "w", encoding="utf-8", newline="\n") as f:
+            f.write(text)
+if named < 200:
+    sys.exit(f"ios-settings: only {named} settings rows found; upstream writes them another way now")
+print(f"named {named} settings rows")
+
+GROUP = "src/components/settings/SettingsGroup.tsx"
+after(GROUP, "import type { ReactNode } from 'react';\n", "\nimport { useIsRowSource } from '../iosSettings/slots';\n")
+replace(
+    GROUP,
+    "export function SettingsGroup({ title, anchor, children }: SettingsGroupProps) {\n",
+    "export function SettingsGroup({ title, anchor, children }: SettingsGroupProps) {\n"
+    "  if (useIsRowSource()) return <>{children}</>;\n",
+)
+replace(GROUP, "text-sm font-semibold text-primary px-1", "text-[13px] font-semibold text-primary px-3")
+replace(GROUP, "[&>*:first-child]:rounded-t-2xl [&>*:last-child]:rounded-b-2xl", "[&>*:first-child]:rounded-t-3xl [&>*:last-child]:rounded-b-3xl")
+
+PAGE = "src/pages/Settings.tsx"
+before(
+    PAGE,
+    "import { PlayerTab } from '../components/settings/tabs/PlayerTab';\n",
+    "import { IosSettings } from '../components/iosSettings/IosSettings';\n"
+    "import { IS_ADAPTIVE_LAYOUT } from '../lib/adaptive/runtime';\n",
+)
+replace(
+    PAGE,
+    "export const Settings: React.FC = () => {\n  return (\n",
+    "export const Settings: React.FC = () => {\n  if (IS_ADAPTIVE_LAYOUT) return <IosSettings />;\n  return (\n",
+)
+# The page scrolls behind a bar of its own, up to the top edge of the screen.
+WRAPPER = "src/components/layout/PageWrapper.tsx"
+replace(WRAPPER, "              || isSettingsPage\n", "")
+replace(WRAPPER, "                ? isShortsPage\n", "                ? isShortsPage || isSettingsPage\n")
+
+with open("src/App.css", "a", encoding="utf-8", newline="\n") as f:
+    f.write(
+        """
+/* Cards of the iOS settings pages. A row sits in a `display: contents` place (iosSettings/slots.tsx),
+   so the card styles what is inside those; a card none of whose rows exist right now isn't shown. */
+.ios-settings-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  --color-surface-container-high: var(--color-surface-row-control);
+  --color-surface-container-highest: var(--color-surface-row-control-hover);
+}
+.ios-settings-card > :not(.contents),
+.ios-settings-card > .contents > * {
+  border-radius: 4px;
+  background-color: var(--color-surface-row-val);
+}
+/* A wide control goes under the text instead of squeezing it into a column. */
+[data-ios-settings] [data-setting-title]:has(> .flex-1) {
+  flex-wrap: wrap;
+  row-gap: 0.625rem;
+}
+[data-ios-settings] [data-setting-title] > .flex-1 {
+  flex: 1 1 11rem;
+}
+[data-ios-settings] [data-setting-title] > .shrink-0:not(:first-child, svg) {
+  margin-inline-start: auto;
+}
+.ios-settings-section:not(:has([data-setting-title], [data-setting-content])) {
+  display: none;
+}
+"""
+    )
+print("appended to src/App.css")
+
+# 4. The controller that keeps the phone in step with the settings.
+APP = "src/App.tsx"
+after(
+    APP,
+    'import { WellbeingController } from "./components/settings/WellbeingController";\n',
+    'import { IosDeviceController } from "./components/iosSettings/IosDeviceController";\n',
+)
+after(APP, "          <WellbeingController />\n", "          <IosDeviceController />\n")
+
+REMINDERS = "src/lib/wellbeing/useWellbeingReminders.ts"
+after(REMINDERS, 'import { getString, type StringKey } from "../i18n/index";\n', 'import { isNativeGlassEnabled } from "../nativeGlass";\n')
+replace(
+    REMINDERS,
+    'export function useWellbeingReminders() {\n  const breakOn = useAppSettingsStore((s) => s.values[SETTINGS.BREAK_REMINDER] === "true");\n',
+    "export function useWellbeingReminders() {\n"
+    '  const remindersOn = useAppSettingsStore((s) => s.values[SETTINGS.SCREEN_TIME_REMINDERS] !== "false");\n'
+    '  const breakOn = useAppSettingsStore((s) => s.values[SETTINGS.BREAK_REMINDER] === "true") && remindersOn;\n',
+)
+replace(
+    REMINDERS,
+    '  const bedtimeOn = useAppSettingsStore((s) => s.values[SETTINGS.BEDTIME_REMINDER] === "true");\n',
+    "  // iOS keeps the bedtime reminder itself, so it comes with Flow closed too (IosDeviceController).\n"
+    '  const bedtimeOn = useAppSettingsStore((s) => s.values[SETTINGS.BEDTIME_REMINDER] === "true") && !isNativeGlassEnabled();\n',
+)
+
+# 5. Quality: the codecs the device decodes, and a start quality that knows mobile data.
+HEALTH = "src/lib/codecHealth.ts"
+after(HEALTH, 'import { profileStorage } from "./storage/profileStorage";\n', 'import { nativeCodecSupport } from "./nativeCodecs";\n')
+after(
+    HEALTH,
+    "export function deviceSupportsCodec(family: VideoCodecFamily): boolean {\n",
+    "  // An iPhone's web view has no `MediaSource` to ask, and AVPlayer plays the video anyway.\n"
+    "  const native = nativeCodecSupport();\n"
+    "  if (native) return native[family];\n",
+)
+STREAM = "src/lib/useVideoStream.ts"
+replace(
+    STREAM,
+    'import { filterByPreferredCodec, selectPreferredStreamVariant } from "./settings/playerRuntime";\n',
+    'import { filterByPreferredCodec } from "./settings/playerRuntime";\n'
+    'import { rememberPickedQuality, selectStartVariant, useStartQuality } from "./qualityPreferences";\n',
+)
+replace(STREAM, 'import { SETTINGS } from "./settings/schema";\n', "")
+replace(STREAM, 'import { useAppSettingsStore } from "../store/useAppSettingsStore";\n', "")
+replace(
+    STREAM,
+    '  const preferredQuality = useAppSettingsStore((s) => s.values[SETTINGS.DEFAULT_QUALITY_WIFI] ?? "1080p");\n'
+    '  const preferredCodec = useAppSettingsStore((s) => s.values[SETTINGS.DEFAULT_VIDEO_CODEC] ?? "H.264");\n',
+    "  const startQuality = useStartQuality(videoId);\n"
+    "  const { quality: preferredQuality, codec: preferredCodec } = startQuality;\n",
+)
+replace(
+    STREAM,
+    "selectPreferredStreamVariant(\n          info.variants || [],\n          preferredQuality,\n          preferredCodec,\n          canUseAdaptive,\n        );\n",
+    "selectStartVariant(info.variants || [], startQuality, canUseAdaptive);\n",
+    2,
+)
+replace(
+    STREAM,
+    "      const pickedFor = usePlayerStore.getState().currentVideo?.id;\n",
+    "      const pickedFor = usePlayerStore.getState().currentVideo?.id;\n      rememberPickedQuality(pickedFor, variant);\n",
+)
+SHORT = "src/lib/useShortStream.ts"
+replace(SHORT, 'import { SETTINGS } from "./settings/schema";\n', 'import { useShortsStartQuality } from "./qualityPreferences";\n')
+replace(SHORT, 'import { useAppSettingsStore } from "../store/useAppSettingsStore";\n', "")
+replace(
+    SHORT,
+    '  const preferredShortsQuality = useAppSettingsStore((s) => s.values[SETTINGS.SHORTS_QUALITY_WIFI] ?? "720p");\n',
+    "  const preferredShortsQuality = useShortsStartQuality(videoId);\n",
+)
+MENU = "src/components/player/PlayerSettingsMenu.tsx"
+after(
+    MENU,
+    'import { qualityTier, variantHeight } from "../../lib/qualityTier";\n',
+    'import { nativeCodecSupport } from "../../lib/nativeCodecs";\nimport { codecQualityLabel } from "../../lib/nativeQualityMenu";\n',
+)
+replace(
+    MENU,
+    '  return qualities.find((q) => q.id === selectedQualityId)?.qualityLabel || getString("player_menu_quality_auto");\n',
+    "  const selected = qualities.find((q) => q.id === selectedQualityId);\n"
+    "  if (selected && nativeCodecSupport()) return codecQualityLabel(selected);\n"
+    '  return selected?.qualityLabel || getString("player_menu_quality_auto");\n',
+)
+replace(
+    MENU,
+    "        activeQualityLabel={activeQualityLabel}\n        isDashPlayback={isDashPlayback}\n        onSelectQuality={onSelectQuality}\n",
+    "        onSelectQuality={onSelectQuality}\n",
+)
+
+# 6. Downloads: ask first or not, and wait for Wi-Fi.
+STORE = "src/store/useDownloadStore.ts"
+after(
+    STORE,
+    'import type { CollectionRequest } from "../lib/useCollectionDownloadSheet";\n',
+    "\n"
+    "/** Opens the dialog, unless Settings says downloads start without asking. Loaded late: it reads this store. */\n"
+    "async function askOrStart(target: Parameters<typeof import(\"../lib/downloadPolicy\").downloadWithoutAsking>[0], ask: () => void) {\n"
+    '  const { downloadWithoutAsking } = await import("../lib/downloadPolicy");\n'
+    "  if (!downloadWithoutAsking(target)) ask();\n"
+    "}\n",
+)
+replace(
+    STORE,
+    '  openVideo: (video) => set({ dialog: { kind: "video", video } }),\n'
+    '  openMusic: (track) => set({ dialog: { kind: "music", track } }),\n',
+    '  openVideo: (video) => void askOrStart({ video }, () => set({ dialog: { kind: "video", video } })),\n'
+    '  openMusic: (track) => void askOrStart({ track }, () => set({ dialog: { kind: "music", track } })),\n',
+)
+replace(
+    "src/lib/api/downloads.ts",
+    'export function startDownload(request: StartDownloadRequest): Promise<DownloadStarted> {\n'
+    '  return invokeBackend<DownloadStarted>("start_download", { request });\n'
+    "}\n",
+    'export async function startDownload(request: StartDownloadRequest): Promise<DownloadStarted> {\n'
+    '  const started = await invokeBackend<DownloadStarted>("start_download", { request });\n'
+    '  const { noteDownloadStarted } = await import("../downloadPolicy");\n'
+    "  noteDownloadStarted(started.id, request);\n"
+    "  return started;\n"
+    "}\n",
+)
+
+# 7. Video cards: the feed buttons, and the size of list rows.
+CARD = "src/components/video/VideoCard.tsx"
+after(CARD, "import { VideoHoverPreview } from './VideoHoverPreview';\n", "import { CardFeedback } from './CardFeedback';\n")
+before(CARD, "        {/* Three-dot menu button */}\n", "        {adaptiveCard.active && <CardFeedback video={video} />}\n\n")
+replace(CARD, 'className="relative aspect-video w-48 shrink-0', 'className="relative aspect-video w-[var(--flow-row-thumb,12rem)] shrink-0')
+replace(CARD, "'w-40 sm:w-48'", "'w-[var(--flow-row-thumb,10rem)] sm:w-48'")
+
+# 8. Diagnostics: hand the report to the share sheet.
+DIAGNOSTICS = "src/pages/Diagnostics.tsx"
+after(
+    DIAGNOSTICS,
+    'import { TitleSearchesSection } from "../components/diagnostics/TitleSearchesSection";\n',
+    'import { DeviceInfoCard, ShareReportRow } from "../components/iosSettings/DeviceInfoCard";\n',
+)
+before(DIAGNOSTICS, "      <CrashReportSection />\n", "      <ShareReportRow logs={text} />\n      <DeviceInfoCard />\n\n")
+
+# 9. The settings home has a search bar where the "Continue watching" card sits.
+replace(
+    "src/components/player/ContinueWatchingMini.tsx",
+    'location.pathname.startsWith("/shorts")',
+    'location.pathname.startsWith("/shorts") || location.pathname === "/settings"',
+)
+
+# 10. An iPhone plays a saved H.264 file everywhere; VP9 in MP4 only some of its players do.
+OPTIONS = "src/lib/downloadOptions.ts"
+replace(OPTIONS, 'return isMac ? "H.264" : "VP9";', 'return isMac || isNativeGlassEnabled() ? "H.264" : "VP9";')
+with open(OPTIONS, encoding="utf-8") as f:
+    first_import = next(line for line in f if line.startswith("import "))
+before(OPTIONS, first_import, 'import { isNativeGlassEnabled } from "./nativeGlass";\n')

@@ -1,0 +1,189 @@
+import { useState } from "react";
+
+import { getPlural, getString, type StringKey } from "../../lib/i18n/index";
+import { authenticateOwner, openNotificationSettings } from "../../lib/iosDevice";
+import { useNativeCodecSupport } from "../../lib/nativeCodecs";
+import { qualityTier } from "../../lib/qualityTier";
+import { SETTINGS, type SettingKey } from "../../lib/settings/schema";
+import { useBoolPref, usePreference } from "../../lib/usePreference";
+import { spentTimeLabel } from "../../lib/recap/recapFormat";
+import { useUiStore } from "../../store/useUiStore";
+import { SettingItem } from "../settings/SettingItem";
+import { Select, type SelectOption } from "../ui/Select";
+import { ToggleSwitch } from "../ui/ToggleSwitch";
+
+function SwitchRow({ setting, title, summary, disabled }: { setting: SettingKey; title: StringKey; summary?: StringKey; disabled?: boolean }) {
+  const [on, setOn] = useBoolPref(setting);
+  return (
+    <SettingItem rowId={title} title={getString(title)} description={summary && getString(summary)} disabled={disabled}>
+      <ToggleSwitch checked={on} onChange={setOn} disabled={disabled} />
+    </SettingItem>
+  );
+}
+
+function ChoiceRow({ setting, title, summary, options, disabled }: {
+  setting: SettingKey;
+  title: StringKey;
+  summary?: StringKey;
+  options: SelectOption[];
+  disabled?: boolean;
+}) {
+  const [value, setValue] = usePreference(setting);
+  return (
+    <SettingItem rowId={title} title={getString(title)} description={summary && getString(summary)} disabled={disabled}>
+      <Select value={value} onChange={setValue} options={options} disabled={disabled} />
+    </SettingItem>
+  );
+}
+
+const qualityOptions = (heights: number[]): SelectOption[] => [
+  { value: "Auto", label: getString("quality_auto") },
+  ...heights.map((height) => {
+    const tier = qualityTier(height);
+    return { value: `${height}p`, label: tier ? `${height}p (${tier})` : `${height}p` };
+  }),
+];
+
+const VIDEO_HEIGHTS = [2160, 1440, 1080, 720, 480, 360, 240, 144];
+const SHORTS_HEIGHTS = [1080, 720, 480, 360, 240];
+
+export function QualityRows() {
+  const support = useNativeCodecSupport();
+  return (
+    <>
+      <ChoiceRow setting={SETTINGS.DEFAULT_QUALITY_WIFI} title="ios_quality_wifi" summary="ios_quality_wifi_summary" options={qualityOptions(VIDEO_HEIGHTS)} />
+      <ChoiceRow setting={SETTINGS.DEFAULT_QUALITY_CELLULAR} title="ios_quality_mobile" options={qualityOptions(VIDEO_HEIGHTS)} />
+      <SwitchRow setting={SETTINGS.REMEMBER_VIDEO_QUALITY} title="ios_quality_remember" summary="ios_quality_remember_summary" />
+      <SwitchRow setting={SETTINGS.LOWER_QUALITY_IN_MINI_PLAYER} title="ios_quality_lower_small" summary="ios_quality_lower_small_summary" />
+      <SwitchRow setting={SETTINGS.LIMIT_30_FPS} title="ios_quality_limit_fps" summary="ios_quality_limit_fps_summary" />
+      <SwitchRow setting={SETTINGS.QUALITY_MENU_SIZES} title="ios_quality_sizes" summary="ios_quality_sizes_summary" />
+      <SwitchRow setting={SETTINGS.GROUPED_QUALITY_MENU} title="ios_grouped_quality" summary="ios_grouped_quality_summary" />
+      <ChoiceRow
+        setting={SETTINGS.FALLBACK_VIDEO_CODEC}
+        title="ios_codec_fallback"
+        summary="ios_codec_fallback_summary"
+        options={[
+          { value: "Auto", label: getString("quality_auto") },
+          { value: "H.264", label: "H.264" },
+          { value: "VP9", label: "VP9", disabled: !support.vp9 },
+        ]}
+      />
+      <ChoiceRow setting={SETTINGS.SHORTS_QUALITY_WIFI} title="ios_shorts_quality_wifi" options={qualityOptions(SHORTS_HEIGHTS)} />
+      <ChoiceRow setting={SETTINGS.SHORTS_QUALITY_CELLULAR} title="ios_shorts_quality_mobile" options={qualityOptions(SHORTS_HEIGHTS)} />
+    </>
+  );
+}
+
+export function PlaybackRows() {
+  return (
+    <>
+      <SwitchRow setting={SETTINGS.TILT_FULLSCREEN} title="ios_tilt_fullscreen" summary="ios_tilt_fullscreen_summary" />
+      <SwitchRow setting={SETTINGS.BRIGHTNESS_GESTURE} title="ios_brightness_gesture" summary="ios_brightness_gesture_summary" />
+      <SwitchRow setting={SETTINGS.VOLUME_GESTURE} title="ios_volume_gesture" summary="ios_volume_gesture_summary" />
+      <SwitchRow setting={SETTINGS.PINCH_ZOOM} title="ios_pinch_zoom" summary="ios_pinch_zoom_summary" />
+    </>
+  );
+}
+
+export function AppearanceRows() {
+  return (
+    <>
+      <SwitchRow setting={SETTINGS.DEEP_FLOW_ON_SEARCH} title="ios_deep_flow_on_search" summary="ios_deep_flow_on_search_summary" />
+      <SwitchRow setting={SETTINGS.HAPTICS} title="ios_haptics" summary="ios_haptics_summary" />
+      <SwitchRow setting={SETTINGS.CARD_FEEDBACK_BUTTONS} title="ios_card_feedback" summary="ios_card_feedback_summary" />
+      <ChoiceRow
+        setting={SETTINGS.THUMBNAIL_SIZE}
+        title="ios_thumbnail_size"
+        summary="ios_thumbnail_size_summary"
+        options={[
+          { value: "compact", label: getString("settings_option_compact") },
+          { value: "medium", label: getString("settings_option_medium") },
+          { value: "large", label: getString("settings_option_large") },
+        ]}
+      />
+      <SwitchRow setting={SETTINGS.TAB_LABELS} title="ios_tab_labels" summary="ios_tab_labels_summary" />
+      <SwitchRow setting={SETTINGS.HIDE_NAV_ON_SCROLL} title="ios_hide_nav_on_scroll" />
+    </>
+  );
+}
+
+export function DownloadRows() {
+  return (
+    <>
+      <SwitchRow setting={SETTINGS.DOWNLOAD_ASK_EVERY_TIME} title="ios_download_ask" summary="ios_download_ask_summary" />
+      <SwitchRow setting={SETTINGS.DOWNLOAD_WIFI_ONLY} title="ios_download_wifi_only" summary="ios_download_wifi_only_summary" />
+    </>
+  );
+}
+
+export function NotificationRows() {
+  return (
+    <>
+      <SwitchRow setting={SETTINGS.SCREEN_TIME_REMINDERS} title="ios_screen_time_reminders" summary="ios_screen_time_reminders_summary" />
+      <SettingItem
+        rowId="ios_system_notifications"
+        title={getString("ios_system_notifications")}
+        description={getString("ios_system_notifications_summary")}
+        onSelect={openNotificationSettings}
+      />
+    </>
+  );
+}
+
+const DAILY_LIMITS = ["15", "30", "45", "60", "90", "120", "180", "240"];
+
+export function WellbeingRows() {
+  const [limited] = useBoolPref(SETTINGS.DAILY_LIMIT);
+  return (
+    <>
+      <SwitchRow setting={SETTINGS.DAILY_LIMIT} title="ios_daily_limit" summary="ios_daily_limit_summary" />
+      {limited && (
+        <ChoiceRow
+          setting={SETTINGS.DAILY_LIMIT_MINUTES}
+          title="ios_daily_limit_time"
+          options={DAILY_LIMITS.map((minutes) => ({ value: minutes, label: spentTimeLabel(Number(minutes) * 60_000) }))}
+        />
+      )}
+    </>
+  );
+}
+
+const LOCK_DELAYS = ["0", "60", "300", "900", "1800"];
+
+const lockDelayLabel = (seconds: string) =>
+  seconds === "0" ? getString("ios_app_lock_after_immediately") : getPlural("ios_app_lock_after_minutes", Number(seconds) / 60);
+
+export function SecurityRows() {
+  const [locked, setLocked] = useBoolPref(SETTINGS.APP_LOCK);
+  const [asking, setAsking] = useState(false);
+  const showToast = useUiStore((state) => state.showToast);
+
+  // Turning the lock on or off takes the same proof as opening the app, so nobody else can do either.
+  const change = async (next: boolean) => {
+    setAsking(true);
+    const owner = await authenticateOwner(getString(next ? "ios_app_lock_turn_on" : "ios_app_lock_turn_off"));
+    setAsking(false);
+    if (owner === "owner") setLocked(next);
+    if (owner === "failed") showToast({ variant: "error", message: getString("ios_app_lock_failed") });
+    if (owner === "unavailable") {
+      if (next) showToast({ variant: "error", message: getString("ios_app_lock_needs_passcode") });
+      else setLocked(false);
+    }
+  };
+
+  return (
+    <>
+      <SettingItem rowId="ios_app_lock" title={getString("ios_app_lock")} description={getString("ios_app_lock_summary")}>
+        <ToggleSwitch checked={locked} onChange={(next) => void change(next)} disabled={asking} />
+      </SettingItem>
+      <ChoiceRow
+        setting={SETTINGS.APP_LOCK_GRACE_SECONDS}
+        title="ios_app_lock_after"
+        summary="ios_app_lock_after_summary"
+        disabled={!locked}
+        options={LOCK_DELAYS.map((seconds) => ({ value: seconds, label: lockDelayLabel(seconds) }))}
+      />
+      <SwitchRow setting={SETTINGS.HIDE_IN_APP_SWITCHER} title="ios_app_lock_hide" summary="ios_app_lock_hide_summary" />
+    </>
+  );
+}

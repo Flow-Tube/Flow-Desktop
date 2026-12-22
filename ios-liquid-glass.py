@@ -62,7 +62,35 @@ replace(
     "            ios_glass::top_bar::ios_glass_set_search_mode,\n"
     "            ios_glass::top_bar::ios_glass_top_bar_metrics,\n"
     "            ios_glass::mini_player::ios_glass_update_music_mini_player,\n"
-    "            ios_glass::menu::ios_glass_show_action_sheet,\n",
+    "            ios_glass::menu::ios_glass_show_action_sheet,\n"
+    "            ios_glass::menu::ios_glass_copy_text,\n"
+    "            ios_glass::menus::ios_glass_show_menu,\n"
+    "            ios_glass::menus::ios_glass_set_list_sheet,\n"
+    "            ios_glass::player::ios_glass_set_player_islands,\n"
+    "            ios_glass::player::ios_glass_set_player_sheet,\n",
+)
+
+# 1b. The glass controls, menus and sheets are Objective-C (`src-tauri/ios/`):
+#     UIKit's menus, sheets and button configurations take a fraction of the code they need through
+#     `msg_send!`. `cc` is already in Cargo.lock as a dependency of other crates.
+replace(
+    "src-tauri/Cargo.toml",
+    'tauri-build = { version = "2", features = [] }\n',
+    'tauri-build = { version = "2", features = [] }\n'
+    'cc = "1"\n',
+)
+replace(
+    "src-tauri/build.rs",
+    "    tauri_build::build()\n}\n",
+    '    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("ios") {\n'
+    '        println!("cargo:rerun-if-changed=ios");\n'
+    '        cc::Build::new()\n'
+    '            .file("ios/FlowPlayerGlass.m")\n'
+    '            .file("ios/FlowMenusGlass.m")\n'
+    '            .flag("-fobjc-arc")\n'
+    '            .compile("flow_player_glass");\n'
+    "    }\n"
+    "    tauri_build::build()\n}\n",
 )
 
 # 2. `block2 = "0.6"` is already in Cargo.lock for macOS; enable it on iOS for UIView spring
@@ -135,8 +163,7 @@ replace_optional(
 
 # 5. Full Music Player Sheet (`FullLayer.tsx`):
 #    - On mobile/compact iOS windows (`IS_ADAPTIVE_LAYOUT && !wide`), render `MobileFullLayer`
-#      so the top bar never overflows, Queue never crushes the player side-by-side, Lyrics
-#      transport never collides, and Equalizer opens as a clean slide-up bottom sheet.
+#      a phone player in the style of Apple Music whose buttons, menus and sheets are native glass.
 #    - On desktop/wide iPad, keep safe-area clearances on the original `FullLayer`.
 replace_optional(
     "src/components/music/sheet/FullLayer.tsx",
@@ -149,21 +176,20 @@ replace_optional(
 replace_optional(
     "src/components/music/sheet/FullLayer.tsx",
     '        {/* TOP BAR */}\n',
-    '        {IS_ADAPTIVE_LAYOUT && !wide ? (\n'
+    '        {phone ? (\n'
     '          <MobileFullLayer\n'
     '            currentTrack={currentTrack}\n'
+    '            coverSrc={accentSrc}\n'
     '            queueSource={queueSource}\n'
+    '            open={open}\n'
     '            isQueue={isQueue}\n'
     '            isLyrics={isLyrics}\n'
     '            eqOpen={eqOpen}\n'
     '            setEqOpen={setEqOpen}\n'
     '            eqEnabled={eqEnabled}\n'
     '            playerColors={playerColors}\n'
-    '            paneSurface={paneSurface}\n'
     '            lyricsBackground={lyricsBackground}\n'
     '            lyricsCover={lyricsCover}\n'
-    '            lyricsOnCover={lyricsOnCover}\n'
-    '            lyricsView={lyricsView}\n'
     '            musicError={musicError}\n'
     '            onCloseOverlay={closeOverlay}\n'
     '            onToggleQueue={onQueueButton}\n'
@@ -201,9 +227,35 @@ replace_optional(
 )
 replace_optional(
     "src/components/music/sheet/FullLayer.tsx",
-    'className="relative flex min-h-0 flex-1 flex-col"',
-    'className="relative flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom,0px)]"',
-    "FullLayer bottom safe-area clearance",
+    '        style={{ opacity: innerOpacity, y: innerRise }}\n'
+    '        className="relative flex min-h-0 flex-1 flex-col"\n',
+    '        style={phone ? undefined : { opacity: innerOpacity, y: innerRise }}\n'
+    '        className={`relative flex min-h-0 flex-1 flex-col ${phone ? "" : "pb-[env(safe-area-inset-bottom,0px)]"}`}\n',
+    "FullLayer bottom safe-area clearance beside the phone player, which fills the screen itself",
+)
+# On a phone the whole player follows the finger down, as in Apple Music, instead of standing still
+# and fading while the card around it shrinks.
+replace_optional(
+    "src/components/music/sheet/FullLayer.tsx",
+    "      style={{ ...playerColors.rootStyle, left: 0, x: offsetX, y: offsetY, opacity: groundOpacity }}\n",
+    "      style={{ ...playerColors.rootStyle, left: 0, x: offsetX, y: phone ? 0 : offsetY, opacity: phone ? 1 : groundOpacity }}\n",
+    "phone player moves with its sheet",
+)
+replace_optional(
+    "src/components/music/sheet/FullLayer.tsx",
+    "  const wide = useMediaQuery(WIDE_QUERY);\n",
+    "  const wide = useMediaQuery(WIDE_QUERY);\n"
+    "  const phone = IS_ADAPTIVE_LAYOUT && !wide;\n",
+    "name the phone player's condition",
+)
+replace_optional(
+    "src/components/music/sheet/MusicPlayerSheet.tsx",
+    "  const borderRadius = useTransform(sheetProgress, (p) => restRadius * (1 - Math.min(1, Math.max(0, p))));\n",
+    "  // Under way, the sheet has corners like the screen's own.\n"
+    "  const borderRadius = useTransform(sheetProgress, (p) =>\n"
+    "    isNativeGlassEnabled() ? (p < 1 ? 44 : 0) : restRadius * (1 - Math.min(1, Math.max(0, p))),\n"
+    "  );\n",
+    "rounded sheet corners while the phone player moves",
 )
 replace_optional(
     "src/components/music/EqPanel.tsx",
@@ -211,6 +263,45 @@ replace_optional(
     '          className="w-full sm:w-80 rounded-2xl border border-transparent sm:border-outline-soft bg-surface-container p-4"\n',
     "EqPanel full width inside mobile bottom sheet",
 )
+
+# A short drag on the phone player springs back, as sheets do on the iPhone; Android's rule closes it
+# from 5 px on.
+replace_optional(
+    "src/lib/useSheetDrag.ts",
+    'import { useMusicSheetStore } from "../store/useMusicSheetStore";\n',
+    'import { useMusicSheetStore } from "../store/useMusicSheetStore";\n'
+    'import { isNativeGlassEnabled } from "./nativeGlass";\n'
+    'import { phoneDragTarget } from "./phonePlayerDrag";\n',
+    "import the phone player's drag rule",
+)
+replace_optional(
+    "src/lib/useSheetDrag.ts",
+    "  if (openDragTarget(progress, d.down, velocityOf(d.samples)) === 0) {\n",
+    "  const velocity = velocityOf(d.samples);\n"
+    "  const target = isNativeGlassEnabled() ? phoneDragTarget(progress, velocity) : openDragTarget(progress, d.down, velocity);\n"
+    "  if (target === 0) {\n",
+    "phone player springs back from a short drag",
+)
+
+# 5b. Lyrics start on the left, as in Apple Music; a saved choice still wins.
+replace_optional(
+    "src/lib/settings/schema.ts",
+    'str(SETTINGS.LYRICS_TEXT_ALIGN, "player", "center", "wired"',
+    'str(SETTINGS.LYRICS_TEXT_ALIGN, "player", "left", "wired"',
+    "left-aligned lyrics by default",
+)
+
+# 5c. The album pickers say they are modal, so native glass steps aside while one is open.
+for modal, panel in (
+    ("AddToAlbumModal", "w-full max-w-sm rounded-2xl border border-outline-soft bg-surface-container p-5"),
+    ("AddTracksToAlbumModal", "flex max-h-[80vh] w-full max-w-lg flex-col rounded-2xl border border-outline-soft bg-surface-container p-5"),
+):
+    replace_optional(
+        f"src/components/music/{modal}.tsx",
+        f'      <div\n        className="{panel}"\n',
+        f'      <div\n        role="dialog"\n        aria-modal="true"\n        className="{panel}"\n',
+        f"{modal} as a modal dialog",
+    )
 
 # 6. Redesigned native YouTube-style mobile Shorts viewer (`MobileShortPlayer.tsx`):
 #    - Full-bleed edge-to-edge 9:16 vertical player on phones & compact iPad windows.
@@ -848,6 +939,23 @@ replace_optional(
 )
 replace_optional(
     "src/lib/clipboard.ts",
+    "export async function copyText(text: string): Promise<boolean> {\n"
+    "  try {\n",
+    "export async function copyText(text: string): Promise<boolean> {\n"
+    "  if (IS_MOBILE_RUNTIME) {\n"
+    "    // The web view only copies during a tap on the page, and a native menu or sheet is none.\n"
+    "    try {\n"
+    '      await invoke("ios_glass_copy_text", { text });\n'
+    "      return true;\n"
+    "    } catch {\n"
+    "      // Not on iOS; the page's own clipboard follows.\n"
+    "    }\n"
+    "  }\n"
+    "  try {\n",
+    "copy through the system pasteboard on iOS",
+)
+replace_optional(
+    "src/lib/clipboard.ts",
     '    const textarea = document.createElement("textarea");\n'
     "    textarea.value = text;\n"
     '    textarea.style.position = "fixed";\n'
@@ -1146,7 +1254,7 @@ replace_optional(
     '      className="pointer-events-none fixed end-6 z-[100] w-[360px] max-w-[calc(100vw-3rem)] transition-[bottom] duration-200 ease-out"\n'
     "      style={{ bottom: fullPlayerOpen ? 24 : ABOVE_BARS }}\n",
     '      className="pointer-events-none fixed inset-x-4 z-[125] mx-auto w-auto max-w-[390px] transition-[bottom] duration-200 ease-out sm:inset-x-auto sm:end-6 sm:mx-0 sm:w-[360px]"\n'
-    '      style={{ bottom: fullPlayerOpen ? "max(24px, env(safe-area-inset-bottom, 0px))" : ABOVE_BARS }}\n',
+    '      style={{ bottom: fullPlayerOpen ? "calc(env(safe-area-inset-bottom, 0px) + 78px)" : ABOVE_BARS }}\n',
     "ToastHost centered phone layout with safe-area bottom",
 )
 replace_optional(
@@ -1874,6 +1982,152 @@ append(
   }
 }
 """,
+)
+
+# The app's own menus in native Liquid Glass (`src-tauri/ios/FlowMenusGlass.m`):
+#   - Card menus: `MobileMediaSheet` lifts the card and opens a system menu under it; a video's card
+#     also carries its length and its channel's picture.
+#   - Notifications and "Save to": list sheets that are glass at first and solid once pulled up.
+#   - Profiles: a system menu under the top bar's button, with the pages a phone has no sidebar for.
+replace(
+    "src/components/ui/MediaMenu.tsx",
+    '  imageShape?: "landscape" | "square" | "portrait";\n'
+    "}\n",
+    '  imageShape?: "landscape" | "square" | "portrait";\n'
+    "  /** Shown on the picture, such as a video's length. */\n"
+    "  badge?: string | null;\n"
+    "  /** The channel's picture, beside the title. */\n"
+    "  avatar?: string | null;\n"
+    "}\n",
+)
+replace(
+    "src/components/video/VideoCard.tsx",
+    '        header={{ title: displayTitle, subtitle: byline, image: displayThumbnail, imageShape: "landscape" }}\n',
+    "        header={{\n"
+    "          title: displayTitle,\n"
+    '          subtitle: [byline, video.viewCountText, publishedText].filter(Boolean).join(" · "),\n'
+    "          image: displayThumbnail,\n"
+    '          imageShape: "landscape",\n'
+    "          badge: video.durationSeconds ? formatDuration(video.durationSeconds) : null,\n"
+    "          avatar: resolvedAvatarUrl,\n"
+    "        }}\n",
+)
+replace(
+    "src/components/notifications/NotificationsBell.tsx",
+    'import { joinIsolated } from "../../lib/direction";\n',
+    'import { joinIsolated } from "../../lib/direction";\n'
+    'import { isNativeGlassEnabled } from "../../lib/nativeGlass";\n'
+    'import { NativeNotificationsSheet } from "./NativeNotificationsSheet";\n',
+)
+replace(
+    "src/components/notifications/NotificationsBell.tsx",
+    "      {open && anchor && (\n",
+    "      {open && isNativeGlassEnabled() && (\n"
+    "        <NativeNotificationsSheet\n"
+    "          notifications={notifications}\n"
+    "          onOpen={handleOpen}\n"
+    "          onDismiss={handleDismiss}\n"
+    "          onSave={(item) => void handleSave(item)}\n"
+    "          onClear={() => void clearAll()}\n"
+    "          onClose={closePanel}\n"
+    "        />\n"
+    "      )}\n"
+    "\n"
+    "      {open && anchor && !isNativeGlassEnabled() && (\n",
+)
+replace(
+    "src/components/playlist/AddToPlaylistModal.tsx",
+    'import { PlaylistChoiceCard } from "./PlaylistChoiceCard";\n',
+    'import { PlaylistChoiceCard } from "./PlaylistChoiceCard";\n'
+    'import { NativePlaylistSheet } from "./NativePlaylistSheet";\n'
+    'import { isNativeGlassEnabled } from "../../lib/nativeGlass";\n',
+)
+replace(
+    "src/components/playlist/AddToPlaylistModal.tsx",
+    "  const handleCreate = async (event: React.FormEvent) => {\n"
+    "    event.preventDefault();\n"
+    "    const name = newName.trim();\n"
+    "    if (!name) return;\n"
+    "\n",
+    "  const createNamed = async (entered: string) => {\n"
+    "    const name = entered.trim();\n"
+    "    if (!name) return;\n"
+    "\n",
+)
+replace(
+    "src/components/playlist/AddToPlaylistModal.tsx",
+    '        message: getString("video_add_to_playlist_failed"),\n'
+    "      });\n"
+    "    }\n"
+    "  };\n",
+    '        message: getString("video_add_to_playlist_failed"),\n'
+    "      });\n"
+    "    }\n"
+    "  };\n"
+    "\n"
+    "  if (isNativeGlassEnabled()) {\n"
+    "    return (\n"
+    "      <NativePlaylistSheet\n"
+    "        video={addTarget}\n"
+    "        loaded={loaded}\n"
+    "        choices={choices}\n"
+    "        onToggle={toggle}\n"
+    "        onCreate={(name) => void createNamed(name)}\n"
+    "        onClose={close}\n"
+    "      />\n"
+    "    );\n"
+    "  }\n"
+    "\n"
+    "  const handleCreate = (event: React.FormEvent) => {\n"
+    "    event.preventDefault();\n"
+    "    void createNamed(newName);\n"
+    "  };\n",
+)
+replace(
+    "src/components/profiles/ProfileMenuButton.tsx",
+    'import { alignToEnd } from "../../lib/direction";\n',
+    'import { alignToEnd } from "../../lib/direction";\n'
+    'import { isNativeGlassEnabled } from "../../lib/nativeGlass";\n'
+    'import { openNativeProfileMenu } from "../../lib/profiles/nativeProfileMenu";\n',
+)
+replace(
+    "src/components/profiles/ProfileMenuButton.tsx",
+    "    if (anchor) return close();\n"
+    "    const rect = button.getBoundingClientRect();\n"
+    "    setAnchor({ top: rect.bottom + 8, ...alignToEnd(rect) });\n",
+    "    if (anchor) return close();\n"
+    "    const rect = button.getBoundingClientRect();\n"
+    "    const showPanel = () => setAnchor({ top: rect.bottom + 8, ...alignToEnd(rect) });\n"
+    "    if (!isNativeGlassEnabled() || !view) return showPanel();\n"
+    "    openNativeProfileMenu({\n"
+    "      profiles: view.profiles,\n"
+    "      photos: view.photos,\n"
+    "      activeId: view.activeId,\n"
+    "      canAdd: !atLimit,\n"
+    "      onSwitch,\n"
+    "      onAdd: () => setCreating(true),\n"
+    '      onManage: () => navigate("/settings", { state: { settingsCategory: "profiles" } }),\n'
+    "      onOpenPage: (path) => navigate(path),\n"
+    "    }).catch(showPanel);\n",
+)
+
+# The native top bar already names the page.
+replace(
+    "src/pages/Subscriptions.tsx",
+    'import { getString } from "../lib/i18n/index";\n',
+    'import { getString } from "../lib/i18n/index";\n'
+    'import { isNativeGlassEnabled } from "../lib/nativeGlass";\n',
+)
+replace(
+    "src/pages/Subscriptions.tsx",
+    '          <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">\n'
+    '            {getString("top_bar_subscriptions_title")}\n'
+    "          </h1>\n",
+    "          {!isNativeGlassEnabled() && (\n"
+    '            <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">\n'
+    '              {getString("top_bar_subscriptions_title")}\n'
+    "            </h1>\n"
+    "          )}\n",
 )
 
 print("ios-liquid-glass: done")

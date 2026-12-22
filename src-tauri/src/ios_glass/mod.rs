@@ -5,12 +5,16 @@
 //! - `top_bar`: Native floating Liquid Glass Top Bar (`UIGlassContainerEffect` + interactive
 //!   `UIGlassEffect` pills) and native `UITextField` search bar.
 //! - `mini_player`: Native floating Liquid Glass Music Mini-Player bar above the tab bar.
+//! - `player`: The full music player's glass controls, menu and bottom sheets.
+//! - `menus`: The app's own menus (cards, profiles) and list sheets (notifications, playlists).
 //! - `menu`: Native `UIAlertController` action sheets (Liquid Glass on iOS 26+, popover-safe on iPad).
 //!
 //! Only compiled for iOS, and wired into `lib.rs` by `ios-liquid-glass.py`.
 
 pub mod menu;
+pub mod menus;
 pub mod mini_player;
+pub mod player;
 pub mod tab_bar;
 pub mod top_bar;
 
@@ -194,6 +198,22 @@ pub(crate) unsafe fn apply_glass_corners(view: *mut AnyObject, capsule: bool, ra
     }
 }
 
+/// The regular Liquid Glass effect, or a `UIBlurEffectStyleSystemMaterial` blur on iOS 15–18.
+pub(crate) unsafe fn glass_effect(interactive: bool) -> *mut AnyObject {
+    unsafe {
+        let Some(glass_cls) = AnyClass::get(c"UIGlassEffect") else {
+            // UIBlurEffectStyleSystemMaterial = 8
+            return msg_send![class!(UIBlurEffect), effectWithStyle: 8_isize];
+        };
+        // UIGlassEffectStyleRegular = 0
+        let effect: *mut AnyObject = msg_send![glass_cls, effectWithStyle: 0_isize];
+        if !effect.is_null() {
+            let _: () = msg_send![effect, setInteractive: Bool::new(interactive)];
+        }
+        effect
+    }
+}
+
 /// Creates a `UIVisualEffectView` backed by native iOS 26+ `UIGlassEffect` (with optional
 /// interactive lensing/bounce) or a `UIBlurEffectStyleSystemMaterial` fallback on iOS 15–18.
 /// Returns a `+1` retained raw pointer.
@@ -203,18 +223,7 @@ pub(crate) unsafe fn create_glass_view(
     corner_radius: f64,
 ) -> Option<*mut AnyObject> {
     unsafe {
-        let effect: *mut AnyObject = if let Some(glass_cls) = AnyClass::get(c"UIGlassEffect") {
-            // UIGlassEffectStyleRegular = 0
-            let eff: *mut AnyObject = msg_send![glass_cls, effectWithStyle: 0_isize];
-            if !eff.is_null() {
-                let _: () = msg_send![eff, setInteractive: Bool::new(interactive)];
-            }
-            eff
-        } else {
-            // UIBlurEffectStyleSystemMaterial = 8
-            msg_send![class!(UIBlurEffect), effectWithStyle: 8_isize]
-        };
-
+        let effect = glass_effect(interactive);
         let alloc: Allocated<AnyObject> = msg_send![class!(UIVisualEffectView), alloc];
         let view: Option<Retained<AnyObject>> = msg_send![alloc, initWithEffect: effect];
         let view = Retained::into_raw(view?);

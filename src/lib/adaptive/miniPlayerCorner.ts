@@ -195,6 +195,9 @@ function safeInset(side: "top" | "bottom" | "left" | "right"): number {
   return Number.parseFloat(style.paddingRight) || 0;
 }
 
+/** The room a bar of the page itself takes at the bottom, such as the search bar of Settings. */
+export const PAGE_BAR_HEIGHT_VAR = "--ios-page-bar-height";
+
 /**
  * The corners' bounds for a mini player of `playerWidth` x `playerHeight`: 8 px from the sides
  * (outside landscape notch/Dynamic Island safe areas), below the status bar and top bar, above
@@ -210,7 +213,11 @@ export function adaptiveMiniBounds(viewportWidth: number, viewportHeight: number
         ) || 0
       : 0;
   const nativeTopBarPx = cssPx("--ios-topbar-height");
-  const nativeBottomChromePx = Math.max(cssPx("--ios-tabbar-height"), cssPx("--ios-mini-player-height"));
+  const nativeBottomChromePx = Math.max(
+    cssPx("--ios-tabbar-height"),
+    cssPx("--ios-mini-player-height"),
+    cssPx(PAGE_BAR_HEIGHT_VAR),
+  );
   const keyboardPx = cssPx("--ios-keyboard-height");
   const minX = safeInset("left") + MINI_MARGIN;
   const maxX = Math.max(minX, viewportWidth - playerWidth - safeInset("right") - MINI_MARGIN);

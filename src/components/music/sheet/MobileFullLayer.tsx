@@ -1,66 +1,61 @@
-import { useEffect, type CSSProperties, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
 import {
+  ALargeSmall,
   ChevronDown,
+  Ellipsis,
   Heart,
-  ListMusic,
-  Mic2,
-  MoreHorizontal,
-  Pause,
-  Play,
+  Languages,
+  List,
+  MessageSquareQuote,
   SlidersHorizontal,
+  Speaker,
 } from "lucide-react";
 
-import { useMusicPlayerStore } from "../../../store/useMusicPlayerStore";
-import { useLikesStore } from "../../../store/useLikesStore";
-import { useBoolPref } from "../../../lib/usePreference";
-import { SETTINGS } from "../../../lib/settings/schema";
 import { getString } from "../../../lib/i18n/index";
 import { isLocalMediaId } from "../../../lib/localMediaId";
+import type { useLyricsBackground, useLyricsCover } from "../../../lib/lyrics/useLyricsCover";
+import { artistsText } from "../../../lib/musicFormat";
+import { useModalDialogOpen } from "../../../lib/nativeGlass";
+import { SETTINGS } from "../../../lib/settings/schema";
 import { toggleSongLikeWithToast } from "../../../lib/songLikeToast";
+import type { useMusicPlayerError } from "../../../lib/useMusicPlayerError";
+import type { useFullPlayerColors } from "../../../lib/usePlayerColors";
+import { useBoolPref } from "../../../lib/usePreference";
+import { useLikesStore } from "../../../store/useLikesStore";
+import { useMusicPlayerStore } from "../../../store/useMusicPlayerStore";
 import type { SongItem } from "../../../types/music";
-import { HapticButton } from "../HapticButton";
+import { PlayerErrorState } from "../../ui/PlayerErrorState";
 import { ArtistLinks } from "../ArtistLinks";
 import { MusicArtwork } from "../MusicArtwork";
-import { MusicCardMenu, useMusicContextMenu } from "../MusicCardMenu";
-import { MusicScrubber } from "../MusicScrubber";
-import { MusicQueuePane } from "../MusicQueuePane";
-import { LyricsActionsMenu } from "../MusicLyrics";
+import { MusicLyrics } from "../MusicLyrics";
 import { LyricsCoverBackground } from "../lyrics/LyricsCoverBackground";
-import { EqPanel } from "../EqPanel";
-import { PlayOnButton } from "../../playon/PlayOnButton";
-import { MusicSleepTimerButton } from "../MusicSleepTimerButton";
-import { PlayerErrorState } from "../../ui/PlayerErrorState";
 import { AnimatedArtworkLoop } from "../player/AnimatedArtworkLoop";
 import { HiddenArtworkPlate } from "../player/HiddenArtworkPlate";
-import { PlayerTransport } from "../player/PlayerTransport";
 import { useNowPlayingMenuActions } from "../useNowPlayingMenuActions";
-import type { useMusicPlayerError } from "../../../lib/useMusicPlayerError";
-import type { useLyricsBackground, useLyricsCover } from "../../../lib/lyrics/useLyricsCover";
-import type { useFullPlayerColors } from "../../../lib/usePlayerColors";
+import { EqualizerSheet } from "./mobile/EqualizerSheet";
+import { GlassIsland, GlassIslands } from "./mobile/GlassIslands";
+import { LyricsOptions } from "./mobile/LyricsOptions";
+import { MobileQueue } from "./mobile/MobileQueue";
+import { PlaybackControls } from "./mobile/PlaybackControls";
+import { songMenu, usePlayOnMenu, useSleepTimerMenu } from "./mobile/playerMenus";
 
-const rgbCss = ({ r, g, b }: { r: number; g: number; b: number }) => `rgb(${r} ${g} ${b})`;
-
-const TOP_BTN =
-  "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--player-tonal)] text-[var(--player-ink)] transition-colors duration-200 ease-out active:scale-95";
-
-const META_BTN =
-  "grid h-10 w-10 shrink-0 place-items-center rounded-full text-chrome-neutral-300 transition-colors duration-200 ease-out active:bg-surface-container-high active:text-chrome-neutral-100";
+const WHITE = { r: 255, g: 255, b: 255 };
+const DIM = "text-[color-mix(in_srgb,var(--player-ink)_70%,transparent)]";
 
 interface MobileFullLayerProps {
   currentTrack: SongItem;
+  /** The cover's URL as the artwork loads it, for the backdrop. */
+  coverSrc: string | null | undefined;
   queueSource: string | null;
+  open: boolean;
   isQueue: boolean;
   isLyrics: boolean;
   eqOpen: boolean;
   setEqOpen: (open: boolean) => void;
   eqEnabled: boolean;
   playerColors: ReturnType<typeof useFullPlayerColors>;
-  paneSurface?: CSSProperties;
   lyricsBackground: ReturnType<typeof useLyricsBackground>;
   lyricsCover: ReturnType<typeof useLyricsCover>;
-  lyricsOnCover: ReturnType<typeof useLyricsCover> | null;
-  lyricsView: (variant: "full" | "pane", className: string) => ReactNode;
   musicError: ReturnType<typeof useMusicPlayerError>;
   onCloseOverlay: () => void;
   onToggleQueue: () => void;
@@ -69,359 +64,298 @@ interface MobileFullLayerProps {
 }
 
 /**
- * Mobile-first full Music Player layout for iOS phones and compact iPad windows.
- * Keeps every control uncluttered and readable:
- * - Spacious top bar (collapse, clean source label, single right action)
- * - Unsquished Now Playing column with generous artwork, full title/artist, scrubber & transport
- * - Full-width Queue view with compact Now Playing header (no 50/50 split crushing)
- * - Full-bleed Lyrics view with properly sized transport controls
- * - Bottom action bar (Up Next, Lyrics, Equalizer, Sleep Timer) + slide-up Equalizer sheet
+ * The full music player on phones, laid out like the iPhone's own: the source centred between two
+ * round buttons, the cover, the song, its controls, and a glass bar that switches to the lyrics,
+ * the equalizer and the queue. The buttons, menus and sheets are drawn natively in Liquid Glass.
  */
 export function MobileFullLayer({
   currentTrack,
+  coverSrc,
   queueSource,
+  open,
   isQueue,
   isLyrics,
   eqOpen,
   setEqOpen,
   eqEnabled,
   playerColors,
-  paneSurface,
   lyricsBackground,
   lyricsCover,
-  lyricsOnCover,
-  lyricsView,
   musicError,
   onCloseOverlay,
   onToggleQueue,
   onToggleLyrics,
   onBackToPlayer,
 }: MobileFullLayerProps) {
-  const isPlaying = useMusicPlayerStore((s) => s.isPlaying);
-  const togglePlay = useMusicPlayerStore((s) => s.togglePlay);
-  const loading = useMusicPlayerStore((s) => s.isBuffering || s.loadingStreamId !== null);
-  const [hideArtwork] = useBoolPref(SETTINGS.MUSIC_HIDE_ARTWORK);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const covered = useModalDialogOpen(true, rootRef);
+  const [lyricsOptionsOpen, setLyricsOptionsOpen] = useState(false);
+  const [showTranslation, setShowTranslation] = useBoolPref(SETTINGS.LYRICS_SHOW_TRANSLATION);
+  const menu = songMenu(useNowPlayingMenuActions(currentTrack, { onNavigate: onCloseOverlay }), useSleepTimerMenu());
+  const playOnMenu = usePlayOnMenu();
 
-  const likedItems = useLikesStore((s) => s.items);
-  const likesLoaded = useLikesStore((s) => s.loaded);
-  const loadLikes = useLikesStore((s) => s.load);
-  const menu = useMusicContextMenu(true);
-  const menuActions = useNowPlayingMenuActions(currentTrack, {
-    onNavigate: onCloseOverlay,
-    onOpenEqualizer: () => setEqOpen(true),
-  });
-
-  const videoId = currentTrack.videoId ?? currentTrack.id;
-  const liked = likedItems.some((item) => item.kind === "music" && item.id === videoId);
-  const artworkHidden = playerColors.style === "immersive";
+  const dark = playerColors.rootStyle.colorScheme !== "light";
+  const { roles } = playerColors.colors;
+  const lyricsOnCover = lyricsBackground !== "player" ? lyricsCover : null;
 
   useEffect(() => {
-    if (!likesLoaded) void loadLikes();
-  }, [likesLoaded, loadLikes]);
+    if (!isLyrics || !open) setLyricsOptionsOpen(false);
+    if (!open) setEqOpen(false);
+  }, [isLyrics, open, setEqOpen]);
 
-  const handleLike = () => toggleSongLikeWithToast(currentTrack, liked);
-
-  const artistNames = currentTrack.artists.map((a) => a.name).filter(Boolean).join(", ");
-
-  const bottomActionBar = (
-    <div
-      data-sheet-drag-ignore
-      className="relative z-30 flex w-full shrink-0 items-center justify-around gap-2 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-2"
-    >
-      <button
-        type="button"
-        onClick={onToggleQueue}
-        aria-label={getString("music_queue")}
-        aria-pressed={isQueue}
-        className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl py-2 transition-colors duration-200 ${
-          isQueue
-            ? "bg-[var(--color-primary)]/20 text-[var(--color-primary)]"
-            : "text-[color-mix(in_srgb,var(--player-ink)_76%,transparent)] active:bg-[var(--player-tonal)]"
-        }`}
-      >
-        <ListMusic className="h-5 w-5" />
-        <span className="truncate text-[11px] font-medium leading-tight">{getString("music_queue")}</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={onToggleLyrics}
-        aria-label={getString("music_lyrics")}
-        aria-pressed={isLyrics}
-        className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl py-2 transition-colors duration-200 ${
-          isLyrics
-            ? "bg-[var(--color-primary)]/20 text-[var(--color-primary)]"
-            : "text-[color-mix(in_srgb,var(--player-ink)_76%,transparent)] active:bg-[var(--player-tonal)]"
-        }`}
-      >
-        <Mic2 className="h-5 w-5" />
-        <span className="truncate text-[11px] font-medium leading-tight">{getString("music_lyrics")}</span>
-      </button>
-
-      <button
-        type="button"
-        onClick={() => setEqOpen(!eqOpen)}
-        aria-label={getString("music_equalizer")}
-        aria-pressed={eqOpen || eqEnabled}
-        className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-2xl py-2 transition-colors duration-200 ${
-          eqOpen || eqEnabled
-            ? "bg-[var(--color-primary)]/20 text-[var(--color-primary)]"
-            : "text-[color-mix(in_srgb,var(--player-ink)_76%,transparent)] active:bg-[var(--player-tonal)]"
-        }`}
-      >
-        <SlidersHorizontal className="h-5 w-5" />
-        <span className="truncate text-[11px] font-medium leading-tight">{getString("music_equalizer")}</span>
-      </button>
-    </div>
-  );
-
+  const iconClass = "h-6 w-6 [stroke-width:2.3]";
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      {/* FULL-BLEED LYRICS BACKGROUND */}
-      {isLyrics && lyricsBackground !== "player" && (
-        <LyricsCoverBackground cover={lyricsCover} moving={lyricsBackground === "moving"} />
-      )}
+    <GlassIslands active={open && !covered} dark={dark} hostRef={rootRef}>
+      <div ref={rootRef} className="group/glass relative flex min-h-0 flex-1 flex-col">
+        {/* The default background, in the cover's own colours rather than washed towards black. */}
+        {playerColors.style === "blur_gradient" && dark && coverSrc && (
+          <div className="pointer-events-none absolute inset-0 overflow-hidden">
+            {/* Blurred small and scaled up, which costs a fraction of a full-screen blur. An image, not a
+                canvas: iOS stops handing out canvases once the lyrics have used up its limit. */}
+            <img
+              src={coverSrc}
+              alt=""
+              draggable={false}
+              className="absolute inset-0 m-auto h-1/4 w-1/4 max-w-none scale-[5.5] object-cover blur-[14px] brightness-[.72] saturate-150"
+            />
+            <div className="absolute inset-0 bg-linear-to-b from-chrome-black/15 to-chrome-black/50" />
+          </div>
+        )}
+        {isLyrics && lyricsBackground !== "player" && (
+          <LyricsCoverBackground cover={lyricsCover} moving={lyricsBackground === "moving"} />
+        )}
 
-      {/* TOP BAR */}
-      <div
-        className={`relative z-40 flex w-full shrink-0 items-center justify-between gap-3 px-4 pb-2 pt-[max(0.75rem,env(safe-area-inset-top,0px))] ${
-          isLyrics
-            ? "bg-linear-to-b from-[color-mix(in_srgb,var(--player-ground)_75%,transparent)] to-transparent"
-            : ""
-        }`}
-      >
-        <HapticButton
-          onClick={isQueue || isLyrics ? onBackToPlayer : onCloseOverlay}
-          aria-label={getString("music_collapse")}
-          className={TOP_BTN}
-        >
-          <ChevronDown className="h-5 w-5" />
-        </HapticButton>
-
-        <div className="flex min-w-0 flex-1 flex-col items-center justify-center text-center">
-          {queueSource ? (
-            <>
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-[color-mix(in_srgb,var(--player-ink)_55%,transparent)]">
-                {getString("playing_from")}
-              </span>
-              <span className="max-w-full truncate text-xs font-medium text-[var(--player-ink)]">
-                {queueSource}
-              </span>
-            </>
-          ) : (
-            <span className="max-w-full truncate text-xs font-medium text-[color-mix(in_srgb,var(--player-ink)_72%,transparent)]">
-              {isQueue ? getString("music_queue") : isLyrics ? getString("music_lyrics") : ""}
-            </span>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {isLyrics ? (
-            <LyricsActionsMenu track={currentTrack} className={TOP_BTN} />
-          ) : (
-            <>
-              <MusicSleepTimerButton />
-              <PlayOnButton className={TOP_BTN} iconSize={18} />
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* ERROR BANNER */}
-      {musicError.errorInfo && (
-        <div className="relative z-30 mx-4 mb-2 shrink-0" data-sheet-drag-ignore>
-          <PlayerErrorState
-            variant="compact"
-            error={musicError.errorInfo}
-            onRetry={musicError.onRetry}
-            onCopyLogs={musicError.onCopyLogs}
-            onOpenInBrowser={musicError.onOpenInBrowser}
+        <header className="relative z-10 grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-3 px-5 pt-[max(0.75rem,env(safe-area-inset-top,0px))]">
+          <GlassIsland
+            id="collapse"
+            className="h-11 w-11"
+            items={[
+              {
+                id: "collapse",
+                label: getString("music_collapse"),
+                symbol: "chevron.down",
+                size: 17,
+                icon: <ChevronDown className={iconClass} />,
+                onPress: isQueue || isLyrics ? onBackToPlayer : onCloseOverlay,
+              },
+            ]}
           />
-        </div>
-      )}
-
-      {/* MAIN CONTENT AREA */}
-      {isLyrics ? (
-        <div className="relative flex min-h-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1">
-            {lyricsView("full", "absolute inset-0 z-10")}
-          </div>
-          <div
-            data-sheet-drag-ignore
-            style={
-              lyricsOnCover
-                ? ({ "--player-ground": rgbCss(lyricsOnCover.backdrop) } as CSSProperties)
-                : undefined
-            }
-            className="relative z-20 flex shrink-0 flex-col items-center gap-3 bg-linear-to-t from-[color-mix(in_srgb,var(--player-ground)_92%,transparent)] via-[color-mix(in_srgb,var(--player-ground)_60%,transparent)] to-transparent px-5 pb-2 pt-8"
-          >
-            <div className="w-full">
-              <MusicScrubber size="lg" showTimes countdown expressive />
-            </div>
-            <div className="flex w-full max-w-[280px] justify-center">
-              <PlayerTransport size="md" withModes={false} />
-            </div>
-          </div>
-        </div>
-      ) : isQueue ? (
-        <div className="relative z-10 flex min-h-0 flex-1 flex-col px-3 pt-1">
-          {/* Compact Now Playing strip above the full-width Queue */}
-          <div
-            data-sheet-drag-ignore
-            className="mb-3 flex shrink-0 items-center gap-3 rounded-2xl bg-[var(--player-tonal)]/80 px-3 py-2.5 backdrop-blur-md"
-          >
-            <button
-              type="button"
-              onClick={onBackToPlayer}
-              className="flex min-w-0 flex-1 items-center gap-3 text-start"
-            >
-              <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl">
-                <MusicArtwork
-                  src={currentTrack.thumbnail}
-                  alt={currentTrack.title}
-                  loading={loading}
-                  iconClassName="h-5 w-5"
-                  className="h-full w-full rounded-xl"
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <p dir="auto" className="truncate text-sm font-semibold text-chrome-neutral-100">
-                  {currentTrack.title}
-                </p>
-                {artistNames && (
-                  <p dir="auto" className="truncate text-xs text-chrome-neutral-300">
-                    {artistNames}
-                  </p>
-                )}
-              </div>
-            </button>
-            <HapticButton
-              onClick={togglePlay}
-              aria-label={getString(isPlaying ? "music_pause" : "music_play")}
-              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--color-primary)] text-[var(--color-on-primary)]"
-            >
-              {isPlaying ? <Pause className="h-5 w-5" fill="currentColor" /> : <Play className="h-5 w-5 translate-x-px" fill="currentColor" />}
-            </HapticButton>
-          </div>
-
-          {/* Full-width Queue List */}
-          <div
-            data-sheet-drag-ignore
-            style={paneSurface}
-            className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl surface-panel p-3.5"
-          >
-            <MusicQueuePane />
-          </div>
-        </div>
-      ) : (
-        /* NOW PLAYING VIEW */
-        <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-evenly px-6 py-2">
-          {/* Square Artwork */}
-          <div
-            className={`relative aspect-square w-full max-w-[min(calc(100vw-3rem),40dvh)] shrink-0 overflow-hidden rounded-2xl shadow-2xl ${
-              artworkHidden ? "invisible" : ""
-            }`}
-          >
-            {hideArtwork ? (
-              <HiddenArtworkPlate track={currentTrack} />
-            ) : (
+          <div className="min-w-0 text-center">
+            {queueSource && (
               <>
-                <MusicArtwork
-                  src={currentTrack.thumbnail}
-                  alt={currentTrack.title}
-                  loading={loading}
-                  iconClassName="h-16 w-16"
-                  className="h-full w-full rounded-2xl"
-                />
-                {!artworkHidden && <AnimatedArtworkLoop track={currentTrack} />}
+                <p className={`text-xs ${DIM}`}>{getString("playing_from")}</p>
+                <p dir="auto" className="truncate text-sm font-semibold text-[var(--player-ink)]">
+                  {queueSource}
+                </p>
               </>
             )}
           </div>
+          <GlassIsland
+            id="more"
+            className="h-11 w-11"
+            items={[
+              {
+                id: "more",
+                label: getString("music_more_actions"),
+                symbol: "ellipsis",
+                size: 17,
+                menu,
+                icon: <Ellipsis className={iconClass} />,
+              },
+            ]}
+          />
+        </header>
 
-          {/* Track Metadata + Scrubber + Transport */}
-          <div className="flex w-full max-w-md flex-col gap-4">
-            <div
-              ref={menu.cardRef}
-              onContextMenu={menu.openMenuFromContext}
-              className="flex items-center justify-between gap-2"
-            >
-              <div className="min-w-0 flex-1">
-                <h1
-                  dir="auto"
-                  title={currentTrack.title}
-                  className="line-clamp-2 select-text text-[22px] font-bold leading-snug tracking-tight text-chrome-neutral-100"
-                >
-                  {currentTrack.title}
-                </h1>
-                <ArtistLinks
-                  artists={currentTrack.artists}
-                  onNavigate={onCloseOverlay}
-                  className="mt-1 line-clamp-1 max-w-full text-start text-[15px] text-chrome-neutral-300"
-                />
-              </div>
-              <div className="flex shrink-0 items-center gap-0.5">
-                {!isLocalMediaId(videoId) && (
-                  <HapticButton
-                    onClick={() => void handleLike()}
-                    aria-label={getString("music_like")}
-                    aria-pressed={liked}
-                    className={liked ? `${META_BTN} text-[var(--color-primary)]` : META_BTN}
-                  >
-                    <Heart className="h-5 w-5" fill={liked ? "currentColor" : "none"} />
-                  </HapticButton>
-                )}
-                <HapticButton
-                  onClick={menu.openMenuFromDots}
-                  aria-label={getString("music_more_actions")}
-                  className={META_BTN}
-                >
-                  <MoreHorizontal className="h-5 w-5" />
-                </HapticButton>
-              </div>
-              <MusicCardMenu actions={menuActions} anchor={menu.anchor} onClose={menu.closeMenu} show={menu.showMenu} />
-            </div>
-
-            <MusicScrubber size="lg" showTimes countdown expressive />
-            <PlayerTransport size="md" />
+        {musicError.errorInfo && (
+          <div className="relative z-10 mx-5 mt-3 shrink-0" data-sheet-drag-ignore>
+            <PlayerErrorState
+              variant="compact"
+              error={musicError.errorInfo}
+              onRetry={musicError.onRetry}
+              onCopyLogs={musicError.onCopyLogs}
+              onOpenInBrowser={musicError.onOpenInBrowser}
+            />
           </div>
-        </div>
-      )}
-
-      {/* BOTTOM ACTION BAR */}
-      {bottomActionBar}
-
-      {/* SLIDE-UP EQUALIZER BOTTOM SHEET */}
-      <AnimatePresence>
-        {eqOpen && (
-          <motion.div
-            key="mobile-eq-backdrop"
-            data-sheet-drag-ignore
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-[150] flex items-end justify-center bg-chrome-black/60 backdrop-blur-xs"
-            onClick={() => setEqOpen(false)}
-          >
-            <motion.div
-              key="mobile-eq-sheet"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", stiffness: 380, damping: 36, mass: 0.9 }}
-              onClick={(e) => e.stopPropagation()}
-              className="flex max-h-[84dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border-t border-outline-soft bg-surface-container pb-[max(1rem,env(safe-area-inset-bottom,0px))] shadow-2xl"
-            >
-              <div className="flex shrink-0 justify-center pb-1 pt-2.5">
-                <div className="h-1 w-10 rounded-full bg-chrome-white/25" />
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-2">
-                <EqPanel open={true} onClose={() => setEqOpen(false)} placement="top" />
-              </div>
-            </motion.div>
-          </motion.div>
         )}
-      </AnimatePresence>
+
+        <main className="relative flex min-h-0 flex-1 flex-col px-6">
+          {isQueue || isLyrics ? (
+            <>
+              <SongStrip track={currentTrack} onOpen={onBackToPlayer} />
+              {isQueue ? (
+                <MobileQueue />
+              ) : (
+                <div className="relative min-h-0 flex-1" data-sheet-drag-ignore>
+                  <MusicLyrics
+                    track={currentTrack}
+                    variant="pane"
+                    accent={dark ? WHITE : roles.primary}
+                    backdrop={lyricsOnCover ? lyricsOnCover.backdrop : roles.surface}
+                    active
+                    className="-mx-6 h-full"
+                  />
+                  <GlassIsland
+                    id="lyrics-tools"
+                    vertical
+                    className="absolute bottom-3 end-0 z-20 h-[98px] w-12"
+                    items={[
+                      {
+                        id: "translate",
+                        label: getString("lyrics_show_translation"),
+                        symbol: "translate",
+                        size: 17,
+                        selected: showTranslation,
+                        icon: <Languages className="h-5 w-5" />,
+                        onPress: () => setShowTranslation(!showTranslation),
+                      },
+                      {
+                        id: "lyrics-options",
+                        label: getString("lyrics_actions"),
+                        symbol: "textformat.size",
+                        size: 17,
+                        icon: <ALargeSmall className="h-6 w-6" />,
+                        onPress: () => setLyricsOptionsOpen(true),
+                      },
+                    ]}
+                  />
+                </div>
+              )}
+            </>
+          ) : (
+            <NowPlaying track={currentTrack} artworkHidden={playerColors.style === "immersive"} onNavigate={onCloseOverlay} />
+          )}
+        </main>
+
+        <footer className="relative z-10 shrink-0 px-6 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+          <PlaybackControls compact={isQueue || isLyrics} />
+          <GlassIsland
+            id="views"
+            className="mt-2 h-[58px] w-full"
+            items={[
+              {
+                id: "lyrics",
+                label: getString("music_lyrics"),
+                symbol: "quote.bubble",
+                selected: isLyrics,
+                icon: <MessageSquareQuote className={iconClass} />,
+                onPress: onToggleLyrics,
+              },
+              ...(playOnMenu
+                ? [
+                    {
+                      id: "play-on",
+                      label: getString("play_on_title"),
+                      symbol: "hifispeaker.2",
+                      menu: playOnMenu,
+                      icon: <Speaker className={iconClass} />,
+                    },
+                  ]
+                : []),
+              {
+                id: "equalizer",
+                label: `${getString("music_equalizer")}: ${getString(eqEnabled ? "eq_state_on" : "eq_state_off")}`,
+                symbol: "slider.horizontal.3",
+                icon: <SlidersHorizontal className={iconClass} />,
+                onPress: () => setEqOpen(true),
+              },
+              {
+                id: "queue",
+                label: getString("music_queue"),
+                symbol: "list.bullet",
+                selected: isQueue,
+                icon: <List className={iconClass} />,
+                onPress: onToggleQueue,
+              },
+            ]}
+          />
+        </footer>
+
+        <LyricsOptions track={currentTrack} open={lyricsOptionsOpen} dark={dark} onClose={() => setLyricsOptionsOpen(false)} />
+        {eqOpen && <EqualizerSheet dark={dark} onClose={() => setEqOpen(false)} />}
+      </div>
+    </GlassIslands>
+  );
+}
+
+/** The heart beside the song; a file on this device has nothing to like on YouTube Music. */
+function LikeButton({ track }: { track: SongItem }) {
+  const items = useLikesStore((s) => s.items);
+  const loaded = useLikesStore((s) => s.loaded);
+  const load = useLikesStore((s) => s.load);
+  const videoId = track.videoId ?? track.id;
+  const liked = items.some((item) => item.kind === "music" && item.id === videoId);
+
+  useEffect(() => {
+    if (!loaded) void load();
+  }, [loaded, load]);
+
+  if (isLocalMediaId(videoId)) return null;
+  return (
+    <GlassIsland
+      id="like"
+      className="h-11 w-11"
+      items={[
+        {
+          id: "like",
+          label: getString("music_like"),
+          symbol: liked ? "heart.fill" : "heart",
+          size: 17,
+          icon: <Heart className="h-5 w-5" fill={liked ? "currentColor" : "none"} />,
+          onPress: () => void toggleSongLikeWithToast(track, liked),
+        },
+      ]}
+    />
+  );
+}
+
+/** The song in small above the lyrics and the queue; a tap leads back to the cover. */
+function SongStrip({ track, onOpen }: { track: SongItem; onOpen: () => void }) {
+  return (
+    <div className="relative z-10 flex shrink-0 items-center gap-3 pt-4">
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-start">
+        <MusicArtwork src={track.thumbnail} alt="" className="h-[58px] w-[58px] shrink-0 rounded-[10px] shadow-lg" />
+        <span className="min-w-0 flex-1">
+          <span dir="auto" className="block truncate text-[17px] font-semibold text-[var(--player-ink)]">
+            {track.title}
+          </span>
+          <span dir="auto" className={`block truncate text-[15px] ${DIM}`}>
+            {artistsText(track.artists)}
+          </span>
+        </span>
+      </button>
+      <LikeButton track={track} />
+    </div>
+  );
+}
+
+function NowPlaying({ track, artworkHidden, onNavigate }: { track: SongItem; artworkHidden: boolean; onNavigate: () => void }) {
+  const loading = useMusicPlayerStore((s) => s.loadingStreamId !== null);
+  const [hideArtwork] = useBoolPref(SETTINGS.MUSIC_HIDE_ARTWORK);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-evenly">
+      <div
+        className={`relative aspect-square w-full max-w-[44dvh] shrink-0 overflow-hidden rounded-[14px] shadow-2xl shadow-chrome-black/50 ${
+          artworkHidden ? "invisible" : ""
+        }`}
+      >
+        {hideArtwork ? (
+          <HiddenArtworkPlate track={track} />
+        ) : (
+          <>
+            <MusicArtwork src={track.thumbnail} alt={track.title} loading={loading} iconClassName="h-16 w-16" className="h-full w-full" />
+            {!artworkHidden && <AnimatedArtworkLoop track={track} />}
+          </>
+        )}
+      </div>
+      <div className="flex w-full items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 dir="auto" className="line-clamp-2 text-[22px] font-bold leading-tight tracking-tight text-[var(--player-ink)]">
+            {track.title}
+          </h1>
+          <ArtistLinks artists={track.artists} onNavigate={onNavigate} className={`mt-0.5 block truncate text-lg ${DIM}`} />
+        </div>
+        <LikeButton track={track} />
+      </div>
     </div>
   );
 }

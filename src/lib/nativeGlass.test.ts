@@ -45,19 +45,23 @@ describe("nativeGlass", () => {
       label: "Home",
       icon: "house",
       selectedIcon: "house.fill",
+      showLabel: true,
     });
     expect(items[4]).toEqual({
       id: MORE_TAB_ID,
       label: "More",
       icon: "ellipsis",
       selectedIcon: "ellipsis",
+      showLabel: true,
     });
   });
 
   it("omits More when there is no overflow", () => {
-    const items = buildNativeTabItems([{ id: "home", label: "Home" }], false, "More");
+    const items = buildNativeTabItems([{ id: "home", label: "Home" }], false, "More", false);
     expect(items).toHaveLength(1);
     expect(items[0]?.id).toBe("home");
+    // The bar draws no name, but VoiceOver still gets it.
+    expect(items[0]).toMatchObject({ label: "Home", showLabel: false });
   });
 
   it("reads theme polarity and accent hex from documentElement", () => {

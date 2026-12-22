@@ -55,16 +55,25 @@ export type FacadeStart = {
 const POLL_MS = 250;
 /** A command is given this long to show in the native state before a mismatch counts as the system's doing. */
 const SETTLE_MS = 800;
+/** How long the native player may take to load the video before the page's own player gets it back. */
+const LOAD_TIMEOUT_MS = 9000;
 const SEEK_DONE_SECONDS = 0.75;
 const SEEK_GIVE_UP_MS = 2000;
 const VIDEO_SELECTOR = "#flow-player-root video";
 const AUDIO_SELECTOR = "#flow-player-root audio";
 const ROOT_ID = "flow-player-root";
 
+type SourceSwap = {
+  /** The player has the new playlist: until then its reports are still about the old one, which is ready. */
+  handedOver: boolean;
+  onFailed: (message: string) => void;
+};
+
 type Facade = {
   video: HTMLVideoElement;
   start: FacadeStart;
   state: NativeState | null;
+  attachedAt: number;
   /** The time at the last report or seek, and when that was, to carry on from between reports. */
   time: number;
   timeAt: number;
@@ -73,6 +82,8 @@ type Facade = {
   intent: boolean;
   commandAt: number;
   seek: { target: number; at: number } | null;
+  /** Another playlist of the same video is loading. */
+  swap: SourceSwap | null;
   rate: number;
   defaultRate: number;
   videoVolume: number;
@@ -403,10 +414,40 @@ function apply(current: Facade, state: NativeState) {
   const wasReady = current.state?.ready ?? false;
   const prevWidth = current.state?.width ?? 0;
   const prevHeight = current.state?.height ?? 0;
+
+  if (current.swap) {
+    const problem = state.failed
+      ? state.error || "the video could not be played"
+      : !state.ready && now - current.attachedAt > LOAD_TIMEOUT_MS
+        ? "the video did not load in time"
+        : null;
+    if (problem) {
+      const { onFailed } = current.swap;
+      current.swap = null;
+      onFailed(problem);
+      return;
+    }
+    // Until the new playlist is there the page keeps the length, size and time it had, as buffering.
+    if (!state.ready) {
+      if (current.state) current.state = { ...current.state, waiting: true, playing: false };
+      if (current.intent && !current.announced.waiting) {
+        current.announced.waiting = true;
+        emit(current, "waiting");
+      }
+      return;
+    }
+    current.swap = null;
+    current.commandAt = now;
+  }
   current.state = state;
 
   if (state.failed) {
     current.start.onFailed(state.error || "the video could not be played");
+    return;
+  }
+  // AVPlayer can sit on a playlist it never loads without reporting a failure.
+  if (!state.ready && !wasReady && now - current.attachedAt > LOAD_TIMEOUT_MS) {
+    current.start.onFailed("the video did not load in time");
     return;
   }
 
@@ -488,6 +529,8 @@ async function poll() {
   const current = facade;
   if (!current || current.polling) return;
   current.polling = true;
+  const { swap } = current;
+  const handedOver = swap?.handedOver;
   try {
     const state = await invoke<NativeState | null>("native_player_state");
     if (facade !== current) return;
@@ -496,6 +539,8 @@ async function poll() {
       return;
     }
     adoptElements(current);
+    // Asked before the new playlist was there, so it may tell of the old one.
+    if (current.swap && (current.swap !== swap || !handedOver)) return;
     apply(current, state);
   } catch {
     // Try again on the next tick.
@@ -513,12 +558,14 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
     video,
     start,
     state: null,
+    attachedAt: now,
     time: start.time,
     timeAt: now,
     fallbackDuration: Number.isFinite(realDuration) && realDuration > 0 ? realDuration : 0,
     intent: start.autoplay,
     commandAt: now,
     seek: null,
+    swap: null,
     rate: start.rate,
     defaultRate: start.rate,
     videoVolume: realGet<number>(video, "volume"),
@@ -544,6 +591,25 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
   }
   current.timer = window.setInterval(() => void poll(), POLL_MS);
   void poll();
+}
+
+/**
+ * The native player is about to load another playlist of the same video (a quality or codec picked in
+ * the menu): the page holds its place meanwhile. `onFailed` runs instead of the start's when the new
+ * playlist can't be played or doesn't load in time. Call the result once the player has the playlist.
+ */
+export function expectSourceSwap(onFailed: (message: string) => void): () => void {
+  const current = facade;
+  if (!current) return () => {};
+  const now = performance.now();
+  current.time = currentTime(current);
+  current.timeAt = now;
+  current.attachedAt = now;
+  const swap: SourceSwap = { handedOver: false, onFailed };
+  current.swap = swap;
+  return () => {
+    swap.handedOver = true;
+  };
 }
 
 /** Gives the elements back, and says where the video had got to, in seconds. */

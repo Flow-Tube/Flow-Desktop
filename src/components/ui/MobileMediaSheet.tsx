@@ -1,7 +1,10 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Check, Info, X } from "lucide-react";
 import { getString } from "../../lib/i18n/index";
+import { isNativeGlassEnabled } from "../../lib/nativeGlass";
+import { cardMenuSections } from "./cardMenu";
+import { GlassCardMenu } from "./GlassCardMenu";
 import type { MediaMenuAction, MediaMenuGroup, MediaMenuHeader } from "./MediaMenu";
 
 const GROUP_ORDER: MediaMenuGroup[] = ["library", "go", "feed"];
@@ -22,11 +25,28 @@ interface MobileMediaSheetProps {
 }
 
 /**
+ * A card's menu on phones and tablets: the system's Liquid Glass menu under the lifted card on iOS,
+ * and a sheet from the bottom elsewhere or where a menu can't hold what it says.
+ */
+export function MobileMediaSheet(props: MobileMediaSheetProps) {
+  const [unavailable, setUnavailable] = useState(false);
+  const { actions, header, note, groupLabels, onClose } = props;
+  const sections = useMemo(
+    () => (note && typeof note.body !== "string" ? null : cardMenuSections(actions, groupLabels, note as { title: string; body: string } | null)),
+    [actions, groupLabels, note],
+  );
+  if (isNativeGlassEnabled() && header && sections && !unavailable) {
+    return <GlassCardMenu header={header} sections={sections} onClose={onClose} onUnavailable={() => setUnavailable(true)} />;
+  }
+  return <BottomMediaSheet {...props} />;
+}
+
+/**
  * Full-width mobile bottom sheet for all 3-dot card/context menus (`MediaMenu`), replacing the
  * narrow desktop popover that otherwise collides with the iOS status bar, Liquid Glass top bar,
  * and floating bottom tab bar.
  */
-export function MobileMediaSheet({ onClose, actions, header, note, groupLabels }: MobileMediaSheetProps) {
+function BottomMediaSheet({ onClose, actions, header, note, groupLabels }: MobileMediaSheetProps) {
   const tiles = actions.filter((action) => action.group === "quick").slice(0, MAX_TILES);
   const groups = GROUP_ORDER
     .map((group) => actions.filter((action) => (action.group ?? "library") === group))

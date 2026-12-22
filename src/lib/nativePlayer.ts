@@ -4,10 +4,26 @@ import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { dbg, playerVideo } from "./nativePip";
 import { nativeAudioChoice, onNativeAudioChoice } from "./nativeAudio";
-import { heightOfQualitySetting, maxSizeForHeight, nativeQualityChoice, onNativeQualityChoice } from "./nativeQuality";
-import { attachFacade, detachFacade, isNativePlayerActive, realPause, snapshotSettings } from "./nativeVideoFacade";
+import { codecFamily } from "./codecHealth";
+import { getString } from "./i18n/index";
+import { loadNativeCodecs } from "./nativeCodecs";
+import { maxSizeForHeight, nativeQualityChoice, onNativeQualityChoice } from "./nativeQuality";
+import { startPlan, type StartPlan } from "./nativeQualityMenu";
+import {
+  attachFacade,
+  detachFacade,
+  expectSourceSwap,
+  isNativePlayerActive,
+  realPause,
+  snapshotSettings,
+} from "./nativeVideoFacade";
+import { recordPlayerEvent } from "./playerDiagnostics";
+import { qualityPreferences } from "./qualityPreferences";
+import { variantHeight } from "./qualityTier";
 import { SETTINGS } from "./settings/schema";
 import { resolveStreamInfo } from "./streamResolution";
+import { useUiStore } from "../store/useUiStore";
+import type { StreamInfo } from "../types/video";
 
 /**
  * The native player (src-tauri/src/ios_player.rs): on iOS the picture and sound of the current video come
@@ -17,7 +33,9 @@ import { resolveStreamInfo } from "./streamResolution";
  * and drive it through a stand-in for the `<video>` element (nativeVideoFacade.ts).
  *
  * It takes over when the page's video starts playing, from YouTube's HLS playlist, live broadcasts too.
- * AVPlayer picks the quality itself, held to at most the one picked in the menu or the quality setting.
+ * On that playlist AVPlayer picks the quality itself, held to at most the quality setting. A quality picked
+ * in the menu, or a preferred codec other than H.264, plays from a playlist over just those streams
+ * (src-tauri/src/ios_hls.rs), swapped in at the same moment of the video.
  * A video without a playlist, or one the native player fails on, stays with the page's player, which then
  * carries on from where the native one was.
  */
@@ -35,6 +53,14 @@ const CUT_ATTR = "data-flow-native-cut";
 /** Frames the player may be missing from the page before the native one is closed (about 0.7 s). */
 const MISSING_FRAMES = 40;
 
+/** A playlist and the longest side of the picture it is held to (0 for any size). */
+type Source = { url: string; maxSize: number };
+
+/** The tallest picture worth loading for the mini player and Picture in Picture. */
+const SMALL_PLAYER_HEIGHT = 480;
+/** A mini player opened only in passing keeps its quality. */
+const STEP_DOWN_DELAY_MS = 1500;
+
 type Frame = { x: number; y: number; width: number; height: number; radius: number };
 
 let active = false;
@@ -42,6 +68,13 @@ let opening = false;
 let openedVideoId: string | null = null;
 /** A live broadcast: the two players count its time differently, so no position passes between them. */
 let openedLive = false;
+/** The playing video's streams, and what it plays from now. */
+let openedInfo: StreamInfo | null = null;
+let source: Source | null = null;
+/** Counts source changes, so a playlist that is ready late never replaces a newer pick. */
+let sourceChange = 0;
+/** Whether the small player's lower quality is in effect. */
+let steppedDown = false;
 let lastFrameKey = "";
 let missingFrames = 0;
 let frameCount = 0;
@@ -465,11 +498,126 @@ function track() {
   window.requestAnimationFrame(track);
 }
 
-/** The longest side, in pixels, of the quality the native player may pick for `videoId` (0: any). */
-function maxSizeFor(videoId: string): number {
+const defaultSource = (info: StreamInfo, maxHeight: number | null): Source | null =>
+  info.hlsManifestUrl ? { url: info.hlsManifestUrl, maxSize: maxSizeForHeight(maxHeight) } : null;
+
+/** What to play `info` from: the pick in the menu, else what the settings ask for. */
+async function planFor(videoId: string, info: StreamInfo): Promise<StartPlan> {
+  const support = await loadNativeCodecs();
   const picked = nativeQualityChoice(videoId);
-  if (picked !== undefined) return maxSizeForHeight(picked);
-  return maxSizeForHeight(heightOfQualitySetting(useAppSettingsStore.getState().values[SETTINGS.DEFAULT_QUALITY_WIFI]));
+  if (picked) {
+    // The links are new when the video was resolved again since the pick.
+    const variant = info.variants.find((candidate) => candidate.id === picked.id) ?? picked;
+    return { kind: "streams", variants: [variant], variant };
+  }
+  const preferences = qualityPreferences();
+  return startPlan(info.variants, picked === null ? { ...preferences, quality: "Auto" } : preferences, support);
+}
+
+/**
+ * The playlist for `plan`. H.264 that can't be served on its own still plays from the default playlist,
+ * held to that height; another codec is null then, and `fellBack` says so.
+ */
+async function sourceFor(info: StreamInfo, plan: StartPlan): Promise<{ source: Source | null; fellBack: boolean }> {
+  if (plan.kind === "default" || info.isLive) {
+    const maxHeight = plan.kind === "default" ? plan.maxHeight : plan.variant ? variantHeight(plan.variant) : null;
+    return { source: defaultSource(info, maxHeight), fellBack: false };
+  }
+  const url = await invoke<string | null>("native_codec_playlist", {
+    variants: plan.variants,
+    audioTracks: info.audioTracks,
+  }).catch((error) => {
+    recordPlayerEvent(`no playlist for the picked streams: ${String(error)}`);
+    return null;
+  });
+  if (url) return { source: { url, maxSize: 0 }, fellBack: false };
+  const first = plan.variants[0];
+  return {
+    source: defaultSource(info, first ? variantHeight(first) : null),
+    fellBack: codecFamily(first?.mimeType) !== "h264",
+  };
+}
+
+const samePlace = (a: Source | null, b: Source) => a?.url === b.url;
+
+/** Moves the playing video to `next` without losing its place; `onFailed` gets it back when that fails. */
+async function changeSource(next: Source, onFailed: () => void) {
+  const previous = source;
+  if (samePlace(previous, next)) {
+    if (previous!.maxSize !== next.maxSize) {
+      source = next;
+      await invoke("native_player_set_max_size", { size: next.maxSize }).catch(() => {});
+    }
+    return;
+  }
+  source = next;
+  const handedOver = expectSourceSwap((message) => {
+    recordPlayerEvent(`the other playlist failed: ${message}`);
+    onFailed();
+  });
+  await invoke("native_player_replace", { url: next.url, maxSize: next.maxSize }).catch((error) => {
+    recordPlayerEvent(`the source could not be replaced: ${String(error)}`);
+    source = previous;
+  });
+  handedOver();
+}
+
+function sayQualityFailed() {
+  useUiStore.getState().showToast({ variant: "error", message: getString("ios_quality_failed") });
+}
+
+/** Plays the video from what the menu and the settings now ask for. */
+async function applyQuality() {
+  const info = openedInfo;
+  const videoId = openedVideoId;
+  if (!active || !info || !videoId) return;
+  const change = ++sourceChange;
+  const { source: next, fellBack } = await sourceFor(info, await planFor(videoId, info));
+  if (!active || change !== sourceChange || !next) return;
+  if (fellBack) sayQualityFailed();
+  await changeSource(next, () => {
+    sayQualityFailed();
+    const fallback = defaultSource(info, null);
+    if (active && openedInfo === info && fallback) void changeSource(fallback, () => void closeNative("position"));
+  });
+}
+
+const lowersSmallPlayer = () =>
+  useAppSettingsStore.getState().values[SETTINGS.LOWER_QUALITY_IN_MINI_PLAYER] === "true";
+
+/** Whether only a small picture, or none, is on screen: the mini player, or the app is left. */
+const showsSmallPicture = () => usePlayerStore.getState().videoPlayerMode === "pip" || document.hidden;
+
+let stepTimer = 0;
+
+/** Steps the quality down while the picture is small, and back up when it is large again. */
+function followPictureSize() {
+  window.clearTimeout(stepTimer);
+  if (!active || openedLive) return;
+  const small = showsSmallPicture() && lowersSmallPlayer();
+  if (small === steppedDown) return;
+  stepTimer = window.setTimeout(
+    () => {
+      if (!active || !openedInfo) return;
+      steppedDown = small;
+      if (!small) {
+        void applyQuality();
+        return;
+      }
+      sourceChange += 1;
+      const lower = defaultSource(openedInfo, SMALL_PLAYER_HEIGHT);
+      if (lower) void changeSource(lower, () => void applyQuality());
+    },
+    // The timer of a hidden page may never run, so leaving the app steps down at once.
+    small && !document.hidden ? STEP_DOWN_DELAY_MS : 0,
+  );
+}
+
+/** The mini player always shows the whole picture, as the page's player does. */
+function applyFit() {
+  if (!active) return;
+  const { videoFit, videoPlayerMode } = usePlayerStore.getState();
+  void invoke("native_player_set_fit", { fit: videoPlayerMode === "pip" ? "fit" : videoFit }).catch(() => {});
 }
 
 /** Hands the page's video, which has just started, to the native player. */
@@ -481,9 +629,10 @@ async function takeOver(video: HTMLVideoElement) {
   opening = true;
   try {
     const info = await resolveStreamInfo(current.id);
-    // YouTube's HLS playlist carries both picture and sound.
-    const url = info.hlsManifestUrl;
-    if (!url || usePlayerStore.getState().currentVideo?.id !== current.id || video.paused) return;
+    // Without a playlist of its own a video stays with the page's player.
+    if (!info.hlsManifestUrl) return;
+    const { source: first } = await sourceFor(info, await planFor(current.id, info));
+    if (!first || usePlayerStore.getState().currentVideo?.id !== current.id || video.paused) return;
     // Silenced before the native one starts, so no stretch of the video plays twice.
     const settings = { ...snapshotSettings(video), autoplay: true };
     realPause(video);
@@ -493,13 +642,13 @@ async function takeOver(video: HTMLVideoElement) {
     const pickedAudio = nativeAudioChoice(current.id);
     try {
       await invoke("native_player_open", {
-        url,
+        url: first.url,
         start,
         frame: currentFrame() ?? frame,
         backdrop: pageBackdrop(),
         settings: {
           ...settings,
-          maxSize: maxSizeFor(current.id),
+          maxSize: first.maxSize,
           title: current.title,
           artist: current.channelName,
           artworkUrl: current.thumbnailUrl ?? null,
@@ -509,7 +658,7 @@ async function takeOver(video: HTMLVideoElement) {
       });
     } catch (error) {
       pageOnly.add(current.id);
-      dbg(`native player could not open ${current.id}: ${String(error)}`);
+      recordPlayerEvent(`native player could not open ${current.id}: ${String(error)}`);
       // A timed-out open may still finish on the main thread; it must not play beside the page.
       void invoke("native_player_close").catch(() => {});
       void video.play().catch(() => {});
@@ -523,8 +672,18 @@ async function takeOver(video: HTMLVideoElement) {
       time: start,
       ...settings,
       onFailed: (message) => {
+        const fallback = defaultSource(info, null);
+        // The chosen streams failing says nothing about the default playlist, so that is tried first.
+        if (fallback && !samePlace(source, fallback)) {
+          recordPlayerEvent(`the start playlist failed on ${current.id}: ${message}`);
+          void changeSource(fallback, () => {
+            pageOnly.add(current.id);
+            void closeNative("position");
+          });
+          return;
+        }
         pageOnly.add(current.id);
-        dbg(`native player gave up on ${current.id}: ${message}`);
+        recordPlayerEvent(`native player gave up on ${current.id}: ${message}`);
         void closeNative("position");
       },
       onGone: () => void closeNative("position"),
@@ -532,11 +691,16 @@ async function takeOver(video: HTMLVideoElement) {
     active = true;
     openedVideoId = current.id;
     openedLive = live;
+    openedInfo = info;
+    source = first;
+    steppedDown = false;
     lastFrameKey = "";
     missingFrames = 0;
     applyHole();
     window.requestAnimationFrame(track);
     dbg(`native player took over ${current.id} at ${start.toFixed(1)}s`);
+    applyFit();
+    followPictureSize();
   } finally {
     opening = false;
   }
@@ -553,6 +717,10 @@ async function closeNative(handBack: "position" | "none") {
   const wasLive = openedLive;
   active = false;
   openedVideoId = null;
+  openedInfo = null;
+  source = null;
+  sourceChange += 1;
+  window.clearTimeout(stepTimer);
   removeHole();
   const lastSeen = detachFacade();
   const closedAt = await invoke<number>("native_player_close").catch(() => 0);
@@ -585,8 +753,20 @@ if (ON_IOS) {
 
   // A pick in the quality menu applies to the video playing now.
   onNativeQualityChoice((choice) => {
-    if (!active || choice.videoId !== openedVideoId) return;
-    void invoke("native_player_set_max_size", { size: maxSizeForHeight(choice.height) }).catch(() => {});
+    if (active && choice.videoId === openedVideoId) {
+      void applyQuality();
+      return;
+    }
+    // The page's player can't play a picked stream, so a pick gives a native player that failed to
+    // start (a slow connection is enough for that) another try, now with the picked one.
+    const video = playerVideo();
+    if (active || opening || !pageOnly.delete(choice.videoId) || !video || video.paused) return;
+    void takeOver(video).catch((error) => recordPlayerEvent(`native player could not take over: ${String(error)}`));
+  });
+  document.addEventListener("visibilitychange", followPictureSize);
+  usePlayerStore.subscribe((state, previous) => {
+    if (state.videoPlayerMode !== previous.videoPlayerMode) followPictureSize();
+    if (state.videoPlayerMode !== previous.videoPlayerMode || state.videoFit !== previous.videoFit) applyFit();
   });
   // A pick in the audio track menu switches the active HLS audible track on AVPlayer.
   onNativeAudioChoice((choice) => {

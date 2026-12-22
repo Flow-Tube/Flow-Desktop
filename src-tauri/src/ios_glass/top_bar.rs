@@ -13,10 +13,12 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 use crate::ios_chrome::{on_main_thread, root_view_controller};
+use crate::ios_glass::player::brand_logo;
 use crate::ios_glass::{
     ANIMATION_OPTIONS, CGRect, CONTROL_EVENT_EDITING_CHANGED, CONTROL_EVENT_EDITING_DID_END_ON_EXIT,
     CONTROL_EVENT_TOUCH_UP_INSIDE, MAIN_THREAD_TIMEOUT, UIEdgeInsets, create_glass_container,
-    create_glass_view, ns_string, pin_edges, rust_string, sf_symbol_sized, uicolor_from_hex,
+    create_glass_view, glass_effect, ns_string, pin_edges, rust_string, sf_symbol_sized,
+    uicolor_from_hex,
 };
 
 pub const TOPBAR_ACTION_EVENT: &str = "ios-glass-topbar-action";
@@ -33,9 +35,13 @@ struct KeyboardPayload {
 }
 
 const BAR_HEIGHT_PT: f64 = 44.0;
+/// The home page's title while the logo setting is on.
+const APP_NAME: &str = "Flow";
 const TOP_MARGIN_PT: f64 = 6.0;
 const BOTTOM_BREATHING_PT: f64 = 8.0;
 const SIDE_MARGIN_PT: f64 = 12.0;
+const LOGO_HEIGHT_PT: f64 = 24.0;
+const LOGO_TITLE_GAP_PT: f64 = 8.0;
 const HIDE_OFFSET_PT: f64 = -96.0;
 
 #[derive(Clone, Debug, Deserialize)]
@@ -44,6 +50,8 @@ pub struct TopBarConfig {
     pub visible: bool,
     pub animated: bool,
     pub title: String,
+    /// Flow's badge before the title, on the pages the tab bar opens.
+    pub show_logo: bool,
     pub show_back: bool,
     pub show_menu: bool,
     pub show_settings: bool,
@@ -117,6 +125,8 @@ static VIEWS: AtomicPtr<TopBarViews> = AtomicPtr::new(std::ptr::null_mut());
 static LAST_VISIBLE: AtomicBool = AtomicBool::new(false);
 static LAST_SEARCHING: AtomicBool = AtomicBool::new(false);
 static SHOW_BACK_STATE: AtomicBool = AtomicBool::new(false);
+/// The left pill has no glass: the logo and a page's name stand on their own.
+static LEFT_PLAIN: AtomicBool = AtomicBool::new(false);
 static VISIBILITY_GEN: AtomicU64 = AtomicU64::new(0);
 
 fn emit_action(action: &'static str) {
@@ -795,10 +805,33 @@ unsafe fn ensure_top_bar() -> Option<(&'static TopBarViews, *mut AnyObject)> {
     }
 }
 
+/// Takes the glass off the left pill for the logo and name, or puts it back around a back button.
+unsafe fn apply_left_style(views: &TopBarViews, plain: bool) {
+    if LEFT_PLAIN.swap(plain, Ordering::AcqRel) == plain {
+        return;
+    }
+    unsafe {
+        let effect = if plain { std::ptr::null_mut() } else { glass_effect(true) };
+        let _: () = msg_send![views.left_pill, setEffect: effect];
+        let title_label: *mut AnyObject = msg_send![views.title_button, titleLabel];
+        // UIFontWeightBold = 0.4, and the pill's own size and weight otherwise.
+        let (size, weight) = if plain { (21.0_f64, 0.4_f64) } else { (16.0_f64, 0.35_f64) };
+        let font: *mut AnyObject = msg_send![class!(UIFont), systemFontOfSize: size, weight: weight];
+        let _: () = msg_send![title_label, setFont: font];
+    }
+}
+
 unsafe fn apply_appearance(views: &TopBarViews, dark: bool, accent_hex: Option<&str>) {
     unsafe {
         let style: isize = if dark { 2 } else { 1 };
         let _: () = msg_send![views.container, setOverrideUserInterfaceStyle: style];
+
+        // The logo is drawn in the accent, so a theme change redraws the one on show.
+        let logo: *mut AnyObject = msg_send![views.title_button, imageForState: 0_usize];
+        if !logo.is_null() {
+            let logo = brand_logo(accent_hex, LOGO_HEIGHT_PT);
+            let _: () = msg_send![views.title_button, setImage: logo, forState: 0_usize];
+        }
 
         // Update the status-bar edge scrim gradient for dark/light polarity so scrolled chips and
         // thumbnails fade cleanly behind the status bar / Dynamic Island instead of colliding with
@@ -1069,18 +1102,41 @@ pub async fn ios_glass_configure_top_bar(
         }
 
         let has_title = !config.title.is_empty();
+        let plain = config.show_logo && !show_left_btn;
+        apply_left_style(views, plain);
         let _: () = msg_send![views.title_button, setHidden: Bool::new(!has_title)];
         if has_title {
-            let ns_title = ns_string(&config.title);
+            // Beside the logo the home page needs no name; VoiceOver still reads it.
+            let logo_only = config.show_logo && config.title == APP_NAME;
+            let ns_title = ns_string(if logo_only { "" } else { &config.title });
             let _: () = msg_send![views.title_button, setTitle: ns_title, forState: 0_usize];
+            let ns_label = ns_string(&config.title);
+            let _: () = msg_send![views.title_button, setAccessibilityLabel: ns_label];
+            let logo = if config.show_logo {
+                brand_logo(config.accent_hex.as_deref(), LOGO_HEIGHT_PT)
+            } else {
+                std::ptr::null_mut()
+            };
+            let _: () = msg_send![views.title_button, setImage: logo, forState: 0_usize];
+            // The gap is taken from the button's right inset, so the title is never squeezed by it.
+            let gap = if config.show_logo && !logo_only { LOGO_TITLE_GAP_PT } else { 0.0 };
+            let title_insets = UIEdgeInsets { top: 0.0, left: gap, bottom: 0.0, right: -gap };
+            let content_insets = UIEdgeInsets { top: 0.0, left: 0.0, bottom: 0.0, right: gap };
+            let _: () = msg_send![views.title_button, setTitleEdgeInsets: title_insets];
+            let _: () = msg_send![views.title_button, setContentEdgeInsets: content_insets];
         }
 
         // Keep an icon-only left pill (such as the Back chevron on Watch pages) a true 44x44 circle
         // instead of a stretched capsule with asymmetric padding.
         if has_title {
             let _: () = msg_send![views.left_button_width, setConstant: 38.0_f64];
-            let _: () = msg_send![views.left_stack_leading, setConstant: 6.0_f64];
-            let _: () = msg_send![views.left_stack_trailing, setConstant: -14.0_f64];
+            let (leading, trailing) = match (plain, show_left_btn) {
+                (true, _) => (4.0_f64, 0.0_f64),
+                (false, true) => (6.0, -14.0),
+                (false, false) => (14.0, -14.0),
+            };
+            let _: () = msg_send![views.left_stack_leading, setConstant: leading];
+            let _: () = msg_send![views.left_stack_trailing, setConstant: trailing];
         } else {
             let _: () = msg_send![views.left_button_width, setConstant: BAR_HEIGHT_PT];
             let _: () = msg_send![views.left_stack_leading, setConstant: 0.0_f64];

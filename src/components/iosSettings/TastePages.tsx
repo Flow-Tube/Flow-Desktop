@@ -3,6 +3,8 @@ import { ChartNoAxesColumn, Loader2, UserSearch } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { getString, type StringKey } from "../../lib/i18n/index";
+import { SETTINGS } from "../../lib/settings/schema";
+import { usePreference } from "../../lib/usePreference";
 import { evidenceLabel, useTasteOverview } from "../../lib/useTasteOverview";
 import { useTastePreferences } from "../../lib/useTastePreferences";
 import { useFeedActionsStore } from "../../store/useFeedActionsStore";
@@ -15,6 +17,13 @@ import { AddTopicForm, RemovableChip, TopicChip } from "../settings/taste/TasteC
 import { TasteGroups } from "../settings/taste/TasteGroups";
 import { TasteMusicData } from "../settings/taste/TasteMusicData";
 import { Button } from "../ui/Button";
+import { Select } from "../ui/Select";
+
+const DISCOVERY_DESCRIPTIONS: Record<string, StringKey> = {
+  focused: "ios_discovery_appetite_focused_desc",
+  balanced: "ios_discovery_appetite_balanced_desc",
+  exploratory: "ios_discovery_appetite_exploratory_desc",
+};
 
 const BLOCK_SUGGESTIONS = [
   "asmr",
@@ -66,6 +75,7 @@ function TasteError({ error }: { error: string | null }) {
 export function TastePage() {
   const navigate = useNavigate();
   const { addInterest, blockTopic, error, savingTopic } = useTastePreferences();
+  const [appetite, setAppetite] = usePreference(SETTINGS.DISCOVERY_APPETITE);
   const taste = useTasteOverview();
   const unblockChannel = useFeedActionsStore((state) => state.unblockChannel);
   const [unblocking, setUnblocking] = useState<string | null>(null);
@@ -96,6 +106,21 @@ export function TastePage() {
         )}
       </TopicCard>
       <SettingsGroup title={getString("ios_section_tune")}>
+        <SettingItem
+          rowId="ios_discovery_appetite"
+          title={getString("ios_discovery_appetite")}
+          description={getString(DISCOVERY_DESCRIPTIONS[appetite] ?? "ios_discovery_appetite_summary")}
+        >
+          <Select
+            value={appetite}
+            onChange={setAppetite}
+            options={[
+              { value: "focused", label: getString("ios_discovery_appetite_focused") },
+              { value: "balanced", label: getString("ios_discovery_appetite_balanced") },
+              { value: "exploratory", label: getString("ios_discovery_appetite_exploratory") },
+            ]}
+          />
+        </SettingItem>
         <SettingItem
           title={getString("recap_title")}
           description={getString("recap_summary")}

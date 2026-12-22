@@ -97,17 +97,24 @@ SETTINGS = [
     ("DAILY_LIMIT_MINUTES", "daily_limit_minutes", "content", "60", ["15", "30", "45", "60", "90", "120", "180", "240"], "profile"),
     ("SCREEN_TIME_REMINDERS", "screen_time_reminders", "content", True, None, "device"),
     ("DEEP_FLOW_ON_SEARCH", "deep_flow_on_search", "content", False, None, "profile"),
+    ("DISCOVERY_APPETITE", "discovery_appetite", "content", "balanced", ["focused", "balanced", "exploratory"], "profile"),
+    ("LOADING_ANIMATION", "loading_animation", "appearance", "spinner", ["spinner", "sweep", "pulse", "dots"], "device"),
+    ("SCROLLING_TEXT", "scrolling_text_enabled", "appearance", True, None, "device"),
     ("HAPTICS", "haptics_enabled", "appearance", True, None, "device"),
     ("TAB_LABELS", "tab_labels_enabled", "appearance", True, None, "device"),
     ("HIDE_NAV_ON_SCROLL", "hide_nav_on_scroll", "appearance", True, None, "device"),
     ("CARD_FEEDBACK_BUTTONS", "card_feedback_buttons", "appearance", False, None, "profile"),
     ("THUMBNAIL_SIZE", "thumbnail_size", "appearance", "medium", ["compact", "medium", "large"], "device"),
+    ("TRANSLATION_PROVIDER", "translation_provider", "content", "off", ["off", "google", "mymemory", "lingva", "simplytranslate", "libretranslate"], "device"),
+    ("TRANSLATION_TARGET_LANGUAGE", "translation_target_language", "content", "app", "*", "device"),
 ]
 
 
 def definition(name, _key, area, default, allowed, _scope):
     if allowed is None:
         return f'  bool(SETTINGS.{name}, "{area}", {str(default).lower()}, "wired"),\n'
+    if allowed == "*":
+        return f'  str(SETTINGS.{name}, "{area}", "{default}", "wired"),\n'
     values = allowed if isinstance(allowed, str) else json.dumps(allowed)
     return f'  str(SETTINGS.{name}, "{area}", "{default}", "wired", {values}),\n'
 
@@ -242,6 +249,105 @@ with open("src/App.css", "a", encoding="utf-8", newline="\n") as f:
 }
 .ios-settings-section:not(:has([data-setting-title], [data-setting-content])) {
   display: none;
+}
+
+/* Loading animation styles chosen in Settings > Appearance > Loading animation. */
+@keyframes flow-loading-sweep-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes flow-loading-sweep-dash {
+  0% {
+    stroke-dasharray: 12 48;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 34 26;
+    stroke-dashoffset: -12;
+  }
+  100% {
+    stroke-dasharray: 12 48;
+    stroke-dashoffset: -48;
+  }
+}
+@keyframes flow-loading-pulse {
+  0%, 100% {
+    transform: scale(0.76);
+    opacity: 0.4;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+@keyframes flow-loading-dots {
+  0%, 100% {
+    background-position: 14% 66%, 50% 66%, 86% 66%;
+  }
+  25% {
+    background-position: 14% 20%, 50% 66%, 86% 66%;
+  }
+  50% {
+    background-position: 14% 66%, 50% 20%, 86% 66%;
+  }
+  75% {
+    background-position: 14% 66%, 50% 66%, 86% 20%;
+  }
+}
+
+:root[data-loading-style="sweep"] svg.lucide-loader-circle {
+  animation: flow-loading-sweep-spin 1.35s linear infinite !important;
+}
+:root[data-loading-style="sweep"] svg.lucide-loader-circle path {
+  stroke-linecap: round;
+  animation: flow-loading-sweep-dash 1.35s ease-in-out infinite;
+}
+:root[data-loading-style="pulse"] svg.lucide-loader-circle {
+  animation: flow-loading-pulse 1.15s ease-in-out infinite !important;
+}
+:root[data-loading-style="dots"] svg.lucide-loader-circle {
+  animation: flow-loading-dots 0.95s ease-in-out infinite !important;
+  background-image:
+    radial-gradient(circle, currentColor 54%, transparent 60%),
+    radial-gradient(circle, currentColor 54%, transparent 60%),
+    radial-gradient(circle, currentColor 54%, transparent 60%);
+  background-repeat: no-repeat;
+  background-size: 26% 26%;
+}
+:root[data-loading-style="dots"] svg.lucide-loader-circle path {
+  opacity: 0;
+}
+
+/* Marquee scrolling for long titles and names (Appearance > Scrolling text). */
+@keyframes flow-marquee-glide {
+  0%, 18% {
+    transform: translateX(0);
+  }
+  66%, 84% {
+    transform: translateX(var(--flow-marquee-offset, 0px));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+.flow-marquee-host {
+  -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent 100%);
+}
+.flow-marquee-track {
+  animation: flow-marquee-glide var(--flow-marquee-duration, 7s) ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-marquee-track {
+    animation: none !important;
+    transform: none !important;
+  }
+  .flow-marquee-host {
+    -webkit-mask-image: none;
+    mask-image: none;
+    text-overflow: ellipsis;
+  }
 }
 """
     )
@@ -397,3 +503,137 @@ replace(OPTIONS, 'return isMac ? "H.264" : "VP9";', 'return isMac || isNativeGla
 with open(OPTIONS, encoding="utf-8") as f:
     first_import = next(line for line in f if line.startswith("import "))
 before(OPTIONS, first_import, 'import { isNativeGlassEnabled } from "./nativeGlass";\n')
+
+# 11. Discovery appetite: tune FlowNeuro exploration breadth from Settings > Your taste.
+DB_CMD = "src-tauri/src/commands/db.rs"
+with open(DB_CMD, encoding="utf-8") as f:
+    backend_head = re.search(r"pub\(crate\) const BACKEND_SETTINGS: \[&str; (\d+)\] = \[\n", f.read())
+if not backend_head:
+    sys.exit(f"ios-settings: {DB_CMD}: BACKEND_SETTINGS not found")
+replace(
+    DB_CMD,
+    backend_head.group(0),
+    f"pub(crate) const BACKEND_SETTINGS: [&str; {int(backend_head.group(1)) + 1}] = [\n"
+    "    crate::ios_discovery::SETTING_KEY,\n",
+)
+replace(
+    DB_CMD,
+    "        || crate::titles::content_filter::apply_setting(key, value)\n",
+    "        || crate::titles::content_filter::apply_setting(key, value)\n"
+    "        || crate::ios_discovery::apply_setting(key, value)\n",
+)
+RANK = "src-tauri/src/flow_neuro/rank.rs"
+replace(
+    RANK,
+    "        w_novelty: NOVELTY_WEIGHT,\n",
+    "        w_novelty: crate::ios_discovery::adjust_novelty_weight(NOVELTY_WEIGHT),\n",
+)
+replace(
+    RANK,
+    "        explore_weight: match classify_persona(brain) {\n"
+    "            FlowPersona::Explorer => 1.0,\n"
+    "            FlowPersona::Specialist => 0.3,\n"
+    "            FlowPersona::Initiate => 0.0,\n"
+    "            _ => 0.6,\n"
+    "        },\n",
+    "        explore_weight: crate::ios_discovery::adjust_explore_weight(match classify_persona(brain) {\n"
+    "            FlowPersona::Explorer => 1.0,\n"
+    "            FlowPersona::Specialist => 0.3,\n"
+    "            FlowPersona::Initiate => 0.0,\n"
+    "            _ => 0.6,\n"
+    "        }),\n",
+)
+replace(
+    RANK,
+    "    let jitter_unit = adaptive_jitter(brain.total_interactions, overlap) * median_of(&base);\n",
+    "    let jitter_unit = crate::ios_discovery::adjust_jitter(adaptive_jitter(brain.total_interactions, overlap) * median_of(&base));\n",
+)
+replace(
+    RANK,
+    "    let extra_exploration = usize::from(brain.consecutive_skips >= BOREDOM_SKIPS);\n",
+    "    let extra_exploration = crate::ios_discovery::adjust_extra_exploration(usize::from(brain.consecutive_skips >= BOREDOM_SKIPS));\n",
+)
+replace(
+    "src-tauri/src/services/recommendation_service.rs",
+    "        let persona = classify_persona(&brain);\n",
+    "        let persona = crate::ios_discovery::adjust_discovery_persona(classify_persona(&brain));\n",
+)
+
+# 12. Translation controls on video titles and comments (Settings > Language & region > Translation).
+WATCH_META = "src/components/watch/WatchMetadata.tsx"
+after(
+    WATCH_META,
+    'import { toggleWatchLaterWithToast } from "../../lib/watchLaterToggle";\n',
+    'import { TitleTranslation } from "../iosSettings/TranslateControls";\n',
+)
+after(
+    WATCH_META,
+    '        {showBadge && (\n'
+    '          <span title={getString("watch_dearrow_badge_hint")} className="mt-1 shrink-0 text-primary/70">\n'
+    '            <WandSparkles size={16} />\n'
+    '          </span>\n'
+    '        )}\n'
+    '      </div>\n',
+    '      {primaryTitle && <TitleTranslation title={primaryTitle} />}\n',
+)
+COMMENT = "src/components/watch/CommentItem.tsx"
+after(
+    COMMENT,
+    'import type { CommentImage as CommentImageValue } from "../../types/video";\n',
+    'import { CommentTranslation } from "../iosSettings/TranslateControls";\n',
+)
+after(
+    COMMENT,
+    '          expanded={textExpanded}\n'
+    '          onExpand={onExpandText}\n'
+    '        />\n',
+    '        {comment.text && <CommentTranslation text={comment.text} reply={reply} />}\n',
+)
+
+# 13. Scrolling text (marquee) in the music dock, fullscreen player title and channel labels.
+DOCK_INFO = "src/components/music/dock/DockTrackInfo.tsx"
+after(
+    DOCK_INFO,
+    'import type { DockModel } from "./dockModel";\n',
+    'import { MarqueeText } from "../../iosSettings/MarqueeText";\n',
+)
+replace(
+    DOCK_INFO,
+    '          <div dir="auto" className="line-clamp-1 text-[15px] font-semibold tracking-tight text-chrome-neutral-100">\n'
+    '            {shown.title}\n'
+    '          </div>\n',
+    '          <MarqueeText as="div" className="text-[15px] font-semibold tracking-tight text-chrome-neutral-100">\n'
+    '            {shown.title}\n'
+    '          </MarqueeText>\n',
+)
+replace(
+    DOCK_INFO,
+    '            <div className="mt-0.5 line-clamp-1 text-[13px] font-medium text-chrome-neutral-400">{shown.by}</div>\n',
+    '            <MarqueeText as="div" className="mt-0.5 text-[13px] font-medium text-chrome-neutral-400">{shown.by}</MarqueeText>\n',
+)
+CONTROLS = "src/components/player/FlowPlayerControls.tsx"
+after(
+    CONTROLS,
+    'import { getString } from "../../lib/i18n/index";\n',
+    'import { MarqueeText } from "../iosSettings/MarqueeText";\n',
+)
+replace(
+    CONTROLS,
+    '            <div dir="auto" className={cx("mb-2 hidden max-w-[70%] truncate text-sm font-bold text-chrome-white/95 sm:block", shade.title && cx("w-fit rounded-full px-3 py-1", shade.title), fade)}>\n'
+    '              {title}\n'
+    '            </div>\n',
+    '            <MarqueeText as="div" className={cx("mb-2 hidden max-w-[70%] text-sm font-bold text-chrome-white/95 sm:block", shade.title && cx("w-fit rounded-full px-3 py-1", shade.title), fade)}>\n'
+    '              {title}\n'
+    '            </MarqueeText>\n',
+)
+CARD_META = "src/components/video/CardMeta.tsx"
+after(
+    CARD_META,
+    'import type { Collaborator, VideoSummary } from "../../types/video";\n',
+    'import { MarqueeText } from "../iosSettings/MarqueeText";\n',
+)
+replace(
+    CARD_META,
+    '      <span dir="auto" className="truncate">{name}</span>\n',
+    '      <MarqueeText>{name}</MarqueeText>\n',
+)

@@ -25,3 +25,8 @@ void flow_device_set_haptics(BOOL enabled);
 void flow_device_open_notification_settings(void);
 /// Schedules the daily bedtime reminder, or takes it back with no spec (`hour`, `minute`, `title`, `body`).
 void flow_reminder_bedtime(const char *json);
+/// The active alternate icon name, or "default" when using the primary AppIcon; freed by caller.
+char *flow_device_app_icon(void);
+/// Switches the home screen icon via `setAlternateIconName:`. `done` gets 1 on success, 0 on error,
+/// and -1 when this device does not support alternate icons.
+void flow_device_set_app_icon(const char *name, void (*done)(int result));

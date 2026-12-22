@@ -58,3 +58,24 @@ export interface DeviceInfo {
 }
 
 export const readDeviceInfo = (): Promise<DeviceInfo> => invoke("ios_device_info");
+
+export type AppIconResult = "ok" | "unsupported" | "failed";
+
+/** Switches the iOS home-screen icon via `UIApplication.setAlternateIconName`. */
+export async function setNativeAppIcon(icon: string): Promise<AppIconResult> {
+  if (!isNativeGlassEnabled()) return "ok";
+  try {
+    return await invoke<AppIconResult>("ios_set_app_icon", { icon });
+  } catch {
+    return "failed";
+  }
+}
+
+export async function getNativeAppIcon(): Promise<string | null> {
+  if (!isNativeGlassEnabled()) return null;
+  try {
+    return await invoke<string>("ios_get_app_icon");
+  } catch {
+    return null;
+  }
+}

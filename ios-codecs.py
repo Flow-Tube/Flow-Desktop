@@ -30,7 +30,9 @@ replace(
     '#[cfg(target_os = "ios")]\nmod ios_hls;\n',
     '#[cfg(any(target_os = "ios", test))]\nmod ios_hls;\n'
     '#[cfg(any(target_os = "ios", test))]\nmod ios_vp9;\n'
-    '#[cfg(target_os = "ios")]\nmod ios_device;\n',
+    '#[cfg(target_os = "ios")]\nmod ios_device;\n'
+    "mod ios_discovery;\n"
+    "mod ios_translate;\n",
 )
 replace(
     LIB,
@@ -55,7 +57,10 @@ replace(
     "            ios_device::ios_haptic,\n"
     "            ios_device::ios_open_notification_settings,\n"
     "            ios_device::ios_schedule_bedtime,\n"
-    "            ios_device::ios_share_text,\n",
+    "            ios_device::ios_share_text,\n"
+    "            ios_device::ios_get_app_icon,\n"
+    "            ios_device::ios_set_app_icon,\n"
+    "            ios_translate::translate_text,\n",
 )
 replace(
     "src-tauri/build.rs",

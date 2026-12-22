@@ -1,5 +1,6 @@
 import type { ComponentType } from "react";
 import {
+  AppWindow,
   Archive,
   Bell,
   Bug,
@@ -56,10 +57,12 @@ import { ProfilesTab } from "../settings/tabs/ProfilesTab";
 import { QualityTab } from "../settings/tabs/QualityTab";
 import { SubscriptionsTab } from "../settings/tabs/SubscriptionsTab";
 import { WellbeingTab } from "../settings/tabs/WellbeingTab";
+import { AppIconPicker } from "./AppIconPicker";
 import { CodecChoice } from "./CodecChoice";
 import {
   AppearanceRows,
   DownloadRows,
+  LanguageRows,
   NotificationRows,
   PlaybackRows,
   QualityRows,
@@ -78,6 +81,7 @@ export type IosPageId =
   | "topics"
   | "appearance"
   | "theme"
+  | "appicon"
   | "navbar"
   | "playerlook"
   | "language"
@@ -218,8 +222,11 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         title: "ios_section_style",
         rows: [
           page("theme", "ios_page_theme", "ios_page_theme_summary", SunMoon),
+          page("appicon", "settings_app_icon", "ios_page_app_icon_summary", AppWindow),
           "settings_app_font",
           "font_choose_file",
+          "ios_loading_animation",
+          "ios_scrolling_text",
           "ios_haptics",
         ],
       },
@@ -259,6 +266,11 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
       },
     ],
     sections: [ThemePalettes],
+  },
+  appicon: {
+    title: "settings_app_icon",
+    parent: "appearance",
+    sections: [AppIconPicker],
   },
   navbar: {
     title: "ios_page_navbar",
@@ -324,12 +336,16 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
   },
   language: {
     title: "settings_language_region",
-    sources: [LanguageTab],
+    sources: [LanguageTab, LanguageRows],
     cards: [
       { title: "ios_section_app", rows: ["settings_app_language"] },
       {
         title: "ios_section_content",
         rows: ["settings_content_language", "settings_trending_region", "settings_region_picker", "settings_original_titles"],
+      },
+      {
+        title: "ios_section_translation",
+        rows: ["ios_translate_with", "ios_translate_to"],
       },
     ],
   },
@@ -714,7 +730,6 @@ export const NOT_ON_IOS: ReadonlySet<StringKey> = new Set<StringKey>([
   "settings_show_scrollbars",
   "settings_scrollbar_size",
   "theme_file",
-  "settings_app_icon",
   "settings_play_several_windows",
   "settings_volume_boost",
   "settings_double_click_seek",

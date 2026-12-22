@@ -26,6 +26,7 @@ export function IosDeviceController() {
   const [limited] = useBoolPref(SETTINGS.DAILY_LIMIT);
   const [limitMinutes] = useNumberPref(SETTINGS.DAILY_LIMIT_MINUTES);
   const [thumbnailSize] = usePreference(SETTINGS.THUMBNAIL_SIZE);
+  const [loadingAnimation] = usePreference(SETTINGS.LOADING_ANIMATION);
 
   useEffect(() => {
     // Before the settings are read they all look off, which would open a locked app.
@@ -70,6 +71,14 @@ export function IosDeviceController() {
     if (width) document.documentElement.style.setProperty("--flow-row-thumb", width);
     else document.documentElement.style.removeProperty("--flow-row-thumb");
   }, [thumbnailSize]);
+
+  useEffect(() => {
+    if (loadingAnimation && loadingAnimation !== "spinner") {
+      document.documentElement.dataset.loadingStyle = loadingAnimation;
+    } else {
+      delete document.documentElement.dataset.loadingStyle;
+    }
+  }, [loadingAnimation]);
 
   return null;
 }

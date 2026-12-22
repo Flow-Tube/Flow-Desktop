@@ -62,8 +62,8 @@ export function AppearanceTab() {
   const fontInputRef = useRef<HTMLInputElement>(null);
   const themeOptions = [...BUILTIN_THEMES, ...customThemes].map((theme) => ({ value: theme.id, label: theme.name }));
   const [expressiveSliders, setExpressiveSliders] = useBoolPref(SETTINGS.EXPRESSIVE_SLIDERS_ENABLED, true);
-  const [showScrollbars, setShowScrollbars] = useBoolPref(SETTINGS.SHOW_SCROLLBARS, false);
-  const [scrollbarSize, setScrollbarSize] = usePreference(SETTINGS.SCROLLBAR_SIZE, "thin");
+  const [showScrollbars, setShowScrollbars] = useBoolPref(SETTINGS.SHOW_SCROLLBARS);
+  const [scrollbarSize, setScrollbarSize] = usePreference(SETTINGS.SCROLLBAR_SIZE);
   const [highlightNew, setHighlightNew] = useBoolPref(SETTINGS.HIGHLIGHT_NEW_SETTINGS, false);
   const [highlightDays, setHighlightDays] = usePreference(SETTINGS.HIGHLIGHT_NEW_SETTINGS_DAYS, "7");
   const { exportThemes, importThemes } = useThemeTransfer();
@@ -139,7 +139,7 @@ export function AppearanceTab() {
         </div>
       </div>
 
-      <section className="mt-8 rounded-2xl surface-panel p-5">
+      <section className="mt-8 rounded-2xl surface-panel p-5" data-setting-title={getString("theme_variant")}>
         <div>
           <h2 className="text-base font-medium text-chrome-neutral-200">{getString("theme_variant")}</h2>
           <p className="mt-1 text-sm text-chrome-neutral-400">
@@ -271,7 +271,7 @@ export function AppearanceTab() {
 
       <ThemeFileSection />
 
-      <section className="mt-8">
+      <section className="mt-8" data-setting-title={getString("theme_presets")}>
         <div className="flex items-end justify-between gap-4">
           <div>
             <h2 className="text-base font-medium text-chrome-neutral-200">{getString("theme_presets")}</h2>

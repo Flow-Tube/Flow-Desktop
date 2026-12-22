@@ -17,6 +17,8 @@ use crate::models::music::{
 
 /// Browse ids of an artist's release lists ("Albums", "Singles & EPs").
 const RELEASES_BROWSE_PREFIX: &str = "MPAD";
+/// Browse ids of playlists, such as an artist's full songs list.
+const PLAYLIST_BROWSE_PREFIX: &str = "VL";
 
 impl InnertubeClient {
     /// Fetch an artist page by channel/browse id (`UC…`).
@@ -56,13 +58,18 @@ pub fn parse_artist_page(browse_id: &str, res: &Value) -> ArtistPage {
             continue;
         };
         let carousel = &section["musicCarouselShelfRenderer"];
+        let songs_shelf = section.get("musicShelfRenderer");
+        let (more_endpoint_browse_id, more_endpoint_params) = match (shelf.browse_id, songs_shelf) {
+            (None, Some(songs)) => songs_list_endpoint(songs),
+            (browse_id, _) => (browse_id, shelf.params),
+        };
         sections.push((
             ArtistSection {
                 title: shelf.title,
                 items: shelf.items,
-                more_endpoint_browse_id: shelf.browse_id,
-                more_endpoint_params: shelf.params,
-                kind: if section.get("musicShelfRenderer").is_some() {
+                more_endpoint_browse_id,
+                more_endpoint_params,
+                kind: if songs_shelf.is_some() {
                     ArtistSectionKind::TopSongs
                 } else {
                     ArtistSectionKind::Other
@@ -183,6 +190,18 @@ fn release_kind(params: &str) -> Option<ArtistSectionKind> {
         Ok(2) => Some(ArtistSectionKind::Singles),
         _ => None,
     }
+}
+
+/// The full songs list for a songs shelf without a `bottomEndpoint`: `YouTube` Music
+/// also links it from the shelf's button or title.
+fn songs_list_endpoint(shelf: &Value) -> (Option<String>, Option<String>) {
+    [
+        &shelf["bottomButton"]["buttonRenderer"]["navigationEndpoint"],
+        &shelf["title"]["runs"][0]["navigationEndpoint"],
+    ]
+    .into_iter()
+    .find(|nav| browse_id(nav).is_some_and(|id| id.starts_with(PLAYLIST_BROWSE_PREFIX)))
+    .map_or((None, None), |nav| (browse_id(nav), browse_params(nav)))
 }
 
 fn discography_kind(carousel: &Value) -> Option<ArtistSectionKind> {
@@ -406,6 +425,58 @@ mod tests {
                 ArtistSectionKind::Other,
             ]
         );
+    }
+
+    fn songs_shelf(extra: &Value) -> Value {
+        let mut shelf = json!({
+            "title": { "runs": [{ "text": "Top songs" }] },
+            "contents": [{ "musicResponsiveListItemRenderer": { "flexColumns": [{
+                "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{
+                    "text": "Song", "navigationEndpoint": { "watchEndpoint": { "videoId": "v1" } }
+                }] } }
+            }] } }]
+        });
+        shelf
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        json!({ "contents": { "sectionListRenderer": { "contents": [{ "musicShelfRenderer": shelf }] } } })
+    }
+
+    fn top_songs_more(page: &ArtistPage) -> Option<&str> {
+        page.sections
+            .iter()
+            .find(|section| section.kind == ArtistSectionKind::TopSongs)
+            .and_then(|section| section.more_endpoint_browse_id.as_deref())
+    }
+
+    #[test]
+    fn top_songs_find_the_full_list_from_the_button_or_the_title() {
+        let from_button = songs_shelf(
+            &json!({ "bottomButton": { "buttonRenderer": { "navigationEndpoint": {
+            "browseEndpoint": { "browseId": "VLOLAK5uy_button", "params": "ggM" } } } } }),
+        );
+        let from_title = songs_shelf(
+            &json!({ "title": { "runs": [{ "text": "Top songs", "navigationEndpoint": {
+            "browseEndpoint": { "browseId": "VLOLAK5uy_title" } } }] } }),
+        );
+        assert_eq!(
+            top_songs_more(&parse_artist_page("UCx", &from_button)),
+            Some("VLOLAK5uy_button")
+        );
+        assert_eq!(
+            top_songs_more(&parse_artist_page("UCx", &from_title)),
+            Some("VLOLAK5uy_title")
+        );
+    }
+
+    #[test]
+    fn a_title_link_to_another_artist_is_not_the_songs_list() {
+        let page = songs_shelf(
+            &json!({ "title": { "runs": [{ "text": "Top songs", "navigationEndpoint": {
+            "browseEndpoint": { "browseId": "UCother" } } }] } }),
+        );
+        assert_eq!(top_songs_more(&parse_artist_page("UCx", &page)), None);
     }
 
     #[test]

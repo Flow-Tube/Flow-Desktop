@@ -583,9 +583,8 @@ export function PlayerSettingsMenu({
         )}
 
         {pane === "sleep" && (
-          <MenuScrollBox className={LIST}>
-            <SleepTimerPanel tone="video" onDone={() => onPaneChange("root")} />
-          </MenuScrollBox>
+          // Short enough to show whole; the menu itself scrolls in a small window.
+          <SleepTimerPanel tone="video" onDone={() => onPaneChange("root")} />
         )}
       </MenuScrollBox>
     </div>

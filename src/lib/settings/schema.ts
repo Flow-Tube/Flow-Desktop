@@ -6,6 +6,7 @@ import { AUTOMATIC_STREAM_CLIENT, STREAM_CLIENTS } from "../player/streamClient"
 import { PLAYER_WHEEL_ACTIONS } from "../player/wheelAction";
 import { CONTROLS_SHADES } from "../player/controlsShade";
 import { CONTROLS_HIDE_DELAYS } from "../playerChrome";
+import { SAME_AS_VIDEOS, formatPlaybackRate } from "./playerRuntime";
 
 export type SettingValueType = "boolean" | "number" | "string" | "json";
 export type SettingArea =
@@ -78,6 +79,7 @@ export const SETTINGS = {
   CUSTOM_SPEED_PRESETS: "custom_speed_presets",
   LONG_PRESS_PLAYBACK_SPEED: "long_press_playback_speed",
   SPEED_SLIDER_ENABLED: "speed_slider_enabled",
+  SHORTS_PLAYBACK_SPEED: "shorts_playback_speed",
   DOUBLE_TAP_SEEK_SECONDS: "double_tap_seek_seconds",
   DOUBLE_CLICK_SEEK_ENABLED: "double_click_seek_enabled",
   SEEK_FRAME_HOLD_ENABLED: "seek_frame_hold_enabled",
@@ -249,6 +251,10 @@ export const SETTINGS = {
   SUBS_POSTS_CHIP: "subs_posts_chip",
   SUBS_UNGROUPED_ENABLED: "subs_ungrouped_enabled",
   SUBS_SIDEBAR_GROUPS: "subs_sidebar_groups",
+  SUBS_ORGANIZE_MODE: "subs_organize_mode",
+  SUBS_TAGS: "subs_tags",
+  SUBS_TAG_FILTER: "subs_tag_filter",
+  SUBS_SAVED_FEEDS: "subs_saved_feeds",
   SUBSCRIPTION_COLLABORATIONS_ENABLED: "subscription_collaborations_enabled",
   SUBS_SORT_MODE: "subs_sort_mode",
   SUBS_PINNED_CHANNELS: "subs_pinned_channels",
@@ -420,6 +426,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.CUSTOM_SPEED_PRESETS]: "profile",
   [SETTINGS.LONG_PRESS_PLAYBACK_SPEED]: "device",
   [SETTINGS.SPEED_SLIDER_ENABLED]: "profile",
+  [SETTINGS.SHORTS_PLAYBACK_SPEED]: "profile",
   [SETTINGS.DOUBLE_TAP_SEEK_SECONDS]: "device",
   [SETTINGS.DOUBLE_CLICK_SEEK_ENABLED]: "device",
   [SETTINGS.SEEK_FRAME_HOLD_ENABLED]: "device",
@@ -591,6 +598,10 @@ export const SETTING_SCOPES = {
   [SETTINGS.SUBS_POSTS_CHIP]: "profile",
   [SETTINGS.SUBS_UNGROUPED_ENABLED]: "profile",
   [SETTINGS.SUBS_SIDEBAR_GROUPS]: "profile",
+  [SETTINGS.SUBS_ORGANIZE_MODE]: "profile",
+  [SETTINGS.SUBS_TAGS]: "profile",
+  [SETTINGS.SUBS_TAG_FILTER]: "profile",
+  [SETTINGS.SUBS_SAVED_FEEDS]: "profile",
   [SETTINGS.SUBSCRIPTION_COLLABORATIONS_ENABLED]: "profile",
   [SETTINGS.SUBS_SORT_MODE]: "profile",
   [SETTINGS.SUBS_PINNED_CHANNELS]: "profile",
@@ -799,7 +810,9 @@ const json = (
   noteKey,
 });
 
-const SPEED_VALUES = ["0.25", "0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0", "2.5", "3.0", "4.0"] as const;
+// Every speed the player plays, written the way it saves them: the slider and custom presets go in
+// hundredths between 0.25x and 4x, not only the speeds Settings lists.
+const SPEED_VALUES = Array.from({ length: 376 }, (_, step) => formatPlaybackRate((25 + step) / 100));
 const QUALITY_VALUES = ["Auto", "4320p", "2160p", "1440p", "1080p", "720p", "480p", "360p", "240p", "144p"] as const;
 
 export const SETTING_DEFINITIONS = [
@@ -815,7 +828,7 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.APP_ICON, "appearance", "default", "wired", APP_ICON_IDS),
   str(SETTINGS.APP_FONT_CUSTOM_NAME, "appearance", "", "wired"),
   bool(SETTINGS.EXPRESSIVE_SLIDERS_ENABLED, "appearance", true, "wired"),
-  bool(SETTINGS.SHOW_SCROLLBARS, "appearance", false, "wired"),
+  bool(SETTINGS.SHOW_SCROLLBARS, "appearance", true, "wired"),
   str(SETTINGS.SCROLLBAR_SIZE, "appearance", "thin", "wired", ["thin", "wide"]),
   json(SETTINGS.CUSTOM_THEMES, "appearance", "[]", "wired"),
 
@@ -841,6 +854,7 @@ export const SETTING_DEFINITIONS = [
   str(SETTINGS.CUSTOM_SPEED_PRESETS, "player", "", "wired"),
   str(SETTINGS.LONG_PRESS_PLAYBACK_SPEED, "player", "2.0", "wired", ["1.5", "2.0", "2.5", "3.0", "4.0", "off"]),
   bool(SETTINGS.SPEED_SLIDER_ENABLED, "player", false, "wired"),
+  str(SETTINGS.SHORTS_PLAYBACK_SPEED, "player", SAME_AS_VIDEOS, "wired", [SAME_AS_VIDEOS, ...SPEED_VALUES]),
   num(SETTINGS.DOUBLE_TAP_SEEK_SECONDS, "player", 10, "wired", 5, 30),
   bool(SETTINGS.DOUBLE_CLICK_SEEK_ENABLED, "player", true, "wired"),
   bool(SETTINGS.SEEK_FRAME_HOLD_ENABLED, "player", true, "wired"),
@@ -1030,6 +1044,13 @@ export const SETTING_DEFINITIONS = [
   bool(SETTINGS.SUBS_POSTS_CHIP, "content", true, "wired"),
   bool(SETTINGS.SUBS_UNGROUPED_ENABLED, "content", false, "wired"),
   bool(SETTINGS.SUBS_SIDEBAR_GROUPS, "content", false, "wired"),
+  str(SETTINGS.SUBS_ORGANIZE_MODE, "content", "groups", "wired", ["groups", "tags", "both"]),
+  // The viewer's channel tags as JSON, in their order. Not synced; backups carry them.
+  str(SETTINGS.SUBS_TAGS, "content", "", "wired", undefined, "internal"),
+  // The tags and groups the feed is filtered by, as JSON, like the picked group chip.
+  str(SETTINGS.SUBS_TAG_FILTER, "content", "", "wired", undefined, "internal", "internal"),
+  // Named tag filters as JSON, in their order. Not synced; backups carry them.
+  str(SETTINGS.SUBS_SAVED_FEEDS, "content", "", "wired", undefined, "internal"),
   bool(SETTINGS.SUBSCRIPTION_SHOW_VIDEOS, "content", true, "wired"),
   bool(SETTINGS.SUBSCRIPTION_SHOW_SHORTS, "content", true, "wired"),
   bool(SETTINGS.SUBSCRIPTION_SHOW_LIVE, "content", true, "wired"),

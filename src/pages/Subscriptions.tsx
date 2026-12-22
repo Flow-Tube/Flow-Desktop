@@ -22,6 +22,7 @@ import { VideoGrid } from "../components/video/VideoGrid";
 import { ShortsShelf } from "../components/shelf/ShortsShelf";
 import { getAvatarUrl } from "../components/subscriptions/ChannelAvatarImage";
 import { GroupChips } from "../components/subscriptions/GroupChips";
+import { TagChips } from "../components/subscriptions/TagChips";
 import { GroupsDialog } from "../components/subscriptions/GroupsDialog";
 import { LastRefreshedLine } from "../components/subscriptions/LastRefreshedLine";
 import { SubscriptionsManage } from "../components/subscriptions/SubscriptionsManage";
@@ -34,6 +35,10 @@ import { channelsByNewestUpload, sortSubscriptions } from "../lib/subscriptionSo
 import { unsubscribeWithUndo } from "../lib/subscriptionActions";
 import { pinnedFirst } from "../lib/subscriptionPins";
 import { useSubscriptionOrder } from "../lib/useSubscriptionOrder";
+import { showsGroups, showsTags, useOrganizeMode } from "../lib/subscriptionOrganizeMode";
+import { subscriptionScope } from "../lib/subscriptionScope";
+import { useChannelTags } from "../lib/useChannelTags";
+import { followRename, useTagFilter } from "../lib/useTagFilter";
 import { useChannelWatchCountsStore } from "../store/useChannelWatchCountsStore";
 import { useUnplayableVideoIds } from "../lib/useUnplayableVideoIds";
 import { useFinishedShortIds, useSubscriptionsHiddenFilter } from "../lib/useWatchedFilter";
@@ -108,16 +113,23 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   const [savedGroupName, setSavedGroupName] = usePreference(SETTINGS.SUBS_SELECTED_GROUP);
   const selectedGroupName = savedGroupName || null;
   const setSelectedGroupName = useCallback((name: string | null) => setSavedGroupName(name ?? ""), [setSavedGroupName]);
+  const organizeMode = useOrganizeMode();
+  const groupsShown = showsGroups(organizeMode);
+  const tagsShown = showsTags(organizeMode);
+  const { tags } = useChannelTags();
+  const { raw: tagFilterRaw, filter: tagFilter } = useTagFilter();
+  // What a picked channel was picked within: the group chip, and with tags on, the tag filter too.
+  const scopeKey = tagsShown ? `${groupsShown ? selectedGroupName ?? "" : ""}|${tagFilterRaw}` : selectedGroupName;
   // A channel unfollowed since it was picked, or picked before the side rail moved to another group, would leave an empty feed.
   const selectedChannelId =
     pickedChannel
-    && pickedChannel.group === selectedGroupName
+    && pickedChannel.group === scopeKey
     && (subscriptions.length === 0 || subscriptions.some((channel) => channel.id === pickedChannel.id))
       ? pickedChannel.id
       : null;
   const [viewMode, setViewMode] = useState<"feed" | "manage">("feed");
   // A group picked in the side rail is picked for its videos.
-  useEffect(() => setViewMode("feed"), [selectedGroupName]);
+  useEffect(() => setViewMode("feed"), [scopeKey]);
   
   const [importText, setImportText] = useState("");
   const [showImportModal, setShowImportModal] = useState(false);
@@ -224,9 +236,27 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
     () => selectedSubscriptionGroup(selectedGroupName, subscriptionGroups, showUngroupedChip ? ungroupedIds : null),
     [selectedGroupName, showUngroupedChip, subscriptionGroups, ungroupedIds],
   );
+  const subscribedIds = useMemo(() => subscriptions.map((channel) => channel.id), [subscriptions]);
+  const scope = useMemo(
+    () => subscriptionScope({
+      mode: organizeMode,
+      selectedGroup,
+      filter: tagFilter,
+      tags,
+      groups: subscriptionGroups,
+      subscribedIds,
+    }),
+    [organizeMode, selectedGroup, subscribedIds, subscriptionGroups, tagFilter, tags],
+  );
+  // Beside a picked group, tags narrow that group.
+  const tagScopeIds = useMemo(() => {
+    if (!groupsShown || !selectedGroup) return subscribedIds;
+    const inGroup = new Set(selectedGroup.channelIds);
+    return subscribedIds.filter((id) => inGroup.has(id));
+  }, [groupsShown, selectedGroup, subscribedIds]);
   usePageRefresh(() => {
     if (scanProgress != null || feedLoading) return;
-    if (selectedGroup) void refreshChannels(selectedGroup.channelIds);
+    if (scope) void refreshChannels(scope.channelIds);
     else refreshFeed();
   });
 
@@ -246,10 +276,10 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   }, [enrichedChannels, query]);
 
   const feedChannels = useMemo(() => {
-    if (!selectedGroup) return visibleChannels;
-    const groupChannelIds = new Set(selectedGroup.channelIds);
-    return visibleChannels.filter((channel) => groupChannelIds.has(channel.id));
-  }, [selectedGroup, visibleChannels]);
+    if (!scope) return visibleChannels;
+    const scopeChannelIds = new Set(scope.channelIds);
+    return visibleChannels.filter((channel) => scopeChannelIds.has(channel.id));
+  }, [scope, visibleChannels]);
 
   const { sortMode, setSortMode, pins, togglePin, reorderPins, manualOrder, reorderManual } = useSubscriptionOrder();
   // Posts is a view of its own beside the groups, which still pick whose posts show, as on Android.
@@ -292,12 +322,12 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
         || video.title.toLowerCase().includes(query)
         || video.channelName.toLowerCase().includes(query);
       const matchesChannel = !selectedChannelId || isVideoOfChannel(video, selectedChannelId);
-      const matchesGroup = !selectedGroup
-        || selectedGroup.channelIds.some((channelId) => isVideoOfChannel(video, channelId));
+      const matchesGroup = !scope
+        || scope.channelIds.some((channelId) => isVideoOfChannel(video, channelId));
 
       return matchesSearch && matchesChannel && matchesGroup;
     });
-  }, [isHidden, query, selectedChannelId, selectedGroup, unplayableIds, videos]);
+  }, [isHidden, query, selectedChannelId, scope, unplayableIds, videos]);
 
 
   const { shortsForShelf, regularVideos } = useMemo(
@@ -315,7 +345,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   // The feed can hold 1500 uploads. Mounting them all at once froze the page for as long as
   // that took, so it opens on the first of them and grows as the last one shown comes near.
   const { count: shownCount, onLastVisible } = useChunkedList(
-    `${selectedGroupName ?? ""}|${selectedChannelId ?? ""}|${query}`,
+    `${scopeKey ?? ""}|${selectedChannelId ?? ""}|${query}`,
     regularVideos.length,
     "subscriptions",
   );
@@ -335,9 +365,15 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   ]);
 
   const handleSelectChannel = (channel: SubscribedChannel) => {
-    setPickedChannel(channel.id === selectedChannelId ? null : { id: channel.id, group: selectedGroupName });
+    setPickedChannel(channel.id === selectedChannelId ? null : { id: channel.id, group: scopeKey });
     setViewMode("feed");
   };
+
+  const postsChipElement = showPostsChip ? (
+    <Chip active={showPosts} onClick={() => setShowPosts((on) => !on)}>
+      {getString("channel_tab_posts")}
+    </Chip>
+  ) : null;
 
   const handleGroupChange = (name: string | null) => {
     setSelectedGroupName(name);
@@ -373,7 +409,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
                   variant="tonal"
                   disabled={scanProgress != null || feedLoading}
                   onClick={() => {
-                    if (selectedGroup) void refreshChannels(selectedGroup.channelIds);
+                    if (scope) void refreshChannels(scope.channelIds);
                     else refreshFeed();
                   }}
                   className="shrink-0"
@@ -413,20 +449,26 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
 
             {viewMode === "feed" ? (
               <>
-                <GroupChips
-                  groups={subscriptionGroups}
-                  selected={selectedGroupName}
-                  showUngrouped={showUngroupedChip}
-                  onSelect={handleGroupChange}
-                  onManage={() => setShowGroupsModal(true)}
-                  leading={
-                    showPostsChip ? (
-                      <Chip active={showPosts} onClick={() => setShowPosts((on) => !on)}>
-                        {getString("channel_tab_posts")}
-                      </Chip>
-                    ) : null
-                  }
-                />
+                {groupsShown ? (
+                  <GroupChips
+                    groups={subscriptionGroups}
+                    selected={selectedGroupName}
+                    showUngrouped={showUngroupedChip}
+                    onSelect={handleGroupChange}
+                    onManage={() => setShowGroupsModal(true)}
+                    leading={postsChipElement}
+                  />
+                ) : null}
+                {tagsShown ? (
+                  <TagChips
+                    channels={enrichedChannels}
+                    besideGroups={groupsShown}
+                    groups={groupsShown ? subscriptionGroups : []}
+                    scopeIds={tagScopeIds}
+                    leading={groupsShown ? null : postsChipElement}
+                    onChange={() => setPickedChannel(null)}
+                  />
+                ) : null}
 
                 {postsShown ? (
                   <section className="pt-4">
@@ -524,9 +566,11 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
           onUpdate={async (oldName, name, channelIds, parent) => {
             await updateSubscriptionGroup(oldName, name, channelIds, parent);
             if (selectedGroupName === oldName && name.trim()) setSelectedGroupName(name.trim());
+            if (oldName !== name.trim() && name.trim()) followRename("group", oldName, name.trim());
           }}
           onDelete={(name) => {
             deleteSubscriptionGroup(name);
+            followRename("group", name, null);
             if (selectedGroupName === name) {
               setSelectedGroupName(null);
             }

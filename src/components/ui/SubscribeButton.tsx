@@ -1,6 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { BellOff, BellRing, Check, ChevronDown, Eye, EyeOff, FolderPlus, Pin, PinOff, UserMinus } from "lucide-react";
+import { BellOff, BellRing, Check, ChevronDown, Eye, EyeOff, FolderPlus, Pin, PinOff, Tag, UserMinus } from "lucide-react";
 import { Button } from "./Button";
 import { AnchoredPortalMenu, type MenuAnchor } from "./AnchoredPortalMenu";
 import { useSubscriptionStore } from "../../store/useSubscriptionStore";
@@ -9,11 +9,13 @@ import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { useChannelShortsStore } from "../../store/useChannelShortsStore";
 import { useShortsEnabled } from "../../lib/useShortsContent";
 import { AddToGroupDialog } from "../subscriptions/AddToGroupDialog";
+import { ChannelTagsDialog } from "../subscriptions/ChannelTagsDialog";
 import { SETTINGS } from "../../lib/settings/schema";
 import { MOTION_EASE, motionMs } from "../../lib/motion";
 import { getString } from "../../lib/i18n/index";
 import { alignToEnd } from "../../lib/direction";
 import { useSubscriptionOrder } from "../../lib/useSubscriptionOrder";
+import { showsTags, useOrganizeMode } from "../../lib/subscriptionOrganizeMode";
 import { unsubscribeWithUndo } from "../../lib/subscriptionActions";
 
 export interface SubscribeButtonProps {
@@ -69,6 +71,8 @@ export function SubscribeButton({
   const shortsEnabled = useShortsEnabled();
   const shortsExcluded = useChannelShortsStore((state) => state.excluded.has(cleanId));
   const [groupsOpen, setGroupsOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
+  const tagsShown = showsTags(useOrganizeMode());
 
   const boxRef = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
@@ -236,6 +240,16 @@ export function SubscribeButton({
               setGroupsOpen(true);
             }}
           />
+          {tagsShown && (
+            <MenuRow
+              icon={<Tag size={16} />}
+              label={getString("channel_tags")}
+              onSelect={() => {
+                closeMenu();
+                setTagsOpen(true);
+              }}
+            />
+          )}
 
           <div className="my-1.5 h-px bg-chrome-neutral-800" />
 
@@ -253,6 +267,9 @@ export function SubscribeButton({
 
       {groupsOpen && (
         <AddToGroupDialog channelId={cleanId} channelName={channelName} onClose={() => setGroupsOpen(false)} />
+      )}
+      {tagsOpen && (
+        <ChannelTagsDialog channelId={cleanId} channelName={channelName} onClose={() => setTagsOpen(false)} />
       )}
     </div>
   );

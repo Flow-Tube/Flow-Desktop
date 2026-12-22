@@ -66,9 +66,63 @@ describe("Sidebar", () => {
     expect(host.textContent).toContain("Science");
     expect(host.textContent).not.toContain("Physics");
 
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Show the groups in Science"]')!.click());
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Show what is in Science"]')!.click());
     const physics = [...host.querySelectorAll("a")].find((link) => link.textContent === "Physics")!;
     act(() => physics.click());
     expect(useAppSettingsStore.getState().values[SETTINGS.SUBS_SELECTED_GROUP]).toBe("Physics");
+  });
+
+  it("moves grouped channels into their folders and keeps pins in the list", () => {
+    const channel = (id: string) => ({ id, name: `Channel ${id}`, avatarUrl: "https://yt3.ggpht.com/a" });
+    useSubscriptionStore.setState({
+      subscriptions: [channel("a"), channel("b"), channel("c")],
+      subscriptionGroupsLoaded: true,
+      subscriptionGroups: [{ name: "Tech", channelIds: ["b", "c"], sortOrder: 0 }],
+    });
+    useAppSettingsStore.setState({
+      values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_SIDEBAR_GROUPS]: "false", [SETTINGS.SUBS_PINNED_CHANNELS]: "" },
+    });
+    const channelLinks = () => [...host.querySelectorAll("a")].map((link) => link.textContent).filter((text) => text?.startsWith("Channel"));
+
+    renderSidebar(true);
+    expect(channelLinks()).toEqual(["Channel a", "Channel b", "Channel c"]);
+
+    act(() => useAppSettingsStore.setState({
+      values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_SIDEBAR_GROUPS]: "true", [SETTINGS.SUBS_PINNED_CHANNELS]: "c" },
+    }));
+    expect(channelLinks()).toEqual(["Channel c", "Channel a"]);
+
+    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Show what is in Tech"]')!.click());
+    expect(channelLinks()).toEqual(["Channel c", "Channel b", "Channel c", "Channel a"]);
+
+    act(() => useAppSettingsStore.setState({ values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_ORGANIZE_MODE]: "tags" } }));
+    expect(channelLinks()).toEqual(["Channel c", "Channel a", "Channel b"]);
+    act(() => useAppSettingsStore.setState({ values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_ORGANIZE_MODE]: "groups" } }));
+  });
+
+  it("lists the saved feeds shown in the rail while tags show, and opens one", () => {
+    const quiet = { any: [{ kind: "tag", name: "Physics" }], all: [], none: [] };
+    useAppSettingsStore.setState({
+      values: {
+        ...useAppSettingsStore.getState().values,
+        [SETTINGS.SUBS_ORGANIZE_MODE]: "groups",
+        [SETTINGS.SUBS_TAG_FILTER]: "",
+        [SETTINGS.SUBS_SELECTED_GROUP]: "Science",
+        [SETTINGS.SUBS_SAVED_FEEDS]: JSON.stringify([
+          { name: "Quiet", filter: quiet, pinned: true },
+          { name: "Hidden", filter: quiet, pinned: false },
+        ]),
+      },
+    });
+    renderSidebar(true);
+    const feedLink = () => [...host.querySelectorAll("a")].find((link) => link.textContent === "Quiet");
+    expect(feedLink()).toBeUndefined();
+
+    act(() => useAppSettingsStore.setState({ values: { ...useAppSettingsStore.getState().values, [SETTINGS.SUBS_ORGANIZE_MODE]: "tags" } }));
+    expect(host.textContent).not.toContain("Hidden");
+    act(() => feedLink()!.click());
+    const values = useAppSettingsStore.getState().values;
+    expect(JSON.parse(values[SETTINGS.SUBS_TAG_FILTER]!)).toEqual(quiet);
+    expect(values[SETTINGS.SUBS_SELECTED_GROUP]).toBe("");
   });
 });

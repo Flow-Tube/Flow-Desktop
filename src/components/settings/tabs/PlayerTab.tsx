@@ -17,7 +17,7 @@ import { SUBTITLE_FONT_SCALES } from '../../../store/usePlayerStore';
 import { LONG_PRESS_OFF } from '../../../lib/pointerGesture';
 import { PLAYER_BUTTON_ROWS, type PlayerButtonRow } from '../../../lib/playerButtons';
 import { audioLanguageOptions } from '../../../lib/audioLanguages';
-import { NO_PREFERRED_LANGUAGE } from '../../../lib/settings/playerRuntime';
+import { NO_PREFERRED_LANGUAGE, SAME_AS_VIDEOS, defaultSpeedChoices, shortsSpeedChoices } from '../../../lib/settings/playerRuntime';
 import { APP_LOCALE } from '../../../lib/i18n/index';
 import { useCanPinWindows } from '../../../lib/graphicsReport';
 import { IS_LINUX_RUNTIME } from '../../../lib/platform';
@@ -53,6 +53,7 @@ export function PlayerTab() {
   const [speedPerChannel, setSpeedPerChannel] = useBoolPref(SETTINGS.SPEED_PER_CHANNEL);
   const [musicNormalSpeed, setMusicNormalSpeed] = useBoolPref(SETTINGS.MUSIC_AT_NORMAL_SPEED);
   const [playbackSpeed, setPlaybackSpeed] = usePreference(SETTINGS.PLAYBACK_SPEED, '1.0');
+  const [shortsSpeed, setShortsSpeed] = usePreference(SETTINGS.SHORTS_PLAYBACK_SPEED);
   const [customSpeeds, setCustomSpeeds] = useBoolPref(SETTINGS.CUSTOM_SPEEDS_ENABLED, false);
   const [customPresets, setCustomPresets] = usePreference(SETTINGS.CUSTOM_SPEED_PRESETS, '');
   const [longPressSpeed, setLongPressSpeed] = usePreference(SETTINGS.LONG_PRESS_PLAYBACK_SPEED, '2.0');
@@ -152,22 +153,21 @@ export function PlayerTab() {
           <ToggleSwitch checked={musicNormalSpeed} onChange={setMusicNormalSpeed} />
         </SettingItem>
         <SettingItem title={getString('settings_default_speed')}>
-          <Select value={playbackSpeed} onChange={setPlaybackSpeed} options={[
-            { value: '0.25', label: '0.25x' }, { value: '0.5', label: '0.5x' },
-            { value: '0.75', label: '0.75x' }, { value: '1.0', label: '1.0x' },
-            { value: '1.25', label: '1.25x' }, { value: '1.5', label: '1.5x' },
-            { value: '1.75', label: '1.75x' }, { value: '2.0', label: '2.0x' },
-            { value: '2.5', label: '2.5x' }, { value: '3.0', label: '3.0x' }, { value: '4.0', label: '4.0x' },
-          ]} />
+          <Select value={playbackSpeed} onChange={setPlaybackSpeed} options={defaultSpeedChoices(playbackSpeed).map((speed) => (
+            { value: speed, label: `${speed}x` }
+          ))} />
+        </SettingItem>
+        <SettingItem title={getString('settings_shorts_speed')} description={getString('settings_shorts_speed_desc')}>
+          <Select value={shortsSpeed} onChange={setShortsSpeed} options={shortsSpeedChoices(shortsSpeed).map((speed) => (
+            { value: speed, label: speed === SAME_AS_VIDEOS ? getString('settings_shorts_speed_same') : `${speed}x` }
+          ))} />
         </SettingItem>
         <SettingItem title={getString('settings_custom_speed_presets')} description={getString('settings_custom_speed_presets_desc')}>
           <ToggleSwitch checked={customSpeeds} onChange={setCustomSpeeds} />
         </SettingItem>
-        {customSpeeds && (
-          <SettingItem title={getString('settings_speed_values')} description={getString('settings_speed_values_desc')}>
-          <TextInput value={customPresets} onChange={setCustomPresets} placeholder="0.5,1.0,1.5,2.0" className="w-48" />
-          </SettingItem>
-        )}
+        <SettingItem title={getString('settings_speed_values')} description={getString('settings_speed_values_desc')} disabled={!customSpeeds}>
+          <TextInput value={customPresets} onChange={setCustomPresets} placeholder="0.5,1.0,1.5,2.0" className="w-48" disabled={!customSpeeds} />
+        </SettingItem>
         <SettingItem title={getString('settings_long_press_speed')} description={getString('settings_long_press_speed_desc')}>
           <Select value={longPressSpeed} onChange={setLongPressSpeed} options={[
             { value: '1.5', label: '1.5x' }, { value: '2.0', label: '2.0x' },

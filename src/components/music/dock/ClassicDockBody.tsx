@@ -95,7 +95,7 @@ export function ClassicDockBody({ model }: { model: DockModel }) {
           </HapticButton>
         )}
 
-        <PlayOnButton className={GHOST_IDLE} />
+        <PlayOnButton className={GHOST_IDLE} dock={{ open: popover === "playOn", onToggle: () => setPopover((p) => (p === "playOn" ? null : "playOn")) }} />
 
         {!away && (
           <>

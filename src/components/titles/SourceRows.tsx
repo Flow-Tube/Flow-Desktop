@@ -29,7 +29,7 @@ export function SourceRows({ id, savedIds, idOf }: { id: string; savedIds: Reado
   const update = useSourceSections(anyProvider);
   if (!update || update.sections.length === 0) return null;
   return (
-    <section id={id} className="flex scroll-mt-4 flex-col gap-8">
+    <section id={id} className="flex scroll-mt-20 flex-col gap-8">
       <TitleSectionHeading title={getString("titles_section_sources")} />
       {update.sections.map((section) => (
         <TitleShelf

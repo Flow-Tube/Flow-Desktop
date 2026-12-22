@@ -1,14 +1,16 @@
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useUiStore } from '../../store/useUiStore';
 import { useAppSettingsStore } from '../../store/useAppSettingsStore';
 import { useOrderedSubscriptions } from '../../lib/useOrderedSubscriptions';
+import { useSubscriptionStore } from '../../store/useSubscriptionStore';
 import { useSyncActivityStore } from '../../store/useSyncActivityStore';
 import { SidebarItem } from '../ui/SidebarItem';
 import { SidebarNavIcon, type SidebarNavIconName } from '../ui/SidebarNavIcon';
 import { ShortsIcon, ShortsAIcon } from '../ui/ShortsIcon';
 import { SectionHeader, SubscriptionsNav } from './SidebarSections';
+import { SidebarFeeds } from './SidebarFeeds';
 import { SidebarGroups } from './SidebarGroups';
 import { SidebarTabs } from './SidebarTabs';
 import { getString } from '../../lib/i18n/index';
@@ -17,6 +19,7 @@ import { openInNewTab } from '../../lib/openTarget';
 import { useShortsEnabled } from '../../lib/useShortsContent';
 import { useMusicEnabled } from '../../lib/useMusicContent';
 import { SETTINGS } from '../../lib/settings/schema';
+import { showsGroups, useOrganizeMode } from '../../lib/subscriptionOrganizeMode';
 import { useNotesEnabled } from '../../lib/useNotes';
 import { useTitlesEnabled } from '../../lib/titles/useTitlesEnabled';
 
@@ -68,7 +71,16 @@ export function Sidebar({ mode = 'normal' }: SidebarProps) {
   const musicNavEnabled = useAppSettingsStore((state) => state.values[SETTINGS.MUSIC_NAVIGATION_ENABLED] !== 'false');
   const showMusicNav = musicEnabled && musicNavEnabled;
   const showCategoriesNav = useAppSettingsStore((state) => state.values[SETTINGS.CATEGORIES_NAV_TAB_ENABLED] !== 'false');
-  const showGroups = useAppSettingsStore((state) => state.values[SETTINGS.SUBS_SIDEBAR_GROUPS] === 'true');
+  const sidebarGroups = useAppSettingsStore((state) => state.values[SETTINGS.SUBS_SIDEBAR_GROUPS] === 'true');
+  const groupsShown = showsGroups(useOrganizeMode());
+  const showGroups = sidebarGroups && groupsShown;
+  const groups = useSubscriptionStore((state) => state.subscriptionGroups);
+  // With the groups in the rail, a grouped channel shows inside its folder; pins still show here.
+  const looseSubscriptions = useMemo(() => {
+    if (!showGroups) return subscriptions;
+    const grouped = new Set(groups.flatMap((group) => group.channelIds));
+    return subscriptions.filter((channel, index) => index < pinnedCount || !grouped.has(channel.id));
+  }, [groups, pinnedCount, showGroups, subscriptions]);
   const notesEnabled = useNotesEnabled();
   const titlesEnabled = useTitlesEnabled();
 
@@ -130,10 +142,11 @@ export function Sidebar({ mode = 'normal' }: SidebarProps) {
                 collapsed={isSubsSectionCollapsed}
                 onToggleCollapse={toggleSubsSection}
               />
-              {!isSubsSectionCollapsed && showGroups && <SidebarGroups closeOverlay={closeOverlay} />}
+              {!isSubsSectionCollapsed && <SidebarFeeds closeOverlay={closeOverlay} />}
+              {!isSubsSectionCollapsed && showGroups && <SidebarGroups channels={subscriptions} pinnedCount={pinnedCount} closeOverlay={closeOverlay} />}
               {!isSubsSectionCollapsed && (
                 <SubscriptionsNav
-                  subscriptions={subscriptions}
+                  subscriptions={looseSubscriptions}
                   pinnedCount={pinnedCount}
                   subsExpanded={subsExpanded}
                   onToggleExpanded={() => setSubsExpanded(!subsExpanded)}

@@ -184,6 +184,7 @@
   "eq_remove_band": "밴드 제거",
   "eq_rename": "이름 변경",
   "eq_revert": "돌아가는 것",
+  "eq_reset_done": "곡선 재설정",
   "eq_save": "저장",
   "eq_save_as": "다른 이름으로 저장",
   "eq_state_off": "끄다",

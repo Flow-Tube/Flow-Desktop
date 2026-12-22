@@ -5,6 +5,7 @@ use aes_gcm::{Aes256Gcm, KeyInit, Nonce};
 use rand::TryRng;
 use rand::rngs::SysRng;
 use subtle::ConstantTimeEq;
+use zeroize::Zeroize;
 
 use super::array;
 use super::kdf::derive;
@@ -16,13 +17,14 @@ const TAG: usize = 16;
 pub const BOX_OVERHEAD: usize = SALT + COMMIT + TAG;
 
 fn box_keys(key: &[u8], salt: &[u8]) -> (Aes256Gcm, [u8; 12], [u8; 32]) {
-    let okm = derive::<76>(key, salt, "box", &[]);
-    let aes_key: [u8; 32] = array(&okm[..32]);
-    (
-        Aes256Gcm::new(&aes_key.into()),
-        array(&okm[32..44]),
-        array(&okm[44..]),
-    )
+    let mut okm = derive::<76>(key, salt, "box", &[]);
+    let mut aes_key: [u8; 32] = array(&okm[..32]);
+    let cipher = Aes256Gcm::new(&aes_key.into());
+    let nonce = array(&okm[32..44]);
+    let commit = array(&okm[44..]);
+    aes_key.zeroize();
+    okm.zeroize();
+    (cipher, nonce, commit)
 }
 
 /// # Panics

@@ -476,9 +476,9 @@ pub async fn start_host(
 
     let (h2c_fp, c2h_fp) = key_fingerprints(&master, &session_id);
     tracing::info!(
-        target: "flow::sync::session", role = "host", receive, ip = %ip, port, sas = %sas,
+        target: "flow::sync::session", role = "host", receive, ip = %ip, port,
         key_h2c = %h2c_fp, key_c2h = %c2h_fp, expires_at,
-        "hosting armed — compare SAS + key fingerprints with the other device's log if it fails"
+        "hosting armed — compare key fingerprints with the other device's log if it fails"
     );
 
     manager
@@ -555,9 +555,7 @@ async fn host_receive_session(
     session_id: crate::sync::crypto::SessionId,
     device_id: &str,
 ) -> Result<(), SyncError> {
-    let ch = timeout(HOST_TTL, transport::accept(&listener))
-        .await
-        .map_err(|_| SyncError::NoPeer)??;
+    let ch = transport::accept_until(&listener, HOST_TTL).await?;
 
     let sas = compute_sas(&master, &session_id);
     let cipher = SessionCipher::new(&master, session_id, Role::Host);
@@ -626,21 +624,14 @@ async fn host_run(
     device_name: &str,
     sas: String,
 ) -> Result<(), SyncError> {
-    let mut ch = timeout(HOST_TTL, transport::accept(&listener))
-        .await
-        .map_err(|_| SyncError::NoPeer)??;
-
-    let cipher = SessionCipher::new(&master, session_id, Role::Host);
     let pool = pool_of(app);
-    // The phone is connected and waiting for HELLO_ACK while this runs; album enrichment fetches
-    // over the network, so keep answering its pings or it drops the link.
-    let outgoing = ch
-        .keepalive_while(async {
-            let mut outgoing = export::export_collections(&pool, device_id, selection).await?;
-            enrich_outgoing_albums(app, &mut outgoing).await;
-            Ok::<_, SyncError>(outgoing)
-        })
-        .await??;
+    // Export and enrich before accepting any LAN peer so unauthenticated connections cannot
+    // trigger local DB exports or external metadata fetches.
+    let mut outgoing = export::export_collections(&pool, device_id, selection).await?;
+    enrich_outgoing_albums(app, &mut outgoing).await;
+
+    let ch = transport::accept_until(&listener, HOST_TTL).await?;
+    let cipher = SessionCipher::new(&master, session_id, Role::Host);
     let hello = our_hello(device_id, device_name);
     let caps = our_capabilities(app).await;
 
@@ -734,8 +725,8 @@ async fn client_recv_session(
     let (h2c_fp, c2h_fp) = key_fingerprints(&master, &session_id);
     tracing::info!(
         target: "flow::sync::session", role = "client", ip = %payload.ip, port = payload.p,
-        sas = %sas, key_h2c = %h2c_fp, key_c2h = %c2h_fp,
-        "joining to receive — SAS + key fingerprints should match the host's log"
+        key_h2c = %h2c_fp, key_c2h = %c2h_fp,
+        "joining to receive — key fingerprints should match the host's log"
     );
 
     let pool = pool_of(app);
@@ -773,8 +764,8 @@ async fn client_send_session(
     let (h2c_fp, c2h_fp) = key_fingerprints(&master, &session_id);
     tracing::info!(
         target: "flow::sync::session", role = "client-sender", ip = %payload.ip, port = payload.p,
-        sas = %sas, key_h2c = %h2c_fp, key_c2h = %c2h_fp,
-        "joining to send (host wants to receive) — verify the SAS matches the other device"
+        key_h2c = %h2c_fp, key_c2h = %c2h_fp,
+        "joining to send (host wants to receive)"
     );
 
     let pool = pool_of(app);

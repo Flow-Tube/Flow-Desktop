@@ -2,16 +2,16 @@
 //! LAN WebSocket. Either way two clear messages come first: the scanner's key with its proof, then
 //! the shower's key.
 
+use std::collections::VecDeque;
 use std::future::Future;
 use std::net::IpAddr;
 use std::time::Duration;
 
-use futures_util::StreamExt;
-use futures_util::stream::FuturesUnordered;
 use serde::{Deserialize, Serialize};
 use subtle::ConstantTimeEq;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
+use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout};
 use tokio_tungstenite::{accept_async_with_config, connect_async_with_config};
 
@@ -245,15 +245,24 @@ impl Listening {
     /// that are dropped, and none is served after the one that does.
     pub async fn accept(self, token: &[u8; 16]) -> Result<(LanPipe<TcpStream>, [u8; KEY_SIZE])> {
         let waiting = async {
-            let mut waiting = FuturesUnordered::new();
+            let mut waiting = JoinSet::new();
+            let mut order = VecDeque::new();
             loop {
                 tokio::select! {
-                    accepted = self.listener.accept(), if waiting.len() < WAITING => {
+                    accepted = self.listener.accept() => {
                         let (stream, peer) = accepted.map_err(crate::sync::error::SyncError::from)?;
-                        waiting.push(timeout(FIRST_MESSAGE, first_message(stream, peer.ip(), token)));
+                        order.retain(|h: &tokio::task::AbortHandle| !h.is_finished());
+                        if waiting.len() >= WAITING
+                            && let Some(oldest) = order.pop_front()
+                        {
+                            oldest.abort();
+                        }
+                        let token = *token;
+                        let handle = waiting.spawn(timeout(FIRST_MESSAGE, first_message(stream, peer.ip(), token)));
+                        order.push_back(handle);
                     }
-                    Some(first) = waiting.next() => {
-                        if let Ok(Some(found)) = first {
+                    Some(first) = waiting.join_next() => {
+                        if let Ok(Ok(Some(found))) = first {
                             return Ok(found);
                         }
                     }
@@ -269,7 +278,7 @@ impl Listening {
 async fn first_message(
     stream: TcpStream,
     peer: IpAddr,
-    token: &[u8; 16],
+    token: [u8; 16],
 ) -> Option<(LanPipe<TcpStream>, [u8; KEY_SIZE])> {
     let socket = accept_async_with_config(stream, Some(lan_socket_config()))
         .await
@@ -280,7 +289,7 @@ async fn first_message(
         peer: Some(peer.to_string()),
     };
     let first = pipe.receive().await.ok()?;
-    let key = scanner_key(&first, token)?;
+    let key = scanner_key(&first, &token)?;
     Some((pipe, key))
 }
 
@@ -335,5 +344,33 @@ mod tests {
         let bound = listening.listener.local_addr().unwrap().port();
         assert_eq!(listening.port(), bound);
         assert!(listening.addresses.iter().all(|a| a.p == bound));
+    }
+
+    #[tokio::test]
+    async fn silent_connections_do_not_starve_a_valid_scanner() {
+        let listening = listen_on(vec!["127.0.0.1".to_owned()]).await.unwrap();
+        let port = listening.port();
+        let token = [7u8; 16];
+        let accept_task = tokio::spawn(async move { listening.accept(&token).await });
+
+        let mut silent = Vec::new();
+        for _ in 0..WAITING {
+            silent.push(TcpStream::connect(("127.0.0.1", port)).await.unwrap());
+        }
+
+        let mut pipe = dial(&[LanAddress {
+            a: "127.0.0.1".to_owned(),
+            p: port,
+        }])
+        .await
+        .unwrap();
+        let key = [9u8; KEY_SIZE];
+        let proof = pairing_proof(&token, &key);
+        let msg = [&key[..], &proof[..]].concat();
+        pipe.send(msg).await.unwrap();
+
+        let (_accepted, got_key) = accept_task.await.unwrap().unwrap();
+        assert_eq!(got_key, key);
+        drop(silent);
     }
 }

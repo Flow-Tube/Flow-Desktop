@@ -89,8 +89,9 @@ replace_optional(
     "  const isWatchPage = location.pathname.startsWith('/watch/');\n",
     "  const isWatchPage = location.pathname.startsWith('/watch/');\n"
     "  const isSearchPage = location.pathname === '/search';\n"
+    "  const isChannelPage = location.pathname.startsWith('/channel/');\n"
     "  const isShortsPage = location.pathname.startsWith('/shorts');\n",
-    "detect Shorts and Search routes in PageWrapper",
+    "detect Shorts, Search and Channel routes in PageWrapper",
 )
 replace_optional(
     "src/components/layout/PageWrapper.tsx",
@@ -104,7 +105,7 @@ replace_optional(
     '                  ? "flex min-h-0 flex-1 flex-col overflow-hidden"\n'
     '                  : isWatchPage\n'
     '                    ? "flex-1 overflow-y-auto pb-app-chrome pt-[env(safe-area-inset-top,0px)] overflow-x-hidden"\n'
-    '                    : isSearchPage\n'
+    '                    : isSearchPage || isChannelPage\n'
     '                      ? "flex-1 overflow-y-auto pb-app-chrome mt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
     '                      : "flex-1 overflow-y-auto pb-app-chrome pt-[var(--ios-topbar-height,0px)] scroll-pt-[var(--ios-topbar-height,0px)] overflow-x-hidden"\n'
     '                : "flex-1 overflow-y-auto pb-app-chrome"\n',
@@ -132,8 +133,66 @@ replace_optional(
     "hide duplicate HTML music mini dock on iOS native glass",
 )
 
-# 5. Full Music Player Sheet (`FullLayer.tsx`): respect iOS notch / Dynamic Island and home
-#    indicator safe areas now that App.tsx is edge-to-edge.
+# 5. Full Music Player Sheet (`FullLayer.tsx`):
+#    - On mobile/compact iOS windows (`IS_ADAPTIVE_LAYOUT && !wide`), render `MobileFullLayer`
+#      so the top bar never overflows, Queue never crushes the player side-by-side, Lyrics
+#      transport never collides, and Equalizer opens as a clean slide-up bottom sheet.
+#    - On desktop/wide iPad, keep safe-area clearances on the original `FullLayer`.
+replace_optional(
+    "src/components/music/sheet/FullLayer.tsx",
+    'import { useMacTrafficLightsRoom } from "../../../lib/windowButtons";\n',
+    'import { useMacTrafficLightsRoom } from "../../../lib/windowButtons";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../../lib/adaptive/runtime";\n'
+    'import { MobileFullLayer } from "./MobileFullLayer";\n',
+    "import MobileFullLayer in FullLayer",
+)
+replace_optional(
+    "src/components/music/sheet/FullLayer.tsx",
+    '        {/* TOP BAR */}\n',
+    '        {IS_ADAPTIVE_LAYOUT && !wide ? (\n'
+    '          <MobileFullLayer\n'
+    '            currentTrack={currentTrack}\n'
+    '            queueSource={queueSource}\n'
+    '            isQueue={isQueue}\n'
+    '            isLyrics={isLyrics}\n'
+    '            eqOpen={eqOpen}\n'
+    '            setEqOpen={setEqOpen}\n'
+    '            eqEnabled={eqEnabled}\n'
+    '            playerColors={playerColors}\n'
+    '            paneSurface={paneSurface}\n'
+    '            lyricsBackground={lyricsBackground}\n'
+    '            lyricsCover={lyricsCover}\n'
+    '            lyricsOnCover={lyricsOnCover}\n'
+    '            lyricsView={lyricsView}\n'
+    '            musicError={musicError}\n'
+    '            onCloseOverlay={closeOverlay}\n'
+    '            onToggleQueue={onQueueButton}\n'
+    '            onToggleLyrics={onLyricsButton}\n'
+    '            onBackToPlayer={() => setViewState("full")}\n'
+    '          />\n'
+    '        ) : (\n'
+    '          <>\n'
+    '        {/* TOP BAR */}\n',
+    "render MobileFullLayer on compact adaptive layouts in FullLayer",
+)
+replace_optional(
+    "src/components/music/sheet/FullLayer.tsx",
+    "          </motion.div>\n"
+    "        )}\n"
+    "      </motion.div>\n"
+    "    </motion.div>\n"
+    "  );\n"
+    "}\n",
+    "          </motion.div>\n"
+    "        )}\n"
+    "          </>\n"
+    "        )}\n"
+    "      </motion.div>\n"
+    "    </motion.div>\n"
+    "  );\n"
+    "}\n",
+    "close MobileFullLayer ternary in FullLayer",
+)
 replace_optional(
     "src/components/music/sheet/FullLayer.tsx",
     'className="absolute top-0 z-40 grid w-full grid-cols-[1fr_auto_1fr] items-center gap-4 p-6"',
@@ -145,6 +204,12 @@ replace_optional(
     'className="relative flex min-h-0 flex-1 flex-col"',
     'className="relative flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom,0px)]"',
     "FullLayer bottom safe-area clearance",
+)
+replace_optional(
+    "src/components/music/EqPanel.tsx",
+    '          className="w-80 rounded-2xl border border-outline-soft bg-surface-container p-4"\n',
+    '          className="w-full sm:w-80 rounded-2xl border border-transparent sm:border-outline-soft bg-surface-container p-4"\n',
+    "EqPanel full width inside mobile bottom sheet",
 )
 
 # 6. Redesigned native YouTube-style mobile Shorts viewer (`MobileShortPlayer.tsx`):
@@ -397,7 +462,7 @@ replace_optional(
 replace_optional(
     "src/components/music/player/SplitTransport.tsx",
     '    <div dir="ltr" className="flex max-w-full shrink-0 items-stretch" style={{ gap: SPLIT_GAP, height: sizes.height, width }}>',
-    '    <div dir="ltr" className="flex min-w-0 flex-1 items-stretch" style={{ gap: SPLIT_GAP, height: sizes.height, maxWidth: width }}>',
+    '    <div dir="ltr" className="flex w-full min-w-0 flex-1 items-stretch" style={{ gap: SPLIT_GAP, height: sizes.height, maxWidth: width }}>',
     "SplitTransport shrink to fit between Shuffle and Repeat on narrow phones",
 )
 replace_optional(
@@ -861,52 +926,93 @@ replace_optional(
 )
 replace_optional(
     "src/components/ui/AnchoredPortalMenu.tsx",
-    "    let left = anchor.right != null ? anchor.right - width : anchor.left ?? 0;\n"
-    "    left = Math.max(VIEWPORT_MARGIN, Math.min(left, vw - width - VIEWPORT_MARGIN));\n"
+    "      let left = anchor.right != null ? anchor.right - width : anchor.left ?? 0;\n"
+    "      left = Math.max(VIEWPORT_MARGIN, Math.min(left, vw - width - VIEWPORT_MARGIN));\n"
     "\n"
-    "    let top = anchor.top;\n"
-    "    if (top + height > vh - VIEWPORT_MARGIN) {\n"
-    "      top = Math.max(VIEWPORT_MARGIN, (anchor.flipBottom ?? top) - height);\n"
-    "    }\n"
-    "    top = Math.max(VIEWPORT_MARGIN, Math.min(top, vh - height - VIEWPORT_MARGIN));\n"
+    "      const flipped = flippedRef.current || anchor.top + height > vh - VIEWPORT_MARGIN;\n"
+    "      if (flipped) {\n"
+    "        flippedRef.current = true;\n"
+    "        const bottom = Math.max(VIEWPORT_MARGIN, vh - (anchor.flipBottom ?? anchor.top));\n"
+    "        const maxTop = vh - bottom - height;\n"
+    "        if (maxTop >= VIEWPORT_MARGIN) {\n"
+    '          const horizontal = anchor.right != null ? "right" : "left";\n'
+    "          setStyle((prev) =>\n"
+    '            prev.bottom === bottom && prev.left === left && prev.top === undefined && prev.visibility === "visible"\n'
+    "              ? prev\n"
+    "              : {\n"
+    '                  position: "fixed",\n'
+    "                  bottom,\n"
+    "                  left,\n"
+    '                  visibility: "visible",\n'
+    "                  transformOrigin: `bottom ${horizontal}`,\n"
+    "                },\n"
+    "          );\n"
+    "          return;\n"
+    "        }\n"
+    "      }\n"
     "\n"
-    "    // Grows from the corner nearest the button: the side it was anchored by, and above when flipped.\n"
-    '    const vertical = top < anchor.top ? "bottom" : "top";\n'
-    '    const horizontal = anchor.right != null ? "right" : "left";\n'
-    '    setStyle({ position: "fixed", top, left, visibility: "visible", transformOrigin: `${vertical} ${horizontal}` });\n',
-    "    const rootStyle = IS_ADAPTIVE_LAYOUT ? getComputedStyle(document.documentElement) : null;\n"
-    '    const topBarPx = rootStyle ? Number.parseFloat(rootStyle.getPropertyValue("--ios-topbar-height")) || 0 : 0;\n'
-    '    const tabBarPx = rootStyle ? Number.parseFloat(rootStyle.getPropertyValue("--ios-tabbar-height")) || 0 : 0;\n'
-    '    const miniPx = rootStyle ? Number.parseFloat(rootStyle.getPropertyValue("--ios-mini-player-height")) || 0 : 0;\n'
-    "    const margin = IS_ADAPTIVE_LAYOUT ? 12 : VIEWPORT_MARGIN;\n"
-    "    const minTop = IS_ADAPTIVE_LAYOUT ? Math.max(margin, topBarPx > 0 ? topBarPx + 6 : 56) : VIEWPORT_MARGIN;\n"
-    "    const minBottom = IS_ADAPTIVE_LAYOUT ? Math.max(margin, tabBarPx, miniPx, 24) + 8 : VIEWPORT_MARGIN;\n"
-    "    const availHeight = Math.max(160, vh - minTop - minBottom);\n"
-    "    const clampedHeight = Math.min(height, availHeight);\n"
-    "    const clampedWidth = Math.min(width, vw - margin * 2);\n"
+    "      const top = Math.max(VIEWPORT_MARGIN, Math.min(anchor.top, vh - height - VIEWPORT_MARGIN));\n"
+    '      const horizontal = anchor.right != null ? "right" : "left";\n'
+    "      setStyle((prev) =>\n"
+    '        prev.top === top && prev.left === left && prev.bottom === undefined && prev.visibility === "visible"\n'
+    "          ? prev\n"
+    '          : { position: "fixed", top, left, visibility: "visible", transformOrigin: `top ${horizontal}` },\n'
+    "      );\n",
+    "      const rootStyle = IS_ADAPTIVE_LAYOUT ? getComputedStyle(document.documentElement) : null;\n"
+    '      const topBarPx = rootStyle ? Number.parseFloat(rootStyle.getPropertyValue("--ios-topbar-height")) || 0 : 0;\n'
+    '      const tabBarPx = rootStyle ? Number.parseFloat(rootStyle.getPropertyValue("--ios-tabbar-height")) || 0 : 0;\n'
+    '      const miniPx = rootStyle ? Number.parseFloat(rootStyle.getPropertyValue("--ios-mini-player-height")) || 0 : 0;\n'
+    "      const margin = IS_ADAPTIVE_LAYOUT ? 12 : VIEWPORT_MARGIN;\n"
+    "      const minTop = IS_ADAPTIVE_LAYOUT ? Math.max(margin, topBarPx > 0 ? topBarPx + 6 : 56) : VIEWPORT_MARGIN;\n"
+    "      const minBottom = IS_ADAPTIVE_LAYOUT ? Math.max(margin, tabBarPx, miniPx, 24) + 8 : VIEWPORT_MARGIN;\n"
+    "      const availHeight = Math.max(160, vh - minTop - minBottom);\n"
+    "      const clampedHeight = Math.min(height, availHeight);\n"
+    "      const clampedWidth = Math.min(width, vw - margin * 2);\n"
     "\n"
-    "    let left = anchor.right != null ? anchor.right - clampedWidth : anchor.left ?? 0;\n"
-    "    left = Math.max(margin, Math.min(left, vw - clampedWidth - margin));\n"
+    "      let left = anchor.right != null ? anchor.right - clampedWidth : anchor.left ?? 0;\n"
+    "      left = Math.max(margin, Math.min(left, vw - clampedWidth - margin));\n"
     "\n"
-    "    let top = anchor.top;\n"
-    "    if (top + clampedHeight > vh - minBottom) {\n"
-    "      top = Math.max(minTop, (anchor.flipBottom ?? top) - clampedHeight);\n"
-    "    }\n"
-    "    top = Math.max(minTop, Math.min(top, vh - clampedHeight - minBottom));\n"
+    "      const flipped = flippedRef.current || anchor.top + clampedHeight > vh - minBottom;\n"
+    "      if (flipped) {\n"
+    "        flippedRef.current = true;\n"
+    "        const bottom = Math.max(minBottom, vh - (anchor.flipBottom ?? anchor.top));\n"
+    "        const maxTop = vh - bottom - clampedHeight;\n"
+    "        if (maxTop >= minTop) {\n"
+    '          const horizontal = anchor.right != null ? "right" : "left";\n'
+    "          setStyle((prev) =>\n"
+    '            prev.bottom === bottom && prev.left === left && prev.top === undefined && prev.visibility === "visible"\n'
+    "              ? prev\n"
+    "              : {\n"
+    '                  position: "fixed",\n'
+    "                  bottom,\n"
+    "                  left,\n"
+    "                  maxWidth: `calc(100vw - ${margin * 2}px)`,\n"
+    "                  maxHeight: IS_ADAPTIVE_LAYOUT ? `${availHeight}px` : undefined,\n"
+    "                  zIndex: IS_ADAPTIVE_LAYOUT ? 130 : undefined,\n"
+    '                  visibility: "visible",\n'
+    "                  transformOrigin: `bottom ${horizontal}`,\n"
+    "                },\n"
+    "          );\n"
+    "          return;\n"
+    "        }\n"
+    "      }\n"
     "\n"
-    "    // Grows from the corner nearest the button: the side it was anchored by, and above when flipped.\n"
-    '    const vertical = top < anchor.top ? "bottom" : "top";\n'
-    '    const horizontal = anchor.right != null ? "right" : "left";\n'
-    "    setStyle({\n"
-    '      position: "fixed",\n'
-    "      top,\n"
-    "      left,\n"
-    "      maxWidth: `calc(100vw - ${margin * 2}px)`,\n"
-    "      maxHeight: IS_ADAPTIVE_LAYOUT ? `${availHeight}px` : undefined,\n"
-    "      zIndex: IS_ADAPTIVE_LAYOUT ? 130 : undefined,\n"
-    '      visibility: "visible",\n'
-    "      transformOrigin: `${vertical} ${horizontal}`,\n"
-    "    });\n",
+    "      const top = Math.max(minTop, Math.min(anchor.top, vh - clampedHeight - minBottom));\n"
+    '      const horizontal = anchor.right != null ? "right" : "left";\n'
+    "      setStyle((prev) =>\n"
+    '        prev.top === top && prev.left === left && prev.bottom === undefined && prev.visibility === "visible"\n'
+    "          ? prev\n"
+    "          : {\n"
+    '              position: "fixed",\n'
+    "              top,\n"
+    "              left,\n"
+    "              maxWidth: `calc(100vw - ${margin * 2}px)`,\n"
+    "              maxHeight: IS_ADAPTIVE_LAYOUT ? `${availHeight}px` : undefined,\n"
+    "              zIndex: IS_ADAPTIVE_LAYOUT ? 130 : undefined,\n"
+    '              visibility: "visible",\n'
+    "              transformOrigin: `top ${horizontal}`,\n"
+    "            },\n"
+    "      );\n",
     "safe-area-aware popover clamping in AnchoredPortalMenu",
 )
 replace_optional(
@@ -952,7 +1058,7 @@ replace_optional(
     "      {IS_ADAPTIVE_LAYOUT && (\n"
     "        <div\n"
     '          aria-hidden="true"\n'
-    '          className="fixed inset-0 z-[129] bg-transparent"\n'
+    '          className="fixed inset-0 z-[129] bg-chrome-black/35 backdrop-blur-[2px] transition-opacity"\n'
     "          onPointerDown={(event) => {\n"
     "            event.stopPropagation();\n"
     "          }}\n"
@@ -1020,8 +1126,14 @@ replace_optional(
 replace_optional(
     "src/components/notifications/NotificationsBell.tsx",
     '          className="z-[70] flex max-h-[70vh] w-[22rem] flex-col overflow-hidden rounded-2xl border border-outline-soft bg-surface-container-high"\n',
-    '          className="z-[130] flex max-h-[70vh] w-[min(22rem,calc(100vw-16px))] flex-col overflow-hidden rounded-2xl border border-outline-soft bg-surface-container-high shadow-2xl"\n',
+    '          className="z-[130] flex max-h-[70vh] w-[min(24rem,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-outline-soft bg-surface-container-high shadow-2xl"\n',
     "NotificationsBell responsive phone width and shadow",
+)
+replace_optional(
+    "src/components/profiles/ProfileMenuButton.tsx",
+    '            className="w-72 rounded-xl border border-outline-soft bg-surface-container-high p-1.5 text-sm text-chrome-neutral-200"\n',
+    '            className="w-[min(19rem,calc(100vw-24px))] rounded-2xl border border-outline-soft bg-surface-container-high p-2 text-sm text-chrome-neutral-200 shadow-2xl"\n',
+    "ProfileMenuButton elevated rounded phone card",
 )
 replace_optional(
     "src/components/layout/ToastHost.tsx",
@@ -1370,6 +1482,364 @@ replace_optional(
     "  return (\n"
     '    <section className="min-w-0">\n',
     "YouTube-style compact vertical video rows on mobile HistoryDateGroup",
+)
+
+# 7i. YouTube-iOS-style Channel header & sticky tabs:
+#     - `<main>` starts flush below `--ios-topbar-height` (via `PageWrapper.tsx` above), so the
+#       top band stays solid `bg-background` and scrolling videos never peek above the tab strip.
+#     - On mobile, `ChannelTabs` gives full horizontal width to the scrollable tabs (`Home`,
+#       `Videos`, `Shorts`, `Live`, `Playlists`) and collapses channel search into a compact
+#       icon button that expands inline when tapped.
+#     - `ChannelHero` uses compact phone proportions for banner, avatar, and title.
+replace_optional(
+    "src/components/channel/ChannelTabs.tsx",
+    'import React from "react";\n'
+    'import { X } from "lucide-react";\n',
+    'import React, { useState } from "react";\n'
+    'import { Search, X } from "lucide-react";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n',
+    "import mobile search toggle in ChannelTabs",
+)
+replace_optional(
+    "src/components/channel/ChannelTabs.tsx",
+    "export const ChannelTabs: React.FC<ChannelTabsProps> = ({\n"
+    "  tabs,\n"
+    "  activeKind,\n"
+    "  onTabChange,\n"
+    "  searchQuery,\n"
+    "  onSearchQueryChange,\n"
+    "  onSearchSubmit,\n"
+    "  onSearchClear,\n"
+    "}) => (\n"
+    '  <div className="sticky top-0 z-40 w-full border-b border-outline-soft bg-background">\n'
+    '    <div className="mx-auto px-4 sm:px-6 lg:px-8">\n'
+    '      <div className="flex h-14 items-center justify-between gap-4 overflow-x-auto">\n'
+    "        <UnderlineTabs\n"
+    "          fill\n"
+    '          className="min-w-0"\n'
+    '          label={getString("channel_tabs_label")}\n'
+    '          groups={[{ key: "tabs", tabs: tabs.map((tab) => ({ key: tab.kind, label: tabLabel(tab) })) }]}\n'
+    "          active={activeKind}\n"
+    "          onChange={(kind) => {\n"
+    "            const tab = tabs.find((candidate) => candidate.kind === kind);\n"
+    "            if (tab) onTabChange(tab);\n"
+    "          }}\n"
+    "        />\n"
+    "\n"
+    '        <div className="flex shrink-0 items-center gap-1">\n'
+    "          <SearchInput\n"
+    "            value={searchQuery}\n"
+    "            onChange={(e) => onSearchQueryChange(e.target.value)}\n"
+    "            onKeyDown={(e) => {\n"
+    '              if (e.key === "Enter") onSearchSubmit();\n'
+    "            }}\n"
+    '            placeholder={getString("channel_search_placeholder")}\n'
+    '            containerClassName="w-40 sm:w-56"\n'
+    '            className="h-9 rounded-full"\n'
+    "          />\n"
+    "          {searchQuery && (\n"
+    "            <button\n"
+    '              type="button"\n'
+    '              aria-label={getString("channel_search_clear")}\n'
+    "              onClick={onSearchClear}\n"
+    '              className="grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 transition-colors hover:bg-surface-container-high"\n'
+    "            >\n"
+    "              <X size={14} />\n"
+    "            </button>\n"
+    "          )}\n"
+    "        </div>\n"
+    "      </div>\n"
+    "    </div>\n"
+    "  </div>\n"
+    ");\n",
+    "export const ChannelTabs: React.FC<ChannelTabsProps> = ({\n"
+    "  tabs,\n"
+    "  activeKind,\n"
+    "  onTabChange,\n"
+    "  searchQuery,\n"
+    "  onSearchQueryChange,\n"
+    "  onSearchSubmit,\n"
+    "  onSearchClear,\n"
+    "}) => {\n"
+    "  const [mobileSearchOpen, setMobileSearchOpen] = useState(Boolean(searchQuery));\n"
+    "\n"
+    "  if (IS_ADAPTIVE_LAYOUT) {\n"
+    "    const showSearchBar = mobileSearchOpen || Boolean(searchQuery);\n"
+    "    return (\n"
+    '      <div className="sticky top-0 z-40 w-full border-b border-outline-soft bg-background">\n'
+    '        <div className="mx-auto px-3 sm:px-6">\n'
+    "          {showSearchBar ? (\n"
+    '            <div className="flex h-12 items-center gap-2">\n'
+    "              <SearchInput\n"
+    "                autoFocus\n"
+    "                value={searchQuery}\n"
+    "                onChange={(e) => onSearchQueryChange(e.target.value)}\n"
+    "                onKeyDown={(e) => {\n"
+    '                  if (e.key === "Enter") onSearchSubmit();\n'
+    '                  if (e.key === "Escape") {\n'
+    "                    onSearchClear();\n"
+    "                    setMobileSearchOpen(false);\n"
+    "                  }\n"
+    "                }}\n"
+    '                placeholder={getString("channel_search_placeholder")}\n'
+    '                containerClassName="min-w-0 flex-1"\n'
+    '                className="h-9 rounded-full"\n'
+    "              />\n"
+    "              <button\n"
+    '                type="button"\n'
+    '                aria-label={getString("channel_search_clear")}\n'
+    "                onClick={() => {\n"
+    "                  onSearchClear();\n"
+    "                  setMobileSearchOpen(false);\n"
+    "                }}\n"
+    '                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-300 active:bg-surface-container-high"\n'
+    "              >\n"
+    "                <X size={18} />\n"
+    "              </button>\n"
+    "            </div>\n"
+    "          ) : (\n"
+    '            <div className="flex h-12 items-center gap-1">\n'
+    '              <div className="min-w-0 flex-1 overflow-x-auto no-scrollbar">\n'
+    "                <UnderlineTabs\n"
+    "                  fill\n"
+    '                  className="min-w-0"\n'
+    '                  label={getString("channel_tabs_label")}\n'
+    '                  groups={[{ key: "tabs", tabs: tabs.map((tab) => ({ key: tab.kind, label: tabLabel(tab) })) }]}\n'
+    "                  active={activeKind}\n"
+    "                  onChange={(kind) => {\n"
+    "                    const tab = tabs.find((candidate) => candidate.kind === kind);\n"
+    "                    if (tab) onTabChange(tab);\n"
+    "                  }}\n"
+    "                />\n"
+    "              </div>\n"
+    "              <button\n"
+    '                type="button"\n'
+    '                aria-label={getString("channel_search_placeholder")}\n'
+    "                onClick={() => setMobileSearchOpen(true)}\n"
+    '                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-chrome-neutral-300 active:bg-surface-container-high"\n'
+    "              >\n"
+    "                <Search size={18} />\n"
+    "              </button>\n"
+    "            </div>\n"
+    "          )}\n"
+    "        </div>\n"
+    "      </div>\n"
+    "    );\n"
+    "  }\n"
+    "\n"
+    "  return (\n"
+    '    <div className="sticky top-0 z-40 w-full border-b border-outline-soft bg-background">\n'
+    '      <div className="mx-auto px-4 sm:px-6 lg:px-8">\n'
+    '        <div className="flex h-14 items-center justify-between gap-4 overflow-x-auto">\n'
+    "          <UnderlineTabs\n"
+    "            fill\n"
+    '            className="min-w-0"\n'
+    '            label={getString("channel_tabs_label")}\n'
+    '            groups={[{ key: "tabs", tabs: tabs.map((tab) => ({ key: tab.kind, label: tabLabel(tab) })) }]}\n'
+    "            active={activeKind}\n"
+    "            onChange={(kind) => {\n"
+    "              const tab = tabs.find((candidate) => candidate.kind === kind);\n"
+    "              if (tab) onTabChange(tab);\n"
+    "            }}\n"
+    "          />\n"
+    "\n"
+    '          <div className="flex shrink-0 items-center gap-1">\n'
+    "            <SearchInput\n"
+    "              value={searchQuery}\n"
+    "              onChange={(e) => onSearchQueryChange(e.target.value)}\n"
+    "              onKeyDown={(e) => {\n"
+    '                if (e.key === "Enter") onSearchSubmit();\n'
+    "              }}\n"
+    '              placeholder={getString("channel_search_placeholder")}\n'
+    '              containerClassName="w-40 sm:w-56"\n'
+    '              className="h-9 rounded-full"\n'
+    "            />\n"
+    "            {searchQuery && (\n"
+    "              <button\n"
+    '                type="button"\n'
+    '                aria-label={getString("channel_search_clear")}\n'
+    "                onClick={onSearchClear}\n"
+    '                className="grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 transition-colors hover:bg-surface-container-high"\n'
+    "              >\n"
+    "                <X size={14} />\n"
+    "              </button>\n"
+    "            )}\n"
+    "          </div>\n"
+    "        </div>\n"
+    "      </div>\n"
+    "    </div>\n"
+    "  );\n"
+    "};\n",
+    "YouTube-style full-width ChannelTabs with collapsible mobile search",
+)
+replace_optional(
+    "src/components/channel/ChannelHero.tsx",
+    '      <div className="relative h-48 w-full bg-surface-container-low md:h-64">\n',
+    '      <div className="relative h-28 w-full bg-surface-container-low sm:h-48 md:h-64">\n',
+    "ChannelHero compact mobile banner height",
+)
+replace_optional(
+    "src/components/channel/ChannelHero.tsx",
+    '            <div className="-mt-16 h-32 w-32 shrink-0 overflow-hidden rounded-full border-4 border-background bg-surface-container-high">\n',
+    '            <div className="-mt-10 h-20 w-20 shrink-0 overflow-hidden rounded-full border-4 border-background bg-surface-container-high sm:-mt-16 sm:h-32 sm:w-32">\n',
+    "ChannelHero compact mobile avatar",
+)
+replace_optional(
+    "src/components/channel/ChannelHero.tsx",
+    '              <h1 dir="auto" className="flex items-center justify-center gap-2 text-4xl font-bold tracking-tight text-chrome-neutral-100 md:justify-start">\n',
+    '              <h1 dir="auto" className="flex items-center justify-center gap-2 text-2xl font-bold tracking-tight text-chrome-neutral-100 sm:text-4xl md:justify-start">\n',
+    "ChannelHero responsive mobile title",
+)
+
+# 7j. Mobile-first Library quick-access shortcuts (replaces the old desktop Sidebar "You" links
+#     so every destination — History, Playlists, Watch Later, Likes, Downloads, Albums, Saved
+#     Shorts, Notes, Local Media, Your Taste, Explore, Titles — is 1 tap away on iOS).
+replace_optional(
+    "src/pages/LibraryPage.tsx",
+    'import { Bookmark, Clock, Disc3, Download, FolderOpen, HardDriveDownload, History, ListVideo, Music2, ThumbsUp } from "lucide-react";\n',
+    'import { Bookmark, Clock, Compass, Disc3, Download, Film, FolderOpen, HardDriveDownload, History, ListVideo, Music2, Sparkles, StickyNote, ThumbsUp } from "lucide-react";\n'
+    'import { IS_ADAPTIVE_LAYOUT } from "../lib/adaptive/runtime";\n',
+    "import mobile Library shortcut icons",
+)
+replace_optional(
+    "src/pages/LibraryPage.tsx",
+    '  const handleOpenAlbum = (album: StoredAlbum) => {\n'
+    '    navigate(albumDetailPath(album));\n'
+    '  };\n',
+    '  const handleOpenAlbum = (album: StoredAlbum) => {\n'
+    '    navigate(albumDetailPath(album));\n'
+    '  };\n'
+    '\n'
+    '  const quickLinks = [\n'
+    '    { to: "/history", icon: History, label: getString("library_history_label") },\n'
+    '    { to: "/playlists", icon: ListVideo, label: getString("library_playlists_label") },\n'
+    '    { to: "/watch-later", icon: Clock, label: getString("library_watch_later_label") },\n'
+    '    { to: "/liked", icon: ThumbsUp, label: getString("library_likes_label") },\n'
+    '    { to: "/downloads", icon: Download, label: getString("library_downloads_label") },\n'
+    '    ...(musicEnabled ? [{ to: "/albums", icon: Disc3, label: getString("albums_title") }] : []),\n'
+    '    ...(shortsEnabled ? [{ to: "/saved-shorts", icon: Bookmark, label: getString("library_saved_shorts_label") }] : []),\n'
+    '    { to: "/notes", icon: StickyNote, label: getString("notes_title") },\n'
+    '    { to: "/local-media", icon: FolderOpen, label: getString("library_local_media_label") },\n'
+    '    { to: "/feed", icon: Sparkles, label: getString("sidebar_flowneuron") },\n'
+    '    { to: "/explore", icon: Compass, label: getString("sidebar_explore") },\n'
+    '    ...(titlesEnabled ? [{ to: "/titles", icon: Film, label: getString("titles_nav") }] : []),\n'
+    '  ];\n',
+    "define mobile Library quickLinks",
+)
+replace_optional(
+    "src/pages/LibraryPage.tsx",
+    '      </header>\n'
+    '\n'
+    '      <RecapEntryCard />\n',
+    '      </header>\n'
+    '\n'
+    '      {IS_ADAPTIVE_LAYOUT && (\n'
+    '        <nav aria-label={getString("library_page_title")} className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 no-scrollbar sm:-mx-6 sm:px-6">\n'
+    '          {quickLinks.map(({ to, icon: Icon, label }) => (\n'
+    '            <button\n'
+    '              key={to}\n'
+    '              type="button"\n'
+    '              onClick={() => navigate(to)}\n'
+    '              className="flex shrink-0 items-center gap-2 rounded-full border border-outline-soft bg-surface-container-high px-3.5 py-2 text-xs font-medium text-chrome-neutral-100 active:scale-95 active:bg-surface-container-highest"\n'
+    '            >\n'
+    '              <Icon size={15} className="text-chrome-neutral-300" />\n'
+    '              <span>{label}</span>\n'
+    '            </button>\n'
+    '          ))}\n'
+    '        </nav>\n'
+    '      )}\n'
+    '\n'
+    '      <RecapEntryCard />\n',
+    "mobile Library quick-access shortcuts bar",
+)
+
+# 7k. Mobile polish from iOS Simulator QA:
+#     - `GlobalVideoPlayer`: tag `glowHost` with `data-flow-glow-host` so `nativePlayer.ts`
+#       makes it transparent and cuts the player hole out of `[data-player-ambient]` (fixes
+#       inline portrait video being hidden behind upstream's new `glowHost` layer).
+#     - `RecapEntryCard`: stack vertically on narrow phones so long localized text & button
+#       never collide.
+#     - `MusicItemCard`: render duration and action buttons side-by-side on touch devices
+#       instead of overlapping `absolute end-0`.
+replace_optional(
+    "src/components/watch/GlobalVideoPlayer.tsx",
+    '        <div\n'
+    '          ref={bindGlowHost}\n'
+    '          aria-hidden="true"\n'
+    '          className={`pointer-events-none fixed z-30 bg-chrome-black ${isTheaterMode ? "" : "rounded-xl"}`}\n'
+    '          style={frameStyle}\n'
+    '        />\n',
+    '        <div\n'
+    '          ref={bindGlowHost}\n'
+    '          data-flow-glow-host="true"\n'
+    '          aria-hidden="true"\n'
+    '          className={`pointer-events-none fixed z-30 bg-chrome-black ${isTheaterMode ? "" : "rounded-xl"}`}\n'
+    '          style={frameStyle}\n'
+    '        />\n',
+    "tag glowHost in GlobalVideoPlayer for native AVPlayer hole punching",
+)
+replace_optional(
+    "src/components/recap/RecapEntryCard.tsx",
+    '    <section className="flex flex-wrap items-center gap-4 rounded-2xl surface-panel px-5 py-4">\n'
+    '      <ChartNoAxesColumn className="h-6 w-6 shrink-0 text-chrome-neutral-400" />\n'
+    '      <div className="min-w-0 flex-1">\n',
+    '    <section className="flex flex-col items-start gap-3 rounded-2xl surface-panel px-4 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 sm:px-5">\n'
+    '      <div className="flex w-full min-w-0 items-start gap-3 sm:w-auto sm:flex-1 sm:items-center">\n'
+    '        <ChartNoAxesColumn className="mt-0.5 h-6 w-6 shrink-0 text-chrome-neutral-400 sm:mt-0" />\n'
+    '        <div className="min-w-0 flex-1">\n',
+    "RecapEntryCard mobile vertical header block",
+)
+replace_optional(
+    "src/components/recap/RecapEntryCard.tsx",
+    '        <p className="text-sm text-on-surface-variant">{getString(ready ? "recap_ready_body" : "recap_summary")}</p>\n'
+    '      </div>\n'
+    '      {ready && (\n',
+    '          <p className="text-sm text-on-surface-variant">{getString(ready ? "recap_ready_body" : "recap_summary")}</p>\n'
+    '        </div>\n'
+    '      </div>\n'
+    '      <div className="flex flex-wrap items-center gap-2">\n'
+    '      {ready && (\n',
+    "RecapEntryCard mobile button wrapper start",
+)
+replace_optional(
+    "src/components/recap/RecapEntryCard.tsx",
+    '      <Button variant="secondary" size="sm" onClick={open}>\n'
+    '        {getString("recap_open")}\n'
+    '      </Button>\n'
+    '    </section>\n',
+    '      <Button variant="secondary" size="sm" onClick={open}>\n'
+    '        {getString("recap_open")}\n'
+    '      </Button>\n'
+    '      </div>\n'
+    '    </section>\n',
+    "RecapEntryCard mobile button wrapper end",
+)
+replace_optional(
+    "src/components/music/MusicItemCard.tsx",
+    "import { useHoverWashColor } from '../../lib/useHoverWashColor';\n",
+    "import { useHoverWashColor } from '../../lib/useHoverWashColor';\n"
+    "import { IS_ADAPTIVE_LAYOUT } from '../../lib/adaptive/runtime';\n",
+    "import IS_ADAPTIVE_LAYOUT in MusicItemCard",
+)
+replace_optional(
+    "src/components/music/MusicItemCard.tsx",
+    '      <div className="relative h-8 w-24 shrink-0">\n'
+    '        <span className="absolute end-0 top-1/2 flex -translate-y-1/2 items-center gap-1.5 transition-opacity duration-200 ease-out group-hover:opacity-0">\n'
+    '          <TrackDownloadIndicator trackId={trackId} />\n'
+    '          {duration && (\n'
+    '            <span className="font-mono text-sm tabular-nums text-chrome-neutral-400">{duration}</span>\n'
+    '          )}\n'
+    '        </span>\n'
+    '        <div className="absolute end-0 top-0 flex items-center gap-1 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100">\n',
+    '      <div className={IS_ADAPTIVE_LAYOUT ? "flex shrink-0 items-center gap-1.5" : "relative h-8 w-24 shrink-0"}>\n'
+    '        <span className={IS_ADAPTIVE_LAYOUT ? "flex items-center gap-1.5" : "absolute end-0 top-1/2 flex -translate-y-1/2 items-center gap-1.5 transition-opacity duration-200 ease-out group-hover:opacity-0"}>\n'
+    '          <TrackDownloadIndicator trackId={trackId} />\n'
+    '          {duration && (\n'
+    '            <span className="font-mono text-xs tabular-nums text-chrome-neutral-400 sm:text-sm">{duration}</span>\n'
+    '          )}\n'
+    '        </span>\n'
+    '        <div className={IS_ADAPTIVE_LAYOUT ? "flex items-center gap-0.5" : "absolute end-0 top-0 flex items-center gap-1 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100"}>\n',
+    "MusicItemCard place duration and actions side-by-side on touch devices",
 )
 
 # 8. Edge-to-edge bottom scroll clearance + iOS drawer safe areas + translucent glass polish for

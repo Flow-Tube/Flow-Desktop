@@ -244,8 +244,8 @@ replace(
 )
 replace(
     SL,
-    "  const [highlight, setHighlight] = useState<string | null>(null);\n",
-    "  const [highlight, setHighlight] = useState<string | null>(null);\n"
+    "  const [highlight, setHighlight] = useState<SettingEntry[] | null>(null);\n",
+    "  const [highlight, setHighlight] = useState<SettingEntry[] | null>(null);\n"
     "  const sizeClass = useWindowSizeClass();\n"
     "  const stacked = IS_ADAPTIVE_LAYOUT && !isExpandedWidth(sizeClass);\n"
     "  const [showDetail, setShowDetail] = useState(Boolean(requested));\n",
@@ -309,11 +309,15 @@ replace_group(
             'className={IS_ADAPTIVE_LAYOUT ? "flex-1 pb-4" : "flex-1 space-y-6 px-8 py-6"}>',
         ),
         (
-            "<HomeChipRow chips={chipOptions} selected={chips.selected} onSelect={chips.select} />",
-            "IS_ADAPTIVE_LAYOUT ? (\n"
-            "          <AdaptiveChipRow chips={chipOptions} selected={chips.selected} onSelect={chips.select} />\n"
+            '        <PinnedBar className="-mx-8 -mt-3 mb-3 px-8 py-3">\n'
+            "          <HomeChipRow chips={chipOptions} selected={chips.selected} onSelect={pickChip} />\n"
+            "        </PinnedBar>",
+            "        IS_ADAPTIVE_LAYOUT ? (\n"
+            "          <AdaptiveChipRow chips={chipOptions} selected={chips.selected} onSelect={pickChip} />\n"
             "        ) : (\n"
-            "          <HomeChipRow chips={chipOptions} selected={chips.selected} onSelect={chips.select} />\n"
+            '          <PinnedBar className="-mx-8 -mt-3 mb-3 px-8 py-3">\n'
+            "            <HomeChipRow chips={chipOptions} selected={chips.selected} onSelect={pickChip} />\n"
+            "          </PinnedBar>\n"
             "        )",
         ),
     ],

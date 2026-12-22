@@ -278,7 +278,7 @@ export function applyNativeMiniPlayerSpace(reservedHeight: number): void {
   }
 }
 
-const ROOT_TAB_PATHS = new Set(["/", "/feed", "/shorts", "/music", "/subscriptions", "/library", "/explore"]);
+const ROOT_TAB_PATHS = new Set(["/", "/shorts", "/music", "/subscriptions", "/library", "/explore"]);
 
 /** Whether the top bar should show a Back chevron instead of the sidebar menu icon. */
 export function isDetailRoute(pathname: string): boolean {

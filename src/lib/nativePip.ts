@@ -284,13 +284,28 @@ const SWIPE_BEGUN_PX = 6;
 const SWIPE_MIN_TRAVEL_PX = 40;
 const SWIPE_MAX_MS = 1500;
 
+/** Whether the person can see the video: on the page, not hidden, and mostly inside the screen. */
+function onScreen(video: HTMLVideoElement): boolean {
+  if (!video.isConnected) return false;
+  const rect = video.getBoundingClientRect();
+  if (rect.width < 40 || rect.height < 40) return false;
+  const visibleWidth = Math.min(rect.right, window.innerWidth) - Math.max(rect.left, 0);
+  const visibleHeight = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+  if (visibleWidth <= 0 || visibleHeight <= 0) return false;
+  if ((visibleWidth * visibleHeight) / (rect.width * rect.height) < 0.25) return false;
+  const style = getComputedStyle(video);
+  return style.display !== "none" && style.visibility !== "hidden";
+}
+
 /** The video, if it is playing and could go to the floating window. */
 function floatableVideo(): HTMLVideoElement | null {
   // While the native player is open the page's video is only a stand-in; the native one floats by itself.
   if (isNativePlayerActive()) return null;
   const video = playerVideo();
   if (!video || video.paused || video.ended || video.readyState < 2 || nativePipActive(video)) return null;
-  return video;
+  // A video that is playing but not on screen (the player was closed, the page scrolled) is not worth
+  // holding the person's swipe back for: that swipe should simply go home.
+  return onScreen(video) ? video : null;
 }
 
 let swipeArmed = false;
@@ -300,7 +315,7 @@ let armedPoll: number | undefined;
 function syncSwipeArmed() {
   const wanted = document.visibilityState === "visible" && floatableVideo() !== null;
   // While armed, look again now and then: a video can go away without any event reaching here.
-  if (wanted && armedPoll === undefined) armedPoll = window.setInterval(syncSwipeArmed, 3000);
+  if (wanted && armedPoll === undefined) armedPoll = window.setInterval(syncSwipeArmed, 400);
   if (!wanted && armedPoll !== undefined) {
     window.clearInterval(armedPoll);
     armedPoll = undefined;
@@ -348,6 +363,19 @@ if (ON_IOS) {
     true,
   );
   document.addEventListener("visibilitychange", syncSwipeArmed);
+  // Leaving the player (another page, a scroll, a resize) can take the video off the screen without a media
+  // event: look again, once per frame at most.
+  let syncQueued = false;
+  const queueSync = () => {
+    if (syncQueued) return;
+    syncQueued = true;
+    window.requestAnimationFrame(() => {
+      syncQueued = false;
+      syncSwipeArmed();
+    });
+  };
+  window.addEventListener("scroll", queueSync, { capture: true, passive: true });
+  window.addEventListener("resize", queueSync, { passive: true });
 
   let swipe: { x: number; y: number; at: number; begun: boolean } | null = null;
   window.addEventListener(

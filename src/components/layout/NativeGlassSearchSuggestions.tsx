@@ -162,7 +162,7 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
   return createPortal(
     <div
       data-flow-search-overlay="true"
-      className="fixed inset-x-0 bottom-0 top-[var(--ios-topbar-height,96px)] z-[45]"
+      className="fixed inset-x-0 bottom-0 top-[var(--ios-topbar-height,96px)] z-[140]"
     >
       <button
         type="button"

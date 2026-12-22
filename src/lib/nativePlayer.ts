@@ -142,6 +142,11 @@ function applyHole() {
     const style = getComputedStyle(element);
     if (style.backgroundImage !== "none" || !isClear(style.backgroundColor)) element.setAttribute(HOLE_ATTR, "");
   }
+  // GlobalVideoPlayer mounts a pointer-events-none glow host behind the docked player; make its
+  // solid backdrop transparent so the native AVPlayer behind the webview shines through.
+  document.querySelectorAll<HTMLElement>("[data-flow-glow-host]").forEach((host) => {
+    if (!host.hasAttribute(HOLE_ATTR)) host.setAttribute(HOLE_ATTR, "");
+  });
   const radius = Number.parseFloat(getComputedStyle(content).borderTopLeftRadius) || 0;
   cutOutUnder(root, content.getBoundingClientRect(), radius);
 }
@@ -309,6 +314,15 @@ function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
       }
     }
   }
+
+  // 1b. AmbientGlow layers use `pointer-events: none` (so `elementsFromPoint` skips them). Cut the
+  //     exact player rectangle out of them so the outer ambient glow still blooms around the video
+  //     while the video picture itself shines cleanly through from the native AVPlayer behind.
+  document.querySelectorAll<HTMLElement>("[data-player-ambient]").forEach((ambient) => {
+    if (rectsOverlap(ambient.getBoundingClientRect(), rect)) {
+      targets.add(ambient);
+    }
+  });
 
   // 2. Exterior rim points (outside the clip-path hole) so clipped containers beneath the player
   //    are still discovered, skipping anything above `root` or belonging to a modal/overlay.

@@ -7,6 +7,7 @@ import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { useNotificationStore } from "../../store/useNotificationStore";
 import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
 import { useSettingsSearchStore } from "../../store/useSettingsSearchStore";
+import { usePageTitleStore } from "../../store/usePageTitleStore";
 import { useWatchSheetStore } from "../../store/useWatchSheetStore";
 import { useRunSearch } from "../../lib/useRunSearch";
 import { parseYoutubeUrl, routeForYoutubeUrl } from "../../lib/youtubeUrl";
@@ -101,6 +102,26 @@ export function AdaptiveTopbar() {
   const [searchQuery, setSearchQuery] = useState("");
   const bellHostRef = useRef<HTMLDivElement>(null);
   const profileHostRef = useRef<HTMLDivElement>(null);
+  const publishedTitle = usePageTitleStore((s) => (s.path === location.pathname ? s.title : null));
+
+  // Native Liquid Glass buttons sit above WKWebView, so tapping one does not trigger DOM
+  // outside-click listeners on open AnchoredPortalMenus. Close sibling menus explicitly so
+  // Notifications, Profile, and Search never stack on top of each other.
+  const closeBellIfOpen = useCallback(() => {
+    bellHostRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.click();
+  }, []);
+
+  const closeProfileIfOpen = useCallback(() => {
+    profileHostRef.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.click();
+  }, []);
+
+  const dismissTopBarPopovers = useCallback(() => {
+    closeBellIfOpen();
+    closeProfileIfOpen();
+    if (typeof document !== "undefined") {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    }
+  }, [closeBellIfOpen, closeProfileIfOpen]);
 
   // As on Android: a tap on the logo goes Home, a long press toggles Deep Flow.
   const logoPress = useRef<{ timer: number; fired: boolean }>({ timer: 0, fired: false });
@@ -112,11 +133,12 @@ export function AdaptiveTopbar() {
     if (routeQuery !== null) setSearchQuery(routeQuery);
   }, [routeQuery]);
 
-  // Running a search, or any other navigation, exits search mode and closes watch sheets.
+  // Running a search, or any other navigation, exits search mode, closes topbar menus and watch sheets.
   useEffect(() => {
     setSearching(false);
+    dismissTopBarPopovers();
     useWatchSheetStore.getState().closeSheet();
-  }, [location.pathname, location.search]);
+  }, [location.pathname, location.search, dismissTopBarPopovers]);
   useEffect(() => {
     if (!searching || nativeGlass) return;
     const frame = requestAnimationFrame(() => window.dispatchEvent(new Event(FOCUS_SEARCH_EVENT)));
@@ -125,26 +147,29 @@ export function AdaptiveTopbar() {
 
   const railLeadingInset = useRailLeadingInset(nativeGlass, usesRail && !navigationHiddenOn(location.pathname));
 
-  const title = useMemo(
-    () =>
-      resolveTopBarTitle(location.pathname, {
-        home: showAppLogo ? "Flow" : getString("home"),
-        shorts: getString("sidebar_shorts"),
-        music: getString("sidebar_music"),
-        subscriptions: getString("subscriptions"),
-        library: getString("library"),
-        explore: getString("sidebar_explore"),
-        settings: getString("settings_title"),
-        search: getString("search"),
-        history: getString("history"),
-        downloads: getString("downloads"),
-        sync: getString("sidebar_sync"),
-      }),
-    [location.pathname, showAppLogo],
-  );
+  const title = useMemo(() => {
+    const resolved = resolveTopBarTitle(location.pathname, {
+      home: showAppLogo ? "Flow" : getString("home"),
+      shorts: getString("sidebar_shorts"),
+      music: getString("sidebar_music"),
+      subscriptions: getString("subscriptions"),
+      library: getString("library"),
+      explore: getString("sidebar_explore"),
+      settings: getString("settings_title"),
+      search: getString("search"),
+      history: getString("history"),
+      downloads: getString("downloads"),
+      sync: getString("sidebar_sync"),
+    });
+    if (resolved) return resolved;
+    if (location.pathname.startsWith("/channel/") && publishedTitle) return publishedTitle;
+    return "";
+  }, [location.pathname, showAppLogo, publishedTitle]);
 
   const showBack = isDetailRoute(location.pathname);
-  const showMenu = !showBack && (!usesRail || navigationHiddenOn(location.pathname));
+  // Mobile-first navigation: all destinations live in the bottom tab bar, Library quick pills,
+  // Home's Explore chip, and the Profile menu — no desktop hamburger sidebar drawer on iOS.
+  const showMenu = !nativeGlass && !showBack && (!usesRail || navigationHiddenOn(location.pathname));
   const modalOpen = useModalDialogOpen(nativeGlass);
   const nativeTopBarVisible =
     !isFullscreen && !drawerOpen && !musicFullOpen && !modalOpen && !isShortsPage && !isWatchPage;
@@ -153,35 +178,56 @@ export function AdaptiveTopbar() {
     (action: NativeTopBarAction) => {
       switch (action) {
         case "back":
+          dismissTopBarPopovers();
+          setSearching(false);
           if (window.history.length > 1) navigate(-1);
           else navigate("/");
           break;
         case "menu":
+          dismissTopBarPopovers();
+          setSearching(false);
           toggleDrawer();
           break;
         case "logo":
+          dismissTopBarPopovers();
           if (location.pathname === "/search") {
             setSearching(true);
           } else {
+            setSearching(false);
             navigate("/");
           }
           break;
         case "search":
+          dismissTopBarPopovers();
           if (location.pathname !== "/search" && !isSettingsPage) setSearchQuery("");
           setSearching(true);
           break;
         case "notifications":
+          closeProfileIfOpen();
+          setSearching(false);
           bellHostRef.current?.querySelector<HTMLButtonElement>("button")?.click();
           break;
         case "settings":
+          dismissTopBarPopovers();
+          setSearching(false);
           navigate("/settings");
           break;
         case "profile":
+          closeBellIfOpen();
+          setSearching(false);
           profileHostRef.current?.querySelector<HTMLButtonElement>("button")?.click();
           break;
       }
     },
-    [isSettingsPage, location.pathname, navigate, toggleDrawer],
+    [
+      closeBellIfOpen,
+      closeProfileIfOpen,
+      dismissTopBarPopovers,
+      isSettingsPage,
+      location.pathname,
+      navigate,
+      toggleDrawer,
+    ],
   );
 
   const handleSearchChange = useCallback(

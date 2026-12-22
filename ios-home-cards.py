@@ -85,7 +85,7 @@ GROUPS = [
         [
             (
                 'import { Check, Plus, UsersRound } from "lucide-react";\n',
-                'import { Check, Heart, Plus, Puzzle, RefreshCw, UsersRound } from "lucide-react";\n'
+                'import { Check, Heart, Plus, Puzzle, RefreshCw, Sparkles, UsersRound } from "lucide-react";\n'
                 'import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";\n',
             ),
             (
@@ -93,6 +93,7 @@ GROUPS = [
                 "            {IS_ADAPTIVE_LAYOUT && (\n"
                 "              <>\n"
                 '                <div role="separator" className="mx-1.5 my-1.5 border-t border-chrome-neutral-800" />\n'
+                + BUTTON.format(to="/feed", icon="Sparkles", label="sidebar_flowneuron")
                 + BUTTON.format(to="/sync", icon="RefreshCw", label="sidebar_sync")
                 + BUTTON.format(to="/sponsorblock", icon="Puzzle", label="sidebar_extensions")
                 + BUTTON.format(to="/support", icon="Heart", label="sidebar_support")

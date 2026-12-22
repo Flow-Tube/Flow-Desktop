@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
+import { DeepFlowSearchToggle } from "../search/DeepFlowSearchToggle";
 import { SearchSuggestionsPanel } from "../search/SearchSuggestionsPanel";
 import { resolveChannelId } from "../../lib/api/youtube";
 import { clearSearchHistoryAfterAsking } from "../../lib/clearSearchHistory";
@@ -170,6 +171,11 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
         onClick={onClose}
         className="absolute inset-0 bg-chrome-black/55 backdrop-blur-md"
       />
+      {!query.trim() && (
+        <div className="relative mx-3">
+          <DeepFlowSearchToggle />
+        </div>
+      )}
       {hasRows && (
         <div className="relative mx-3 max-h-[calc(100dvh-var(--ios-topbar-height,96px)-var(--ios-keyboard-height,0px)-16px)]">
           <SearchSuggestionsPanel

@@ -688,12 +688,15 @@ pub(crate) fn close_hidden_webview(label: &str) {
 // Native iOS Share / Save to Files / Save to Photos sheet for downloads
 // ---------------------------------------------------------------------------
 
+/// The first share sheet after a start loads its extensions on the main thread, which can take seconds.
+const SHARE_TIMEOUT: Duration = Duration::from_secs(20);
+
 /// Presents a native `UIActivityViewController` for `path` (Save to Files, Save Video/Image to
 /// Photos, AirDrop, Share). Popover-anchored on iPad so it never crashes.
 pub(crate) fn share_file_on_ios(app: &AppHandle, path: &Path) -> Result<(), String> {
     let path_str = path.to_string_lossy().into_owned();
     let c_path = CString::new(path_str).map_err(|_| "invalid file path".to_string())?;
-    on_main_thread(app, Duration::from_secs(3), move || unsafe {
+    on_main_thread(app, SHARE_TIMEOUT, move || unsafe {
         let root = root_view_controller();
         if root.is_null() {
             return Err("no root view controller".to_string());

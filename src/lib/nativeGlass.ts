@@ -45,6 +45,8 @@ export interface NativeTabItemSpec {
   label: string;
   icon: string;
   selectedIcon: string;
+  /** Whether the label stands under the icon; VoiceOver reads it either way. */
+  showLabel: boolean;
 }
 
 export interface NativeTabBarMetrics {
@@ -105,6 +107,7 @@ export function buildNativeTabItems(
   shown: readonly TabDescriptor[],
   hasOverflow: boolean,
   moreLabel: string,
+  showLabel = true,
 ): NativeTabItemSpec[] {
   const items: NativeTabItemSpec[] = shown.map((tab) => {
     const symbols = TAB_SF_SYMBOLS[tab.id] ?? FALLBACK_SYMBOL;
@@ -113,6 +116,7 @@ export function buildNativeTabItems(
       label: tab.label,
       icon: symbols.icon,
       selectedIcon: symbols.selectedIcon,
+      showLabel,
     };
   });
   if (hasOverflow) {
@@ -121,6 +125,7 @@ export function buildNativeTabItems(
       label: moreLabel,
       icon: TAB_SF_SYMBOLS[MORE_TAB_ID]!.icon,
       selectedIcon: TAB_SF_SYMBOLS[MORE_TAB_ID]!.selectedIcon,
+      showLabel,
     });
   }
   return items;
@@ -397,7 +402,7 @@ export function useNativeGlassTabBar({
   selectedIdRef.current = selectedId;
 
   const itemsKey = useMemo(
-    () => items.map((it) => `${it.id}:${it.label}:${it.icon}:${it.selectedIcon}`).join("|"),
+    () => items.map((it) => `${it.id}:${it.label}:${it.icon}:${it.selectedIcon}:${it.showLabel}`).join("|"),
     [items],
   );
 

@@ -23,6 +23,7 @@ import { ProfileMenuButton } from "../profiles/ProfileMenuButton";
 import { SETTINGS } from "../../lib/settings/schema";
 import { getString } from "../../lib/i18n/index";
 import { FOCUS_SEARCH_EVENT } from "../../lib/windowEvents";
+import { canGoBack } from "../../lib/appHistory";
 import { toggleDeepFlow } from "../../lib/deepFlow";
 import { useUsesNavigationRail } from "../../lib/adaptive/useWindowSizeClass";
 import { useBarHidden } from "../../lib/adaptive/barVisibility";
@@ -172,7 +173,14 @@ export function AdaptiveTopbar() {
   const showMenu = !nativeGlass && !showBack && (!usesRail || navigationHiddenOn(location.pathname));
   const modalOpen = useModalDialogOpen(nativeGlass);
   const nativeTopBarVisible =
-    !isFullscreen && !drawerOpen && !musicFullOpen && !modalOpen && !isShortsPage && !isWatchPage;
+    !isFullscreen &&
+    !drawerOpen &&
+    !musicFullOpen &&
+    !modalOpen &&
+    !isShortsPage &&
+    !isWatchPage &&
+    // Settings has a full-width bar of its own (components/iosSettings/IosSettings.tsx).
+    !isSettingsPage;
 
   const handleTopBarAction = useCallback(
     (action: NativeTopBarAction) => {
@@ -180,7 +188,7 @@ export function AdaptiveTopbar() {
         case "back":
           dismissTopBarPopovers();
           setSearching(false);
-          if (window.history.length > 1) navigate(-1);
+          if (canGoBack()) navigate(-1);
           else navigate("/");
           break;
         case "menu":

@@ -22,6 +22,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
+import { canGoBack } from "../../lib/appHistory";
 import { getString } from "../../lib/i18n/index";
 import { formatCount, isMusicVideo } from "../../lib/utils";
 import { prefetchStreamInfo } from "../../lib/streamResolution";
@@ -205,7 +206,7 @@ export function MobileShortPlayer({
     if (channelId) navigate(`/channel/${channelId}`);
   };
   const goBack = () => {
-    if (window.history.length > 1) navigate(-1);
+    if (canGoBack()) navigate(-1);
     else navigate("/");
   };
 

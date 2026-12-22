@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
 import { platform } from "@tauri-apps/plugin-os";
 import { usePlayerStore } from "../../store/usePlayerStore";
+import { SETTINGS } from "../settings/schema";
+import { useBoolPref } from "../usePreference";
 import { useWindowSize } from "./useWindowSizeClass";
 import { WIDTH_BREAKPOINT } from "./windowSizeClass";
 
@@ -19,9 +21,10 @@ const ON_MOBILE = (() => {
  *
  * Tablets (shortest side >= 600 px) are unaffected so iPad landscape keeps its split watch layout.
  * Reacts only to orientation transitions so explicitly exiting fullscreen while staying in landscape
- * does not immediately bounce back into fullscreen.
+ * does not immediately bounce back into fullscreen. "Tilt for fullscreen" in Settings turns it off.
  */
 export function usePhoneLandscapeFullscreen() {
+  const [enabled] = useBoolPref(SETTINGS.TILT_FULLSCREEN);
   const { width, height } = useWindowSize();
   const hasVideo = usePlayerStore((s) => s.currentVideo !== null);
   const videoPlayerMode = usePlayerStore((s) => s.videoPlayerMode);
@@ -32,7 +35,7 @@ export function usePhoneLandscapeFullscreen() {
   useEffect(() => {
     const prev = prevLandscapeRef.current;
     prevLandscapeRef.current = isLandscape;
-    if (!isPhone || !hasVideo || videoPlayerMode !== "watch" || prev === null || prev === isLandscape) {
+    if (!enabled || !isPhone || !hasVideo || videoPlayerMode !== "watch" || prev === null || prev === isLandscape) {
       return;
     }
     const store = usePlayerStore.getState();
@@ -41,5 +44,5 @@ export function usePhoneLandscapeFullscreen() {
     } else if (!isLandscape && store.isVideoFullscreen) {
       store.setIsVideoFullscreen(false);
     }
-  }, [isPhone, isLandscape, hasVideo, videoPlayerMode]);
+  }, [enabled, isPhone, isLandscape, hasVideo, videoPlayerMode]);
 }

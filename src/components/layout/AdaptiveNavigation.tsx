@@ -240,9 +240,10 @@ export function NavigationBar() {
   const selected = selectedTabOf(barTabs, location.pathname);
   const { shown, overflow } = splitTabsForOverflow(barTabs, MAX_BAR_TABS);
   const conciseMoreLabel = getString("player_menu_more");
+  const showLabels = useAppSettingsStore((s) => s.values[SETTINGS.TAB_LABELS] !== "false");
   const nativeItems = useMemo(
-    () => buildNativeTabItems(shown, overflow.length > 0, conciseMoreLabel),
-    [shown, overflow.length, conciseMoreLabel],
+    () => buildNativeTabItems(shown, overflow.length > 0, conciseMoreLabel, showLabels),
+    [shown, overflow.length, conciseMoreLabel, showLabels],
   );
   const nativeSelectedId = selected
     ? overflow.includes(selected)

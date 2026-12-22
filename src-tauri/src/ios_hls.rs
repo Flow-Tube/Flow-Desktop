@@ -8,18 +8,23 @@
 //! segment per fragment, from each file's `sidx`, see streaming/hls.rs), both tracks play in sync,
 //! start after the first fragment, seek by fetching only the segments needed, and switch quality.
 //!
-//! Only compiled for iOS (see ios-player-hls.py).
+//! That playlist is the default and stays H.264. A quality picked in the player's menu, or a preferred
+//! codec other than H.264, gets a playlist of its own over exactly the streams the page names
+//! (`native_codec_playlist`): AV1 is served like H.264, VP9 through the remuxer in `ios_vp9.rs`.
+//!
+//! Compiled for iOS and for tests (see ios-player-hls.py).
 
 use std::fmt::Write;
 
 use futures_util::future::join_all;
+use tauri::State;
 
 use crate::models::video::{AudioTrack, StreamInfo, StreamVariant};
+use crate::ios_vp9;
 use crate::streaming::hls;
 use crate::streaming::proxy::StreamingManager;
 
-/// `AVFoundation` decodes VP9 and AV1 only on some devices and not from HLS, so the ladder stays H.264,
-/// which YouTube offers up to 1080p.
+/// The default ladder is H.264, which every iPhone decodes in hardware and `YouTube` offers up to 1080p.
 const MAX_HEIGHT: u64 = 1080;
 
 /// The codecs string of a `mime_type` such as `video/mp4; codecs="avc1.640028"`.
@@ -61,6 +66,49 @@ fn serve(manager: &StreamingManager, playlist: String) -> String {
         "application/vnd.apple.mpegurl".into(),
     );
     format!("http://127.0.0.1:{}/stream/{token}", manager.get_port())
+}
+
+/// Whether `variant` is a picture-only stream this proxy can serve as HLS.
+fn is_servable(variant: &StreamVariant) -> bool {
+    let codec = codecs(variant.mime_type.as_deref().unwrap_or_default()).unwrap_or_default();
+    variant.is_playable
+        && variant.is_video_only
+        && !variant.local_url.is_empty()
+        && ["avc1", "av01", "vp09", "vp9"]
+            .iter()
+            .any(|family| codec.starts_with(family))
+}
+
+/// HLS names the dynamic range of a stream that isn't SDR; the codecs string carries it as the
+/// transfer characteristics (`vp09.PP.LL.DD.CC.cp.tc...`, `av01.P.LLT.DD.M.CCC.cp.tc...`).
+fn video_range(codecs: &str) -> Option<&'static str> {
+    let index = if codecs.starts_with("av01") { 7 } else { 6 };
+    match codecs.split('.').nth(index)?.parse::<u8>().ok()? {
+        16 => Some("PQ"),
+        18 => Some("HLG"),
+        _ => None,
+    }
+}
+
+/// The served media playlist of one video stream and its full codecs string.
+async fn video_playlist(manager: &StreamingManager, video: &StreamVariant) -> Option<(String, String)> {
+    let mime = video.mime_type.as_deref().unwrap_or_default();
+    if mime.starts_with("video/webm") {
+        // The remuxer reads from this proxy only.
+        proxy_path(&video.local_url, manager.get_port())?;
+        return match ios_vp9::prepare(&video.local_url, mime, video.fps.unwrap_or(30)).await {
+            Ok(prepared) => Some((
+                format!("http://127.0.0.1:{}{}", manager.get_port(), prepared.playlist),
+                prepared.codecs,
+            )),
+            Err(why) => {
+                tracing::warn!(%why, height = video.height, "[ios-hls] a VP9 stream can't be remuxed");
+                None
+            }
+        };
+    }
+    let url = media_playlist(manager, &video.local_url).await?;
+    Some((url, codecs(mime).unwrap_or_default().to_string()))
 }
 
 /// The media playlist for the stream at `local_url`, served, or none when its file has no index.
@@ -118,25 +166,45 @@ pub async fn attach_master(info: &mut StreamInfo, manager: &StreamingManager) {
     if info.is_live || info.hls_manifest_url.is_some() {
         return;
     }
-    let audios = distinct_aac_tracks(&info.audio_tracks);
-    if audios.is_empty() {
-        return;
-    }
     let mut videos: Vec<&StreamVariant> = info.variants.iter().filter(|v| is_avc_video(v)).collect();
     // One per height, the highest bitrate (60 fps over 30 at the same height).
     videos.sort_by_key(|v| (v.height, std::cmp::Reverse(v.bitrate)));
     videos.dedup_by_key(|v| v.height);
-    if videos.is_empty() {
-        return;
+    if let Some(url) = serve_master(manager, &videos, &info.audio_tracks).await {
+        info.hls_manifest_url = Some(url);
     }
+}
 
-    let primary_audio = audios[0];
+/// A master playlist over exactly these streams of a video, for a quality picked in the menu (one
+/// stream) or a preferred codec (its whole ladder). None when they can't be served as HLS, so the page
+/// stays with the default playlist.
+#[tauri::command]
+pub async fn native_codec_playlist(
+    variants: Vec<StreamVariant>,
+    audio_tracks: Vec<AudioTrack>,
+    manager: State<'_, StreamingManager>,
+) -> Result<Option<String>, String> {
+    let videos: Vec<&StreamVariant> = variants.iter().filter(|v| is_servable(v)).collect();
+    Ok(serve_master(&manager, &videos, &audio_tracks).await)
+}
+
+/// Serves a master playlist over `videos` and the AAC tracks among `tracks`.
+async fn serve_master(
+    manager: &StreamingManager,
+    videos: &[&StreamVariant],
+    tracks: &[AudioTrack],
+) -> Option<String> {
+    let audios = distinct_aac_tracks(tracks);
+    let primary_audio = *audios.first()?;
+    if videos.is_empty() {
+        return None;
+    }
     let audio_codecs =
         codecs(primary_audio.mime_type.as_deref().unwrap_or_default()).unwrap_or("mp4a.40.2");
     let audio_bitrate = primary_audio.bitrate.unwrap_or(128_000);
     let (audio_urls, video_urls) = futures_util::join!(
         join_all(audios.iter().map(|a| media_playlist(manager, &a.local_url))),
-        join_all(videos.iter().map(|v| media_playlist(manager, &v.local_url)))
+        join_all(videos.iter().map(|v| video_playlist(manager, v)))
     );
 
     let mut master = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
@@ -179,13 +247,12 @@ pub async fn attach_master(info: &mut StreamInfo, manager: &StreamingManager) {
     }
     if audio_entries == 0 {
         tracing::warn!("[ios-hls] the audio has no fragment index; playing the files directly");
-        return;
+        return None;
     }
 
     let mut levels = 0;
-    for (video, url) in videos.iter().zip(video_urls) {
-        let Some(url) = url else { continue };
-        let video_codecs = codecs(video.mime_type.as_deref().unwrap_or_default()).unwrap_or_default();
+    for (video, served) in videos.iter().zip(video_urls) {
+        let Some((url, video_codecs)) = served else { continue };
         let bandwidth = video.bitrate.unwrap_or(1_000_000) + audio_bitrate;
         let _ = write!(
             master,
@@ -197,15 +264,18 @@ pub async fn attach_master(info: &mut StreamInfo, manager: &StreamingManager) {
         if let Some(fps) = video.fps {
             let _ = write!(master, ",FRAME-RATE={fps}");
         }
+        if let Some(range) = video_range(&video_codecs) {
+            let _ = write!(master, ",VIDEO-RANGE={range}");
+        }
         let _ = write!(master, "\n{url}\n");
         levels += 1;
     }
     if levels == 0 {
         tracing::warn!("[ios-hls] no video has a fragment index; playing the files directly");
-        return;
+        return None;
     }
     tracing::info!(levels, audio_entries, "[ios-hls] serving the video as HLS");
-    info.hls_manifest_url = Some(serve(manager, master));
+    Some(serve(manager, master))
 }
 
 #[cfg(test)]
@@ -217,6 +287,42 @@ mod tests {
         assert_eq!(codecs(r#"video/mp4; codecs="avc1.640028""#), Some("avc1.640028"));
         assert_eq!(codecs(r#"audio/mp4; codecs="mp4a.40.2""#), Some("mp4a.40.2"));
         assert_eq!(codecs("video/mp4"), None);
+    }
+
+    #[test]
+    fn names_the_dynamic_range_of_hdr_streams_only() {
+        assert_eq!(video_range("vp09.02.51.10.01.09.16.09.00"), Some("PQ"));
+        assert_eq!(video_range("vp09.02.51.10.01.09.18.09.00"), Some("HLG"));
+        assert_eq!(video_range("vp09.00.41.08.01.01.01.01.00"), None);
+        assert_eq!(video_range("av01.0.13M.10.0.110.09.16.09.0"), Some("PQ"));
+        assert_eq!(video_range("av01.0.09M.08"), None);
+        assert_eq!(video_range("avc1.640028"), None);
+    }
+
+    fn variant(mime_type: &str, video_only: bool) -> StreamVariant {
+        serde_json::from_value(serde_json::json!({
+            "id": "1", "localUrl": "http://127.0.0.1:4000/stream/abc", "qualityLabel": "1080p",
+            "mimeType": mime_type, "width": 1920, "height": 1080, "fps": 30, "bitrate": 1,
+            "contentLength": 1, "isDefault": false, "isPlayable": true, "hasAudio": !video_only,
+            "isVideoOnly": video_only, "deliveryMethod": "adaptive", "initRangeStart": null,
+            "initRangeEnd": null, "indexRangeStart": null, "indexRangeEnd": null, "approxDurationMs": null
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn serves_every_codec_on_request_but_only_h264_by_default() {
+        let av1 = variant(r#"video/mp4; codecs="av01.0.08M.08""#, true);
+        let vp9 = variant(r#"video/webm; codecs="vp9""#, true);
+        let avc = variant(r#"video/mp4; codecs="avc1.640028""#, true);
+        for video in [&av1, &vp9, &avc] {
+            assert!(is_servable(video));
+        }
+        assert!(is_avc_video(&avc));
+        assert!(!is_avc_video(&av1));
+        assert!(!is_avc_video(&vp9));
+        assert!(!is_servable(&variant(r#"video/mp4; codecs="avc1.42001E, mp4a.40.2""#, false)));
+        assert!(!is_servable(&variant(r#"video/webm; codecs="vp8""#, true)));
     }
 
     #[test]

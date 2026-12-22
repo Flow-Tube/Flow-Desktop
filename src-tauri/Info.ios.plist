@@ -13,6 +13,8 @@
   </dict>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Used for local sync between your devices.</string>
+  <key>NSFaceIDUsageDescription</key>
+  <string>Used to unlock Flow when you turn on App lock.</string>
   <key>NSCameraUsageDescription</key>
   <string>Used to scan QR codes when syncing with your other devices.</string>
   <key>NSPhotoLibraryAddUsageDescription</key>

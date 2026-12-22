@@ -5,7 +5,6 @@ import {
   Activity,
   AudioLines,
   Captions,
-  Check,
   ChevronLeft,
   ChevronRight,
   FastForward,
@@ -28,14 +27,15 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { AmbientModeIcon } from "../ui/AmbientModeIcon";
-import { QualityTierMark } from "../ui/QualityTierMark";
 import { ToggleSwitch } from "../ui/ToggleSwitch";
 import { PlayOnPopover } from "../playon/PlayOnPopover";
 import { SleepTimerLabel } from "../sleep/SleepTimerLabel";
 import { SleepTimerPanel } from "../sleep/SleepTimerPanel";
 import { SubtitleCustomizer } from "./SubtitleCustomizer";
 import { AddSubtitleFileRow, RemoveSubtitleFileButton, SubtitleTimingRow } from "./SubtitleFilesRows";
-import { qualityLabel, speedLabel, type ResizeMenu, type SettingsPane } from "./PlayerSettingsMenu";
+import { CheckRow } from "./CheckRow";
+import { MobileQualityPane, autoQualityLabel, useOfferedQualities, useShownQuality } from "./MobileQualityPane";
+import { speedLabel, type ResizeMenu, type SettingsPane } from "./PlayerSettingsMenu";
 import { getString } from "../../lib/i18n/index";
 import { formatTime } from "../../lib/musicFormat";
 import { isLocalCaption, localCaptionPath } from "../../lib/captionText";
@@ -45,12 +45,10 @@ import { useVideoEqAvailable } from "../../lib/audio/useVideoEqAvailable";
 import { useLookSpeed } from "../../lib/spherical/useLookSpeed";
 import { LOOK_SPEEDS } from "../../lib/spherical/view";
 import { VIDEO_FITS, VIDEO_FIT_LABELS } from "../../lib/videoFit";
-import { qualityTier, variantHeight } from "../../lib/qualityTier";
+import { codecQualityLabel } from "../../lib/nativeQualityMenu";
 import { nativePipPlatform, playerVideo, toggleNativePip } from "../../lib/nativePip";
-import { videoCodecLabel } from "../../lib/settings/playerRuntime";
 import { SETTINGS } from "../../lib/settings/schema";
 import { profileStorage } from "../../lib/storage/profileStorage";
-import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { useEqStore } from "../../store/useEqStore";
 import { useNotesStore } from "../../store/useNotesStore";
 import { usePlayerStore, type PlaybackRate } from "../../store/usePlayerStore";
@@ -89,8 +87,6 @@ function useIsLandscapeViewport(): boolean {
 export interface MobilePlayerSettingsSheetProps {
   qualities: StreamVariant[];
   selectedQualityId: string;
-  activeQualityLabel?: string;
-  isDashPlayback: boolean;
   onSelectQuality?: (variant: StreamVariant | "auto") => void;
   captions: CaptionTrack[];
   selectedCaptionId: string;
@@ -130,8 +126,6 @@ const SUBPANE_TITLE = {
 export function MobilePlayerSettingsSheet({
   qualities,
   selectedQualityId,
-  activeQualityLabel,
-  isDashPlayback,
   onSelectQuality,
   captions,
   selectedCaptionId,
@@ -155,6 +149,9 @@ export function MobilePlayerSettingsSheet({
   const isPlayOn = activeSheet === "playon";
   const open = activeSheet === "settings" || isSleepOnly || isPlayOn;
   const videoBottom = useVideoBottomPx(open);
+  const offeredQualities = useOfferedQualities(qualities);
+  const selectedVariant = offeredQualities.find((variant) => variant.id === selectedQualityId) ?? null;
+  const shownQuality = useShownQuality(offeredQualities, open);
   const isFullscreen = usePlayerStore((s) => s.isVideoFullscreen);
   const isLandscapeViewport = useIsLandscapeViewport();
   const isLandscapeDrawer = isLandscapeViewport && (isFullscreen || (typeof window !== "undefined" && window.innerHeight <= 540));
@@ -172,7 +169,6 @@ export function MobilePlayerSettingsSheet({
   const [stableVolume, setStableVolume] = useBoolPref(SETTINGS.STABLE_VOLUME_ENABLED, false);
   const [ambientMode, setAmbientMode] = useBoolPref(SETTINGS.AMBIENT_MODE_ENABLED, false);
   const [ambientGlow, setAmbientGlow] = useBoolPref(SETTINGS.AMBIENT_GLOW_ENABLED, false);
-  const qualityNames = useAppSettingsStore((s) => s.values[SETTINGS.PLAYER_QUALITY_NAMES] !== "false");
 
   const [skipSilence, setSkipSilenceState] = useState(readSkipSilence);
   const toggleSkipSilence = (next: boolean) => {
@@ -333,7 +329,7 @@ export function MobilePlayerSettingsSheet({
                   <NavRow
                     icon={<Monitor className="h-[19px] w-[19px]" />}
                     label={getString("player_menu_quality")}
-                    value={qualityLabel(selectedQualityId || "auto", qualities, activeQualityLabel)}
+                    value={selectedVariant ? codecQualityLabel(selectedVariant) : autoQualityLabel(shownQuality)}
                     onClick={() => setPane("quality")}
                   />
                   {resize && (
@@ -502,39 +498,16 @@ export function MobilePlayerSettingsSheet({
             )}
 
             {!isPlayOn && effectivePane === "quality" && (
-              <div className="overflow-hidden rounded-2xl bg-surface-container-high divide-y divide-outline-soft/60">
-                <CheckRow
-                  label={
-                    activeQualityLabel
-                      ? getString("player_menu_quality_auto_with", activeQualityLabel)
-                      : getString("player_menu_quality_auto")
-                  }
-                  selected={selectedQualityId === "auto"}
-                  onClick={() => {
-                    onSelectQuality?.("auto");
-                    closeSheet();
-                  }}
-                />
-                {qualities.map((variant) => {
-                  const height = variantHeight(variant);
-                  const tier = qualityNames ? qualityTier(height) : null;
-                  const codec = isDashPlayback ? videoCodecLabel(variant.mimeType) : null;
-                  return (
-                    <CheckRow
-                      key={variant.id}
-                      label={variant.qualityLabel}
-                      badge={
-                        tier ? <QualityTierMark tier={tier} /> : codec ? <span className="text-xs text-chrome-neutral-400">{codec}</span> : null
-                      }
-                      selected={selectedQualityId === variant.id}
-                      onClick={() => {
-                        onSelectQuality?.(variant);
-                        closeSheet();
-                      }}
-                    />
-                  );
-                })}
-              </div>
+              <MobileQualityPane
+                offered={offeredQualities}
+                selectedQualityId={selectedQualityId}
+                shownQuality={shownQuality}
+                audioBytes={selectedAudio?.contentLength ?? 0}
+                onSelect={(variant) => {
+                  onSelectQuality?.(variant);
+                  closeSheet();
+                }}
+              />
             )}
 
             {!isPlayOn && effectivePane === "speed" && (
@@ -794,38 +767,5 @@ function ToggleRow({
         <ToggleSwitch checked={checked} onChange={onChange} />
       </div>
     </div>
-  );
-}
-
-function CheckRow({
-  label,
-  subtitle,
-  badge,
-  selected,
-  onClick,
-}: {
-  label: string;
-  subtitle?: string;
-  badge?: ReactNode;
-  selected: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-3 text-start active:bg-surface-container-highest"
-    >
-      <span className="flex min-w-0 items-center gap-2">
-        <span className="min-w-0">
-          <span className={`block truncate text-[15px] ${selected ? "font-semibold text-primary" : "font-medium text-chrome-neutral-100"}`}>
-            {label}
-          </span>
-          {subtitle ? <span className="block truncate text-xs text-chrome-neutral-400">{subtitle}</span> : null}
-        </span>
-        {badge}
-      </span>
-      {selected && <Check className="h-5 w-5 shrink-0 text-primary" />}
-    </button>
   );
 }

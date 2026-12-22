@@ -1,4 +1,5 @@
 #import "FlowMenusGlass.h"
+#import "FlowDevice.h"
 #import "FlowGlassShared.h"
 
 #pragma mark - Menu
@@ -557,7 +558,7 @@ static void FlowListClosed(FlowListSheet *sheet) {
     [table deselectRowAtIndexPath:path animated:YES];
     NSString *identifier = FlowText([self rowAt:path], @"id");
     if (!identifier) return;
-    [[UISelectionFeedbackGenerator new] selectionChanged];
+    flow_device_haptic(0);
     [self tap:[@"row:" stringByAppendingString:identifier]];
 }
 

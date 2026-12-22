@@ -1,11 +1,15 @@
 import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { useAppSettingsStore } from "../../store/useAppSettingsStore";
+import { SETTINGS } from "../settings/schema";
 import { IS_ADAPTIVE_LAYOUT } from "./runtime";
 
 /*
   Flow for Android's bottom bar hides on scroll by default: it leaves as the page scrolls down and
   returns on the first scroll up, so the feed gets the whole screen. The page's scroller reports its
-  direction here and the bar reads it.
+  direction here and the bar reads it. "Hide navigation bar on scroll" in Settings keeps it in place.
 */
+
+const staysPut = () => useAppSettingsStore.getState().values[SETTINGS.HIDE_NAV_ON_SCROLL] === "false";
 
 const HIDE_AFTER_PX = 24;
 
@@ -40,6 +44,10 @@ export function useReportBarVisibility(scroller: RefObject<HTMLElement | null>, 
     let last = container.scrollTop;
     let travelled = 0;
     const onScroll = () => {
+      if (staysPut()) {
+        setHidden(false);
+        return;
+      }
       const top = container.scrollTop;
       // Ignore iOS elastic rubber-band overscroll at the top or bottom edge, which otherwise
       // flips the bar back and forth and makes the page jump at the end of a list.

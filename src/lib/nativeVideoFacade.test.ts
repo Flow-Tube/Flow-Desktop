@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { usePlayerStore } from "../store/usePlayerStore";
-import { attachFacade, detachFacade, type NativeState } from "./nativeVideoFacade";
+import { attachFacade, detachFacade, expectSourceSwap, type NativeState } from "./nativeVideoFacade";
 
 const invokeMock = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({
@@ -165,5 +165,74 @@ describe("nativeVideoFacade", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(order).toEqual(["pause:start", "pause:end", "play:start"]);
+  });
+
+  describe("while another playlist of the video loads", () => {
+    const start = async (state: { current: NativeState }) => {
+      invokeMock.mockImplementation((cmd: string) =>
+        Promise.resolve(cmd === "native_player_state" ? state.current : undefined),
+      );
+      const onFailed = vi.fn();
+      const video = document.querySelector("video")!;
+      attachFacade(video, { time: 0, autoplay: true, rate: 1, volume: 1, muted: false, onFailed, onGone: vi.fn() });
+      await vi.advanceTimersByTimeAsync(1500);
+      return { video, onFailed };
+    };
+
+    it("keeps the place, the length and playing, then follows the new one", async () => {
+      const state = { current: makeState({ time: 42, playing: true }) };
+      const { video, onFailed } = await start(state);
+      const swapFailed = vi.fn();
+      state.current = makeState({ time: 0, duration: 0, ready: false, waiting: true, width: 0, height: 0 });
+      expectSourceSwap(swapFailed)();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(Math.floor(video.currentTime)).toBe(42);
+      expect(video.duration).toBe(120);
+      expect(video.paused).toBe(false);
+
+      const resized = vi.fn();
+      video.addEventListener("resize", resized);
+      state.current = makeState({ time: 43, playing: true, width: 2560, height: 1440 });
+      await vi.advanceTimersByTimeAsync(300);
+      expect(video.videoHeight).toBe(1440);
+      expect(resized).toHaveBeenCalled();
+      expect(swapFailed).not.toHaveBeenCalled();
+      expect(onFailed).not.toHaveBeenCalled();
+    });
+
+    it("isn't fooled by a report of the old one, which is ready", async () => {
+      const state = { current: makeState({ time: 42, playing: true }) };
+      const { video } = await start(state);
+      const loaded = vi.fn();
+      video.addEventListener("loadedmetadata", loaded);
+      const handedOver = expectSourceSwap(vi.fn());
+      await vi.advanceTimersByTimeAsync(600);
+      state.current = makeState({ time: 0, ready: false, waiting: true });
+      handedOver();
+      await vi.advanceTimersByTimeAsync(600);
+      state.current = makeState({ time: 43, playing: true, width: 854, height: 480 });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(video.videoHeight).toBe(480);
+      // The page seeks to its resume point on this event, which would lose the place.
+      expect(loaded).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["fails", makeState({ ready: false, failed: true, error: "no decoder" }), 300, "no decoder"],
+      ["never loads", makeState({ ready: false, waiting: true }), 9500, "the video did not load in time"],
+    ])("says so once when it %s, without giving the video up", async (_, broken, wait, message) => {
+      const state = { current: makeState({ time: 42, playing: true }) };
+      const { onFailed } = await start(state);
+      const swapFailed = vi.fn(() => {
+        state.current = makeState({ time: 42, playing: true });
+      });
+      state.current = broken;
+      expectSourceSwap(swapFailed)();
+      await vi.advanceTimersByTimeAsync(wait);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(swapFailed).toHaveBeenCalledTimes(1);
+      expect(swapFailed).toHaveBeenCalledWith(message);
+      expect(onFailed).not.toHaveBeenCalled();
+    });
   });
 });

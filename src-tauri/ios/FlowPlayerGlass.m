@@ -1,4 +1,5 @@
 #import "FlowPlayerGlass.h"
+#import "FlowDevice.h"
 #import "FlowGlassShared.h"
 
 #pragma mark - Shared
@@ -277,7 +278,7 @@ static const CGFloat kIslandInset = 5;
     NSUInteger index = [_buttons indexOfObject:button];
     NSArray<NSDictionary *> *items = FlowList(_spec, @"items");
     if (index == NSNotFound || index >= items.count) return;
-    [[UIImpactFeedbackGenerator.alloc initWithStyle:UIImpactFeedbackStyleLight] impactOccurred];
+    flow_device_haptic(1);
     FlowEmit(@{@"type" : @"tap", @"id" : FlowText(items[index], @"id") ?: @""});
 }
 @end

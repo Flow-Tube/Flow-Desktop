@@ -120,6 +120,12 @@ describe("the iOS settings pages", () => {
   it("find our own rows and upstream's in one search, each with its page", async () => {
     expect(iosEntries().every((entry) => pageOfRow(entry.title) !== null)).toBe(true);
     expect(pagePath("theme").map((title) => getString(title))).toEqual(["Appearance", "Theme"]);
+    expect(pageOfRow("settings_app_icon")).toBe("appicon");
+    expect(pageOfRow("ios_discovery_appetite")).toBe("taste");
+    expect(pageOfRow("ios_loading_animation")).toBe("appearance");
+    expect(pageOfRow("ios_scrolling_text")).toBe("appearance");
+    expect(pageOfRow("ios_translate_with")).toBe("language");
+    expect(pageOfRow("ios_translate_to")).toBe("language");
 
     const page = await open("home");
     act(() => useSettingsSearchStore.getState().setQuery("face id"));

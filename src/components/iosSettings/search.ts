@@ -6,8 +6,13 @@ import { IOS_PAGES, NOT_ON_IOS, type IosPageId, type LinkRow } from "./pages";
 /** The rows only iOS has (DeviceRows.tsx, CodecChoice.tsx), for search and for the dots on new settings. */
 export const IOS_SETTINGS: SettingEntry[] = [
   { title: "ios_deep_flow_on_search", summary: "ios_deep_flow_on_search_summary", keywords: ["incognito", "search"], category: "privacy" },
+  { title: "ios_discovery_appetite", summary: "ios_discovery_appetite_summary", keywords: ["exploration", "focused", "balanced", "exploratory", "recommendations"], category: "taste" },
   { title: "scrobbling_deep_flow", summary: "scrobbling_deep_flow_summary", keywords: ["last.fm", "listenbrainz"], category: "privacy" },
+  { title: "ios_loading_animation", summary: "ios_loading_animation_summary", keywords: ["spinner", "dots", "pulse", "sweep", "indicator"], category: "appearance" },
+  { title: "ios_scrolling_text", summary: "ios_scrolling_text_summary", keywords: ["marquee", "titles", "ticker"], category: "appearance" },
   { title: "ios_haptics", summary: "ios_haptics_summary", keywords: ["haptics", "haptic feedback", "touch"], category: "appearance" },
+  { title: "ios_translate_with", summary: "ios_translate_with_summary", keywords: ["translation", "google", "lingva", "libretranslate", "comments", "titles"], category: "language" },
+  { title: "ios_translate_to", summary: "ios_translate_to_summary", keywords: ["translation", "language", "comments", "titles"], category: "language" },
   { title: "ios_card_feedback", summary: "ios_card_feedback_summary", keywords: ["thumbs", "recommendations"], category: "appearance" },
   { title: "ios_thumbnail_size", summary: "ios_thumbnail_size_summary", keywords: ["compact", "list", "rows"], category: "appearance" },
   { title: "ios_tab_labels", summary: "ios_tab_labels_summary", keywords: ["names", "icons"], category: "appearance" },
@@ -41,9 +46,10 @@ export const IOS_SETTINGS: SettingEntry[] = [
 
 /** What the pages' own sections hold, which no card lists. */
 const IN_SECTIONS: Partial<Record<IosPageId, RegExp>> = {
-  taste: /^(recap_title|taste_groups_title|taste_remembered_title|taste_hidden_channels|taste_(export|import|reset)_music)$/,
+  taste: /^(ios_discovery_appetite|recap_title|taste_groups_title|taste_remembered_title|taste_hidden_channels|taste_(export|import|reset)_music)$/,
   topics: /^taste_(add_interest|current_interests|browse_interests|block_topic|current_blocked|quick_block)$/,
   theme: /^theme_(presets|variant|custom)$/,
+  appicon: /^settings_app_icon$/,
   libraryhome: /^settings_group_library_sections$/,
   titles: /^(settings_titles_|titles_)/,
   aicontent: /^ai_/,
@@ -68,6 +74,7 @@ for (const id of PAGE_IDS) {
 }
 for (const shelf of MUSIC_HOME_SHELVES) PAGE_OF.set(shelf.title, "musichome");
 PAGE_OF.set("ios_section_video_codec", "quality");
+PAGE_OF.set("settings_app_icon", "appicon");
 
 /** The page that shows the row titled `title`, or null when iOS has none. */
 export function pageOfRow(title: StringKey): IosPageId | null {

@@ -88,6 +88,32 @@ void flow_device_open_notification_settings(void) {
     if (url) [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
 }
 
+char *flow_device_app_icon(void) {
+    NSString *current = UIApplication.sharedApplication.alternateIconName;
+    return strdup((current && current.length > 0 ? current : @"default").UTF8String);
+}
+
+void flow_device_set_app_icon(const char *name, void (*done)(int result)) {
+    UIApplication *app = UIApplication.sharedApplication;
+    if (!app.supportsAlternateIcons) {
+        done(-1);
+        return;
+    }
+    NSString *requested = (name && name[0] != '\0') ? [NSString stringWithUTF8String:name] : nil;
+    if ([requested isEqualToString:@"default"]) requested = nil;
+    NSString *current = app.alternateIconName;
+    if ((requested == nil && current == nil) || (requested != nil && [requested isEqualToString:current])) {
+        done(1);
+        return;
+    }
+    [app setAlternateIconName:requested
+            completionHandler:^(NSError *error) {
+              dispatch_async(dispatch_get_main_queue(), ^{
+                done(error ? 0 : 1);
+              });
+            }];
+}
+
 #pragma mark - Reminders
 
 static NSString *const kBedtimeRequest = @"flow.bedtime";

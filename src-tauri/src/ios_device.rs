@@ -31,6 +31,8 @@ unsafe extern "C" {
     fn flow_device_set_haptics(enabled: Bool);
     fn flow_device_open_notification_settings();
     fn flow_reminder_bedtime(json: *const c_char);
+    fn flow_device_app_icon() -> *mut c_char;
+    fn flow_device_set_app_icon(name: *const c_char, done: extern "C" fn(c_int));
     fn free(pointer: *mut std::ffi::c_void);
 }
 
@@ -178,4 +180,53 @@ pub async fn ios_share_text(app: AppHandle, name: String, text: String) -> Resul
     let path = folder.join(file_name);
     tokio::fs::write(&path, text).await.map_err(|error| error.to_string())?;
     share_file_on_ios(&app, &path)
+}
+
+static SETTING_ICON: Mutex<Option<oneshot::Sender<c_int>>> = Mutex::new(None);
+
+extern "C" fn app_icon_applied(result: c_int) {
+    if let Some(sender) = SETTING_ICON.lock().ok().and_then(|mut held| held.take()) {
+        let _ = sender.send(result);
+    }
+}
+
+/// The active alternate icon name, or `"default"` when using the primary AppIcon.
+#[tauri::command]
+pub async fn ios_get_app_icon(app: AppHandle) -> Result<String, String> {
+    on_main_thread(&app, MAIN_THREAD_TIMEOUT, || {
+        // SAFETY: on the main thread; the string is ours to free and is copied before that.
+        unsafe {
+            let raw = flow_device_app_icon();
+            if raw.is_null() {
+                return String::from("default");
+            }
+            let text = CStr::from_ptr(raw).to_string_lossy().into_owned();
+            free(raw.cast());
+            text
+        }
+    })
+}
+
+/// Switches the iOS home-screen icon: `"ok"`, `"unsupported"`, or `"failed"`.
+#[tauri::command]
+pub async fn ios_set_app_icon(app: AppHandle, icon: String) -> Result<&'static str, String> {
+    let name = CString::new(icon).map_err(|error| error.to_string())?;
+    let (sender, receiver) = oneshot::channel();
+    if let Ok(mut held) = SETTING_ICON.lock() {
+        *held = Some(sender);
+    }
+    app.run_on_main_thread(move || {
+        // SAFETY: on the main thread; the text is copied during the call.
+        unsafe { flow_device_set_app_icon(name.as_ptr(), app_icon_applied) }
+    })
+    .map_err(|error| error.to_string())?;
+    let result = tokio::time::timeout(Duration::from_secs(60), receiver)
+        .await
+        .map_err(|_| "iOS did not answer in time".to_string())?
+        .map_err(|_| "another request took over".to_string())?;
+    Ok(match result {
+        1 => "ok",
+        -1 => "unsupported",
+        _ => "failed",
+    })
 }

@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { Loader2 } from "lucide-react";
 
+import { CONTENT_LANGUAGE_OPTIONS } from "../../lib/contentLanguages";
 import { getPlural, getString, type StringKey } from "../../lib/i18n/index";
 import { authenticateOwner, openNotificationSettings } from "../../lib/iosDevice";
 import { useNativeCodecSupport } from "../../lib/nativeCodecs";
@@ -85,10 +87,37 @@ export function PlaybackRows() {
   );
 }
 
+function LoadingAnimationRow() {
+  const [value, setValue] = usePreference(SETTINGS.LOADING_ANIMATION);
+  return (
+    <SettingItem
+      rowId="ios_loading_animation"
+      title={getString("ios_loading_animation")}
+      description={getString("ios_loading_animation_summary")}
+    >
+      <div className="flex items-center gap-2.5">
+        <Loader2 className="h-5 w-5 shrink-0 animate-spin text-primary" aria-hidden="true" />
+        <Select
+          value={value}
+          onChange={setValue}
+          options={[
+            { value: "spinner", label: getString("ios_loading_animation_spinner") },
+            { value: "sweep", label: getString("ios_loading_animation_sweep") },
+            { value: "pulse", label: getString("ios_loading_animation_pulse") },
+            { value: "dots", label: getString("ios_loading_animation_dots") },
+          ]}
+        />
+      </div>
+    </SettingItem>
+  );
+}
+
 export function AppearanceRows() {
   return (
     <>
       <SwitchRow setting={SETTINGS.DEEP_FLOW_ON_SEARCH} title="ios_deep_flow_on_search" summary="ios_deep_flow_on_search_summary" />
+      <LoadingAnimationRow />
+      <SwitchRow setting={SETTINGS.SCROLLING_TEXT} title="ios_scrolling_text" summary="ios_scrolling_text_summary" />
       <SwitchRow setting={SETTINGS.HAPTICS} title="ios_haptics" summary="ios_haptics_summary" />
       <SwitchRow setting={SETTINGS.CARD_FEEDBACK_BUTTONS} title="ios_card_feedback" summary="ios_card_feedback_summary" />
       <ChoiceRow
@@ -103,6 +132,39 @@ export function AppearanceRows() {
       />
       <SwitchRow setting={SETTINGS.TAB_LABELS} title="ios_tab_labels" summary="ios_tab_labels_summary" />
       <SwitchRow setting={SETTINGS.HIDE_NAV_ON_SCROLL} title="ios_hide_nav_on_scroll" />
+    </>
+  );
+}
+
+const TRANSLATION_LANGUAGE_OPTIONS: SelectOption[] = [
+  { value: "en", label: "English" },
+  ...CONTENT_LANGUAGE_OPTIONS,
+];
+
+export function LanguageRows() {
+  const [provider] = usePreference(SETTINGS.TRANSLATION_PROVIDER);
+  return (
+    <>
+      <ChoiceRow
+        setting={SETTINGS.TRANSLATION_PROVIDER}
+        title="ios_translate_with"
+        summary="ios_translate_with_summary"
+        options={[
+          { value: "off", label: getString("ios_translate_provider_off") },
+          { value: "google", label: getString("ios_translate_provider_google") },
+          { value: "mymemory", label: getString("ios_translate_provider_mymemory") },
+          { value: "lingva", label: getString("ios_translate_provider_lingva") },
+          { value: "simplytranslate", label: getString("ios_translate_provider_simply") },
+          { value: "libretranslate", label: getString("ios_translate_provider_libre") },
+        ]}
+      />
+      <ChoiceRow
+        setting={SETTINGS.TRANSLATION_TARGET_LANGUAGE}
+        title="ios_translate_to"
+        summary="ios_translate_to_summary"
+        disabled={provider === "off"}
+        options={[{ value: "app", label: getString("ios_translate_lang_app") }, ...TRANSLATION_LANGUAGE_OPTIONS]}
+      />
     </>
   );
 }

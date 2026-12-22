@@ -38,6 +38,7 @@ import { LyricsOptions } from "./mobile/LyricsOptions";
 import { MobileQueue } from "./mobile/MobileQueue";
 import { PlaybackControls } from "./mobile/PlaybackControls";
 import { songMenu, usePlayOnMenu, useSleepTimerMenu } from "./mobile/playerMenus";
+import { MarqueeText } from "../../iosSettings/MarqueeText";
 
 const WHITE = { r: 255, g: 255, b: 255 };
 const DIM = "text-[color-mix(in_srgb,var(--player-ink)_70%,transparent)]";
@@ -315,12 +316,12 @@ function SongStrip({ track, onOpen }: { track: SongItem; onOpen: () => void }) {
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-start">
         <MusicArtwork src={track.thumbnail} alt="" className="h-[58px] w-[58px] shrink-0 rounded-[10px] shadow-lg" />
         <span className="min-w-0 flex-1">
-          <span dir="auto" className="block truncate text-[17px] font-semibold text-[var(--player-ink)]">
+          <MarqueeText className="text-[17px] font-semibold text-[var(--player-ink)]">
             {track.title}
-          </span>
-          <span dir="auto" className={`block truncate text-[15px] ${DIM}`}>
+          </MarqueeText>
+          <MarqueeText className={`text-[15px] ${DIM}`}>
             {artistsText(track.artists)}
-          </span>
+          </MarqueeText>
         </span>
       </button>
       <LikeButton track={track} />
@@ -349,9 +350,9 @@ function NowPlaying({ track, artworkHidden, onNavigate }: { track: SongItem; art
       </div>
       <div className="flex w-full items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h1 dir="auto" className="line-clamp-2 text-[22px] font-bold leading-tight tracking-tight text-[var(--player-ink)]">
+          <MarqueeText as="h1" className="text-[22px] font-bold leading-tight tracking-tight text-[var(--player-ink)]">
             {track.title}
-          </h1>
+          </MarqueeText>
           <ArtistLinks artists={track.artists} onNavigate={onNavigate} className={`mt-0.5 block truncate text-lg ${DIM}`} />
         </div>
         <LikeButton track={track} />

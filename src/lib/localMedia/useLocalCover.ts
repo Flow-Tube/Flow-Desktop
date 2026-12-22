@@ -1,6 +1,7 @@
 import { useEffect, useState, type RefObject } from "react";
 
 import { getLocalCover, getLocalStream, saveLocalFrame } from "../api/localMedia";
+import { isLocalMediaId } from "../localMediaId";
 import { useNearViewport } from "../nearViewport";
 import { localPlaybackError } from "./playability";
 import { grabVideoFrame } from "./videoFrame";
@@ -26,13 +27,17 @@ export function coverOf(id: string, isVideo: boolean): Promise<string | null> {
   return request;
 }
 
-/** A library file's cover, asked for once it nears the screen, so a long grid reads few files. */
+/**
+ * A library file's cover, asked for once it nears the screen, so a long grid reads few files.
+ * Ids that aren't library files (YouTube videos in the same queue) get no cover from here.
+ */
 export function useLocalCover(id: string, ref: RefObject<Element | null>, isVideo = false): string | null {
-  const near = useNearViewport(ref, true);
+  const local = isLocalMediaId(id);
+  const near = useNearViewport(ref, local);
   const [cover, setCover] = useState<{ id: string; url: string | null } | null>(null);
 
   useEffect(() => {
-    if (!near) return;
+    if (!near || !local) return;
     let cancelled = false;
     void coverOf(id, isVideo).then((url) => {
       if (!cancelled) setCover({ id, url });
@@ -40,7 +45,7 @@ export function useLocalCover(id: string, ref: RefObject<Element | null>, isVide
     return () => {
       cancelled = true;
     };
-  }, [id, isVideo, near]);
+  }, [id, isVideo, local, near]);
 
   return cover?.id === id ? cover.url : null;
 }

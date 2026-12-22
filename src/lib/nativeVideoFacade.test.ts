@@ -69,6 +69,30 @@ describe("nativeVideoFacade", () => {
     expect(usePlayerStore.getState().isPlaying).toBe(true);
   });
 
+  it.each([
+    { ready: false, failures: 1 },
+    { ready: true, failures: 0 },
+  ])("gives up on a video that has not loaded after 9 s (ready: $ready)", async ({ ready, failures }) => {
+    invokeMock.mockImplementation((cmd: string) =>
+      Promise.resolve(cmd === "native_player_state" ? makeState({ ready, playing: ready }) : undefined),
+    );
+    const onFailed = vi.fn(() => void detachFacade());
+    attachFacade(document.querySelector("video")!, {
+      time: 0,
+      autoplay: true,
+      rate: 1,
+      volume: 1,
+      muted: false,
+      onFailed,
+      onGone: vi.fn(),
+    });
+
+    await vi.advanceTimersByTimeAsync(8500);
+    expect(onFailed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(onFailed).toHaveBeenCalledTimes(failures);
+  });
+
   it("reconciles store isPlaying back to true when AVPlayer is playing while UI thinks it is paused", async () => {
     invokeMock.mockImplementation((cmd: string) => {
       if (cmd === "native_player_state") return Promise.resolve(makeState({ ready: true, playing: true }));

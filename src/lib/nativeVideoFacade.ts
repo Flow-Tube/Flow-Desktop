@@ -55,6 +55,8 @@ export type FacadeStart = {
 const POLL_MS = 250;
 /** A command is given this long to show in the native state before a mismatch counts as the system's doing. */
 const SETTLE_MS = 800;
+/** How long the native player may take to load the video before the page's own player gets it back. */
+const LOAD_TIMEOUT_MS = 9000;
 const SEEK_DONE_SECONDS = 0.75;
 const SEEK_GIVE_UP_MS = 2000;
 const VIDEO_SELECTOR = "#flow-player-root video";
@@ -65,6 +67,7 @@ type Facade = {
   video: HTMLVideoElement;
   start: FacadeStart;
   state: NativeState | null;
+  attachedAt: number;
   /** The time at the last report or seek, and when that was, to carry on from between reports. */
   time: number;
   timeAt: number;
@@ -409,6 +412,11 @@ function apply(current: Facade, state: NativeState) {
     current.start.onFailed(state.error || "the video could not be played");
     return;
   }
+  // AVPlayer can sit on a playlist it never loads without reporting a failure.
+  if (!state.ready && !wasReady && now - current.attachedAt > LOAD_TIMEOUT_MS) {
+    current.start.onFailed("the video did not load in time");
+    return;
+  }
 
   if (current.seek) {
     const done = Math.abs(state.time - current.seek.target) < SEEK_DONE_SECONDS || now - current.seek.at > SEEK_GIVE_UP_MS;
@@ -513,6 +521,7 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
     video,
     start,
     state: null,
+    attachedAt: now,
     time: start.time,
     timeAt: now,
     fallbackDuration: Number.isFinite(realDuration) && realDuration > 0 ? realDuration : 0,

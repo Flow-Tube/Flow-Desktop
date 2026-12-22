@@ -6,6 +6,7 @@ import { useUiStore } from "../../store/useUiStore";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { useNotificationStore } from "../../store/useNotificationStore";
 import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
+import { useMusicPlayerCovers } from "../../lib/useMusicPlayerCovers";
 import { useSettingsSearchStore } from "../../store/useSettingsSearchStore";
 import { usePageTitleStore } from "../../store/usePageTitleStore";
 import { useWatchSheetStore } from "../../store/useWatchSheetStore";
@@ -91,12 +92,11 @@ export function AdaptiveTopbar() {
 
   // Music mini-player state (driven natively in Liquid Glass on iOS).
   const currentTrack = useMusicPlayerStore((s) => s.currentTrack);
-  const musicViewState = useMusicPlayerStore((s) => s.viewState);
   const musicPlaying = useMusicPlayerStore((s) => s.isPlaying);
   const hasNextTrack = useMusicPlayerStore(
     (s) => s.queue.length > 0 && (s.currentIndex < s.queue.length - 1 || s.repeatMode === "all" || s.radioEnabled),
   );
-  const musicFullOpen = currentTrack !== null && musicViewState !== "dock";
+  const musicFullOpen = useMusicPlayerCovers();
 
   const [searching, setSearching] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -274,6 +274,7 @@ export function AdaptiveTopbar() {
     title,
     showBack,
     showMenu,
+    showLogo: showAppLogo && !showBack,
     showSettings: !isSettingsPage,
     unreadCount,
     searching,
@@ -297,7 +298,7 @@ export function AdaptiveTopbar() {
   const musicMiniVisible =
     nativeGlass &&
     currentTrack !== null &&
-    musicViewState === "dock" &&
+    !musicFullOpen &&
     !isWatchPage &&
     !isShortsPage &&
     !isFullscreen &&

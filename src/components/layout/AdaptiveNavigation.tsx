@@ -6,7 +6,7 @@ import { ShortsAIcon, ShortsIcon } from "../ui/ShortsIcon";
 import { AnchoredPortalMenu, type MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { IconButton } from "../ui/IconButton";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
-import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
+import { useMusicPlayerCovers } from "../../lib/useMusicPlayerCovers";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { useUiStore } from "../../store/useUiStore";
 import { getString } from "../../lib/i18n/index";
@@ -227,7 +227,7 @@ export function NavigationBar() {
   const nativeGlass = isNativeGlassEnabled();
   const isFullscreen = usePlayerStore((s) => s.isVideoFullscreen);
   const drawerOpen = useUiStore((s) => s.isWatchSidebarOpen);
-  const musicFullOpen = useMusicPlayerStore((s) => s.currentTrack !== null && s.viewState !== "dock");
+  const musicFullOpen = useMusicPlayerCovers();
   const modalOpen = useModalDialogOpen(nativeGlass);
   const searchActive = useNativeSearchActive();
   // A new page starts with the bar showing.

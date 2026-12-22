@@ -147,6 +147,26 @@ export function readCssPxVar(name: string): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
+const METRICS_ATTEMPTS = 10;
+const METRICS_RETRY_MS = 600;
+
+/**
+ * A bar's size once it is set up. A busy launch can outlast the wait for that answer while the bar
+ * still appears, and without its size the page would lie under it, so the size is asked for again.
+ */
+async function metricsOf<T>(configured: Promise<T>, command: string): Promise<T> {
+  let answer = configured;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await answer;
+    } catch (error) {
+      if (attempt === METRICS_ATTEMPTS) throw error;
+      await new Promise((resolve) => window.setTimeout(resolve, METRICS_RETRY_MS));
+      answer = invoke<T>(command);
+    }
+  }
+}
+
 const tabBarHeightListeners = new Set<(height: number) => void>();
 let currentTabBarHeight = 0;
 
@@ -195,24 +215,25 @@ export function useNativeTabBarHeight(): number {
 
 const MODAL_SELECTOR = '[aria-modal="true"]:not([aria-hidden="true"])';
 
-function hasVisibleModalDialog(): boolean {
+function hasVisibleModalDialog(inside?: Element | null): boolean {
   if (typeof document === "undefined") return false;
-  return document.querySelector(MODAL_SELECTOR) !== null;
+  return [...document.querySelectorAll(MODAL_SELECTOR)].some((dialog) => !inside || !dialog.contains(inside));
 }
 
 /**
  * Watches whether any accessible modal dialog (Download, Note, Save to Playlist, Confirm, etc.)
  * is currently mounted so native UIKit Liquid Glass chrome steps out of the way instead of
- * overlapping modal titles and inputs.
+ * overlapping modal titles and inputs. Chrome that belongs to a dialog itself, such as the full music
+ * player's, passes an element `inside` it so that only dialogs over that one count.
  */
-export function useModalDialogOpen(enabled: boolean): boolean {
-  const [open, setOpen] = useState<boolean>(() => (enabled ? hasVisibleModalDialog() : false));
+export function useModalDialogOpen(enabled: boolean, inside?: { readonly current: Element | null }): boolean {
+  const [open, setOpen] = useState<boolean>(() => (enabled && !inside ? hasVisibleModalDialog() : false));
   useEffect(() => {
     if (!enabled || typeof document === "undefined") {
       setOpen(false);
       return;
     }
-    const check = () => setOpen(hasVisibleModalDialog());
+    const check = () => setOpen(hasVisibleModalDialog(inside?.current));
     check();
     const observer = new MutationObserver(check);
     observer.observe(document.body, {
@@ -222,7 +243,7 @@ export function useModalDialogOpen(enabled: boolean): boolean {
       attributeFilter: ["aria-modal", "aria-hidden"],
     });
     return () => observer.disconnect();
-  }, [enabled]);
+  }, [enabled, inside]);
   return open;
 }
 
@@ -406,13 +427,14 @@ export function useNativeGlassTabBar({
     let cancelled = false;
     const { dark, accentHex } = readDomThemeAppearance();
 
-    void invoke<NativeTabBarMetrics>("ios_glass_configure_tab_bar", {
+    const configured = invoke<NativeTabBarMetrics>("ios_glass_configure_tab_bar", {
       items,
       selectedId: selectedIdRef.current,
       visible: visibleRef.current,
       dark,
       accentHex,
-    })
+    });
+    void metricsOf(configured, "ios_glass_tab_bar_metrics")
       .then((metrics) => {
         if (cancelled) return;
         lastMetricsRef.current = metrics;
@@ -502,6 +524,8 @@ export interface UseNativeGlassTopBarOptions {
   title: string;
   showBack: boolean;
   showMenu: boolean;
+  /** Flow's badge before the title. */
+  showLogo: boolean;
   showSettings: boolean;
   unreadCount: number;
   searching: boolean;
@@ -520,6 +544,7 @@ export function useNativeGlassTopBar({
   title,
   showBack,
   showMenu,
+  showLogo,
   showSettings,
   unreadCount,
   searching,
@@ -587,13 +612,14 @@ export function useNativeGlassTopBar({
     const animated = mountedRef.current;
     mountedRef.current = true;
 
-    void invoke<NativeTopBarMetrics>("ios_glass_configure_top_bar", {
+    const configured = invoke<NativeTopBarMetrics>("ios_glass_configure_top_bar", {
       config: {
         visible,
         animated,
         title,
         showBack,
         showMenu,
+        showLogo,
         showSettings,
         unreadCount,
         searching,
@@ -603,7 +629,8 @@ export function useNativeGlassTopBar({
         dark,
         accentHex,
       },
-    })
+    });
+    void metricsOf(configured, "ios_glass_top_bar_metrics")
       .then((metrics) => {
         if (cancelled) return;
         lastMetricsRef.current = metrics;
@@ -620,6 +647,7 @@ export function useNativeGlassTopBar({
     title,
     showBack,
     showMenu,
+    showLogo,
     showSettings,
     unreadCount,
     searching,

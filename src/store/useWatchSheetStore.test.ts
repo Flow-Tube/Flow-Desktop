@@ -45,4 +45,15 @@ describe("useWatchSheetStore", () => {
     store.closeSheet();
     expect(useWatchSheetStore.getState().activeSheet).toBe("none");
   });
+
+  it("moves between the description, the transcript and the chapters without stacking them", () => {
+    const store = useWatchSheetStore.getState();
+    store.openSheet("description");
+    store.openSheet("transcript");
+    expect(useWatchSheetStore.getState().activeSheet).toBe("transcript");
+    store.openSheet("chapters");
+    expect(useWatchSheetStore.getState().activeSheet).toBe("chapters");
+    store.closeSheet();
+    expect(useWatchSheetStore.getState().activeSheet).toBe("none");
+  });
 });

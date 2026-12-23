@@ -362,7 +362,7 @@ replace(
     "    #[cfg(target_os = \"linux\")]\n",
     "pub async fn open_folder(app: &AppHandle, dir: &Path) -> AppResult<()> {\n"
     "    #[cfg(target_os = \"ios\")]\n"
-    "    return crate::ios_chrome::open_folder_on_ios(app, dir)\n"
+    "    return crate::ios_chrome::open_folder_on_ios(dir)\n"
     "        .map_err(|error| AppError::Internal(format!(\"Could not open the folder: {error}\")));\n"
     "    #[cfg(target_os = \"linux\")]\n",
 )
@@ -372,7 +372,7 @@ replace(
     "    match tauri_plugin_opener::reveal_item_in_dir(file) {\n",
     "pub async fn reveal_file(app: &AppHandle, file: &Path) -> AppResult<()> {\n"
     "    #[cfg(target_os = \"ios\")]\n"
-    "    return crate::ios_chrome::share_file_on_ios(app, file)\n"
+    "    return crate::ios_chrome::share_file_on_ios(file)\n"
     "        .map_err(|error| AppError::Internal(format!(\"Could not share the file: {error}\")));\n"
     "    match tauri_plugin_opener::reveal_item_in_dir(file) {\n",
 )

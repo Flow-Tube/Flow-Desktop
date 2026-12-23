@@ -163,13 +163,13 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
   return createPortal(
     <div
       data-flow-search-overlay="true"
-      className="fixed inset-x-0 bottom-0 top-[var(--ios-topbar-height,96px)] z-[140]"
+      className="fixed inset-0 z-[140] pt-[var(--ios-topbar-height,96px)]"
     >
       <button
         type="button"
         aria-label="Close search"
         onClick={onClose}
-        className="absolute inset-0 bg-chrome-black/55 backdrop-blur-md"
+        className="absolute inset-0 bg-chrome-black/60 backdrop-blur-xl"
       />
       {!query.trim() && (
         <div className="relative mx-3">

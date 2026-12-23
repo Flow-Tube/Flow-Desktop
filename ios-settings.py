@@ -49,12 +49,16 @@ def merge_strings(source, target):
 
 
 # A phone isn't a computer, and has no pointer.
-EN_WORDS = [(r"\b([Tt]his|[Yy]our) computer\b", r"\1 device"), (r"after the pointer stops moving", "after your last tap")]
+EN_WORDS = [(r"\b([Tt]his|[Yy]our) computer\b", r"\1 device"), (r"\bthis PC\b", "this device"), (r"after the pointer stops moving", "after your last tap")]
 DE_WORDS = [
     (r"\b([Dd]iesem|[Dd]einem|[Dd]ein) Computer\b", r"\1 Gerät"),
     (r"\b([Dd]iesen) Computer\b", "dieses Gerät"),
     (r"\b([Dd]einen) Computer\b", "dein Gerät"),
     (r"\b([Dd]ieses|[Dd]eines) Computers\b", r"\1 Geräts"),
+    # Machine translations that say something else: "waste", "keep on playing" and "was played".
+    (r'(_decline": )"Abfall"', r'\1"Ablehnen"'),
+    (r'("(?:play_on_title|settings_button_play_on)": )"Spielen Sie weiter"', r'\1"Wiedergeben auf"'),
+    (r': "Wiedergegeben"', ': "Abspielen"'),
 ]
 
 
@@ -72,6 +76,21 @@ reword("src/lib/i18n/strings.json", EN_WORDS)
 reword("src/lib/i18n/locales/de.json", DE_WORDS)
 merge_strings("ios-strings/en.json", "src/lib/i18n/strings.json")
 merge_strings("ios-strings/de.json", "src/lib/i18n/locales/de.json")
+
+
+def fill_strings(source, target):
+    """Texts the app shares with the desktop, until it has its own translation of them."""
+    with open(source, encoding="utf-8") as f:
+        ours = json.load(f)
+    with open(target, encoding="utf-8") as f:
+        theirs = json.load(f)
+    with open(target, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({**ours, **theirs}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    print(f"filled {target} from {source}")
+
+
+fill_strings("ios-strings/de-shared.json", "src/lib/i18n/locales/de.json")
 
 # 2. The settings only iOS has: (constant, key, area, default, allowed values or None for a switch, scope).
 QUALITIES = "QUALITY_VALUES"

@@ -11,7 +11,7 @@ use objc2::{class, msg_send, sel};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
-use crate::ios_chrome::{on_main_thread, root_view_controller};
+use crate::ios_chrome::{on_main_thread, root_view_controller, run_on_main};
 use crate::ios_glass::{
     ANIMATION_OPTIONS, CONTROL_EVENT_TOUCH_UP_INSIDE, MAIN_THREAD_TIMEOUT, UIEdgeInsets,
     create_glass_view, ns_string, sf_symbol_sized, uicolor_from_hex,
@@ -324,7 +324,7 @@ unsafe fn ensure_mini_player() -> Option<(&'static MiniPlayerViews, *mut AnyObje
     }
 }
 
-fn load_artwork_async(app: AppHandle, url: Option<String>) {
+fn load_artwork_async(url: Option<String>) {
     let changed = {
         let Ok(mut slot) = last_artwork_url().lock() else {
             return;
@@ -342,7 +342,7 @@ fn load_artwork_async(app: AppHandle, url: Option<String>) {
 
     let generation = ARTWORK_GEN.fetch_add(1, Ordering::AcqRel) + 1;
     let Some(url) = url.filter(|u| u.starts_with("http://") || u.starts_with("https://")) else {
-        let _ = app.run_on_main_thread(move || unsafe {
+        run_on_main(move || unsafe {
             if ARTWORK_GEN.load(Ordering::Acquire) != generation {
                 return;
             }
@@ -385,7 +385,7 @@ fn load_artwork_async(app: AppHandle, url: Option<String>) {
             std::slice::from_raw_parts(ptr, len).to_vec()
         };
 
-        let _ = app.run_on_main_thread(move || unsafe {
+        run_on_main(move || unsafe {
             if ARTWORK_GEN.load(Ordering::Acquire) != generation {
                 return;
             }
@@ -414,14 +414,13 @@ pub async fn ios_glass_update_music_mini_player(
     state: MusicMiniPlayerState,
 ) -> Result<f64, String> {
     let _ = APP.set(app.clone());
-    let app_for_art = app.clone();
     let art_url = if state.visible {
         state.artwork_url.clone()
     } else {
         None
     };
 
-    let reserved = on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+    let reserved = on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let Some((views, root_view)) = ensure_mini_player() else {
             return 0.0;
         };
@@ -535,7 +534,7 @@ pub async fn ios_glass_update_music_mini_player(
     })?;
 
     if state.visible {
-        load_artwork_async(app_for_art, art_url);
+        load_artwork_async(art_url);
     }
     Ok(reserved)
 }

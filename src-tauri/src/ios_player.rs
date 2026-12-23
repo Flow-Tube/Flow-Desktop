@@ -20,9 +20,19 @@ use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
 use objc2::{class, msg_send, sel};
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
 
-use crate::ios_chrome::{on_main_thread, root_view_controller, set_playback_audio_session};
+use crate::ios_chrome::{on_main_thread, root_view_controller, run_on_main};
+
+// ios/FlowPlayback.m, which says what each one does. Main thread only.
+unsafe extern "C" {
+    fn flow_playback_attach(controller: *mut AnyObject);
+    fn flow_playback_detach();
+    fn flow_playback_problem(item: *mut AnyObject, reason: *mut c_char, size: usize) -> c_int;
+    fn flow_playback_floats() -> Bool;
+    fn flow_playback_toggle_pip() -> Bool;
+    fn flow_playback_activate_session() -> Bool;
+    fn flow_playback_while_leaving(seconds: f64, step: extern "C" fn() -> Bool);
+}
 
 // `AVPlayerViewController` lives in AVKit; the web view is WebKit's.
 // `MediaPlayer.framework` is not always in Tauri's generated Xcode link list, so we load it via
@@ -102,8 +112,8 @@ static SAVED_ROOT_BACKGROUND: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::nu
 /// so the speed is kept here and applied when playback starts or, if it is playing, at once.
 static DESIRED_RATE: AtomicU32 = AtomicU32::new(0x3F80_0000); // 1.0
 
-/// For the main-thread work the app lifecycle schedules (`keep_sound_in_background`).
-static APP: OnceLock<AppHandle> = OnceLock::new();
+/// Whether playback is wanted: set by play and pause, from the page or the lock screen, not by the system.
+static WANTED: AtomicBool = AtomicBool::new(false);
 /// Whether the video was playing as the app was left.
 static PLAYING_AS_LEFT: AtomicBool = AtomicBool::new(false);
 /// Whether the player was taken off its view so that its sound could go on in the background.
@@ -145,9 +155,14 @@ fn now_playing_meta() -> &'static Mutex<NowPlayingMeta> {
 fn audio_selection() -> &'static Mutex<AudioSelectionRequest> {
     AUDIO_SELECTION.get_or_init(|| Mutex::new(AudioSelectionRequest::default()))
 }
-/// How long after the app went to the background the player is looked at: by then it floats in Picture
-/// in Picture and plays, or iOS has paused it for having no one to show the picture to.
-const BACKGROUND_SETTLE: Duration = Duration::from_millis(1200);
+/// How long the player is watched after the app went to the background: by then it floats in Picture in
+/// Picture or its sound goes on, or iOS has paused it for having no one to show the picture to.
+const BACKGROUND_WATCH_SECONDS: f64 = 4.0;
+/// `FlowProblemFailed` and `FlowProblemRefused` in ios/FlowPlayback.h.
+const PROBLEM_FAILED: c_int = 1;
+const PROBLEM_REFUSED: c_int = 2;
+/// With no more than this left in the buffer, a player whose requests failed has run dry.
+const DRY_SECONDS: f64 = 1.0;
 
 /// Setting up the first `AVPlayerViewController` and taking it down can keep the main thread longer
 /// than a status call may wait.
@@ -191,8 +206,12 @@ pub struct PlayerState {
     rate: f64,
     playing: bool,
     waiting: bool,
+    /// Playback was asked for last, and not a pause.
+    wanted: bool,
     ready: bool,
     failed: bool,
+    /// It failed because the server refused its media, which new links can mend.
+    refused: bool,
     error: String,
     ended: bool,
     width: f64,
@@ -475,9 +494,6 @@ unsafe fn clear_now_playing_on_main() {
 
 fn load_now_playing_artwork_async(url: Option<String>) {
     let generation = ARTWORK_GEN.fetch_add(1, Ordering::AcqRel) + 1;
-    let Some(app) = APP.get().cloned() else {
-        return;
-    };
     let Some(url) = url.filter(|u| u.starts_with("http://") || u.starts_with("https://")) else {
         return;
     };
@@ -506,7 +522,7 @@ fn load_now_playing_artwork_async(url: Option<String>) {
             std::slice::from_raw_parts(ptr, len).to_vec()
         };
 
-        let _ = app.run_on_main_thread(move || unsafe {
+        run_on_main(move || unsafe {
             if ARTWORK_GEN.load(Ordering::Acquire) != generation {
                 return;
             }
@@ -907,18 +923,9 @@ unsafe fn set_now_playing_metadata(item: *mut AnyObject, title: &str, artist: &s
 /// native player does; iOS then neither floats the native video nor lets it play on in the background.
 /// Main thread.
 fn activate_playback() {
-    set_playback_audio_session();
-    // SAFETY: AVAudioSession calls on the main thread; `error` is only written to by the call.
-    unsafe {
-        let session: *mut AnyObject = msg_send![class!(AVAudioSession), sharedInstance];
-        if session.is_null() {
-            return;
-        }
-        let mut error: *mut AnyObject = std::ptr::null_mut();
-        let done: Bool = msg_send![session, setActive: Bool::YES, error: &mut error];
-        if !done.as_bool() {
-            tracing::warn!("[native-player] could not activate the audio session");
-        }
+    // SAFETY: on the main thread.
+    if !unsafe { flow_playback_activate_session() }.as_bool() {
+        tracing::warn!("[native-player] could not activate the audio session");
     }
 }
 
@@ -1082,6 +1089,7 @@ fn close_on_main() -> f64 {
     // SAFETY: the pointers are the ones `open_on_main` made from its own references, so taking those
     // references back and dropping them balances them. Everything here runs on the main thread.
     unsafe {
+        flow_playback_detach();
         if !player.is_null() {
             set_remote_commands_enabled(false);
             clear_now_playing_on_main();
@@ -1132,8 +1140,9 @@ unsafe fn prepare_item(item: *mut AnyObject, title: &str, artist: &str, max_size
 }
 
 /// Plays `url` from where the player is, in the same player: the picture stays in place, floats on in
-/// Picture in Picture, and goes on playing if it was. For another quality or codec of the same video.
-fn replace_on_main(url: &str, max_size: f64) -> Result<(), String> {
+/// Picture in Picture, and goes on playing if it should. For another quality or codec of the same video,
+/// or for new links after the old ones were refused. `start` is where a player that failed should go on.
+fn replace_on_main(url: &str, max_size: f64, start: Option<f64>) -> Result<(), String> {
     let player = PLAYER.load(Ordering::Acquire);
     if player.is_null() {
         return Err("the player is closed".to_string());
@@ -1167,7 +1176,7 @@ fn replace_on_main(url: &str, max_size: f64) -> Result<(), String> {
             let _: () = msg_send![item, addOutput: output];
         }
         let _: () = msg_send![player, replaceCurrentItemWithPlayerItem: item];
-        let start = cm_seconds(time);
+        let start = start.unwrap_or_else(|| cm_seconds(time));
         if start > 0.15 {
             // Exactly there: by default AVPlayer takes the nearest key frame, seconds before.
             let _: () = msg_send![
@@ -1177,7 +1186,8 @@ fn replace_on_main(url: &str, max_size: f64) -> Result<(), String> {
                 toleranceAfter: cm_time(0.0)
             ];
         }
-        if control != 0 {
+        if control != 0 || WANTED.load(Ordering::Acquire) {
+            activate_playback();
             let _: () = msg_send![player, setRate: desired_rate()];
         }
     }
@@ -1259,6 +1269,7 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         // Under the web view, so that the page (and its touches) stay on top.
         let _: () = msg_send![parent, insertSubview: view, belowSubview: web_view];
         let _: () = msg_send![controller, didMoveToParentViewController: root];
+        flow_playback_attach(controller);
 
         let item: *mut AnyObject = msg_send![player, currentItem];
         prepare_item(item, &settings.title, &settings.artist, settings.max_size);
@@ -1288,6 +1299,7 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         if start > 0.15 {
             let _: () = msg_send![player, seekToTime: cm_time(start)];
         }
+        WANTED.store(settings.autoplay, Ordering::Release);
         if settings.autoplay {
             activate_playback();
             let _: () = msg_send![player, setRate: desired_rate()];
@@ -1344,8 +1356,10 @@ fn state_on_main() -> Option<PlayerState> {
             rate: f64::from(rate),
             playing: control == 2,
             waiting: control == 1,
+            wanted: WANTED.load(Ordering::Acquire),
             ready: false,
             failed: false,
+            refused: false,
             error: String::new(),
             ended: false,
             width: 0.0,
@@ -1360,14 +1374,6 @@ fn state_on_main() -> Option<PlayerState> {
         }
         let item_status: isize = msg_send![item, status];
         state.ready = item_status == 1;
-        state.failed = item_status == 2;
-        if state.failed {
-            let failure: *mut AnyObject = msg_send![item, error];
-            if !failure.is_null() {
-                let description: *mut AnyObject = msg_send![failure, localizedDescription];
-                state.error = rust_string(description);
-            }
-        }
         let duration: CMTime = msg_send![item, duration];
         state.duration = cm_seconds(duration);
         state.live = duration.flags & CM_TIME_INDEFINITE != 0;
@@ -1396,6 +1402,18 @@ fn state_on_main() -> Option<PlayerState> {
             }
         }
         state.ended = state.duration > 0.0 && time >= state.duration - 0.15 && control == 0;
+        // An item whose segments are refused or gone stays "ready": the player just stops, as if paused.
+        let mut reason = [0; 400];
+        let problem = flow_playback_problem(item, reason.as_mut_ptr(), reason.len());
+        let ran_dry = problem != 0
+            && control == 0
+            && WANTED.load(Ordering::Acquire)
+            && state.buffered_end - time < DRY_SECONDS;
+        state.refused = problem & PROBLEM_REFUSED != 0;
+        state.failed = !state.ended && (item_status == 2 || problem & PROBLEM_FAILED != 0 || ran_dry);
+        if state.failed {
+            state.error = CStr::from_ptr(reason.as_ptr()).to_string_lossy().into_owned();
+        }
         if state.ready {
             let pending_audio = audio_selection()
                 .lock()
@@ -1428,37 +1446,36 @@ pub(crate) fn note_leaving() {
     PLAYING_AS_LEFT.store(playing, Ordering::Release);
 }
 
-/// The app went to the background (ios_chrome.rs tells). Picture in Picture keeps a playing video going;
-/// without it (the screen locked, or the system did not float it) iOS pauses a player whose picture no one
-/// sees. Then the player is taken off its view and played on, so the sound carries on, as in YouTube's app.
-/// Main thread.
+/// The app went to the background (ios_chrome.rs tells). Picture in Picture keeps a playing video going,
+/// and without it (the screen locked, or the system did not float it) the sound goes on by itself
+/// (`flow_playback_attach`). Where iOS pauses the player all the same, it is taken off its view and played
+/// on, as in YouTube's app. Main thread.
 pub(crate) fn keep_sound_in_background() {
-    if !PLAYING_AS_LEFT.load(Ordering::Acquire) {
-        return;
+    if PLAYING_AS_LEFT.load(Ordering::Acquire) {
+        // SAFETY: on the main thread; the step lives as long as the program.
+        unsafe { flow_playback_while_leaving(BACKGROUND_WATCH_SECONDS, play_on_without_picture) };
     }
-    let Some(app) = APP.get().cloned() else {
-        return;
-    };
-    std::thread::spawn(move || {
-        std::thread::sleep(BACKGROUND_SETTLE);
-        let _ = app.run_on_main_thread(play_on_without_picture);
-    });
 }
 
-fn play_on_without_picture() {
+/// Plays a player on that iOS paused in the background; true once there is nothing left to watch for.
+extern "C" fn play_on_without_picture() -> Bool {
     let player = PLAYER.load(Ordering::Acquire);
     let controller = CONTROLLER.load(Ordering::Acquire);
-    if player.is_null() || controller.is_null() {
-        return;
+    // A pause from the lock screen is the person's.
+    if player.is_null() || controller.is_null() || !WANTED.load(Ordering::Acquire) {
+        return Bool::YES;
     }
     // SAFETY: both live while stored; main thread.
     unsafe {
         let application: *mut AnyObject = msg_send![class!(UIApplication), sharedApplication];
         let state: isize = msg_send![application, applicationState];
+        // 2 is UIApplicationStateBackground.
+        if state != 2 || flow_playback_floats().as_bool() {
+            return Bool::YES;
+        }
         let rate: f32 = msg_send![player, rate];
-        // 2 is UIApplicationStateBackground; a playing player is floating or was never paused.
-        if state != 2 || rate != 0.0 {
-            return;
+        if rate != 0.0 {
+            return Bool::NO;
         }
         let nothing: *mut AnyObject = std::ptr::null_mut();
         let _: () = msg_send![controller, setPlayer: nothing];
@@ -1466,7 +1483,9 @@ fn play_on_without_picture() {
         activate_playback();
         let _: () = msg_send![player, setRate: desired_rate()];
         publish_now_playing_on_main(true);
+        tracing::info!("[native-player] playing on without the picture");
     }
+    Bool::YES
 }
 
 /// The app is active again (ios_chrome.rs tells): the player goes back on its view. Main thread.
@@ -1487,6 +1506,7 @@ pub(crate) fn bring_picture_back() {
 
 /// Plays at the wanted speed.
 fn play_on_main() {
+    WANTED.store(true, Ordering::Release);
     let player = PLAYER.load(Ordering::Acquire);
     if !player.is_null() {
         activate_playback();
@@ -1499,6 +1519,7 @@ fn play_on_main() {
 }
 
 fn pause_on_main() {
+    WANTED.store(false, Ordering::Release);
     let player = PLAYER.load(Ordering::Acquire);
     if !player.is_null() {
         // SAFETY: live while stored; main thread.
@@ -1553,30 +1574,45 @@ fn set_volume_on_main(volume: f64, muted: bool) {
 /// that is open. `backdrop` is the page's own background colour, as red, green, blue from 0 to 1.
 #[tauri::command]
 pub async fn native_player_open(
-    app: AppHandle,
     url: String,
     start: f64,
     frame: Frame,
     backdrop: [f64; 3],
     settings: Settings,
 ) -> Result<(), String> {
-    let _ = APP.set(app.clone());
-    on_main_thread(&app, OPEN_CLOSE_TIMEOUT, move || {
+    on_main_thread(OPEN_CLOSE_TIMEOUT, move || {
         open_on_main(&url, start, &frame, backdrop, &settings)
     })?
 }
 
-/// Switches the playing video to another playlist of it at the same moment (`max_size` as in
-/// `native_player_set_max_size`).
+/// Switches the playing video to another playlist of it at the same moment, or at `start` (`max_size` as
+/// in `native_player_set_max_size`).
 #[tauri::command]
-pub async fn native_player_replace(app: AppHandle, url: String, max_size: f64) -> Result<(), String> {
-    on_main_thread(&app, OPEN_CLOSE_TIMEOUT, move || replace_on_main(&url, max_size))?
+pub async fn native_player_replace(
+    url: String,
+    max_size: f64,
+    start: Option<f64>,
+) -> Result<(), String> {
+    on_main_thread(OPEN_CLOSE_TIMEOUT, move || replace_on_main(&url, max_size, start))?
+}
+
+/// Floats the video in Picture in Picture, or brings it back. False when this device or video can't.
+#[tauri::command]
+pub async fn native_player_toggle_pip() -> Result<bool, String> {
+    on_main_thread(OPEN_CLOSE_TIMEOUT, || {
+        // SAFETY: on the main thread.
+        unsafe {
+            // iOS floats only the video of a playing session.
+            let _ = flow_playback_activate_session();
+            flow_playback_toggle_pip().as_bool()
+        }
+    })
 }
 
 /// Moves the native player to where the page's player now is.
 #[tauri::command]
-pub fn native_player_set_frame(app: AppHandle, frame: Frame) -> Result<(), String> {
-    app.run_on_main_thread(move || {
+pub fn native_player_set_frame(frame: Frame) {
+    run_on_main(move || {
         let controller = CONTROLLER.load(Ordering::Acquire);
         let web_view = WEB_VIEW.load(Ordering::Acquire);
         if controller.is_null() || web_view.is_null() {
@@ -1587,46 +1623,45 @@ pub fn native_player_set_frame(app: AppHandle, frame: Frame) -> Result<(), Strin
             let view: *mut AnyObject = msg_send![controller, view];
             apply_frame(view, web_view, &frame);
         }
-    })
-    .map_err(|error| error.to_string())
+    });
 }
 
 /// Closes the native player and returns where it had got to, in seconds.
 #[tauri::command]
-pub async fn native_player_close(app: AppHandle) -> Result<f64, String> {
-    on_main_thread(&app, OPEN_CLOSE_TIMEOUT, close_on_main)
+pub async fn native_player_close() -> Result<f64, String> {
+    on_main_thread(OPEN_CLOSE_TIMEOUT, close_on_main)
 }
 
 /// How the native player is doing in full, or none when it is closed.
 #[tauri::command]
-pub async fn native_player_state(app: AppHandle) -> Result<Option<PlayerState>, String> {
-    on_main_thread(&app, Duration::from_millis(500), state_on_main)
+pub async fn native_player_state() -> Result<Option<PlayerState>, String> {
+    on_main_thread(Duration::from_millis(500), state_on_main)
 }
 
 #[tauri::command]
-pub fn native_player_play(app: AppHandle) -> Result<(), String> {
-    app.run_on_main_thread(play_on_main).map_err(|error| error.to_string())
+pub fn native_player_play() {
+    run_on_main(play_on_main);
 }
 
 #[tauri::command]
-pub fn native_player_pause(app: AppHandle) -> Result<(), String> {
-    app.run_on_main_thread(pause_on_main).map_err(|error| error.to_string())
+pub fn native_player_pause() {
+    run_on_main(pause_on_main);
 }
 
 #[tauri::command]
-pub fn native_player_seek(app: AppHandle, seconds: f64) -> Result<(), String> {
-    app.run_on_main_thread(move || seek_on_main(seconds)).map_err(|error| error.to_string())
+pub fn native_player_seek(seconds: f64) {
+    run_on_main(move || seek_on_main(seconds));
 }
 
 #[tauri::command]
-pub fn native_player_set_rate(app: AppHandle, rate: f64) -> Result<(), String> {
-    app.run_on_main_thread(move || set_rate_on_main(rate)).map_err(|error| error.to_string())
+pub fn native_player_set_rate(rate: f64) {
+    run_on_main(move || set_rate_on_main(rate));
 }
 
 /// Changes the largest quality the native player may pick (see `cap_quality`).
 #[tauri::command]
-pub fn native_player_set_max_size(app: AppHandle, size: f64) -> Result<(), String> {
-    app.run_on_main_thread(move || {
+pub fn native_player_set_max_size(size: f64) {
+    run_on_main(move || {
         let player = PLAYER.load(Ordering::Acquire);
         if player.is_null() {
             return;
@@ -1638,19 +1673,17 @@ pub fn native_player_set_max_size(app: AppHandle, size: f64) -> Result<(), Strin
                 cap_quality(item, size);
             }
         }
-    })
-    .map_err(|error| error.to_string())
+    });
 }
 
 /// Switches the active HLS audio track on `AVPlayer` (or remembers it until the item finishes
 /// loading its media selection group).
 #[tauri::command]
 pub fn native_player_select_audio_track(
-    app: AppHandle,
     language_code: Option<String>,
     label: Option<String>,
-) -> Result<(), String> {
-    app.run_on_main_thread(move || {
+) {
+    run_on_main(move || {
         let player = PLAYER.load(Ordering::Acquire);
         let applied = if !player.is_null() {
             unsafe {
@@ -1666,20 +1699,19 @@ pub fn native_player_select_audio_track(
                 pending: !applied,
             };
         }
-    })
-    .map_err(|error| error.to_string())
+    });
 }
 
 /// How the picture fills the player: "fit" shows all of it, "zoom" crops it to fill, "fill" stretches it.
 #[tauri::command]
-pub fn native_player_set_fit(app: AppHandle, fit: String) -> Result<(), String> {
+pub fn native_player_set_fit(fit: String) {
     // These are the values of AVFoundation's `AVLayerVideoGravity` constants.
     let gravity = match fit.as_str() {
         "zoom" => c"AVLayerVideoGravityResizeAspectFill",
         "fill" => c"AVLayerVideoGravityResize",
         _ => c"AVLayerVideoGravityResizeAspect",
     };
-    app.run_on_main_thread(move || {
+    run_on_main(move || {
         let controller = CONTROLLER.load(Ordering::Acquire);
         if controller.is_null() {
             return;
@@ -1689,27 +1721,24 @@ pub fn native_player_set_fit(app: AppHandle, fit: String) -> Result<(), String> 
             let value: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: gravity.as_ptr()];
             let _: () = msg_send![controller, setVideoGravity: value];
         }
-    })
-    .map_err(|error| error.to_string())
+    });
 }
 
 #[tauri::command]
-pub fn native_player_set_volume(app: AppHandle, volume: f64, muted: bool) -> Result<(), String> {
-    app.run_on_main_thread(move || set_volume_on_main(volume, muted))
-        .map_err(|error| error.to_string())
+pub fn native_player_set_volume(volume: f64, muted: bool) {
+    run_on_main(move || set_volume_on_main(volume, muted));
 }
 
 /// Samples the current video frame from `AVPlayerItemVideoOutput` downsampled to `width x height`
 /// RGBA bytes for Ambient Mode. Returns `None` if no frame is available yet.
 #[tauri::command]
 pub async fn native_player_sample_frame(
-    app: AppHandle,
     width: u32,
     height: u32,
 ) -> Result<Option<Vec<u8>>, String> {
     let dst_w = (width as usize).clamp(1, 160);
     let dst_h = (height as usize).clamp(1, 90);
-    on_main_thread(&app, Duration::from_secs(2), move || unsafe {
+    on_main_thread(Duration::from_secs(2), move || unsafe {
         let player = PLAYER.load(Ordering::Acquire);
         let output = VIDEO_OUTPUT.load(Ordering::Acquire);
         if player.is_null() || output.is_null() {

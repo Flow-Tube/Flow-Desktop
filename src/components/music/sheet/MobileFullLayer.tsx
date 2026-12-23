@@ -24,6 +24,8 @@ import { useBoolPref } from "../../../lib/usePreference";
 import { useLikesStore } from "../../../store/useLikesStore";
 import { useMusicPlayerStore } from "../../../store/useMusicPlayerStore";
 import type { SongItem } from "../../../types/music";
+import { useControlledDevice, type ControlledDevice } from "../../../lib/live/usePlayOn";
+import { youtubeThumbnailUrl } from "../../../lib/thumbnails";
 import { PlayerErrorState } from "../../ui/PlayerErrorState";
 import { ArtistLinks } from "../ArtistLinks";
 import { MusicArtwork } from "../MusicArtwork";
@@ -41,6 +43,26 @@ import { songMenu, usePlayOnMenu, useSleepTimerMenu } from "./mobile/playerMenus
 import { MarqueeText } from "../../iosSettings/MarqueeText";
 
 const WHITE = { r: 255, g: 255, b: 255 };
+
+/** What the other device plays, as a song: the one from the queue here when it came along. */
+function songOf({ now }: ControlledDevice, queue: SongItem[]): SongItem {
+  const known = queue.find((song) => (song.videoId ?? song.id) === now.video);
+  if (known) return known;
+  return {
+    id: now.video,
+    videoId: now.video,
+    title: now.title,
+    artists: now.by ? [{ id: null, name: now.by }] : [],
+    album: null,
+    duration: now.dur / 1000,
+    musicVideoType: null,
+    thumbnail: youtubeThumbnailUrl(now.video),
+    explicit: false,
+    playlistId: null,
+    params: null,
+  };
+}
+
 const DIM = "text-[color-mix(in_srgb,var(--player-ink)_70%,transparent)]";
 
 interface MobileFullLayerProps {
@@ -94,6 +116,18 @@ export function MobileFullLayer({
   const [showTranslation, setShowTranslation] = useBoolPref(SETTINGS.LYRICS_SHOW_TRANSLATION);
   const menu = songMenu(useNowPlayingMenuActions(currentTrack, { onNavigate: onCloseOverlay }), useSleepTimerMenu());
   const playOnMenu = usePlayOnMenu();
+  const controlled = useControlledDevice();
+  const queue = useMusicPlayerStore((s) => s.queue);
+  const shownTrack = controlled ? songOf(controlled, queue) : currentTrack;
+  // The controls here drive the other device then, so it is named, with what it plays.
+  const heading = controlled
+    ? {
+        over: getString("play_on_playing_on", controlled.name || getString("play_on_another_device")),
+        text: controlled.now.title,
+      }
+    : queueSource
+      ? { over: getString("playing_from"), text: queueSource }
+      : null;
 
   const dark = playerColors.rootStyle.colorScheme !== "light";
   const { roles } = playerColors.colors;
@@ -142,11 +176,11 @@ export function MobileFullLayer({
             ]}
           />
           <div className="min-w-0 text-center">
-            {queueSource && (
+            {heading && (
               <>
-                <p className={`text-xs ${DIM}`}>{getString("playing_from")}</p>
+                <p className={`truncate text-xs ${DIM}`}>{heading.over}</p>
                 <p dir="auto" className="truncate text-sm font-semibold text-[var(--player-ink)]">
-                  {queueSource}
+                  {heading.text}
                 </p>
               </>
             )}
@@ -167,22 +201,22 @@ export function MobileFullLayer({
           />
         </header>
 
-        {musicError.errorInfo && (
-          <div className="relative z-10 mx-5 mt-3 shrink-0" data-sheet-drag-ignore>
-            <PlayerErrorState
-              variant="compact"
-              error={musicError.errorInfo}
-              onRetry={musicError.onRetry}
-              onCopyLogs={musicError.onCopyLogs}
-              onOpenInBrowser={musicError.onOpenInBrowser}
-            />
-          </div>
-        )}
-
         <main className="relative flex min-h-0 flex-1 flex-col px-6">
+          {/* Over the cover, so that nothing below it has to move. */}
+          {musicError.errorInfo && (
+            <div className="absolute inset-x-5 top-3 z-20 flex justify-center" data-sheet-drag-ignore>
+              <PlayerErrorState
+                variant="compact"
+                error={musicError.errorInfo}
+                onRetry={musicError.onRetry}
+                onCopyLogs={musicError.onCopyLogs}
+                onOpenInBrowser={musicError.onOpenInBrowser}
+              />
+            </div>
+          )}
           {isQueue || isLyrics ? (
             <>
-              <SongStrip track={currentTrack} onOpen={onBackToPlayer} />
+              <SongStrip track={shownTrack} onOpen={onBackToPlayer} />
               {isQueue ? (
                 <MobileQueue />
               ) : (
@@ -223,7 +257,7 @@ export function MobileFullLayer({
               )}
             </>
           ) : (
-            <NowPlaying track={currentTrack} artworkHidden={playerColors.style === "immersive"} onNavigate={onCloseOverlay} />
+            <NowPlaying track={shownTrack} artworkHidden={playerColors.style === "immersive"} onNavigate={onCloseOverlay} />
           )}
         </main>
 

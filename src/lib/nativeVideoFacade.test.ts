@@ -14,8 +14,10 @@ function makeState(overrides: Partial<NativeState> = {}): NativeState {
     rate: 1,
     playing: false,
     waiting: false,
+    wanted: true,
     ready: true,
     failed: false,
+    refused: false,
     error: "",
     ended: false,
     width: 1920,
@@ -91,6 +93,147 @@ describe("nativeVideoFacade", () => {
     expect(onFailed).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1500);
     expect(onFailed).toHaveBeenCalledTimes(failures);
+  });
+
+  it("calls a video whose media was refused a failure, not a pause", async () => {
+    const state = { current: makeState({ time: 1, playing: true, bufferedEnd: 2 }) };
+    invokeMock.mockImplementation((cmd: string) =>
+      Promise.resolve(cmd === "native_player_state" ? state.current : undefined),
+    );
+    const onFailed = vi.fn(() => void detachFacade());
+    const video = document.querySelector("video")!;
+    const paused = vi.fn();
+    video.addEventListener("pause", paused);
+    attachFacade(video, { time: 0, autoplay: true, rate: 1, volume: 1, muted: false, onFailed, onGone: vi.fn() });
+    await vi.advanceTimersByTimeAsync(1500);
+
+    state.current = makeState({ time: 2, playing: false, bufferedEnd: 2, failed: true, refused: true, error: "403" });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(onFailed).toHaveBeenCalledWith({ message: "403", refused: true });
+    expect(paused).not.toHaveBeenCalled();
+    expect(usePlayerStore.getState().isPlaying).toBe(true);
+  });
+
+  describe("when AVPlayer stands still", () => {
+    const start = async () => {
+      const state = { current: makeState({ time: 12, playing: true }) };
+      const plays = { count: 0 };
+      invokeMock.mockImplementation((cmd: string) => {
+        if (cmd === "native_player_play") plays.count += 1;
+        return Promise.resolve(cmd === "native_player_state" ? state.current : undefined);
+      });
+      const video = document.querySelector("video")!;
+      attachFacade(video, { time: 12, autoplay: true, rate: 1, volume: 1, muted: false, onFailed: vi.fn(), onGone: vi.fn() });
+      await vi.advanceTimersByTimeAsync(10_000);
+      plays.count = 0;
+      return { state, video, plays };
+    };
+
+    it("takes a stop on the lock screen for a pause", async () => {
+      const { state, video, plays } = await start();
+      state.current = makeState({ playing: false, wanted: false });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(video.paused).toBe(true);
+      expect(usePlayerStore.getState().isPlaying).toBe(false);
+      expect(plays.count).toBe(0);
+    });
+
+    it("waits for a slow seek instead", async () => {
+      const { state, video } = await start();
+      video.currentTime = 100;
+      state.current = makeState({ time: 12, playing: false });
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(video.paused).toBe(false);
+    });
+
+    it("asks once more for a start that didn't last", async () => {
+      const { state, video, plays } = await start();
+      video.pause();
+      void video.play();
+      await vi.advanceTimersByTimeAsync(0);
+      state.current = makeState({ playing: false });
+      await vi.advanceTimersByTimeAsync(1200);
+      expect(plays.count).toBe(2);
+      expect(video.paused).toBe(false);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(plays.count).toBe(2);
+      expect(video.paused).toBe(true);
+    });
+  });
+
+  it("keeps a seek made before the video loaded, and makes it once it has", async () => {
+    const state = { current: makeState({ time: 0, ready: false }) };
+    const seeks: unknown[] = [];
+    invokeMock.mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === "native_player_seek") seeks.push(args);
+      return Promise.resolve(cmd === "native_player_state" ? state.current : undefined);
+    });
+    const video = document.querySelector("video")!;
+    attachFacade(video, { time: 0, autoplay: true, rate: 1, volume: 1, muted: false, onFailed: vi.fn(), onGone: vi.fn() });
+    video.currentTime = 90;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(video.currentTime).toBe(90);
+
+    seeks.length = 0;
+    state.current = makeState({ time: 0, playing: true });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(seeks).toEqual([{ seconds: 90 }]);
+    expect(video.currentTime).toBe(90);
+  });
+
+  it("starts a player again that says it plays but doesn't move, from where it froze", async () => {
+    const state = { current: makeState({ time: 27, playing: true }) };
+    const commands: unknown[][] = [];
+    let moving = true;
+    invokeMock.mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd !== "native_player_state") {
+        commands.push([cmd, args]);
+        return Promise.resolve(undefined);
+      }
+      if (moving) state.current = { ...state.current, time: state.current.time + 0.25 };
+      return Promise.resolve(state.current);
+    });
+    const video = document.querySelector("video")!;
+    const paused = vi.fn();
+    video.addEventListener("pause", paused);
+    attachFacade(video, { time: 27, autoplay: true, rate: 1, volume: 1, muted: false, onFailed: vi.fn(), onGone: vi.fn() });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const started = (name: string) => commands.filter(([cmd]) => cmd === name).length;
+    expect(started("native_player_pause")).toBe(0);
+
+    commands.length = 0;
+    moving = false;
+    await vi.advanceTimersByTimeAsync(4600);
+    expect(commands).toEqual([
+      ["native_player_pause", undefined],
+      ["native_player_seek", { seconds: state.current.time }],
+      ["native_player_play", undefined],
+    ]);
+    expect(paused).not.toHaveBeenCalled();
+  });
+
+  it("gives up on a video that waits for 20 s while nothing loads, but not on a slow one", async () => {
+    const state = { current: makeState({ time: 5, waiting: true, bufferedEnd: 5 }) };
+    invokeMock.mockImplementation((cmd: string) =>
+      Promise.resolve(cmd === "native_player_state" ? state.current : undefined),
+    );
+    const onFailed = vi.fn(() => void detachFacade());
+    attachFacade(document.querySelector("video")!, {
+      time: 0,
+      autoplay: true,
+      rate: 1,
+      volume: 1,
+      muted: false,
+      onFailed,
+      onGone: vi.fn(),
+    });
+    for (let i = 1; i <= 5; i += 1) {
+      await vi.advanceTimersByTimeAsync(10_000);
+      state.current = makeState({ time: 5, waiting: true, bufferedEnd: 5 + i / 10 });
+    }
+    expect(onFailed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(onFailed).toHaveBeenCalledTimes(1);
   });
 
   it("reconciles store isPlaying back to true when AVPlayer is playing while UI thinks it is paused", async () => {
@@ -231,7 +374,7 @@ describe("nativeVideoFacade", () => {
       await vi.advanceTimersByTimeAsync(wait);
       await vi.advanceTimersByTimeAsync(1000);
       expect(swapFailed).toHaveBeenCalledTimes(1);
-      expect(swapFailed).toHaveBeenCalledWith(message);
+      expect(swapFailed).toHaveBeenCalledWith({ message, refused: false });
       expect(onFailed).not.toHaveBeenCalled();
     });
   });

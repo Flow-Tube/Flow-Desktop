@@ -22,7 +22,7 @@
 //! Only compiled for iOS, and only from src-tauri/src/ (see ios-immersive.py).
 
 use std::collections::HashMap;
-use std::ffi::CString;
+use std::ffi::{CString, c_int, c_void};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, Ordering};
 use std::sync::{Mutex, Once, OnceLock};
@@ -394,28 +394,59 @@ fn apply_orientation(orientation: &str) {
 
 /// Asks iOS to rotate the window scene to `"landscape"`, `"portrait"`, or `"all"`.
 #[tauri::command]
-pub fn set_preferred_orientation(app: AppHandle, orientation: String) {
-    let _ = app.run_on_main_thread(move || apply_orientation(&orientation));
+pub fn set_preferred_orientation(orientation: String) {
+    run_on_main(move || apply_orientation(&orientation));
 }
 
 /// Fades the home indicator out while `on` (fullscreen video) and brings it back when off.
 #[tauri::command]
-pub fn set_immersive(app: AppHandle, on: bool) {
-    let _ = app.run_on_main_thread(move || apply(on));
+pub fn set_immersive(on: bool) {
+    run_on_main(move || apply(on));
+}
+
+#[repr(C)]
+struct DispatchQueue {
+    _private: [u8; 0],
+}
+
+unsafe extern "C" {
+    /// What `dispatch_get_main_queue()` stands for.
+    static _dispatch_main_q: DispatchQueue;
+    fn dispatch_async_f(queue: *const DispatchQueue, context: *mut c_void, work: extern "C" fn(*mut c_void));
+    fn pthread_main_np() -> c_int;
+}
+
+type Work = Box<dyn FnOnce() + Send>;
+
+/// Runs `work` on the main thread, at once when already on it. Tauri's own way waits for as long as a
+/// finger or its momentum scrolls the page, which had the bars and the player follow only once it stopped.
+pub(crate) fn run_on_main(work: impl FnOnce() + Send + 'static) {
+    extern "C" fn run(context: *mut c_void) {
+        // SAFETY: `context` is the box leaked below, and the queue runs this once.
+        let work = unsafe { Box::from_raw(context.cast::<Work>()) };
+        work();
+    }
+    // SAFETY: plain libdispatch and pthread calls; the box is taken back in `run`.
+    unsafe {
+        if pthread_main_np() != 0 {
+            work();
+            return;
+        }
+        let work: Work = Box::new(work);
+        dispatch_async_f(&raw const _dispatch_main_q, Box::into_raw(Box::new(work)).cast(), run);
+    }
 }
 
 /// Runs `work` on the main thread and waits up to `wait` for its answer. For async commands, so that
 /// they can wait for the main thread without being on it.
 pub(crate) fn on_main_thread<T: Send + 'static>(
-    app: &AppHandle,
     wait: Duration,
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, String> {
     let (sender, receiver) = std::sync::mpsc::channel();
-    app.run_on_main_thread(move || {
+    run_on_main(move || {
         let _ = sender.send(work());
-    })
-    .map_err(|error| error.to_string())?;
+    });
     receiver.recv_timeout(wait).map_err(|error| error.to_string())
 }
 
@@ -424,8 +455,8 @@ pub(crate) fn on_main_thread<T: Send + 'static>(
 /// never touches the system volume pop-up. Volume is -1 when there is no slider yet, which the
 /// caller retries. Async so that it can wait for the main thread without being on it.
 #[tauri::command]
-pub async fn begin_screen_levels(app: AppHandle, with_volume: bool) -> Result<(f64, f64), String> {
-    on_main_thread(&app, Duration::from_millis(500), move || {
+pub async fn begin_screen_levels(with_volume: bool) -> Result<(f64, f64), String> {
+    on_main_thread(Duration::from_millis(500), move || {
         if with_volume {
             attach_volume_view();
         } else {
@@ -437,18 +468,18 @@ pub async fn begin_screen_levels(app: AppHandle, with_volume: bool) -> Result<(f
 
 /// Ends the swipe: the volume view leaves the window, so the system volume pop-up works again.
 #[tauri::command]
-pub fn end_screen_levels(app: AppHandle) {
-    let _ = app.run_on_main_thread(detach_volume_view);
+pub fn end_screen_levels() {
+    run_on_main(detach_volume_view);
 }
 
 #[tauri::command]
-pub fn set_screen_brightness(app: AppHandle, value: f64) {
-    let _ = app.run_on_main_thread(move || set_brightness(value));
+pub fn set_screen_brightness(value: f64) {
+    run_on_main(move || set_brightness(value));
 }
 
 #[tauri::command]
-pub fn set_system_volume(app: AppHandle, value: f64) {
-    let _ = app.run_on_main_thread(move || set_system_volume_level(value));
+pub fn set_system_volume(value: f64) {
+    run_on_main(move || set_system_volume_level(value));
 }
 
 /// Sets the audio session category to `playback`: what lets WebKit hand a video to Picture in Picture and
@@ -473,8 +504,8 @@ pub(crate) fn set_playback_audio_session() {
 }
 
 #[tauri::command]
-pub fn configure_audio_session(app: AppHandle) {
-    let _ = app.run_on_main_thread(set_playback_audio_session);
+pub fn configure_audio_session() {
+    run_on_main(set_playback_audio_session);
 }
 
 /// Where the lifecycle notifications find the web view to tell.
@@ -501,8 +532,12 @@ extern "C-unwind" fn app_will_resign_active(_observer: &AnyObject, _selector: Se
     tell_pages("window.__flowAutoPip && window.__flowAutoPip()");
 }
 
+/// Whether the app was really away since it was last in front.
+static WAS_AWAY: AtomicBool = AtomicBool::new(false);
+
 /// The app really went to the background (not a Control Center peek).
 extern "C-unwind" fn app_did_enter_background(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+    WAS_AWAY.store(true, Ordering::Release);
     crate::ios_player::keep_sound_in_background();
     tell_pages("window.__flowAutoPipBackground && window.__flowAutoPipBackground()");
 }
@@ -510,6 +545,12 @@ extern "C-unwind" fn app_did_enter_background(_observer: &AnyObject, _selector: 
 /// The app is the active one again.
 extern "C-unwind" fn app_did_become_active(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
     crate::ios_player::bring_picture_back();
+    if WAS_AWAY.swap(false, Ordering::AcqRel) {
+        crate::ios_bonjour::resume();
+        if let Some(app) = AUTO_PIP_APP.get() {
+            crate::sync2::lan_peers::reach_now(app);
+        }
+    }
     tell_pages("window.__flowAutoPipActive && window.__flowAutoPipActive()");
 }
 
@@ -565,7 +606,7 @@ fn register_lifecycle_observer() {
 #[tauri::command]
 pub fn register_auto_pip(app: AppHandle) {
     let _ = AUTO_PIP_APP.set(app.clone());
-    let _ = app.run_on_main_thread(register_lifecycle_observer);
+    run_on_main(register_lifecycle_observer);
 }
 
 /// Installs the edge answer on the root view controller if it is not there yet, and tells UIKit to ask again.
@@ -587,9 +628,9 @@ fn refresh_gesture_edges() {
 /// script the app runs by itself. The page asks for the hold-back here (`armed`) and starts PiP when the swipe
 /// ends; the second swipe then goes home with the video floating.
 #[tauri::command]
-pub fn set_pip_swipe_armed(app: AppHandle, armed: bool) {
+pub fn set_pip_swipe_armed(armed: bool) {
     DEFER_BOTTOM_EDGE.store(armed, Ordering::Relaxed);
-    let _ = app.run_on_main_thread(refresh_gesture_edges);
+    run_on_main(refresh_gesture_edges);
 }
 
 // ---------------------------------------------------------------------------
@@ -693,10 +734,10 @@ const SHARE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Presents a native `UIActivityViewController` for `path` (Save to Files, Save Video/Image to
 /// Photos, AirDrop, Share). Popover-anchored on iPad so it never crashes.
-pub(crate) fn share_file_on_ios(app: &AppHandle, path: &Path) -> Result<(), String> {
+pub(crate) fn share_file_on_ios(path: &Path) -> Result<(), String> {
     let path_str = path.to_string_lossy().into_owned();
     let c_path = CString::new(path_str).map_err(|_| "invalid file path".to_string())?;
-    on_main_thread(app, SHARE_TIMEOUT, move || unsafe {
+    on_main_thread(SHARE_TIMEOUT, move || unsafe {
         let root = root_view_controller();
         if root.is_null() {
             return Err("no root view controller".to_string());
@@ -730,12 +771,12 @@ pub(crate) fn share_file_on_ios(app: &AppHandle, path: &Path) -> Result<(), Stri
 }
 
 /// Opens a folder inside the iOS Files app via `shareddocuments://`, or falls back to sharing the folder.
-pub(crate) fn open_folder_on_ios(app: &AppHandle, dir: &Path) -> Result<(), String> {
+pub(crate) fn open_folder_on_ios(dir: &Path) -> Result<(), String> {
     let dir_str = dir.to_string_lossy().into_owned();
     let encoded = dir_str.replace('%', "%25").replace(' ', "%20");
     let files_url = format!("shareddocuments://{encoded}");
     let c_url = CString::new(files_url).map_err(|_| "invalid folder path".to_string())?;
-    let opened = on_main_thread(app, Duration::from_secs(3), move || unsafe {
+    let opened = on_main_thread(Duration::from_secs(3), move || unsafe {
         let ns_str: *mut AnyObject =
             msg_send![class!(NSString), stringWithUTF8String: c_url.as_ptr()];
         let url: *mut AnyObject = msg_send![class!(NSURL), URLWithString: ns_str];
@@ -755,53 +796,34 @@ pub(crate) fn open_folder_on_ios(app: &AppHandle, dir: &Path) -> Result<(), Stri
     if opened {
         Ok(())
     } else {
-        share_file_on_ios(app, dir)
+        share_file_on_ios(dir)
     }
 }
 
-/// Opens the native iOS AirPlay / Cast audio-video route picker (`AVRoutePickerView`) by
-/// programmatically triggering its internal route button on the main thread.
+unsafe extern "C" {
+    // ios/FlowPlayback.m
+    fn flow_airplay_show() -> Bool;
+}
+
+/// Opens the system's AirPlay menu over the player.
 #[tauri::command]
-pub fn show_airplay_picker(app: AppHandle) {
-    let _ = app.run_on_main_thread(|| unsafe {
-        let Some(picker_cls) = AnyClass::get(c"AVRoutePickerView") else {
-            return;
-        };
-        let alloc: Allocated<AnyObject> = msg_send![picker_cls, alloc];
-        let created: Option<Retained<AnyObject>> = msg_send![alloc, init];
-        let Some(picker) = created else {
-            return;
-        };
-        let root = root_view_controller();
-        if !root.is_null() {
-            let root_view: *mut AnyObject = msg_send![root, view];
-            if !root_view.is_null() {
-                let _: () = msg_send![&*picker, setHidden: Bool::YES];
-                let _: () = msg_send![root_view, addSubview: &*picker];
-            }
-        }
-        let subviews: *mut AnyObject = msg_send![&*picker, subviews];
-        let count: usize = msg_send![subviews, count];
-        for i in 0..count {
-            let sub: *mut AnyObject = msg_send![subviews, objectAtIndex: i];
-            let is_btn: Bool = msg_send![sub, isKindOfClass: class!(UIButton)];
-            if is_btn.as_bool() {
-                // UIControlEventTouchUpInside = 1 << 6
-                let _: () = msg_send![sub, sendActionsForControlEvents: (1usize << 6)];
-                break;
-            }
-        }
-        let _: () = msg_send![&*picker, removeFromSuperview];
-    });
+pub async fn show_airplay_picker() -> Result<(), String> {
+    // SAFETY: on the main thread.
+    let shown = on_main_thread(Duration::from_secs(3), || unsafe { flow_airplay_show() }.as_bool())?;
+    if shown {
+        return Ok(());
+    }
+    tracing::warn!("[airplay] iOS offered no button to open the menu with");
+    Err("the AirPlay menu is not available".to_string())
 }
 
 /// Presents the native iOS Share Sheet (`UIActivityViewController`) for a URL (AirDrop, Messages,
 /// WhatsApp, Copy, Safari, etc.). Popover-anchored on iPad so it never crashes.
 #[tauri::command]
-pub async fn share_link_ios(app: AppHandle, title: String, url: String) -> Result<(), String> {
+pub async fn share_link_ios(title: String, url: String) -> Result<(), String> {
     let c_url = CString::new(url.clone()).map_err(|_| "invalid share url".to_string())?;
     let c_title = CString::new(title).unwrap_or_else(|_| CString::new("").unwrap());
-    on_main_thread(&app, Duration::from_secs(3), move || unsafe {
+    on_main_thread(Duration::from_secs(3), move || unsafe {
         let root = root_view_controller();
         if root.is_null() {
             return Err("no root view controller".to_string());

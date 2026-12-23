@@ -1106,9 +1106,9 @@ replace(
                   {...{ [PLAYER_MENU_OWNER_ATTR]: "" }}
                   title={getString("player_menu_quality")}
                   onClick={() => useWatchSheetStore.getState().toggleSheet("settings", "quality")}
-                  className="rounded-full bg-chrome-black/55 px-3 py-1 text-xs font-bold text-chrome-white"
+                  className="whitespace-nowrap rounded-full bg-chrome-black/55 px-3 py-1 text-xs font-bold text-chrome-white"
                 >
-                  {qualityLabel(selectedQualityId || "auto", supportedQualities, activeQualityLabel)}
+                  {pickedQualityName(supportedQualities, selectedQualityId) ?? qualityLabel("auto", supportedQualities, activeQualityLabel)}
                 </button>
                 {showFullscreen && (
                   <button
@@ -1607,63 +1607,19 @@ replace(
 )
 
 # 23. Native iOS QR camera scanner for Sync: WKWebView on `tauri://localhost` cannot reliably open
-#     `navigator.mediaDevices.getUserMedia`, so delegate to `ios_camera::ios_scan_qr_code` on iOS.
+#     `navigator.mediaDevices.getUserMedia`, so the app's own camera page scans there.
+CAMERA_SCANNER = "src/components/sync/CameraScanner.tsx"
 replace(
-    "src/components/sync/CameraScanner.tsx",
-    'import { useEffect, useRef, useState } from "react";\n'
-    'import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";\n'
-    'import { X } from "lucide-react";\n'
-    "\n"
+    CAMERA_SCANNER,
     'import { getString } from "../../lib/i18n/index";\n',
-    'import { useEffect, useRef, useState } from "react";\n'
-    'import { invoke } from "@tauri-apps/api/core";\n'
-    'import { BrowserQRCodeReader, type IScannerControls } from "@zxing/browser";\n'
-    'import { X } from "lucide-react";\n'
-    "\n"
     'import { getString } from "../../lib/i18n/index";\n'
-    'import { IS_MOBILE_RUNTIME } from "../../lib/platform";\n',
+    'import { IS_MOBILE_RUNTIME } from "../../lib/platform";\n'
+    'import { NativeCameraScanner } from "./NativeCameraScanner";\n',
 )
 replace(
-    "src/components/sync/CameraScanner.tsx",
-    "  useEffect(() => {\n"
-    "    let cancelled = false;\n"
-    "    const reader = new BrowserQRCodeReader();\n",
-    "  const onResultRef = useRef(onResult);\n"
-    "  onResultRef.current = onResult;\n"
-    "  const onCloseRef = useRef(onClose);\n"
-    "  onCloseRef.current = onClose;\n"
-    "\n"
-    "  useEffect(() => {\n"
-    "    let cancelled = false;\n"
-    "    if (IS_MOBILE_RUNTIME) {\n"
-    "      (async () => {\n"
-    "        try {\n"
-    '          const text = await invoke<string | null>("ios_scan_qr_code");\n'
-    "          if (cancelled) return;\n"
-    "          if (text) onResultRef.current(text);\n"
-    "          else onCloseRef.current();\n"
-    "        } catch (cause) {\n"
-    '          if (!cancelled) setError(typeof cause === "string" && cause ? cause : getString("sync_camera_error"));\n'
-    "        }\n"
-    "      })();\n"
-    "      return () => {\n"
-    "        cancelled = true;\n"
-    "      };\n"
-    "    }\n"
-    "    const reader = new BrowserQRCodeReader();\n",
-)
-replace(
-    "src/components/sync/CameraScanner.tsx",
-    '      <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-chrome-black">\n'
-    '        <video ref={videoRef} className="h-full w-full object-cover" muted playsInline />\n'
-    '        <div className="pointer-events-none absolute inset-6 rounded-lg border-2 border-chrome-white/70" />\n'
-    "      </div>\n",
-    "      {!IS_MOBILE_RUNTIME && (\n"
-    '        <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-chrome-black">\n'
-    '          <video ref={videoRef} className="h-full w-full object-cover" muted playsInline />\n'
-    '          <div className="pointer-events-none absolute inset-6 rounded-lg border-2 border-chrome-white/70" />\n'
-    "        </div>\n"
-    "      )}\n",
+    CAMERA_SCANNER,
+    "export function CameraScanner(",
+    "export const CameraScanner = IS_MOBILE_RUNTIME ? NativeCameraScanner : WebCameraScanner;\n\nfunction WebCameraScanner(",
 )
 
 print("ios-ui: done")

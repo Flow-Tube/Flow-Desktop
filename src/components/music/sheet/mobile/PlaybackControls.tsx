@@ -4,6 +4,8 @@ import { Loader2 } from "lucide-react";
 import { musicAudioEngine } from "../../../../lib/audio/musicAudioEngine";
 import { getString } from "../../../../lib/i18n/index";
 import { formatTime } from "../../../../lib/musicFormat";
+import { useControlledDevice } from "../../../../lib/live/usePlayOn";
+import { positionOf } from "../../../../lib/live/position";
 import { useMusicPlayerStore } from "../../../../store/useMusicPlayerStore";
 import { HapticButton } from "../../HapticButton";
 import { BackwardGlyph, ForwardGlyph, PauseGlyph, PlayGlyph } from "./TransportGlyphs";
@@ -12,14 +14,33 @@ const KEY_SEEK_SECONDS = 5;
 
 const clamp = (value: number, max: number) => Math.min(max, Math.max(0, value));
 
+/** What the controls show: the song here, or what the device controlled from here plays. */
+function useShownPlayback() {
+  const device = useControlledDevice();
+  const here = {
+    progress: useMusicPlayerStore((s) => s.progress),
+    duration: useMusicPlayerStore((s) => s.duration),
+    isPlaying: useMusicPlayerStore((s) => s.isPlaying),
+  };
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const moves = device?.now.state === "playing";
+  useEffect(() => {
+    if (!device) return;
+    setNowMs(Date.now());
+    if (!moves) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [device, moves]);
+  if (!device) return { ...here, remote: false };
+  return { progress: positionOf(device, nowMs) / 1000, duration: device.now.dur / 1000, isPlaying: moves, remote: true };
+}
+
 /**
  * The song's timeline as on the iPhone's own players: a plain bar that thickens under the finger.
  * A drag moves from where the song is, wherever on the bar it starts, and seeks once on release.
  */
 function Timeline() {
-  const progress = useMusicPlayerStore((s) => s.progress);
-  const duration = useMusicPlayerStore((s) => s.duration);
-  const isPlaying = useMusicPlayerStore((s) => s.isPlaying);
+  const { progress, duration, isPlaying, remote } = useShownPlayback();
   const seek = useMusicPlayerStore((s) => s.seek);
   const barRef = useRef<HTMLDivElement>(null);
   const fillRef = useRef<HTMLDivElement>(null);
@@ -29,7 +50,7 @@ function Timeline() {
 
   // Between the store's updates, about one a second, the bar follows the audio clock.
   useEffect(() => {
-    if (!isPlaying || preview !== null || duration <= 0) return;
+    if (remote || !isPlaying || preview !== null || duration <= 0) return;
     let frame = requestAnimationFrame(function follow() {
       if (fillRef.current) {
         fillRef.current.style.width = `${(clamp(musicAudioEngine.getCurrentTime(), duration) / duration) * 100}%`;
@@ -37,7 +58,7 @@ function Timeline() {
       frame = requestAnimationFrame(follow);
     });
     return () => cancelAnimationFrame(frame);
-  }, [isPlaying, preview, duration]);
+  }, [remote, isPlaying, preview, duration]);
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (duration <= 0) return;
@@ -108,8 +129,8 @@ function Timeline() {
 
 /** The timeline with previous, play/pause and next; `compact` under the lyrics and the queue. */
 export function PlaybackControls({ compact = false }: { compact?: boolean }) {
-  const isPlaying = useMusicPlayerStore((s) => s.isPlaying);
-  const loading = useMusicPlayerStore((s) => s.isBuffering || s.loadingStreamId !== null);
+  const { isPlaying, remote } = useShownPlayback();
+  const loading = useMusicPlayerStore((s) => s.isBuffering || s.loadingStreamId !== null) && !remote;
   const { togglePlay, next, previous } = useMusicPlayerStore.getState();
   const skip = compact ? "h-9 w-9" : "h-11 w-11";
   const play = compact ? "h-10 w-10" : "h-[52px] w-[52px]";

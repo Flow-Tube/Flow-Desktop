@@ -72,12 +72,7 @@ jobs:
       - name: Apply the iOS port
         run: |
           set -o pipefail
-          for script in ios-shared-edits ios-port ios-ui ios-adaptive ios-mini-player ios-mini-player-size \
-                        ios-mini-controls ios-sheet-fade ios-immersive ios-no-sideways-scroll \
-                        ios-home-cards ios-watch-layout ios-import ios-player-hls ios-liquid-glass \
-                        ios-codecs ios-settings; do
-            python3 "$script.py" 2>&1 | tee -a port.log
-          done
+          scripts/ios_apply_port.sh 2>&1 | tee port.log
           { grep "SKIPPED" port.log || true; } | while read -r line; do echo "::warning title=iOS port::$line"; done
 
       - name: Install Pillow
@@ -100,18 +95,7 @@ jobs:
         run: python3 scripts/ios_app_icons.py
 
       - name: Turn off code signing in the Xcode project
-        run: |
-          python3 - <<'PY'
-          import re, glob
-          p = glob.glob('src-tauri/gen/apple/*.xcodeproj/project.pbxproj')[0]
-          s = open(p).read()
-          keys = 'DEVELOPMENT_TEAM|CODE_SIGN_IDENTITY|CODE_SIGN_STYLE|CODE_SIGNING_ALLOWED|CODE_SIGNING_REQUIRED|PROVISIONING_PROFILE_SPECIFIER'
-          s = re.sub(r'^[ \t]*"?(' + keys + r')[^=\n]*=[^;\n]*;[ \t]*\n', '', s, flags=re.M)
-          add = 'buildSettings = {\n\t\t\t\tCODE_SIGNING_ALLOWED = NO;\n\t\t\t\tCODE_SIGNING_REQUIRED = NO;\n\t\t\t\tCODE_SIGN_IDENTITY = "";\n\t\t\t\tCODE_SIGN_STYLE = Manual;'
-          s = s.replace('buildSettings = {', add)
-          open(p, 'w').write(s)
-          print('patched', p)
-          PY
+        run: python3 scripts/ios_unsigned_project.py
 
       # The export step needs a signing identity and fails without one; the compiled .app is
       # complete before it, so the next step packs that.
@@ -129,6 +113,7 @@ jobs:
           echo "Found: $APP"
           test -n "$APP"
           find "$APP" -maxdepth 1 -type f -size +5M | grep -q . || { echo "::error::No app binary in $APP, the build failed"; exit 1; }
+          python3 scripts/ios_info_plist.py check "$APP"
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
           (cd out && zip -qry Flow-iOS.ipa Payload)

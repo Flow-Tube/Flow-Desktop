@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { create } from "zustand";
 import type { SettingsPane } from "../components/player/PlayerSettingsMenu";
 
-export type WatchSheetKind = "none" | "description" | "settings" | "sleep" | "playon";
+export type WatchSheetKind = "none" | "description" | "settings" | "sleep" | "playon" | "chapters" | "transcript";
 
 export const FLOW_TOGGLE_STATS_EVENT = "flow-toggle-stats-for-nerds";
 
@@ -17,7 +17,7 @@ interface WatchSheetState {
 
 /**
  * Single mutually-exclusive bottom sheet state for mobile Watch pages (`description`, `settings`,
- * `sleep`). Opening one immediately replaces any other, so closing the current sheet closes
+ * `sleep`, `playon`, `chapters`, `transcript`). Opening one immediately replaces any other, so closing the current sheet closes
  * everything cleanly (never revealing a previously-open sheet underneath).
  */
 export const useWatchSheetStore = create<WatchSheetState>((set, get) => ({

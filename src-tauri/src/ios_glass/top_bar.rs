@@ -1072,7 +1072,7 @@ pub async fn ios_glass_configure_top_bar(
     config: TopBarConfig,
 ) -> Result<TopBarMetrics, String> {
     let _ = APP.set(app.clone());
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let Some((views, root_view)) = ensure_top_bar() else {
             return TopBarMetrics {
                 height: 0.0,
@@ -1166,11 +1166,10 @@ pub async fn ios_glass_configure_top_bar(
 
 #[tauri::command]
 pub async fn ios_glass_set_top_bar_visible(
-    app: AppHandle,
     visible: bool,
     animated: bool,
 ) -> Result<(), String> {
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let ptr = VIEWS.load(Ordering::Acquire);
         if ptr.is_null() {
             return;
@@ -1189,11 +1188,10 @@ pub async fn ios_glass_set_top_bar_visible(
 
 #[tauri::command]
 pub async fn ios_glass_set_top_bar_appearance(
-    app: AppHandle,
     dark: bool,
     accent_hex: Option<String>,
 ) -> Result<(), String> {
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let ptr = VIEWS.load(Ordering::Acquire);
         if ptr.is_null() {
             return;
@@ -1204,12 +1202,11 @@ pub async fn ios_glass_set_top_bar_appearance(
 
 #[tauri::command]
 pub async fn ios_glass_set_search_mode(
-    app: AppHandle,
     searching: bool,
     query: Option<String>,
     placeholder: Option<String>,
 ) -> Result<(), String> {
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let ptr = VIEWS.load(Ordering::Acquire);
         if ptr.is_null() {
             return;
@@ -1225,8 +1222,8 @@ pub async fn ios_glass_set_search_mode(
 }
 
 #[tauri::command]
-pub async fn ios_glass_top_bar_metrics(app: AppHandle) -> Result<TopBarMetrics, String> {
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+pub async fn ios_glass_top_bar_metrics() -> Result<TopBarMetrics, String> {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let root = root_view_controller();
         if root.is_null() {
             return TopBarMetrics {

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
@@ -14,14 +15,18 @@ import {
   detachFacade,
   expectSourceSwap,
   isNativePlayerActive,
+  nativePlayerTime,
   realPause,
   snapshotSettings,
+  type PlaybackFailure,
 } from "./nativeVideoFacade";
+import { leavePageAt, pagePlace } from "./pageStart";
+import { mayRecover, recordRecovery, type Recoveries } from "./nativeRecovery";
 import { recordPlayerEvent } from "./playerDiagnostics";
 import { qualityPreferences } from "./qualityPreferences";
 import { variantHeight } from "./qualityTier";
 import { SETTINGS } from "./settings/schema";
-import { resolveStreamInfo } from "./streamResolution";
+import { readStreamInfoEntry, resolveStreamInfo } from "./streamResolution";
 import { useUiStore } from "../store/useUiStore";
 import type { StreamInfo } from "../types/video";
 
@@ -61,6 +66,10 @@ const SMALL_PLAYER_HEIGHT = 480;
 /** A mini player opened only in passing keeps its quality. */
 const STEP_DOWN_DELAY_MS = 1500;
 
+/** Events of the native side that belong to no control (src-tauri/ios/FlowPlayback.m). */
+const GLASS_EVENT = "ios-glass-player";
+const PIP_ANSWER_MS = 4000;
+
 type Frame = { x: number; y: number; width: number; height: number; radius: number };
 
 let active = false;
@@ -70,6 +79,8 @@ let openedVideoId: string | null = null;
 let openedLive = false;
 /** The playing video's streams, and what it plays from now. */
 let openedInfo: StreamInfo | null = null;
+/** When those streams' links were issued. */
+let openedAt = 0;
 let source: Source | null = null;
 /** Counts source changes, so a playlist that is ready late never replaces a newer pick. */
 let sourceChange = 0;
@@ -80,8 +91,22 @@ let missingFrames = 0;
 let frameCount = 0;
 /** Cached `clip-path` per cut element so unchanged cuts are never torn down and re-applied mid-scroll. */
 const appliedCuts = new Map<HTMLElement, string>();
-/** Videos the native player failed on: they stay with the page's player. */
-const pageOnly = new Set<string>();
+/** Videos the native player failed on, and when: they stay with the page's player for a while. */
+const pageOnly = new Map<string, number>();
+const PAGE_ONLY_MS = 2 * 60_000;
+/** The close still on its way to the native side, which must not take down a player opened after it. */
+let closing: Promise<unknown> = Promise.resolve();
+let recoveries: Recoveries | null = null;
+/** New links walk the whole client ladder. */
+const NEW_LINKS_TIMEOUT_MS = 25_000;
+
+function isPageOnly(videoId: string): boolean {
+  const since = pageOnly.get(videoId);
+  if (since === undefined) return false;
+  if (Date.now() - since < PAGE_ONLY_MS) return true;
+  pageOnly.delete(videoId);
+  return false;
+}
 
 function playerRoot(): HTMLElement | null {
   return document.getElementById("flow-player-root");
@@ -162,7 +187,11 @@ function applyHole() {
     style.textContent =
       `#flow-player-root[${HOLE_ATTR}],#flow-player-root[${HOLE_ATTR}][data-fullscreen="true"],[${HOLE_ATTR}]{` +
       "background:transparent !important;background-color:transparent !important;background-image:none !important}" +
-      "#flow-player-root video{opacity:0 !important}";
+      "#flow-player-root video{opacity:0 !important}" +
+      // The cut below makes the page a layer of its own, so its text can't rise above the glow any more.
+      // Blended in, the glow tints the page and leaves the text as it is.
+      `[data-flow-glow-host][${HOLE_ATTR}]{mix-blend-mode:screen}` +
+      `:root[data-theme-variant="light"] [data-flow-glow-host][${HOLE_ATTR}]{mix-blend-mode:multiply}`;
     document.head.appendChild(style);
   }
   const root = playerRoot();
@@ -541,7 +570,7 @@ async function sourceFor(info: StreamInfo, plan: StartPlan): Promise<{ source: S
 const samePlace = (a: Source | null, b: Source) => a?.url === b.url;
 
 /** Moves the playing video to `next` without losing its place; `onFailed` gets it back when that fails. */
-async function changeSource(next: Source, onFailed: () => void) {
+async function changeSource(next: Source, onFailed: (failure: PlaybackFailure) => void) {
   const previous = source;
   if (samePlace(previous, next)) {
     if (previous!.maxSize !== next.maxSize) {
@@ -551,15 +580,81 @@ async function changeSource(next: Source, onFailed: () => void) {
     return;
   }
   source = next;
-  const handedOver = expectSourceSwap((message) => {
-    recordPlayerEvent(`the other playlist failed: ${message}`);
-    onFailed();
+  const handedOver = expectSourceSwap((failure) => {
+    recordPlayerEvent(`the other playlist failed: ${failure.message}`);
+    onFailed(failure);
   });
   await invoke("native_player_replace", { url: next.url, maxSize: next.maxSize }).catch((error) => {
     recordPlayerEvent(`the source could not be replaced: ${String(error)}`);
     source = previous;
   });
   handedOver();
+}
+
+/**
+ * New links for the playing video after its own stopped working, taken up where it stopped. A refusal is
+ * reported first, so they are asked for under a new visitor or from a client that still serves this one.
+ * False when that isn't worth another try or brought nothing.
+ */
+async function recover(failure: PlaybackFailure): Promise<boolean> {
+  const videoId = openedVideoId;
+  const refusedUrl = source?.url;
+  const position = nativePlayerTime() ?? 0;
+  if (!active || !videoId || !refusedUrl || !mayRecover(recoveries, videoId, position)) return false;
+  recoveries = recordRecovery(recoveries, videoId, position);
+  recordPlayerEvent(
+    `native player stopped at ${Math.round(position)}s (${failure.refused ? "refused" : "not refused"}): ` +
+      `${failure.message}; new links, try ${recoveries.count}`,
+  );
+  // Holds the page on "buffering" from here on.
+  const handedOver = expectSourceSwap((again) => void giveUp(again));
+  if (failure.refused) {
+    const issuedAt = readStreamInfoEntry(videoId)?.resolvedAt ?? openedAt;
+    await invoke("ios_links_refused", { url: refusedUrl, ageSeconds: (Date.now() - issuedAt) / 1000 }).catch(() => {});
+  }
+  try {
+    const info = await resolveStreamInfo(videoId, { refresh: true, timeoutMs: NEW_LINKS_TIMEOUT_MS });
+    const { source: next } = await sourceFor(info, await planFor(videoId, info));
+    if (!active || openedVideoId !== videoId) return true;
+    if (!next) return false;
+    // A pick made meanwhile is in the plan already, and its own playlist has the old links.
+    sourceChange += 1;
+    openedInfo = info;
+    openedAt = Date.now();
+    source = next;
+    steppedDown = false;
+    await invoke("native_player_replace", {
+      url: next.url,
+      maxSize: next.maxSize,
+      start: info.isLive ? null : (nativePlayerTime() ?? position),
+    });
+    handedOver();
+    recordPlayerEvent(`native player goes on with new links at ${Math.round(position)}s`);
+    return true;
+  } catch (error) {
+    recordPlayerEvent(`no new links for the native player: ${String(error)}`);
+    return !active || openedVideoId !== videoId;
+  }
+}
+
+/** The last ways to go on after a failure: new links, the default playlist, then the page's own player. */
+async function giveUp(failure: PlaybackFailure): Promise<void> {
+  const videoId = openedVideoId;
+  if (!active || !videoId || (await recover(failure))) return;
+  const fallback = openedInfo ? defaultSource(openedInfo, null) : null;
+  // The chosen streams failing says nothing about the default playlist, so that is tried first.
+  if (fallback && !samePlace(source, fallback) && !failure.refused) {
+    await changeSource(fallback, (again) => leaveToPage(videoId, again));
+    return;
+  }
+  leaveToPage(videoId, failure);
+}
+
+function leaveToPage(videoId: string, failure: PlaybackFailure) {
+  if (openedVideoId !== videoId) return;
+  pageOnly.set(videoId, Date.now());
+  recordPlayerEvent(`native player gave up on ${videoId}: ${failure.message}`);
+  void closeNative("position");
 }
 
 function sayQualityFailed() {
@@ -575,7 +670,12 @@ async function applyQuality() {
   const { source: next, fellBack } = await sourceFor(info, await planFor(videoId, info));
   if (!active || change !== sourceChange || !next) return;
   if (fellBack) sayQualityFailed();
-  await changeSource(next, () => {
+  await changeSource(next, (failure) => {
+    // Refused links fail in every quality.
+    if (failure.refused) {
+      void giveUp(failure);
+      return;
+    }
     sayQualityFailed();
     const fallback = defaultSource(info, null);
     if (active && openedInfo === info && fallback) void changeSource(fallback, () => void closeNative("position"));
@@ -585,20 +685,21 @@ async function applyQuality() {
 const lowersSmallPlayer = () =>
   useAppSettingsStore.getState().values[SETTINGS.LOWER_QUALITY_IN_MINI_PLAYER] === "true";
 
-/** Whether only a small picture, or none, is on screen: the mini player, or the app is left. */
-const showsSmallPicture = () => usePlayerStore.getState().videoPlayerMode === "pip" || document.hidden;
+const showsSmallPicture = () => usePlayerStore.getState().videoPlayerMode === "pip";
 
 let stepTimer = 0;
 
 /** Steps the quality down while the picture is small, and back up when it is large again. */
 function followPictureSize() {
   window.clearTimeout(stepTimer);
-  if (!active || openedLive) return;
+  // Another playlist while the app is being left would end the Picture in Picture that is starting, and
+  // the sound behind a locked screen; AVPlayer itself takes less for the floating window.
+  if (!active || openedLive || document.hidden) return;
   const small = showsSmallPicture() && lowersSmallPlayer();
   if (small === steppedDown) return;
   stepTimer = window.setTimeout(
     () => {
-      if (!active || !openedInfo) return;
+      if (!active || !openedInfo || document.hidden) return;
       steppedDown = small;
       if (!small) {
         void applyQuality();
@@ -608,8 +709,7 @@ function followPictureSize() {
       const lower = defaultSource(openedInfo, SMALL_PLAYER_HEIGHT);
       if (lower) void changeSource(lower, () => void applyQuality());
     },
-    // The timer of a hidden page may never run, so leaving the app steps down at once.
-    small && !document.hidden ? STEP_DOWN_DELAY_MS : 0,
+    small ? STEP_DOWN_DELAY_MS : 0,
   );
 }
 
@@ -623,7 +723,7 @@ function applyFit() {
 /** Hands the page's video, which has just started, to the native player. */
 async function takeOver(video: HTMLVideoElement) {
   const current = usePlayerStore.getState().currentVideo;
-  if (!current || pageOnly.has(current.id)) return;
+  if (!current || isPageOnly(current.id)) return;
   const frame = currentFrame();
   if (!frame) return;
   opening = true;
@@ -638,8 +738,9 @@ async function takeOver(video: HTMLVideoElement) {
     realPause(video);
     const live = !!info.isLive;
     // AVPlayer starts a live broadcast at its live edge by itself.
-    const start = !live && Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const start = live ? 0 : pagePlace(video);
     const pickedAudio = nativeAudioChoice(current.id);
+    await closing;
     try {
       await invoke("native_player_open", {
         url: first.url,
@@ -657,7 +758,7 @@ async function takeOver(video: HTMLVideoElement) {
         },
       });
     } catch (error) {
-      pageOnly.add(current.id);
+      pageOnly.set(current.id, Date.now());
       recordPlayerEvent(`native player could not open ${current.id}: ${String(error)}`);
       // A timed-out open may still finish on the main thread; it must not play beside the page.
       void invoke("native_player_close").catch(() => {});
@@ -668,41 +769,37 @@ async function takeOver(video: HTMLVideoElement) {
       void invoke("native_player_close").catch(() => {});
       return;
     }
+    // Sought while the native player was opening.
+    const sought = live ? start : pagePlace(video);
     attachFacade(video, {
       time: start,
       ...settings,
-      onFailed: (message) => {
-        const fallback = defaultSource(info, null);
-        // The chosen streams failing says nothing about the default playlist, so that is tried first.
-        if (fallback && !samePlace(source, fallback)) {
-          recordPlayerEvent(`the start playlist failed on ${current.id}: ${message}`);
-          void changeSource(fallback, () => {
-            pageOnly.add(current.id);
-            void closeNative("position");
-          });
-          return;
-        }
-        pageOnly.add(current.id);
-        recordPlayerEvent(`native player gave up on ${current.id}: ${message}`);
-        void closeNative("position");
-      },
+      onFailed: (failure) => void giveUp(failure),
       onGone: () => void closeNative("position"),
     });
+    if (Math.abs(sought - start) > 1) video.currentTime = sought;
     active = true;
     openedVideoId = current.id;
     openedLive = live;
     openedInfo = info;
+    openedAt = readStreamInfoEntry(current.id)?.resolvedAt ?? Date.now();
     source = first;
     steppedDown = false;
     lastFrameKey = "";
     missingFrames = 0;
     applyHole();
     window.requestAnimationFrame(track);
+    recordPlayerEvent(`native player took over ${current.id} at ${Math.round(start)}s`);
     dbg(`native player took over ${current.id} at ${start.toFixed(1)}s`);
     applyFit();
     followPictureSize();
   } finally {
     opening = false;
+    // Another video that started while this one was being opened was turned away.
+    const waiting = playerVideo();
+    if (!active && waiting && !waiting.paused && usePlayerStore.getState().currentVideo?.id !== current.id) {
+      void takeOver(waiting).catch((error) => dbg(`native player could not take over: ${String(error)}`));
+    }
   }
 }
 
@@ -723,11 +820,25 @@ async function closeNative(handBack: "position" | "none") {
   window.clearTimeout(stepTimer);
   removeHole();
   const lastSeen = detachFacade();
-  const closedAt = await invoke<number>("native_player_close").catch(() => 0);
+  const close = invoke<number>("native_player_close").catch(() => 0);
+  closing = close;
+  const closedAt = await close;
   if (handBack === "none" || !video?.isConnected) return;
   const seconds = closedAt > 0 ? closedAt : lastSeen;
-  if (!wasLive && Number.isFinite(seconds) && seconds > 0) video.currentTime = seconds;
+  if (!wasLive && Number.isFinite(seconds) && seconds > 0) leavePageAt(video, seconds);
   if (wasPlaying) void video.play().catch(() => {});
+}
+
+/**
+ * Floats the playing video in Picture in Picture, or brings it back. False when this device or video
+ * can't. `onFailed` runs when iOS turned the window down after all.
+ */
+export async function toggleNativePlayerPip(onFailed: () => void): Promise<boolean> {
+  const stop = await listen<{ type: string }>(GLASS_EVENT, ({ payload }) => {
+    if (payload.type === "pipFailed") onFailed();
+  });
+  window.setTimeout(stop, PIP_ANSWER_MS);
+  return invoke<boolean>("native_player_toggle_pip").catch(() => false);
 }
 
 if (ON_IOS) {

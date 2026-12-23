@@ -44,6 +44,12 @@ export function qualityName(variant: StreamVariant): string {
   return `${variantHeight(variant) ?? 0}p${fps}${isHdr(variant) ? " HDR" : ""}`;
 }
 
+/** The picked quality as the small player names it, without its codec; null for Auto. */
+export function pickedQualityName(variants: readonly StreamVariant[], pickedId: string | null | undefined): string | null {
+  const picked = variants.find((variant) => variant.id === pickedId);
+  return picked ? qualityName(picked) : null;
+}
+
 /** The quality with its codec: "1440p50 VP9". */
 export function codecQualityLabel(variant: StreamVariant): string {
   const family = codecFamily(variant.mimeType);

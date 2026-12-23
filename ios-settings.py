@@ -55,9 +55,10 @@ DE_WORDS = [
     (r"\b([Dd]iesen) Computer\b", "dieses Gerät"),
     (r"\b([Dd]einen) Computer\b", "dein Gerät"),
     (r"\b([Dd]ieses|[Dd]eines) Computers\b", r"\1 Geräts"),
-    # Machine translations that say something else: "waste" and "keep on playing".
+    # Machine translations that say something else: "waste", "keep on playing" and "was played".
     (r'(_decline": )"Abfall"', r'\1"Ablehnen"'),
-    (r'("play_on_title": )"Spielen Sie weiter"', r'\1"Wiedergeben auf"'),
+    (r'("(?:play_on_title|settings_button_play_on)": )"Spielen Sie weiter"', r'\1"Wiedergeben auf"'),
+    (r': "Wiedergegeben"', ': "Abspielen"'),
 ]
 
 

@@ -567,6 +567,20 @@ replace(
     "    let _sending = SENDING.lock().await;\n"
     "    let seq = next_live_seq(&pool).await?;\n",
 )
+# What this device plays is told one after the other as well: "paused at 5:00" and "playing at 5:00" follow
+# each other within a moment, and the other devices believe the one that arrives last.
+LIVE_NOW = "src/lib/live/useLiveNow.ts"
+replace(
+    LIVE_NOW,
+    "      let sentAtMs = 0;\n",
+    "      let sentAtMs = 0;\n"
+    "      let telling: Promise<void> = Promise.resolve();\n",
+)
+replace(
+    LIVE_NOW,
+    "        publishNow(next).catch(() => undefined);\n",
+    "        telling = telling.then(() => publishNow(next)).catch(() => undefined);\n",
+)
 # The device a session is taken from is asked again until it says it paused, or both would play.
 replace(
     PLAY_ON,

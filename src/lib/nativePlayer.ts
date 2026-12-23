@@ -186,7 +186,11 @@ function applyHole() {
     style.textContent =
       `#flow-player-root[${HOLE_ATTR}],#flow-player-root[${HOLE_ATTR}][data-fullscreen="true"],[${HOLE_ATTR}]{` +
       "background:transparent !important;background-color:transparent !important;background-image:none !important}" +
-      "#flow-player-root video{opacity:0 !important}";
+      "#flow-player-root video{opacity:0 !important}" +
+      // The cut below makes the page a layer of its own, so its text can't rise above the glow any more.
+      // Blended in, the glow tints the page and leaves the text as it is.
+      `[data-flow-glow-host][${HOLE_ATTR}]{mix-blend-mode:screen}` +
+      `:root[data-theme-variant="light"] [data-flow-glow-host][${HOLE_ATTR}]{mix-blend-mode:multiply}`;
     document.head.appendChild(style);
   }
   const root = playerRoot();

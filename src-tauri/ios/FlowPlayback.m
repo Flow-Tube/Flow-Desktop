@@ -123,10 +123,16 @@ int flow_playback_problem(AVPlayerItem *item, char *reason, size_t size) {
         text = [NSString stringWithFormat:@"%@ (%@ %ld)", error.localizedDescription, error.domain, (long)error.code];
         if (FlowIsRefusal(error)) problem |= FlowProblemRefused;
     }
-    AVPlayerItemErrorLogEvent *last = item.errorLog.events.lastObject;
+    NSArray<AVPlayerItemErrorLogEvent *> *events = item.errorLog.events;
+    AVPlayerItemErrorLogEvent *last = events.lastObject;
     if (last) {
         problem |= FlowProblemLogged;
-        if (FlowIsRefusalCode(last.errorStatusCode)) problem |= FlowProblemRefused;
+        for (AVPlayerItemErrorLogEvent *event in events.reverseObjectEnumerator) {
+            if (FlowIsRefusalCode(event.errorStatusCode)) {
+                problem |= FlowProblemRefused;
+                break;
+            }
+        }
         text = [NSString stringWithFormat:@"%@%@%@", text ?: @"", text ? @"; " : @"", last.errorComment ?: @(last.errorStatusCode)];
     }
     if (size > 0) strlcpy(reason, (text ?: @"").UTF8String, size);

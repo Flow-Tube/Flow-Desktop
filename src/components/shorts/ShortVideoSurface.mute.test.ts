@@ -92,4 +92,22 @@ describe("a muted Short", () => {
     expect(video().muted).toBe(true);
     expect(useVideoEq.mock.lastCall?.[3]).toBe(0);
   });
+
+  it("holds separate sound until the picture plays and pauses it while the picture buffers", async () => {
+    await render({ muted: false });
+    expect(playing.has(video())).toBe(false);
+    expect(playing.has(audio())).toBe(false);
+
+    await act(async () => void video().dispatchEvent(new Event("canplay")));
+    expect(playing.has(video())).toBe(true);
+    expect(playing.has(audio())).toBe(false);
+
+    video().currentTime = 0.2;
+    await act(async () => void video().dispatchEvent(new Event("playing")));
+    expect(playing.has(audio())).toBe(true);
+    expect(audio().currentTime).toBe(0.2);
+
+    await act(async () => void video().dispatchEvent(new Event("waiting")));
+    expect(playing.has(audio())).toBe(false);
+  });
 });

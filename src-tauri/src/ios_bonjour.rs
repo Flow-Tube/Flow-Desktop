@@ -6,10 +6,10 @@
 use std::collections::HashSet;
 use std::ffi::{CStr, CString, c_char};
 use std::net::Ipv4Addr;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
-use tokio::sync::Notify;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tokio::sync::watch;
 
 pub use mdns_sd::DaemonEvent;
 
@@ -21,17 +21,22 @@ unsafe extern "C" {
 
 /// The one browse there is at a time; a new one takes its place.
 static FOUND: Mutex<Option<UnboundedSender<ServiceEvent>>> = Mutex::new(None);
-static RESUMED: Notify = Notify::const_new();
+static RESUMED: OnceLock<watch::Sender<u64>> = OnceLock::new();
+
+fn resumed_channel() -> &'static watch::Sender<u64> {
+    RESUMED.get_or_init(|| watch::channel(0).0)
+}
 
 /// The app is in front again after it was away. iOS closes the sockets of an app it puts to sleep, the
-/// one members dial included, so the LAN service opens anew.
+/// one members dial and the server live socket included, so both open anew.
 pub fn resume() {
-    RESUMED.notify_one();
+    resumed_channel().send_modify(|count| *count = count.wrapping_add(1));
 }
 
 /// Completes once the app was [`resume`]d.
 pub async fn resumed() {
-    RESUMED.notified().await;
+    let mut rx = resumed_channel().subscribe();
+    let _ = rx.changed().await;
 }
 
 /// The events of a browse, or of the network when there is a daemon behind them.

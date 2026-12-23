@@ -114,6 +114,25 @@ describe("nativeVideoFacade", () => {
     expect(usePlayerStore.getState().isPlaying).toBe(true);
   });
 
+  it("treats a refused stop with buffer still ahead as a failure, not a pause", async () => {
+    const state = { current: makeState({ time: 1, playing: true, bufferedEnd: 6 }) };
+    invokeMock.mockImplementation((cmd: string) =>
+      Promise.resolve(cmd === "native_player_state" ? state.current : undefined),
+    );
+    const onFailed = vi.fn(() => void detachFacade());
+    const video = document.querySelector("video")!;
+    const paused = vi.fn();
+    video.addEventListener("pause", paused);
+    attachFacade(video, { time: 0, autoplay: true, rate: 1, volume: 1, muted: false, onFailed, onGone: vi.fn() });
+    await vi.advanceTimersByTimeAsync(1500);
+
+    state.current = makeState({ time: 2, playing: false, bufferedEnd: 6, failed: false, refused: true, error: "403" });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(onFailed).toHaveBeenCalledWith({ message: "403", refused: true });
+    expect(paused).not.toHaveBeenCalled();
+    expect(usePlayerStore.getState().isPlaying).toBe(true);
+  });
+
   describe("when AVPlayer stands still", () => {
     const start = async () => {
       const state = { current: makeState({ time: 12, playing: true }) };

@@ -198,6 +198,7 @@ replace(
     "            };\n"
     "            if !dialer.meet((&address, to), &live).await {\n"
     "                unreached(&app, &did);\n"
+    "                changed(&app);\n"
     "            }\n"
     "        });\n"
     "        let _ = tokio::time::timeout(IN_ORDER_WITHIN, session).await;\n"
@@ -260,6 +261,93 @@ replace(
     "        let _ = arrived.send(envelope);\n"
     "    })\n",
 )
+replace(
+    LAN,
+    "    let (mut tried, mut network_changed_at) = (BTreeMap::new(), 0);\n",
+    "    let (mut tried, mut network_changed_at) = (BTreeMap::new(), now_ms());\n",
+)
+# The server live socket also drops while an iPhone sleeps: reopen it as soon as the app comes back.
+LIVE = "src-tauri/src/sync2/live.rs"
+replace(
+    LIVE,
+    "use crate::sync::error::SyncError;\n",
+    '#[cfg(target_os = "ios")]\n'
+    "use crate::ios_bonjour::resumed;\n"
+    "use crate::sync::error::SyncError;\n"
+    "\n"
+    '#[cfg(not(target_os = "ios"))]\n'
+    "async fn resumed() {\n"
+    "    std::future::pending().await\n"
+    "}\n",
+)
+replace(
+    LIVE,
+    "        loop {\n"
+    "            if let Err(error) = listen(&app).await {\n"
+    '                tracing::debug!(target: "flow::sync2", kind = error.kind(), "live channel closed");\n'
+    "            }\n"
+    "            tokio::time::sleep(RECONNECT_AFTER).await;\n"
+    "        }\n",
+    "        loop {\n"
+    "            let reconnect_now = match listen(&app).await {\n"
+    "                Ok(now) => now,\n"
+    "                Err(error) => {\n"
+    '                    tracing::debug!(target: "flow::sync2", kind = error.kind(), "live channel closed");\n'
+    "                    false\n"
+    "                }\n"
+    "            };\n"
+    "            if reconnect_now {\n"
+    "                continue;\n"
+    "            }\n"
+    "            tokio::select! {\n"
+    "                _ = tokio::time::sleep(RECONNECT_AFTER) => {}\n"
+    "                () = resumed() => {}\n"
+    "            }\n"
+    "        }\n",
+)
+replace(
+    LIVE,
+    "async fn listen(app: &AppHandle) -> Result<()> {\n"
+    "    let pool = state_pool(app);\n"
+    "    let Some(record) = load_group(&pool).await? else {\n"
+    "        return Ok(());\n"
+    "    };\n"
+    "    if record.kind != StoreKind::Server || stopped(&pool).await?.is_some() {\n"
+    "        return Ok(());\n"
+    "    }\n",
+    "async fn listen(app: &AppHandle) -> Result<bool> {\n"
+    "    let pool = state_pool(app);\n"
+    "    let Some(record) = load_group(&pool).await? else {\n"
+    "        return Ok(false);\n"
+    "    };\n"
+    "    if record.kind != StoreKind::Server || stopped(&pool).await?.is_some() {\n"
+    "        return Ok(false);\n"
+    "    }\n",
+)
+replace(
+    LIVE,
+    "async fn relay(\n"
+    "    app: &AppHandle,\n"
+    "    socket: &mut WebSocketStream<reqwest::Upgraded>,\n"
+    "    outgoing: &mut tokio::sync::broadcast::Receiver<Vec<u8>>,\n"
+    ") -> Result<()> {\n",
+    "async fn relay(\n"
+    "    app: &AppHandle,\n"
+    "    socket: &mut WebSocketStream<reqwest::Upgraded>,\n"
+    "    outgoing: &mut tokio::sync::broadcast::Receiver<Vec<u8>>,\n"
+    ") -> Result<bool> {\n",
+)
+replace(
+    LIVE,
+    "                None => return Ok(()),\n"
+    "            },\n",
+    "                None => return Ok(false),\n"
+    "            },\n"
+    "            () = resumed() => {\n"
+    '                tracing::info!(target: "flow::sync2", "back in front; reopening the live channel");\n'
+    "                return Ok(true);\n"
+    "            }\n",
+)
 # The icon this device has in the others' "Play on".
 HUB = "src-tauri/src/sync2/live_hub.rs"
 replace(
@@ -318,11 +406,62 @@ replace(FEED, "                  onToggleMute={() => setMuted((value) => !value)
 
 SURFACE = "src/components/shorts/ShortVideoSurface.tsx"
 # An iPhone's web view can go on playing an element that was muted while it played, so the separate sound
-# is paused instead, and taken up again where the picture is.
+# is paused instead, and taken up again where the picture is. Keep the separate sound paused until the
+# picture is actually playing (and while it buffers) so a Short never starts its sound early and snaps back
+# to 0:00 once the picture catches up.
 replace(
     SURFACE,
-    "        if (audio && hasSeparateAudio) {\n          realignAudio(false);\n          void audio.play().catch(() => {});\n        }\n",
-    "        if (audio && hasSeparateAudio && !mutedRef.current) {\n          realignAudio(false);\n          void audio.play().catch(() => {});\n        }\n",
+    "      const playBoth = () => {\n"
+    "        if (userPausedRef.current) return;\n"
+    "        if (audio && hasSeparateAudio) {\n"
+    "          realignAudio(false);\n"
+    "          void audio.play().catch(() => {});\n"
+    "        }\n"
+    "        void video.play().catch(() => {});\n"
+    "      };\n",
+    "      const playBoth = () => {\n"
+    "        if (userPausedRef.current) return;\n"
+    "        void video.play().catch(() => {});\n"
+    "      };\n"
+    "\n"
+    "      const syncAudioOnPlaying = () => {\n"
+    "        if (!audio || !hasSeparateAudio || userPausedRef.current || mutedRef.current) return;\n"
+    "        realignAudio(audio.paused);\n"
+    "        void audio.play().catch(() => {});\n"
+    "      };\n",
+)
+replace(
+    SURFACE,
+    '      video.addEventListener("canplay", playBoth);\n'
+    '      video.addEventListener("pause", pauseAudio);\n'
+    '      video.addEventListener("ended", handleEnded);\n',
+    '      video.addEventListener("canplay", playBoth);\n'
+    '      video.addEventListener("playing", syncAudioOnPlaying);\n'
+    '      video.addEventListener("waiting", pauseAudio);\n'
+    '      video.addEventListener("pause", pauseAudio);\n'
+    '      video.addEventListener("ended", handleEnded);\n',
+)
+replace(
+    SURFACE,
+    "      video.load();\n"
+    "\n"
+    "      return () => {\n"
+    '        video.removeEventListener("canplay", playBoth);\n'
+    '        video.removeEventListener("pause", pauseAudio);\n'
+    '        video.removeEventListener("ended", handleEnded);\n'
+    "        teardown();\n"
+    "      };\n",
+    "      if (audio && hasSeparateAudio && audioUrlRef.current) audio.load();\n"
+    "      video.load();\n"
+    "\n"
+    "      return () => {\n"
+    '        video.removeEventListener("canplay", playBoth);\n'
+    '        video.removeEventListener("playing", syncAudioOnPlaying);\n'
+    '        video.removeEventListener("waiting", pauseAudio);\n'
+    '        video.removeEventListener("pause", pauseAudio);\n'
+    '        video.removeEventListener("ended", handleEnded);\n'
+    "        teardown();\n"
+    "      };\n",
 )
 replace(
     SURFACE,
@@ -331,8 +470,8 @@ replace(
     "      audio.muted = muted;\n"
     "      if (muted) {\n"
     "        audio.pause();\n"
-    "      } else if (active && !userPausedRef.current) {\n"
-    "        if (video && audio.paused) {\n"
+    "      } else if (active && !userPausedRef.current && video && !video.paused) {\n"
+    "        if (audio.paused) {\n"
     "          lastAudioResyncAtRef.current = performance.now();\n"
     "          audio.currentTime = video.currentTime;\n"
     "        }\n"

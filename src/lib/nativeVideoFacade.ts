@@ -500,6 +500,10 @@ function apply(current: Facade, state: NativeState) {
     current.start.onFailed({ message: state.error || "the video could not be played", refused: state.refused });
     return;
   }
+  if (state.refused && !state.playing && !state.waiting && state.ready && !state.ended && current.intent) {
+    current.start.onFailed({ message: state.error || "the server refused the media", refused: true });
+    return;
+  }
   // AVPlayer can sit on a playlist it never loads without reporting a failure.
   if (!state.ready && !wasReady && now - current.attachedAt > LOAD_TIMEOUT_MS) {
     current.start.onFailed({ message: "the video did not load in time", refused: state.refused });

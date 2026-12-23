@@ -1405,12 +1405,16 @@ fn state_on_main() -> Option<PlayerState> {
         // An item whose segments are refused or gone stays "ready": the player just stops, as if paused.
         let mut reason = [0; 400];
         let problem = flow_playback_problem(item, reason.as_mut_ptr(), reason.len());
+        let refused_stop = problem & PROBLEM_REFUSED != 0
+            && control == 0
+            && WANTED.load(Ordering::Acquire);
         let ran_dry = problem != 0
             && control == 0
             && WANTED.load(Ordering::Acquire)
             && state.buffered_end - time < DRY_SECONDS;
         state.refused = problem & PROBLEM_REFUSED != 0;
-        state.failed = !state.ended && (item_status == 2 || problem & PROBLEM_FAILED != 0 || ran_dry);
+        state.failed = !state.ended
+            && (item_status == 2 || problem & PROBLEM_FAILED != 0 || refused_stop || ran_dry);
         if state.failed {
             state.error = CStr::from_ptr(reason.as_ptr()).to_string_lossy().into_owned();
         }

@@ -24,6 +24,7 @@ import { useBoolPref } from "../../../lib/usePreference";
 import { useLikesStore } from "../../../store/useLikesStore";
 import { useMusicPlayerStore } from "../../../store/useMusicPlayerStore";
 import type { SongItem } from "../../../types/music";
+import { useControlledDevice } from "../../../lib/live/usePlayOn";
 import { PlayerErrorState } from "../../ui/PlayerErrorState";
 import { ArtistLinks } from "../ArtistLinks";
 import { MusicArtwork } from "../MusicArtwork";
@@ -94,6 +95,16 @@ export function MobileFullLayer({
   const [showTranslation, setShowTranslation] = useBoolPref(SETTINGS.LYRICS_SHOW_TRANSLATION);
   const menu = songMenu(useNowPlayingMenuActions(currentTrack, { onNavigate: onCloseOverlay }), useSleepTimerMenu());
   const playOnMenu = usePlayOnMenu();
+  const controlled = useControlledDevice();
+  // The controls here drive the other device then, so it is named, with what it plays.
+  const heading = controlled
+    ? {
+        over: getString("play_on_playing_on", controlled.name || getString("play_on_another_device")),
+        text: controlled.now.title,
+      }
+    : queueSource
+      ? { over: getString("playing_from"), text: queueSource }
+      : null;
 
   const dark = playerColors.rootStyle.colorScheme !== "light";
   const { roles } = playerColors.colors;
@@ -142,11 +153,11 @@ export function MobileFullLayer({
             ]}
           />
           <div className="min-w-0 text-center">
-            {queueSource && (
+            {heading && (
               <>
-                <p className={`text-xs ${DIM}`}>{getString("playing_from")}</p>
+                <p className={`truncate text-xs ${DIM}`}>{heading.over}</p>
                 <p dir="auto" className="truncate text-sm font-semibold text-[var(--player-ink)]">
-                  {queueSource}
+                  {heading.text}
                 </p>
               </>
             )}

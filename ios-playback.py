@@ -297,6 +297,16 @@ replace(
     "        >\n",
 )
 
+# The video's thumbnail would show behind that row.
+replace(
+    "src/components/player/Player.tsx",
+    "      {(isLoading || error || errorInfo) && (\n",
+    "      {IS_MOBILE_RUNTIME && errorInfo && !isLoading && (\n"
+    '        <div className="absolute inset-x-0 top-0 h-12 bg-chrome-black" />\n'
+    "      )}\n"
+    "      {(isLoading || error || errorInfo) && (\n",
+)
+
 # 9. Chapters and transcript open in the watch page's sheet.
 WATCH = "src/pages/Watch.tsx"
 replace(
@@ -356,4 +366,94 @@ replace(
     "src/lib/live/devices.ts",
     'import type { LinkedDevice } from "../api/linked";\n',
     'import type { LinkedDevice } from "../api/linked";\nimport { IS_ADAPTIVE_LAYOUT } from "../adaptive/runtime";\n',
+)
+
+# 11. Play on. A video that is open here already keeps its page and its stream, so nothing would read the
+#     place it is handed over at: it is sought there instead.
+PLAYERS = "src/lib/live/players.ts"
+replace(
+    PLAYERS,
+    "function startVideo(session: Session, watch: (videoId: string) => void): Promise<void> {\n",
+    "function startVideo(session: Session, watch: (videoId: string) => void): Promise<void> {\n"
+    "  const open = usePlayerStore.getState();\n"
+    "  if (open.currentVideo?.id === session.video && open.playbackStartedVideoId === session.video) {\n"
+    "    useMusicPlayerStore.getState().pause();\n"
+    "    watch(session.video);\n"
+    "    seekToTime(session.pos / 1000);\n"
+    '    open.setIsPlaying(session.state === "playing");\n'
+    "    return Promise.resolve();\n"
+    "  }\n",
+)
+# With both players paused, a command is for the one that played last, not always for the music.
+replace(
+    PLAYERS,
+    "/** The music player when it has a track and the video player isn't playing; otherwise the video. */\n",
+    'let playedLast: "music" | "video" | null = null;\n'
+    'useMusicPlayerStore.subscribe((state) => state.isPlaying && (playedLast = "music"));\n'
+    'usePlayerStore.subscribe((state) => state.isPlaying && (playedLast = "video"));\n'
+    "\n"
+    "/** The player that plays, else the one that played last; the music when neither has yet. */\n",
+)
+replace(
+    PLAYERS,
+    "  if (music.currentTrack && (music.isPlaying || !video.isPlaying)) {\n",
+    '  const videoPausedLast = playedLast === "video" && video.currentVideo !== null;\n'
+    "  if (music.currentTrack && (music.isPlaying || (!video.isPlaying && !videoPausedLast))) {\n",
+)
+# The other device may ask its user first, for longer than the handoff waits. When it plays after all, this
+# one still has to stop.
+PLAY_ON = "src/store/usePlayOnStore.ts"
+replace(
+    PLAY_ON,
+    "const early = new Map<number, Answer>();\n",
+    "const early = new Map<number, Answer>();\n"
+    "/** What to do when a request is granted only after its wait ended. */\n"
+    "const late = new Map<number, () => void>();\n",
+)
+replace(
+    PLAY_ON,
+    'async function handOff(to: string, now: Now & { video: string }, pos: number, state: Now["state"] = "playing"): Promise<void> {\n',
+    "async function handOff(\n"
+    "  to: string,\n"
+    "  now: Now & { video: string },\n"
+    "  pos: number,\n"
+    '  state: Now["state"] = "playing",\n'
+    "  onLate?: () => void,\n"
+    "): Promise<void> {\n",
+)
+replace(
+    PLAY_ON,
+    '  if (!answer.ok) throw new Error(answer.reason ?? "refused");\n',
+    "  if (answer.ok) return;\n"
+    '  if (answer.reason === "timeout" && onLate) {\n'
+    "    late.clear();\n"
+    "    late.set(seq, onLate);\n"
+    "  }\n"
+    '  throw new Error(answer.reason ?? "refused");\n',
+)
+replace(
+    PLAY_ON,
+    "    wait(answer);\n    return;\n  }\n",
+    "    wait(answer);\n    return;\n  }\n"
+    "  const release = late.get(answer.ref);\n"
+    "  if (release) {\n"
+    "    late.delete(answer.ref);\n"
+    "    if (answer.ok) release();\n"
+    "    return;\n"
+    "  }\n",
+)
+replace(
+    PLAY_ON,
+    "      await handOff(did, { ...now, video: now.video }, now.pos);\n"
+    "      pauseHere();\n"
+    "      set({ controlling: did });\n",
+    "      const { video } = now;\n"
+    "      const release = () => {\n"
+    "        pauseHere();\n"
+    "        set({ controlling: did });\n"
+    "      };\n"
+    "      await handOff(did, { ...now, video }, now.pos, undefined, () => {\n"
+    "        if (playing()?.video === video) release();\n"
+    "      });\n"
+    "      release();\n",
 )

@@ -49,12 +49,15 @@ def merge_strings(source, target):
 
 
 # A phone isn't a computer, and has no pointer.
-EN_WORDS = [(r"\b([Tt]his|[Yy]our) computer\b", r"\1 device"), (r"after the pointer stops moving", "after your last tap")]
+EN_WORDS = [(r"\b([Tt]his|[Yy]our) computer\b", r"\1 device"), (r"\bthis PC\b", "this device"), (r"after the pointer stops moving", "after your last tap")]
 DE_WORDS = [
     (r"\b([Dd]iesem|[Dd]einem|[Dd]ein) Computer\b", r"\1 Gerät"),
     (r"\b([Dd]iesen) Computer\b", "dieses Gerät"),
     (r"\b([Dd]einen) Computer\b", "dein Gerät"),
     (r"\b([Dd]ieses|[Dd]eines) Computers\b", r"\1 Geräts"),
+    # Machine translations that say something else: "waste" and "keep on playing".
+    (r'(_decline": )"Abfall"', r'\1"Ablehnen"'),
+    (r'("play_on_title": )"Spielen Sie weiter"', r'\1"Wiedergeben auf"'),
 ]
 
 

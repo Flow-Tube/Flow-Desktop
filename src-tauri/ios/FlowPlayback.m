@@ -79,6 +79,8 @@ void flow_playback_attach(AVPlayerViewController *controller) {
     gController = controller;
     gPlayer = controller.player;
     controller.delegate = gWatcher;
+    // Live Text puts a button of its own over a paused picture, under Flow's controls.
+    if (@available(iOS 16.0, *)) controller.allowsVideoFrameAnalysis = NO;
     // The sound goes on by itself when the picture leaves the screen without floating.
     gPlayer.audiovisualBackgroundPlaybackPolicy = AVPlayerAudiovisualBackgroundPlaybackPolicyContinuesIfPossible;
     [NSNotificationCenter.defaultCenter addObserver:gWatcher

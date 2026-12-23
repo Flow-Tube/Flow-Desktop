@@ -161,6 +161,37 @@ describe("nativeVideoFacade", () => {
     });
   });
 
+  it("starts a player again that says it plays but doesn't move, from where it froze", async () => {
+    const state = { current: makeState({ time: 27, playing: true }) };
+    const commands: unknown[][] = [];
+    let moving = true;
+    invokeMock.mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd !== "native_player_state") {
+        commands.push([cmd, args]);
+        return Promise.resolve(undefined);
+      }
+      if (moving) state.current = { ...state.current, time: state.current.time + 0.25 };
+      return Promise.resolve(state.current);
+    });
+    const video = document.querySelector("video")!;
+    const paused = vi.fn();
+    video.addEventListener("pause", paused);
+    attachFacade(video, { time: 27, autoplay: true, rate: 1, volume: 1, muted: false, onFailed: vi.fn(), onGone: vi.fn() });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const started = (name: string) => commands.filter(([cmd]) => cmd === name).length;
+    expect(started("native_player_pause")).toBe(0);
+
+    commands.length = 0;
+    moving = false;
+    await vi.advanceTimersByTimeAsync(4600);
+    expect(commands).toEqual([
+      ["native_player_pause", undefined],
+      ["native_player_seek", { seconds: state.current.time }],
+      ["native_player_play", undefined],
+    ]);
+    expect(paused).not.toHaveBeenCalled();
+  });
+
   it("gives up on a video that waits for 20 s while nothing loads, but not on a slow one", async () => {
     const state = { current: makeState({ time: 5, waiting: true, bufferedEnd: 5 }) };
     invokeMock.mockImplementation((cmd: string) =>

@@ -72,6 +72,8 @@ const START_AGAIN_MS = 5000;
 const LOAD_TIMEOUT_MS = 9000;
 /** AVPlayer waits forever for media that doesn't come, without calling it a failure. */
 const STALL_TIMEOUT_MS = 20_000;
+/** AVPlayer can say it plays while its clock stands still, until it is paused and started again. */
+const STANDSTILL_MS = 4000;
 const SEEK_DONE_SECONDS = 0.75;
 const SEEK_GIVE_UP_MS = 2000;
 const VIDEO_SELECTOR = "#flow-player-root video";
@@ -103,6 +105,8 @@ type Facade = {
   swap: SourceSwap | null;
   /** How far playback and loading had got, and since when neither moved while playback waits. */
   progress: { time: number; bufferedEnd: number; at: number };
+  /** Where playback was last seen to move, and when. */
+  moved: { time: number; at: number };
   rate: number;
   defaultRate: number;
   videoVolume: number;
@@ -449,6 +453,21 @@ function hasStalled(current: Facade, state: NativeState, now: number): boolean {
   return now - progress.at > STALL_TIMEOUT_MS;
 }
 
+/** Starts a player again that says it plays but whose clock stands still, from where the picture froze. */
+function wakeStandstill(current: Facade, state: NativeState, now: number) {
+  const { moved } = current;
+  if (state.time !== moved.time || !state.playing || !current.intent || current.seek) {
+    current.moved = { time: state.time, at: now };
+    return;
+  }
+  if (now - moved.at < STANDSTILL_MS) return;
+  moved.at = now;
+  current.commandAt = now;
+  send("native_player_pause");
+  send("native_player_seek", { seconds: state.time });
+  send("native_player_play");
+}
+
 function apply(current: Facade, state: NativeState) {
   const now = performance.now();
   const wasReady = current.state?.ready ?? false;
@@ -491,6 +510,7 @@ function apply(current: Facade, state: NativeState) {
     current.start.onFailed({ message: "nothing more of the video loads", refused: state.refused });
     return;
   }
+  wakeStandstill(current, state, now);
 
   if (current.seek) {
     const done = Math.abs(state.time - current.seek.target) < SEEK_DONE_SECONDS || now - current.seek.at > SEEK_GIVE_UP_MS;
@@ -616,6 +636,7 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
     seek: null,
     swap: null,
     progress: { time: start.time, bufferedEnd: 0, at: now },
+    moved: { time: start.time, at: now },
     rate: start.rate,
     defaultRate: start.rate,
     videoVolume: realGet<number>(video, "volume"),

@@ -164,6 +164,102 @@ replace(
     "            }\n"
     "            // Like a network change: every member is due again, once.\n",
 )
+# Live messages reach a member in the order they were sent. Each went out in a session of its own, all at
+# once, and a member drops a message older than one it has seen: a `pause` overtaken by the `now` right
+# after it was lost, and both devices played on.
+replace(
+    LAN,
+    "/// Sends every live envelope this device seals to the members it met on the LAN lately, each\n"
+    "/// in a session of its own.\n",
+    "/// How long an envelope's session may hold up the next one to the same member: the envelope itself goes\n"
+    "/// out first, and the rest of the session can be a long sync.\n"
+    "const IN_ORDER_WITHIN: std::time::Duration = std::time::Duration::from_secs(3);\n"
+    "\n"
+    "/// Sends one member its live envelopes in order, those that gathered meanwhile in one session.\n"
+    "async fn deliver_in_order(\n"
+    "    app: AppHandle,\n"
+    "    local: Local,\n"
+    "    port: u16,\n"
+    "    did: String,\n"
+    "    mut waiting: tokio::sync::mpsc::UnboundedReceiver<Vec<u8>>,\n"
+    ") {\n"
+    "    let mut envelopes = Vec::new();\n"
+    "    while waiting.recv_many(&mut envelopes, 64).await > 0 {\n"
+    "        let live = std::mem::take(&mut envelopes);\n"
+    "        let Some((address, to)) = addresses(&app).remove(&did) else {\n"
+    "            continue;\n"
+    "        };\n"
+    "        let (app, local, did) = (app.clone(), local.clone(), did.clone());\n"
+    "        let session = tokio::spawn(async move {\n"
+    "            let dialer = Dialer {\n"
+    "                app: &app,\n"
+    "                local: &local,\n"
+    "                port,\n"
+    "            };\n"
+    "            if !dialer.meet((&address, to), &live).await {\n"
+    "                unreached(&app, &did);\n"
+    "            }\n"
+    "        });\n"
+    "        let _ = tokio::time::timeout(IN_ORDER_WITHIN, session).await;\n"
+    "    }\n"
+    "}\n"
+    "\n"
+    "/// Sends every live envelope this device seals to the members it met on the LAN lately.\n",
+)
+replace(
+    LAN,
+    "    let mut outgoing = subscribe(&app);\n    loop {\n",
+    "    let mut outgoing = subscribe(&app);\n"
+    "    let mut members = BTreeMap::new();\n"
+    "    let mut deliveries = JoinSet::new();\n"
+    "    loop {\n",
+)
+replace(
+    LAN,
+    "        for (did, (address, to)) in addresses(&app) {\n"
+    "            if !near.contains(&did) {\n"
+    "                continue;\n"
+    "            }\n"
+    "            let (app, local, envelope) = (app.clone(), local.clone(), envelope.clone());\n"
+    "            tokio::spawn(async move {\n"
+    "                let dialer = Dialer {\n"
+    "                    app: &app,\n"
+    "                    local: &local,\n"
+    "                    port,\n"
+    "                };\n"
+    "                if !dialer.meet((&address, to), &[envelope]).await {\n"
+    "                    unreached(&app, &did);\n"
+    "                }\n"
+    "            });\n"
+    "        }\n",
+    "        for did in addresses(&app).into_keys().filter(|did| near.contains(did)) {\n"
+    "            let member = members.entry(did.clone()).or_insert_with(|| {\n"
+    "                let (sender, waiting) = tokio::sync::mpsc::unbounded_channel();\n"
+    "                deliveries.spawn(deliver_in_order(app.clone(), local.clone(), port, did, waiting));\n"
+    "                sender\n"
+    "            });\n"
+    "            let _ = member.send(envelope.clone());\n"
+    "        }\n",
+)
+replace(
+    LAN,
+    "    let app = app.clone();\n"
+    "    Arc::new(move |envelope| {\n"
+    "        let app = app.clone();\n"
+    "        tauri::async_runtime::spawn(async move { receive(&app, &envelope).await });\n"
+    "    })\n",
+    "    let app = app.clone();\n"
+    "    let (arrived, mut waiting) = tokio::sync::mpsc::unbounded_channel::<Vec<u8>>();\n"
+    "    // One after the other, in the order they came.\n"
+    "    tauri::async_runtime::spawn(async move {\n"
+    "        while let Some(envelope) = waiting.recv().await {\n"
+    "            receive(&app, &envelope).await;\n"
+    "        }\n"
+    "    });\n"
+    "    Arc::new(move |envelope| {\n"
+    "        let _ = arrived.send(envelope);\n"
+    "    })\n",
+)
 # The icon this device has in the others' "Play on".
 HUB = "src-tauri/src/sync2/live_hub.rs"
 replace(
@@ -366,6 +462,13 @@ replace(
     'import type { LinkedDevice } from "../api/linked";\nimport { IS_ADAPTIVE_LAYOUT } from "../adaptive/runtime";\n',
 )
 
+# The player's glow spreads behind the page's text, which a phone keeps lower than the desktop does.
+replace(
+    "src/components/watch/GlobalVideoPlayer.tsx",
+    'className={`pointer-events-none fixed z-30 bg-chrome-black ',
+    'className={`pointer-events-none fixed ${IS_ADAPTIVE_LAYOUT ? "z-[28]" : "z-30"} bg-chrome-black ',
+)
+
 # 11. Play on. A video that is open here already keeps its page and its stream, so nothing would read the
 #     place it is handed over at: it is sought there instead.
 PLAYERS = "src/lib/live/players.ts"
@@ -454,6 +557,57 @@ replace(
     "        if (playing()?.video === video) release();\n"
     "      });\n"
     "      release();\n",
+)
+# Counted and handed out in one go, so that two messages sent at once keep the order of their counters.
+replace(
+    HUB,
+    "    let (keys, pool) = keys(app).await?;\n    let seq = next_live_seq(&pool).await?;\n",
+    "    static SENDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());\n"
+    "    let (keys, pool) = keys(app).await?;\n"
+    "    let _sending = SENDING.lock().await;\n"
+    "    let seq = next_live_seq(&pool).await?;\n",
+)
+# The device a session is taken from is asked again until it says it paused, or both would play.
+replace(
+    PLAY_ON,
+    "/** Hands `answer` to its wait, or keeps it for a wait that has not started yet. */\n",
+    "/** Resolves once `did` answered the pause sent as `seq`; without an answer it is asked again. */\n"
+    "async function confirmPause(did: string, seq: number): Promise<void> {\n"
+    "  let asked = seq;\n"
+    "  for (let left = PAUSE_ATTEMPTS; left > 0; left -= 1) {\n"
+    "    const answer = await waitForAnswer(asked, COMMAND_WITHIN_MS);\n"
+    "    const { controlling, reported } = usePlayOnStore.getState();\n"
+    "    // Playback may have gone back there meanwhile, or have stopped without its answer arriving.\n"
+    '    const plays = reported?.devices[did]?.now?.state === "playing";\n'
+    '    if (answer.ok || controlling === did || (answer.reason === "timeout" && !plays)) return;\n'
+    '    if (answer.reason !== "timeout" || left === 1) break;\n'
+    '    asked = await sendLive({ type: "cmd", to: did, cmd: "pause" });\n'
+    "  }\n"
+    '  useUiStore.getState().showToast({ variant: "error", message: getString("play_on_control_failed", deviceName(did)) });\n'
+    "}\n"
+    "\n"
+    "/** Hands `answer` to its wait, or keeps it for a wait that has not started yet. */\n",
+)
+replace(
+    PLAY_ON,
+    "/** Answers kept for a request whose wait has not started yet; more than this are old. */\n",
+    "/** How often a device that doesn't answer is asked to pause. */\n"
+    "const PAUSE_ATTEMPTS = 3;\n"
+    "/** Answers kept for a request whose wait has not started yet; more than this are old. */\n",
+)
+replace(
+    PLAY_ON,
+    '      await sendLive({ type: "cmd", to: from, cmd: "pause" });\n      const session',
+    '      const asked = await sendLive({ type: "cmd", to: from, cmd: "pause" });\n'
+    "      void confirmPause(from, asked).catch(() => undefined);\n"
+    "      const session",
+)
+replace(
+    PLAY_ON,
+    '      await sendLive({ type: "cmd", to: from, cmd: "pause" });\n      set({ controlling: did });\n',
+    '      const asked = await sendLive({ type: "cmd", to: from, cmd: "pause" });\n'
+    "      set({ controlling: did });\n"
+    "      void confirmPause(from, asked).catch(() => undefined);\n",
 )
 # The remote bar on a phone: above the tab bar, with room for the title, and its line takes a tap.
 DOCK = "src/components/playon/RemoteDock.tsx"

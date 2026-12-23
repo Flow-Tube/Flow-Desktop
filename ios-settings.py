@@ -76,6 +76,21 @@ reword("src/lib/i18n/locales/de.json", DE_WORDS)
 merge_strings("ios-strings/en.json", "src/lib/i18n/strings.json")
 merge_strings("ios-strings/de.json", "src/lib/i18n/locales/de.json")
 
+
+def fill_strings(source, target):
+    """Texts the app shares with the desktop, until it has its own translation of them."""
+    with open(source, encoding="utf-8") as f:
+        ours = json.load(f)
+    with open(target, encoding="utf-8") as f:
+        theirs = json.load(f)
+    with open(target, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({**ours, **theirs}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    print(f"filled {target} from {source}")
+
+
+fill_strings("ios-strings/de-shared.json", "src/lib/i18n/locales/de.json")
+
 # 2. The settings only iOS has: (constant, key, area, default, allowed values or None for a switch, scope).
 QUALITIES = "QUALITY_VALUES"
 SETTINGS = [

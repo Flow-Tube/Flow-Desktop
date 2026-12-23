@@ -24,7 +24,8 @@ import { useBoolPref } from "../../../lib/usePreference";
 import { useLikesStore } from "../../../store/useLikesStore";
 import { useMusicPlayerStore } from "../../../store/useMusicPlayerStore";
 import type { SongItem } from "../../../types/music";
-import { useControlledDevice } from "../../../lib/live/usePlayOn";
+import { useControlledDevice, type ControlledDevice } from "../../../lib/live/usePlayOn";
+import { youtubeThumbnailUrl } from "../../../lib/thumbnails";
 import { PlayerErrorState } from "../../ui/PlayerErrorState";
 import { ArtistLinks } from "../ArtistLinks";
 import { MusicArtwork } from "../MusicArtwork";
@@ -42,6 +43,26 @@ import { songMenu, usePlayOnMenu, useSleepTimerMenu } from "./mobile/playerMenus
 import { MarqueeText } from "../../iosSettings/MarqueeText";
 
 const WHITE = { r: 255, g: 255, b: 255 };
+
+/** What the other device plays, as a song: the one from the queue here when it came along. */
+function songOf({ now }: ControlledDevice, queue: SongItem[]): SongItem {
+  const known = queue.find((song) => (song.videoId ?? song.id) === now.video);
+  if (known) return known;
+  return {
+    id: now.video,
+    videoId: now.video,
+    title: now.title,
+    artists: now.by ? [{ id: null, name: now.by }] : [],
+    album: null,
+    duration: now.dur / 1000,
+    musicVideoType: null,
+    thumbnail: youtubeThumbnailUrl(now.video),
+    explicit: false,
+    playlistId: null,
+    params: null,
+  };
+}
+
 const DIM = "text-[color-mix(in_srgb,var(--player-ink)_70%,transparent)]";
 
 interface MobileFullLayerProps {
@@ -96,6 +117,8 @@ export function MobileFullLayer({
   const menu = songMenu(useNowPlayingMenuActions(currentTrack, { onNavigate: onCloseOverlay }), useSleepTimerMenu());
   const playOnMenu = usePlayOnMenu();
   const controlled = useControlledDevice();
+  const queue = useMusicPlayerStore((s) => s.queue);
+  const shownTrack = controlled ? songOf(controlled, queue) : currentTrack;
   // The controls here drive the other device then, so it is named, with what it plays.
   const heading = controlled
     ? {
@@ -193,7 +216,7 @@ export function MobileFullLayer({
           )}
           {isQueue || isLyrics ? (
             <>
-              <SongStrip track={currentTrack} onOpen={onBackToPlayer} />
+              <SongStrip track={shownTrack} onOpen={onBackToPlayer} />
               {isQueue ? (
                 <MobileQueue />
               ) : (
@@ -234,7 +257,7 @@ export function MobileFullLayer({
               )}
             </>
           ) : (
-            <NowPlaying track={currentTrack} artworkHidden={playerColors.style === "immersive"} onNavigate={onCloseOverlay} />
+            <NowPlaying track={shownTrack} artworkHidden={playerColors.style === "immersive"} onNavigate={onCloseOverlay} />
           )}
         </main>
 

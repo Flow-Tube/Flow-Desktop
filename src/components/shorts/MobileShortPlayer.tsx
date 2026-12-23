@@ -32,6 +32,7 @@ import { avatarSize, upgradeAvatarUrl } from "../../lib/thumbnails";
 import { useOriginalTitle } from "../../lib/useOriginalTitle";
 import { useVideoReactions } from "../../lib/useVideoReactions";
 import { useWatchCommands } from "../../lib/watchCommands";
+import { SHORTS_MUTE_ATTR } from "../../lib/shortsMute";
 import { logInteraction } from "../../lib/api/recommendation";
 import { useUiStore } from "../../store/useUiStore";
 import { useDownloadStore } from "../../store/useDownloadStore";
@@ -379,7 +380,9 @@ export function MobileShortPlayer({
             </button>
             <button
               type="button"
+              {...{ [SHORTS_MUTE_ATTR]: "" }}
               aria-label={muted ? "Unmute" : "Mute"}
+              aria-pressed={muted}
               onClick={onToggleMute}
               className="grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
             >

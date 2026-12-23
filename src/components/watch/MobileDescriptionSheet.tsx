@@ -93,6 +93,7 @@ export function MobileDescriptionTrigger({
  */
 export function MobileDescriptionSheet({ currentVideo, videoData, rydData }: MobileDescriptionSheetProps) {
   const activeSheet = useWatchSheetStore((s) => s.activeSheet);
+  const openSheet = useWatchSheetStore((s) => s.openSheet);
   const closeSheet = useWatchSheetStore((s) => s.closeSheet);
   const open = activeSheet === "description";
   const videoBottom = useVideoBottomPx(open);
@@ -162,10 +163,6 @@ export function MobileDescriptionSheet({ currentVideo, videoData, rydData }: Mob
     });
   };
 
-  const handleOpenTranscript = () => {
-    closeSheet();
-    usePlayerStore.getState().setIsChaptersPanelOpen(true);
-  };
 
   if (typeof document === "undefined") return null;
 
@@ -256,7 +253,7 @@ export function MobileDescriptionSheet({ currentVideo, videoData, rydData }: Mob
               <div className="flex flex-col gap-3 rounded-2xl bg-[var(--desc-raised)] p-4 text-sm">
                 {description ? (
                   <>
-                    <div className={fullTextOpen ? "" : "line-clamp-6"}>
+                    <div className={fullTextOpen ? "" : "max-h-36 overflow-hidden [mask-image:linear-gradient(#000_70%,transparent)]"}>
                       <DescriptionBody value={value} videoId={currentVideo.id} expanded />
                     </div>
                     {!fullTextOpen && description.length > 220 && (
@@ -278,7 +275,7 @@ export function MobileDescriptionSheet({ currentVideo, videoData, rydData }: Mob
               {(captions.length > 0 || (videoData?.chapters?.length ?? 0) > 0) && (
                 <button
                   type="button"
-                  onClick={handleOpenTranscript}
+                  onClick={() => openSheet(captions.length > 0 ? "transcript" : "chapters")}
                   className="flex w-full items-center justify-between gap-3 rounded-2xl bg-[var(--desc-raised)] px-4 py-3.5 text-start active:opacity-80"
                 >
                   <div className="min-w-0">

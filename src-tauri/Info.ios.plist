@@ -13,6 +13,10 @@
   </dict>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Used for local sync between your devices.</string>
+  <key>NSBonjourServices</key>
+  <array>
+    <string>_flow._tcp</string>
+  </array>
   <key>NSFaceIDUsageDescription</key>
   <string>Used to unlock Flow when you turn on App lock.</string>
   <key>NSCameraUsageDescription</key>

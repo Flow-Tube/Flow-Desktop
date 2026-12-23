@@ -387,7 +387,7 @@ pub async fn ios_glass_configure_tab_bar(
     accent_hex: Option<String>,
 ) -> Result<TabBarMetrics, String> {
     let _ = APP.set(app.clone());
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let Some((bar, root_view)) = ensure_tab_bar() else {
             return TabBarMetrics {
                 height: 0.0,
@@ -438,10 +438,9 @@ pub async fn ios_glass_configure_tab_bar(
 
 #[tauri::command]
 pub async fn ios_glass_set_selected_tab(
-    app: AppHandle,
     selected_id: Option<String>,
 ) -> Result<(), String> {
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let bar = TAB_BAR.load(Ordering::Acquire);
         if bar.is_null() {
             return;
@@ -452,11 +451,10 @@ pub async fn ios_glass_set_selected_tab(
 
 #[tauri::command]
 pub async fn ios_glass_set_tab_bar_visible(
-    app: AppHandle,
     visible: bool,
     animated: bool,
 ) -> Result<(), String> {
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let bar = TAB_BAR.load(Ordering::Acquire);
         if bar.is_null() {
             return;
@@ -475,11 +473,10 @@ pub async fn ios_glass_set_tab_bar_visible(
 
 #[tauri::command]
 pub async fn ios_glass_set_tab_bar_appearance(
-    app: AppHandle,
     dark: bool,
     accent_hex: Option<String>,
 ) -> Result<(), String> {
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let bar = TAB_BAR.load(Ordering::Acquire);
         if bar.is_null() {
             return;
@@ -489,8 +486,8 @@ pub async fn ios_glass_set_tab_bar_appearance(
 }
 
 #[tauri::command]
-pub async fn ios_glass_tab_bar_metrics(app: AppHandle) -> Result<TabBarMetrics, String> {
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+pub async fn ios_glass_tab_bar_metrics() -> Result<TabBarMetrics, String> {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let bar = TAB_BAR.load(Ordering::Acquire);
         let root = root_view_controller();
         if bar.is_null() || root.is_null() {

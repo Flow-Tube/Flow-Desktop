@@ -408,7 +408,7 @@ replace_group(
             ),
             lambda matched: (
                 "          {adaptiveCard.active ? (\n"
-                '            <div className="mt-1 line-clamp-2 text-xs leading-4 text-chrome-neutral-400">\n'
+                '            <div className="mt-1 max-h-8 overflow-hidden text-xs leading-4 text-chrome-neutral-400">\n'
                 '              <span onClick={(e) => { void handleChannelNavigate(e); }} className="inline-flex align-bottom">\n'
                 "                <ChannelLabel name={byline} verified={video.isVerified} />\n"
                 "              </span>\n"

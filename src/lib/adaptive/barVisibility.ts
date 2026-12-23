@@ -4,16 +4,25 @@ import { SETTINGS } from "../settings/schema";
 import { IS_ADAPTIVE_LAYOUT } from "./runtime";
 
 /*
-  Flow for Android's bottom bar hides on scroll by default: it leaves as the page scrolls down and
-  returns on the first scroll up, so the feed gets the whole screen. The page's scroller reports its
-  direction here and the bar reads it. "Hide navigation bar on scroll" in Settings keeps it in place.
+  The bottom bar makes room while someone scrolls down a long way in one go, and is back as soon as they
+  stop or scroll up. The page's scroller reports its movement here and the bar reads it. "Hide navigation
+  bar on scroll" in Settings keeps it in place.
 */
 
 const staysPut = () => useAppSettingsStore.getState().values[SETTINGS.HIDE_NAV_ON_SCROLL] === "false";
 
-const HIDE_AFTER_PX = 24;
+/** About two thirds of a phone's screen: less is reading on, not leaving the top behind. */
+export const HIDE_AFTER_PX = 480;
+const SHOW_AFTER_PX = 8;
+/** iOS reports a scroll every frame, momentum included, so a pause this long is a stop. */
+export const STOPPED_AFTER_MS = 250;
 
 let hidden = false;
+/**
+ * Whether the person scrolled since the page opened. Coming back to a page puts it where it was with one
+ * long jump down, which is not theirs and can come late, once the list has loaded.
+ */
+let scrolledByHand = false;
 const listeners = new Set<() => void>();
 
 function setHidden(next: boolean) {
@@ -33,9 +42,11 @@ export function nextBarHidden(
   const sameDirection = travelled === 0 || Math.sign(travelled) === Math.sign(delta);
   const total = sameDirection ? travelled + delta : delta;
   if (total >= HIDE_AFTER_PX) return { hidden: true, travelled: total };
-  if (total <= -HIDE_AFTER_PX / 3) return { hidden: false, travelled: total };
+  if (total <= -SHOW_AFTER_PX) return { hidden: false, travelled: total };
   return { hidden: wasHidden, travelled: total };
 }
+
+const HAND_EVENTS = ["touchmove", "wheel", "keydown"] as const;
 
 export function useReportBarVisibility(scroller: RefObject<HTMLElement | null>, enabled: boolean) {
   useLayoutEffect(() => {
@@ -43,12 +54,23 @@ export function useReportBarVisibility(scroller: RefObject<HTMLElement | null>, 
     if (!enabled || !container) return;
     let last = container.scrollTop;
     let travelled = 0;
+    let stopped: number | undefined;
+    const onStopped = () => {
+      travelled = 0;
+      setHidden(false);
+    };
+    const onHand = () => {
+      scrolledByHand = true;
+    };
     const onScroll = () => {
-      if (staysPut()) {
-        setHidden(false);
+      window.clearTimeout(stopped);
+      const top = container.scrollTop;
+      if (staysPut() || !scrolledByHand) {
+        last = top;
+        onStopped();
         return;
       }
-      const top = container.scrollTop;
+      stopped = window.setTimeout(onStopped, STOPPED_AFTER_MS);
       // Ignore iOS elastic rubber-band overscroll at the top or bottom edge, which otherwise
       // flips the bar back and forth and makes the page jump at the end of a list.
       if (top < 0) {
@@ -66,8 +88,11 @@ export function useReportBarVisibility(scroller: RefObject<HTMLElement | null>, 
       setHidden(next.hidden);
     };
     container.addEventListener("scroll", onScroll, { passive: true });
+    for (const event of HAND_EVENTS) container.addEventListener(event, onHand, { passive: true });
     return () => {
+      window.clearTimeout(stopped);
       container.removeEventListener("scroll", onScroll);
+      for (const event of HAND_EVENTS) container.removeEventListener(event, onHand);
       setHidden(false);
     };
   }, [scroller, enabled]);
@@ -85,8 +110,9 @@ export function useBarHidden(): boolean {
   return useSyncExternalStore(subscribe, () => hidden, () => false);
 }
 
-/** Show the bar again, as when the route changes. */
+/** Shows the bar on a page just opened, until the person scrolls that page. */
 export function revealBar() {
+  scrolledByHand = false;
   setHidden(false);
 }
 

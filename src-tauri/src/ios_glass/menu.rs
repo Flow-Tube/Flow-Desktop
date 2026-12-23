@@ -7,10 +7,9 @@ use block2::RcBlock;
 use objc2::runtime::{AnyObject, Bool};
 use objc2::{class, msg_send};
 use serde::Deserialize;
-use tauri::AppHandle;
 use tokio::sync::oneshot;
 
-use crate::ios_chrome::{on_main_thread, root_view_controller};
+use crate::ios_chrome::{on_main_thread, root_view_controller, run_on_main};
 use crate::ios_glass::{
     CGPoint, CGRect, CGSize, MAIN_THREAD_TIMEOUT, ns_string, topmost_view_controller,
 };
@@ -28,7 +27,6 @@ pub struct ActionSheetItem {
 /// item's `id`, or `None` if cancelled.
 #[tauri::command]
 pub async fn ios_glass_show_action_sheet(
-    app: AppHandle,
     title: Option<String>,
     message: Option<String>,
     items: Vec<ActionSheetItem>,
@@ -39,7 +37,7 @@ pub async fn ios_glass_show_action_sheet(
     let (sender, receiver) = oneshot::channel::<Option<String>>();
     let shared_tx = Arc::new(Mutex::new(Some(sender)));
 
-    app.run_on_main_thread(move || unsafe {
+    run_on_main(move || unsafe {
         let root = root_view_controller();
         let presenter = topmost_view_controller(root);
         if presenter.is_null() {
@@ -155,8 +153,7 @@ pub async fn ios_glass_show_action_sheet(
             animated: Bool::YES,
             completion: nil
         ];
-    })
-    .map_err(|e| e.to_string())?;
+    });
 
     // Tapping outside an iPad popover deallocates the alert and drops all action blocks, which
     // closes the channel cleanly; treat that the same as tapping Cancel (`None`).
@@ -166,8 +163,8 @@ pub async fn ios_glass_show_action_sheet(
 /// Copies text to the system pasteboard, also when the tap came from native controls: the web view
 /// only lets the page copy during a tap on the page itself.
 #[tauri::command]
-pub async fn ios_glass_copy_text(app: AppHandle, text: String) -> Result<(), String> {
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || unsafe {
+pub async fn ios_glass_copy_text(text: String) -> Result<(), String> {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let pasteboard: *mut AnyObject = msg_send![class!(UIPasteboard), generalPasteboard];
         let _: () = msg_send![pasteboard, setString: ns_string(&text)];
     })

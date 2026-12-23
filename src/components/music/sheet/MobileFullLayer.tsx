@@ -167,19 +167,19 @@ export function MobileFullLayer({
           />
         </header>
 
-        {musicError.errorInfo && (
-          <div className="relative z-10 mx-5 mt-3 shrink-0" data-sheet-drag-ignore>
-            <PlayerErrorState
-              variant="compact"
-              error={musicError.errorInfo}
-              onRetry={musicError.onRetry}
-              onCopyLogs={musicError.onCopyLogs}
-              onOpenInBrowser={musicError.onOpenInBrowser}
-            />
-          </div>
-        )}
-
         <main className="relative flex min-h-0 flex-1 flex-col px-6">
+          {/* Over the cover, so that nothing below it has to move. */}
+          {musicError.errorInfo && (
+            <div className="absolute inset-x-5 top-3 z-20 flex justify-center" data-sheet-drag-ignore>
+              <PlayerErrorState
+                variant="compact"
+                error={musicError.errorInfo}
+                onRetry={musicError.onRetry}
+                onCopyLogs={musicError.onCopyLogs}
+                onOpenInBrowser={musicError.onOpenInBrowser}
+              />
+            </div>
+          )}
           {isQueue || isLyrics ? (
             <>
               <SongStrip track={currentTrack} onOpen={onBackToPlayer} />

@@ -17,6 +17,8 @@ use crate::media_ext::playback::mkv::{self, Remuxer, Source, Wants};
 pub const ROUTE: &str = "/vp9/";
 /// How long a stream nobody asks for is kept: as long as the links behind it last.
 const KEEP: Duration = Duration::from_secs(6 * 3600);
+/// The most streams held at once; a video's whole ladder is up to ten. The one asked for longest ago goes.
+const MAX_STREAMS: usize = 32;
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Reads the `WebM` through this app's own proxy, which holds the links and swaps refused ones.
@@ -56,7 +58,13 @@ impl Source for Loopback {
 struct Stream {
     source: Loopback,
     remuxer: Remuxer,
-    prepared_at: Instant,
+    used_at: Mutex<Instant>,
+}
+
+impl Stream {
+    fn idle(&self) -> Duration {
+        self.used_at.lock().map_or(Duration::MAX, |at| at.elapsed())
+    }
 }
 
 /// A stream ready to play: its media playlist's proxy path and its RFC 6381 codecs string.
@@ -154,6 +162,16 @@ async fn open<S: Source>(source: &S, mime_type: &str, fps: u64) -> Result<(Remux
     Ok((remuxer, codecs_string(config)))
 }
 
+/// Leaves at most `keep` entries in `held`, those with the shortest `idle` time.
+fn drop_idlest<T>(held: &mut HashMap<String, T>, keep: usize, idle: impl Fn(&T) -> Duration) {
+    while held.len() > keep {
+        let Some(idlest) = held.iter().max_by_key(|(_, item)| idle(item)).map(|(key, _)| key.clone()) else {
+            return;
+        };
+        held.remove(&idlest);
+    }
+}
+
 /// Reads the head of the `WebM` at `local_url` and serves it as HLS from this proxy.
 pub async fn prepare(local_url: &str, mime_type: &str, fps: u64) -> Result<Prepared, String> {
     let source = Loopback(local_url.to_string());
@@ -161,13 +179,14 @@ pub async fn prepare(local_url: &str, mime_type: &str, fps: u64) -> Result<Prepa
     let token = uuid::Uuid::new_v4().to_string();
     let playlist = format!("{ROUTE}{token}/index.m3u8");
     let mut streams = streams().lock().map_err(|_| "the stream list is poisoned")?;
-    streams.retain(|_, stream| stream.prepared_at.elapsed() < KEEP);
+    streams.retain(|_, stream| stream.idle() < KEEP);
+    drop_idlest(&mut streams, MAX_STREAMS - 1, |stream| stream.idle());
     streams.insert(
         token,
         Arc::new(Stream {
             source,
             remuxer,
-            prepared_at: Instant::now(),
+            used_at: Mutex::new(Instant::now()),
         }),
     );
     Ok(Prepared { playlist, codecs })
@@ -222,6 +241,9 @@ pub async fn part(path: &str) -> Result<(&'static str, Vec<u8>), (u16, String)> 
         .ok()
         .and_then(|streams| streams.get(token).cloned())
         .ok_or_else(gone)?;
+    if let Ok(mut used_at) = stream.used_at.lock() {
+        *used_at = Instant::now();
+    }
     part_of(&stream.remuxer, &stream.source, part).await
 }
 
@@ -373,6 +395,15 @@ mod tests {
             assert_eq!(part_of(&remuxer, &source, part).await.unwrap_err().0, 404);
         }
         assert_eq!(part("/vp9/unknown/index.m3u8").await.unwrap_err().0, 404);
+    }
+
+    #[test]
+    fn the_streams_idle_longest_make_room() {
+        let mut held: HashMap<String, u64> = (0..5).map(|age| (format!("s{age}"), age)).collect();
+        drop_idlest(&mut held, 2, |age| Duration::from_secs(*age));
+        let mut left: Vec<_> = held.into_keys().collect();
+        left.sort();
+        assert_eq!(left, ["s0", "s1"]);
     }
 
     #[test]

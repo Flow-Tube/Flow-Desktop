@@ -51,7 +51,7 @@ pub(crate) fn to_c_string(spec: &Value) -> Result<CString, String> {
 pub async fn ios_glass_set_player_islands(app: AppHandle, spec: Value) -> Result<(), String> {
     remember(&app);
     let json = to_c_string(&spec)?;
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || {
         // SAFETY: on the main thread, with the window's root view controller or null.
         unsafe { flow_player_glass_apply_islands(root_view_controller(), json.as_ptr()) };
     })
@@ -62,7 +62,7 @@ pub async fn ios_glass_set_player_islands(app: AppHandle, spec: Value) -> Result
 pub async fn ios_glass_set_player_sheet(app: AppHandle, spec: Option<Value>) -> Result<(), String> {
     remember(&app);
     let json = spec.as_ref().map(to_c_string).transpose()?;
-    on_main_thread(&app, MAIN_THREAD_TIMEOUT, move || {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || {
         // SAFETY: as above.
         unsafe {
             match &json {

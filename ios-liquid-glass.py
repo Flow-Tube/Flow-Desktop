@@ -527,18 +527,6 @@ replace_optional(
     "SearchControlBar responsive horizontal bleed flush under topbar",
 )
 replace_optional(
-    "src/components/video/VideoCard.tsx",
-    "        className={`group ${COLOR_WASH_HOST} flex w-full flex-row gap-4 rounded-xl px-1 py-2 ${isSearchRow ? 'items-start' : 'items-center'}`}",
-    "        className={`group ${COLOR_WASH_HOST} flex w-full rounded-xl px-1 py-2 ${isSearchRow ? 'flex-col gap-2.5 items-stretch sm:flex-row sm:gap-4 sm:items-start' : 'flex-row gap-4 items-center'}`}",
-    "VideoCard search row stacks cleanly on narrow phones",
-)
-replace_optional(
-    "src/components/video/VideoCard.tsx",
-    "          className={`relative aspect-video shrink-0 cursor-pointer overflow-hidden rounded-xl bg-chrome-zinc-900 ${isSearchRow ? 'w-56 md:w-72 xl:w-[360px]' : 'w-40 sm:w-48'}`}",
-    "          className={`relative aspect-video shrink-0 cursor-pointer overflow-hidden rounded-xl bg-chrome-zinc-900 ${isSearchRow ? 'w-full sm:w-56 md:w-72 xl:w-[360px]' : 'w-40 sm:w-48'}`}",
-    "VideoCard search row thumbnail full-width on narrow phones",
-)
-replace_optional(
     "src/components/music/player/PlayerTransport.tsx",
     '    <div dir="ltr" className={`flex w-full items-center ${split ? "justify-center gap-4" : "justify-between"}`}>',
     '    <div dir="ltr" className={`flex w-full items-center px-1 ${split ? "justify-between sm:justify-center sm:gap-4" : "justify-between"}`}>',

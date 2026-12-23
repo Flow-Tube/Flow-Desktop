@@ -6,6 +6,7 @@ import {
   enabledCodecs,
   estimatedBytes,
   groupByHeight,
+  pickedQualityName,
   playableVariants,
   qualityName,
   startPlan,
@@ -64,6 +65,14 @@ const prefs = (over: Partial<QualityPreferences> = {}): QualityPreferences => ({
 
 const labels = (codec: string, support: typeof IPHONE_13_MINI, fallback = "Auto") =>
   playableVariants(VIDEO, enabledCodecs(codec, fallback, support)).map(codecQualityLabel);
+
+describe("the picked quality in the small player", () => {
+  it("leaves the codec out", () => {
+    expect(pickedQualityName(VIDEO, "vp9-2160-50")).toBe("2160p50");
+    expect(pickedQualityName(VIDEO, "h264-480-25")).toBe("480p");
+    expect(pickedQualityName(VIDEO, "auto")).toBeNull();
+  });
+});
 
 describe("the quality menu", () => {
   it("offers only H.264 until another codec is switched on", () => {

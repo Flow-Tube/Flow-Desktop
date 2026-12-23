@@ -27,6 +27,8 @@ export type NativeState = {
   waiting: boolean;
   ready: boolean;
   failed: boolean;
+  /** It failed because the server refused its media. */
+  refused: boolean;
   error: string;
   ended: boolean;
   width: number;
@@ -38,6 +40,13 @@ export type NativeState = {
   seekableEnd: number;
 };
 
+/** Why the native player can't go on with what it plays. */
+export type PlaybackFailure = {
+  message: string;
+  /** The server refused the media, as googlevideo does with a walled visitor: new links can mend it. */
+  refused: boolean;
+};
+
 export type FacadeStart = {
   /** Where the native player starts, in seconds. */
   time: number;
@@ -46,8 +55,8 @@ export type FacadeStart = {
   rate: number;
   volume: number;
   muted: boolean;
-  /** The native player could not play: say why. */
-  onFailed: (message: string) => void;
+  /** The native player could not play, or not on. */
+  onFailed: (failure: PlaybackFailure) => void;
   /** The native player is gone without being closed from here. */
   onGone: () => void;
 };
@@ -57,6 +66,8 @@ const POLL_MS = 250;
 const SETTLE_MS = 800;
 /** How long the native player may take to load the video before the page's own player gets it back. */
 const LOAD_TIMEOUT_MS = 9000;
+/** AVPlayer waits forever for media that doesn't come, without calling it a failure. */
+const STALL_TIMEOUT_MS = 20_000;
 const SEEK_DONE_SECONDS = 0.75;
 const SEEK_GIVE_UP_MS = 2000;
 const VIDEO_SELECTOR = "#flow-player-root video";
@@ -66,7 +77,7 @@ const ROOT_ID = "flow-player-root";
 type SourceSwap = {
   /** The player has the new playlist: until then its reports are still about the old one, which is ready. */
   handedOver: boolean;
-  onFailed: (message: string) => void;
+  onFailed: (failure: PlaybackFailure) => void;
 };
 
 type Facade = {
@@ -84,6 +95,8 @@ type Facade = {
   seek: { target: number; at: number } | null;
   /** Another playlist of the same video is loading. */
   swap: SourceSwap | null;
+  /** How far playback and loading had got, and since when neither moved while playback waits. */
+  progress: { time: number; bufferedEnd: number; at: number };
   rate: number;
   defaultRate: number;
   videoVolume: number;
@@ -409,6 +422,26 @@ function adoptElements(current: Facade) {
 
 // ---- following the native player ----------------------------------------------------------------------
 
+/** Tells the page the video buffers, until the next report says otherwise. */
+function announceWaiting(current: Facade) {
+  if (current.state) current.state = { ...current.state, waiting: true, playing: false };
+  if (current.intent && !current.announced.waiting) {
+    current.announced.waiting = true;
+    emit(current, "waiting");
+  }
+}
+
+/** Whether playback has waited so long, with nothing new loaded, that nothing will come any more. */
+function hasStalled(current: Facade, state: NativeState, now: number): boolean {
+  const { progress } = current;
+  const moved = state.time !== progress.time || state.bufferedEnd !== progress.bufferedEnd;
+  if (moved || !state.waiting || !current.intent) {
+    current.progress = { time: state.time, bufferedEnd: state.bufferedEnd, at: now };
+    return false;
+  }
+  return now - progress.at > STALL_TIMEOUT_MS;
+}
+
 function apply(current: Facade, state: NativeState) {
   const now = performance.now();
   const wasReady = current.state?.ready ?? false;
@@ -416,24 +449,20 @@ function apply(current: Facade, state: NativeState) {
   const prevHeight = current.state?.height ?? 0;
 
   if (current.swap) {
-    const problem = state.failed
+    const message = state.failed
       ? state.error || "the video could not be played"
       : !state.ready && now - current.attachedAt > LOAD_TIMEOUT_MS
         ? "the video did not load in time"
         : null;
-    if (problem) {
+    if (message) {
       const { onFailed } = current.swap;
       current.swap = null;
-      onFailed(problem);
+      onFailed({ message, refused: state.refused });
       return;
     }
     // Until the new playlist is there the page keeps the length, size and time it had, as buffering.
     if (!state.ready) {
-      if (current.state) current.state = { ...current.state, waiting: true, playing: false };
-      if (current.intent && !current.announced.waiting) {
-        current.announced.waiting = true;
-        emit(current, "waiting");
-      }
+      announceWaiting(current);
       return;
     }
     current.swap = null;
@@ -442,12 +471,17 @@ function apply(current: Facade, state: NativeState) {
   current.state = state;
 
   if (state.failed) {
-    current.start.onFailed(state.error || "the video could not be played");
+    current.start.onFailed({ message: state.error || "the video could not be played", refused: state.refused });
     return;
   }
   // AVPlayer can sit on a playlist it never loads without reporting a failure.
   if (!state.ready && !wasReady && now - current.attachedAt > LOAD_TIMEOUT_MS) {
-    current.start.onFailed("the video did not load in time");
+    current.start.onFailed({ message: "the video did not load in time", refused: state.refused });
+    return;
+  }
+  if (hasStalled(current, state, now)) {
+    current.progress.at = now;
+    current.start.onFailed({ message: "nothing more of the video loads", refused: state.refused });
     return;
   }
 
@@ -566,6 +600,7 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
     commandAt: now,
     seek: null,
     swap: null,
+    progress: { time: start.time, bufferedEnd: 0, at: now },
     rate: start.rate,
     defaultRate: start.rate,
     videoVolume: realGet<number>(video, "volume"),
@@ -598,18 +633,25 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
  * the menu): the page holds its place meanwhile. `onFailed` runs instead of the start's when the new
  * playlist can't be played or doesn't load in time. Call the result once the player has the playlist.
  */
-export function expectSourceSwap(onFailed: (message: string) => void): () => void {
+export function expectSourceSwap(onFailed: (failure: PlaybackFailure) => void): () => void {
   const current = facade;
   if (!current) return () => {};
-  const now = performance.now();
   current.time = currentTime(current);
-  current.timeAt = now;
-  current.attachedAt = now;
+  current.timeAt = performance.now();
   const swap: SourceSwap = { handedOver: false, onFailed };
   current.swap = swap;
+  announceWaiting(current);
   return () => {
+    const now = performance.now();
+    current.attachedAt = now;
+    current.progress = { time: -1, bufferedEnd: 0, at: now };
     swap.handedOver = true;
   };
+}
+
+/** Where the video is, in seconds, or null while the native player is closed. */
+export function nativePlayerTime(): number | null {
+  return facade ? currentTime(facade) : null;
 }
 
 /** Gives the elements back, and says where the video had got to, in seconds. */

@@ -13,3 +13,5 @@ UIButtonConfiguration *FlowGlassButtonConfiguration(BOOL prominent);
 NSAttributedString *FlowButtonTitle(NSString *text, CGFloat size, UIFontWeight weight);
 /// Menu sections as typed in src/lib/nativePlayerGlass.ts; a pick is reported as a "tap".
 UIMenu *FlowMenu(NSArray *sections);
+/// The controller on top of everything the app shows, to present from (FlowPlayback.m).
+UIViewController *FlowTopController(void);

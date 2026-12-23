@@ -3,7 +3,8 @@ import { platform } from "@tauri-apps/plugin-os";
 import { useUiStore } from "../store/useUiStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 // The native AVPlayer that takes over playback on iOS (nativePlayer.ts).
-import "./nativePlayer";
+import { toggleNativePlayerPip } from "./nativePlayer";
+import { getString } from "./i18n/index";
 import { isNativePlayerActive } from "./nativeVideoFacade";
 
 /** Hands a line to `window.__flowPipDebug` when a tester has set one (from the web inspector); otherwise nothing. */
@@ -88,15 +89,22 @@ export function nativePipDiagnosis(video: HTMLVideoElement): string {
   ].join(" ");
 }
 
-export type NativePipResult = { ok: true; action: "entered" | "exited" } | { ok: false; reason: string };
+export type NativePipResult = { ok: true; action: "entered" | "exited" | "asked" } | { ok: false; reason: string };
+
+function sayPipFailed() {
+  useUiStore.getState().showToast({ variant: "error", message: getString("ios_pip_failed") });
+}
 
 /**
  * Sends the video to Picture in Picture, or back into the page if it is there already. When it cannot,
  * it says why, so the caller can show that rather than doing nothing.
  */
 export function toggleNativePip(video: HTMLVideoElement): NativePipResult {
-  // The native player floats by itself when the app is left; the page's video is only a stand-in then.
-  if (isNativePlayerActive()) return { ok: false, reason: "Swipe up to float the video." };
+  // The page's video is only a stand-in while the native player is open, which says by itself when it can't.
+  if (isNativePlayerActive()) {
+    void toggleNativePlayerPip(sayPipFailed).then((asked) => asked || sayPipFailed());
+    return { ok: true, action: "asked" };
+  }
   if (!nativePipAvailable()) return { ok: false, reason: `no presentation-mode API (${nativePipDiagnosis(video)})` };
   const target = video as PresentationVideo;
   try {

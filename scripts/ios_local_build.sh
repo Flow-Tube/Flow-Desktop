@@ -38,7 +38,9 @@ pnpm build > vite.log 2>&1 || { tail -30 vite.log; exit 1; }
 echo "== rust"
 export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CARGO_PROFILE_RELEASE_PANIC=unwind
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
-(cd src-tauri && cargo build --lib --release --target $triple --features tauri/custom-protocol 2>&1 | grep -vE '^\s*(Compiling|Checking|Fresh|Downloaded|Downloading)' | tail -60)
+# Panic messages name source files: without the home folder, which says who built the app.
+(cd src-tauri && cargo build --lib --release --target $triple --features tauri/custom-protocol \
+  --config "build.rustflags=['--remap-path-prefix=$HOME=/build']" 2>&1 | grep -vE '^\s*(Compiling|Checking|Fresh|Downloaded|Downloading)' | tail -60)
 mkdir -p src-tauri/gen/apple/Externals/arm64/release
 cp src-tauri/target/$triple/release/libflow_desktop_lib.a src-tauri/gen/apple/Externals/arm64/release/libapp.a
 
@@ -68,6 +70,7 @@ fi
 app=$(find $derived -name '*.app' -path "*$sdk*" -maxdepth 5 | head -1)
 python3 scripts/ios_info_plist.py check $app
 if [ $target = device ]; then
+  if grep -qaF "$HOME" $app/Flow; then echo "the app names this Mac's home folder"; exit 1; fi
   rm -rf out && mkdir -p out/Payload
   cp -R $app out/Payload/
   (cd out && zip -qry Flow-iOS.ipa Payload)

@@ -14,6 +14,7 @@ function makeState(overrides: Partial<NativeState> = {}): NativeState {
     rate: 1,
     playing: false,
     waiting: false,
+    wanted: true,
     ready: true,
     failed: false,
     refused: false,
@@ -111,6 +112,53 @@ describe("nativeVideoFacade", () => {
     expect(onFailed).toHaveBeenCalledWith({ message: "403", refused: true });
     expect(paused).not.toHaveBeenCalled();
     expect(usePlayerStore.getState().isPlaying).toBe(true);
+  });
+
+  describe("when AVPlayer stands still", () => {
+    const start = async () => {
+      const state = { current: makeState({ time: 12, playing: true }) };
+      const plays = { count: 0 };
+      invokeMock.mockImplementation((cmd: string) => {
+        if (cmd === "native_player_play") plays.count += 1;
+        return Promise.resolve(cmd === "native_player_state" ? state.current : undefined);
+      });
+      const video = document.querySelector("video")!;
+      attachFacade(video, { time: 12, autoplay: true, rate: 1, volume: 1, muted: false, onFailed: vi.fn(), onGone: vi.fn() });
+      await vi.advanceTimersByTimeAsync(10_000);
+      plays.count = 0;
+      return { state, video, plays };
+    };
+
+    it("takes a stop on the lock screen for a pause", async () => {
+      const { state, video, plays } = await start();
+      state.current = makeState({ playing: false, wanted: false });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(video.paused).toBe(true);
+      expect(usePlayerStore.getState().isPlaying).toBe(false);
+      expect(plays.count).toBe(0);
+    });
+
+    it("waits for a slow seek instead", async () => {
+      const { state, video } = await start();
+      video.currentTime = 100;
+      state.current = makeState({ time: 12, playing: false });
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(video.paused).toBe(false);
+    });
+
+    it("asks once more for a start that didn't last", async () => {
+      const { state, video, plays } = await start();
+      video.pause();
+      void video.play();
+      await vi.advanceTimersByTimeAsync(0);
+      state.current = makeState({ playing: false });
+      await vi.advanceTimersByTimeAsync(1200);
+      expect(plays.count).toBe(2);
+      expect(video.paused).toBe(false);
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(plays.count).toBe(2);
+      expect(video.paused).toBe(true);
+    });
   });
 
   it("gives up on a video that waits for 20 s while nothing loads, but not on a slow one", async () => {

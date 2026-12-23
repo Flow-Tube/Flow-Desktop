@@ -206,6 +206,8 @@ pub struct PlayerState {
     rate: f64,
     playing: bool,
     waiting: bool,
+    /// Playback was asked for last, and not a pause.
+    wanted: bool,
     ready: bool,
     failed: bool,
     /// It failed because the server refused its media, which new links can mend.
@@ -1354,6 +1356,7 @@ fn state_on_main() -> Option<PlayerState> {
             rate: f64::from(rate),
             playing: control == 2,
             waiting: control == 1,
+            wanted: WANTED.load(Ordering::Acquire),
             ready: false,
             failed: false,
             refused: false,

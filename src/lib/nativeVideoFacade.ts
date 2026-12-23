@@ -25,6 +25,8 @@ export type NativeState = {
   rate: number;
   playing: boolean;
   waiting: boolean;
+  /** Playback was asked for last, here or on the lock screen, and not a pause. */
+  wanted: boolean;
   ready: boolean;
   failed: boolean;
   /** It failed because the server refused its media. */
@@ -64,6 +66,8 @@ export type FacadeStart = {
 const POLL_MS = 250;
 /** A command is given this long to show in the native state before a mismatch counts as the system's doing. */
 const SETTLE_MS = 800;
+/** A start that iOS undid by itself, as waking the audio can do, is asked for once more within this time. */
+const START_AGAIN_MS = 5000;
 /** How long the native player may take to load the video before the page's own player gets it back. */
 const LOAD_TIMEOUT_MS = 9000;
 /** AVPlayer waits forever for media that doesn't come, without calling it a failure. */
@@ -92,6 +96,8 @@ type Facade = {
   /** Whether playback is wanted (what `paused` answers), apart from what the native side last said. */
   intent: boolean;
   commandAt: number;
+  /** When playback was last asked for from here, until it was asked for again. */
+  startedAt: number | null;
   seek: { target: number; at: number } | null;
   /** Another playlist of the same video is loading. */
   swap: SourceSwap | null;
@@ -341,6 +347,7 @@ function standInForVideo(current: Facade) {
       const now = performance.now();
       current.intent = true;
       current.commandAt = now;
+      current.startedAt = now;
       if (current.state?.ended) {
         current.time = 0;
         current.timeAt = now;
@@ -491,6 +498,7 @@ function apply(current: Facade, state: NativeState) {
       current.seek = null;
       current.time = state.time;
       current.timeAt = now;
+      current.commandAt = now;
       emit(current, "seeked");
       emit(current, "timeupdate");
     }
@@ -517,9 +525,15 @@ function apply(current: Facade, state: NativeState) {
   // Starts and stops that did not come from here (the floating window's own buttons, Control Center,
   // lock screen, or an interruption). Never treat a still-loading item (!state.ready) as paused, and
   // keep the player store aligned so the play/pause button never disagrees with AVPlayer.
-  if (now - current.commandAt > SETTLE_MS) {
+  // While a seek is under way AVPlayer stands still without that being anyone's pause.
+  if (!current.seek && now - current.commandAt > SETTLE_MS) {
     const store = usePlayerStore.getState();
-    if (!state.playing && !state.waiting && state.ready && !state.ended && (current.intent || store.isPlaying)) {
+    const stopped = !state.playing && !state.waiting && state.ready && !state.ended;
+    if (stopped && state.wanted && current.startedAt !== null && now - current.startedAt < START_AGAIN_MS) {
+      current.startedAt = null;
+      current.commandAt = now;
+      send("native_player_play");
+    } else if (stopped && (current.intent || store.isPlaying)) {
       current.intent = false;
       emit(current, "pause");
       if (usePlayerStore.getState().isPlaying) usePlayerStore.getState().setIsPlaying(false);
@@ -598,6 +612,7 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
     fallbackDuration: Number.isFinite(realDuration) && realDuration > 0 ? realDuration : 0,
     intent: start.autoplay,
     commandAt: now,
+    startedAt: start.autoplay ? now : null,
     seek: null,
     swap: null,
     progress: { time: start.time, bufferedEnd: 0, at: now },

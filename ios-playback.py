@@ -300,11 +300,9 @@ replace(
 # The video's thumbnail would show behind that row.
 replace(
     "src/components/player/Player.tsx",
-    "      {(isLoading || error || errorInfo) && (\n",
-    "      {IS_MOBILE_RUNTIME && errorInfo && !isLoading && (\n"
-    '        <div className="absolute inset-x-0 top-0 h-12 bg-chrome-black" />\n'
-    "      )}\n"
-    "      {(isLoading || error || errorInfo) && (\n",
+    "  const effectivePoster = hasStartedPlayback || resumeTime > 0 || isSourceSwitching ? undefined : poster || undefined;\n",
+    "  const effectivePoster =\n"
+    "    hasStartedPlayback || resumeTime > 0 || isSourceSwitching || (IS_MOBILE_RUNTIME && errorInfo) ? undefined : poster || undefined;\n",
 )
 
 # 9. Chapters and transcript open in the watch page's sheet.
@@ -456,4 +454,43 @@ replace(
     "        if (playing()?.video === video) release();\n"
     "      });\n"
     "      release();\n",
+)
+# The remote bar on a phone: above the tab bar, with room for the title, and its line takes a tap.
+DOCK = "src/components/playon/RemoteDock.tsx"
+replace(
+    DOCK,
+    'className="fixed bottom-6 left-1/2 z-50 h-[72px] w-[90%] max-w-5xl -translate-x-1/2"',
+    'className="fixed bottom-[max(1.5rem,calc(max(var(--ios-tabbar-height,0px),var(--ios-mini-player-height,0px))+0.75rem))] left-1/2 z-50 h-[72px] w-[min(94%,calc(100vw-24px))] max-w-5xl -translate-x-1/2"',
+)
+replace(DOCK, '<div className="flex w-1/3 min-w-0 items-center gap-3">', '<div className="flex min-w-0 flex-1 items-center gap-3 sm:w-1/3 sm:flex-none">')
+replace(DOCK, 'className="aspect-video h-12 shrink-0 rounded-xl object-cover"', 'className="hidden aspect-video h-12 shrink-0 rounded-xl object-cover sm:block"')
+replace(DOCK, '<div className="flex w-1/3 items-center justify-center">', '<div className="flex shrink-0 items-center justify-center sm:w-1/3">')
+replace(DOCK, '<div className="flex w-1/3 items-center justify-end">', '<div className="flex shrink-0 items-center justify-end sm:w-1/3">')
+PROGRESS = "src/components/playon/RemoteProgress.tsx"
+replace(
+    PROGRESS,
+    'import { positionOf } from "../../lib/live/position";\n',
+    'import { positionOf } from "../../lib/live/position";\n'
+    'import { getString } from "../../lib/i18n/index";\n'
+    'import { usePlayOnStore } from "../../store/usePlayOnStore";\n',
+)
+replace(
+    PROGRESS,
+    '    <span className="absolute inset-x-0 bottom-0 h-0.5 bg-surface-container-highest">\n'
+    '      <span className="block h-full bg-[var(--color-primary)]" style={{ width: `${fraction * 100}%` }} />\n'
+    "    </span>\n",
+    "    <button\n"
+    '      type="button"\n'
+    '      aria-label={getString("play_on_seek")}\n'
+    "      onClick={(event) => {\n"
+    "        const box = event.currentTarget.getBoundingClientRect();\n"
+    "        const pos = Math.round(((event.clientX - box.left) / box.width) * device.now.dur);\n"
+    '        if (device.now.dur > 0) void usePlayOnStore.getState().drive(device.did, "seek", { pos });\n'
+    "      }}\n"
+    '      className="absolute inset-x-0 bottom-0 flex h-3.5 items-end"\n'
+    "    >\n"
+    '      <span className="h-1 w-full bg-surface-container-highest">\n'
+    '        <span className="block h-full bg-[var(--color-primary)]" style={{ width: `${fraction * 100}%` }} />\n'
+    "      </span>\n"
+    "    </button>\n",
 )

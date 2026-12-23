@@ -143,7 +143,7 @@ poly1305 = { version = "0.9", optional = true }
 # so the system attributes notifications to "Flow" instead of PowerShell.
 [target.'cfg(windows)'.dependencies]
 tauri-winrt-notification = "0.8"
-windows-registry = "0.100"
+windows-registry = "0.101"
 # Core Audio and the process snapshot name Flow's WebView2 audio in the volume mixer.
 windows = { version = "0.62", features = [
   "Win32_Foundation",

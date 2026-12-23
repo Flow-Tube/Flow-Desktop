@@ -32,6 +32,13 @@ describe("a playback error on a phone", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the logs behind an icon over the video, so that the actions take one row", () => {
+    render({ onRetry: vi.fn(), onCopyLogs: vi.fn(), onOpenInBrowser: vi.fn() });
+    const logs = buttons()[1]!;
+    expect(logs.textContent).toBe("");
+    expect(logs.getAttribute("aria-label")).toBe("Copy logs");
+  });
+
   it("leaves out what can't help", () => {
     render({ error: { ...ERROR, retryable: false, canOpenInBrowser: false }, onRetry: vi.fn(), onOpenInBrowser: vi.fn() });
     expect(buttons()).toHaveLength(0);

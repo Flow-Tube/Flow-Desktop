@@ -401,6 +401,49 @@ replace(
     "    hasStartedPlayback || resumeTime > 0 || isSourceSwitching || (IS_MOBILE_RUNTIME && errorInfo) ? undefined : poster || undefined;\n",
 )
 
+# The native player taking over tells the page of its own loaded metadata. The page had started at the
+# resume position by then, and may be elsewhere since: it must not go back there.
+PLAYER = "src/components/player/Player.tsx"
+replace(
+    PLAYER,
+    "  const pendingResumeTimeRef = useRef(0);\n",
+    "  const pendingResumeTimeRef = useRef(0);\n  const resumedIdentityRef = useRef<string | null>(null);\n",
+)
+replace(
+    PLAYER,
+    "    if (pendingResumeTime > 0 && Math.abs(video.currentTime - pendingResumeTime) > 0.25) {\n",
+    "    const resumed = isNativePlayerActive() && resumedIdentityRef.current === mediaIdentity;\n"
+    "    resumedIdentityRef.current = mediaIdentity;\n"
+    "    if (!resumed && pendingResumeTime > 0 && Math.abs(video.currentTime - pendingResumeTime) > 0.25) {\n",
+)
+replace(
+    PLAYER,
+    'import { AmbientGlow } from "./AmbientGlow";\n',
+    'import { AmbientGlow } from "./AmbientGlow";\nimport { isNativePlayerActive } from "../../lib/nativeVideoFacade";\n',
+)
+
+# "1,9 Mio. Aufrufe" is 1.9 million, not 19.
+UTILS = "src/lib/utils.ts"
+replace(
+    UTILS,
+    '    const cleanStr = count.replace(/,/g, "").trim();\n',
+    '    const cleanStr = plainCount(count).replace(/,/g, "").trim();\n',
+)
+with open(UTILS, encoding="utf-8") as f:
+    utils = f.read()
+with open(UTILS, "w", encoding="utf-8", newline="\n") as f:
+    f.write('import { plainCount } from "./countText";\n\n' + utils)
+
+# What scrolls up under the video doesn't come out again behind the status bar.
+replace(
+    "src/components/watch/WatchLayout.tsx",
+    '    <div data-flow-watch-body className="bg-background text-chrome-neutral-100">\n',
+    '    <div data-flow-watch-body className="bg-background text-chrome-neutral-100">\n'
+    "      {IS_ADAPTIVE_LAYOUT && (\n"
+    '        <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top,0px)] bg-background" />\n'
+    "      )}\n",
+)
+
 # 9. Chapters and transcript open in the watch page's sheet.
 WATCH = "src/pages/Watch.tsx"
 replace(

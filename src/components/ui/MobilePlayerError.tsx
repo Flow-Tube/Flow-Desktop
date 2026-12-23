@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AlertTriangle, Check } from "lucide-react";
+import { AlertTriangle, Check, Copy } from "lucide-react";
 
 import { getString } from "../../lib/i18n/index";
 import type { PlayerErrorStateProps } from "./PlayerErrorState";
@@ -12,8 +12,9 @@ const ACTION =
 
 /**
  * A playback error on a phone: what happened and what to do in full, with the actions in the rows below.
- * `overlay` fits under the top controls of a 16:9 player across a 375 pt screen and leaves only the title
- * in the mini player; `compact` is the music player's card.
+ * `overlay` fits under the top controls of a 16:9 player across a 375 pt screen, with the logs behind an
+ * icon so that the actions take one row, and leaves only the title in the mini player; `compact` is the
+ * music player's card.
  */
 export function MobilePlayerError({
   error,
@@ -77,11 +78,11 @@ export function MobilePlayerError({
           {onCopyLogs && (
             <button
               type="button"
-              aria-label={copied ? getString("player_error_logs_copied") : undefined}
+              aria-label={getString(copied ? "player_error_logs_copied" : "player_error_copy_logs")}
               onClick={() => void copyLogs()}
-              className={quiet}
+              className={card ? quiet : `${quiet} order-last max-w-11`}
             >
-              {copied ? <Check size={16} /> : getString("player_error_copy_logs")}
+              {copied ? <Check size={16} /> : card ? getString("player_error_copy_logs") : <Copy size={16} />}
             </button>
           )}
           {error.canOpenInBrowser && onOpenInBrowser && (

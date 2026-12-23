@@ -70,6 +70,8 @@ fi
 app=$(find $derived -name '*.app' -path "*$sdk*" -maxdepth 5 | head -1)
 python3 scripts/ios_info_plist.py check $app
 if [ $target = device ]; then
+  # The debug symbols name the object files by their full path.
+  xcrun strip -S $app/Flow
   if grep -qaF "$HOME" $app/Flow; then echo "the app names this Mac's home folder"; exit 1; fi
   rm -rf out && mkdir -p out/Payload
   cp -R $app out/Payload/

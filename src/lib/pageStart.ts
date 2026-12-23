@@ -8,26 +8,32 @@ export interface PageStart {
   pending: (source: string, opensAt: number) => number | null;
   /** The element of `source` is where it has to be. */
   arrived: (source: string) => void;
-  /** A seek before then replaces the place. */
-  sought: (source: string, seconds: number) => void;
+  /** A seek in `video` before then replaces the place, also one made before its source is known (""). */
+  sought: (source: string, video: string | null, seconds: number) => void;
 }
 
 let state: { source: string; place: number | null } = { source: "", place: null };
 let current: { source: string; opensAt: number } = { source: "", opensAt: 0 };
+/** A place sought in a video that has no source yet. */
+let early: { video: string | null; seconds: number } | null = null;
 
 export const pageStart: PageStart = {
   pending: (source, opensAt) => (state.source === source ? state.place : opensAt),
   arrived: (source) => {
     state = { source, place: null };
   },
-  sought: (source, seconds) => {
-    if (state.source !== source || state.place !== null) state = { source, place: seconds };
+  sought: (source, video, seconds) => {
+    if (source === "") early = { video, seconds };
+    else if (state.source !== source || state.place !== null) state = { source, place: seconds };
   },
 };
 
 /** The page's player tells what it plays now and where that opens; the same source opened again starts over. */
-export function setPageSource(source: string, opensAt: number) {
-  if (source !== current.source) state = { source: "", place: null };
+export function setPageSource(source: string, video: string | null, opensAt: number) {
+  if (source !== current.source) {
+    state = source !== "" && early?.video === video ? { source, place: early.seconds } : { source: "", place: null };
+    early = null;
+  }
   current = { source, opensAt };
 }
 

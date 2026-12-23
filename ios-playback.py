@@ -409,13 +409,15 @@ replace(
     PLAYER,
     "    const pendingResumeTime = Math.max(resumeTime, pendingResumeTimeRef.current);\n",
     "    const opensAt = Math.max(resumeTime, pendingResumeTimeRef.current);\n"
-    "    const pendingResumeTime = pageStart.pending(mediaIdentity, opensAt) ?? opensAt;\n"
+    "    const place = pageStart.pending(mediaIdentity, opensAt);\n"
+    "    const pendingResumeTime = place ?? opensAt;\n"
     "    const native = isNativePlayerActive();\n",
 )
 replace(
     PLAYER,
     "    if (pendingResumeTime > 0 && Math.abs(video.currentTime - pendingResumeTime) > 0.25) {\n",
-    "    if (!native && pendingResumeTime > 0 && Math.abs(video.currentTime - pendingResumeTime) > 0.25) {\n",
+    # WebKit answers with a place set before the media loaded, but doesn't always go there.
+    "    if (!native && pendingResumeTime > 0 && (place !== null || Math.abs(video.currentTime - pendingResumeTime) > 0.25)) {\n",
 )
 replace(
     PLAYER,
@@ -425,15 +427,15 @@ replace(
 replace(
     PLAYER,
     "    setCurrentTime(nextTime);\n  }, [duration, frameHold, isLive, isScrubbing, setCurrentTime, sponsorSkipTarget]);\n",
-    "    pageStart.sought(mediaIdentity, nextTime);\n"
-    "    setCurrentTime(nextTime);\n  }, [duration, frameHold, isLive, isScrubbing, mediaIdentity, setCurrentTime, sponsorSkipTarget]);\n",
+    "    pageStart.sought(mediaIdentity, currentVideoId ?? null, nextTime);\n"
+    "    setCurrentTime(nextTime);\n  }, [currentVideoId, duration, frameHold, isLive, isScrubbing, mediaIdentity, setCurrentTime, sponsorSkipTarget]);\n",
 )
 replace(
     PLAYER,
     "    resumeTimeRef.current = resumeTime;\n  }, [resumeTime]);\n",
     "    resumeTimeRef.current = resumeTime;\n  }, [resumeTime]);\n"
-    "  useEffect(() => setPageSource(mediaIdentity, resumeTime), [mediaIdentity, resumeTime]);\n"
-    "  useEffect(() => () => setPageSource(\"\", 0), []);\n",
+    "  useEffect(() => setPageSource(mediaIdentity, currentVideoId ?? null, resumeTime), [currentVideoId, mediaIdentity, resumeTime]);\n"
+    "  useEffect(() => () => setPageSource(\"\", null, 0), []);\n",
 )
 replace(
     PLAYER,

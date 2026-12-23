@@ -401,25 +401,46 @@ replace(
     "    hasStartedPlayback || resumeTime > 0 || isSourceSwitching || (IS_MOBILE_RUNTIME && errorInfo) ? undefined : poster || undefined;\n",
 )
 
-# The native player taking over tells the page of its own loaded metadata. The page had started at the
-# resume position by then, and may be elsewhere since: it must not go back there.
+# The place a video opens at is applied once its media loaded, and the native player tells the page of its
+# own loaded metadata too, maybe much later. It already starts at the right place (pageStart.ts), so the
+# page only seeks its own element.
 PLAYER = "src/components/player/Player.tsx"
 replace(
     PLAYER,
-    "  const pendingResumeTimeRef = useRef(0);\n",
-    "  const pendingResumeTimeRef = useRef(0);\n  const resumedIdentityRef = useRef<string | null>(null);\n",
+    "    const pendingResumeTime = Math.max(resumeTime, pendingResumeTimeRef.current);\n",
+    "    const opensAt = Math.max(resumeTime, pendingResumeTimeRef.current);\n"
+    "    const pendingResumeTime = pageStart.pending(mediaIdentity, opensAt) ?? opensAt;\n"
+    "    const native = isNativePlayerActive();\n",
 )
 replace(
     PLAYER,
     "    if (pendingResumeTime > 0 && Math.abs(video.currentTime - pendingResumeTime) > 0.25) {\n",
-    "    const resumed = isNativePlayerActive() && resumedIdentityRef.current === mediaIdentity;\n"
-    "    resumedIdentityRef.current = mediaIdentity;\n"
-    "    if (!resumed && pendingResumeTime > 0 && Math.abs(video.currentTime - pendingResumeTime) > 0.25) {\n",
+    "    if (!native && pendingResumeTime > 0 && Math.abs(video.currentTime - pendingResumeTime) > 0.25) {\n",
+)
+replace(
+    PLAYER,
+    "    if (pendingResumeTime > 0 || isLive) {\n",
+    "    if (!native) pageStart.arrived(mediaIdentity);\n    if (opensAt > 0 || isLive) {\n",
+)
+replace(
+    PLAYER,
+    "    setCurrentTime(nextTime);\n  }, [duration, frameHold, isLive, isScrubbing, setCurrentTime, sponsorSkipTarget]);\n",
+    "    pageStart.sought(mediaIdentity, nextTime);\n"
+    "    setCurrentTime(nextTime);\n  }, [duration, frameHold, isLive, isScrubbing, mediaIdentity, setCurrentTime, sponsorSkipTarget]);\n",
+)
+replace(
+    PLAYER,
+    "    resumeTimeRef.current = resumeTime;\n  }, [resumeTime]);\n",
+    "    resumeTimeRef.current = resumeTime;\n  }, [resumeTime]);\n"
+    "  useEffect(() => setPageSource(mediaIdentity, resumeTime), [mediaIdentity, resumeTime]);\n"
+    "  useEffect(() => () => setPageSource(\"\", 0), []);\n",
 )
 replace(
     PLAYER,
     'import { AmbientGlow } from "./AmbientGlow";\n',
-    'import { AmbientGlow } from "./AmbientGlow";\nimport { isNativePlayerActive } from "../../lib/nativeVideoFacade";\n',
+    'import { AmbientGlow } from "./AmbientGlow";\n'
+    'import { isNativePlayerActive } from "../../lib/nativeVideoFacade";\n'
+    'import { pageStart, setPageSource } from "../../lib/pageStart";\n',
 )
 
 # "1,9 Mio. Aufrufe" is 1.9 million, not 19.

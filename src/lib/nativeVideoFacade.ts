@@ -512,7 +512,13 @@ function apply(current: Facade, state: NativeState) {
   }
   wakeStandstill(current, state, now);
 
-  if (current.seek) {
+  if (current.seek && !state.ready) {
+    // It counts from when the video loaded.
+    current.seek.at = now;
+  } else if (current.seek && !wasReady) {
+    current.seek.at = now;
+    send("native_player_seek", { seconds: current.seek.target });
+  } else if (current.seek) {
     const done = Math.abs(state.time - current.seek.target) < SEEK_DONE_SECONDS || now - current.seek.at > SEEK_GIVE_UP_MS;
     if (done) {
       current.seek = null;

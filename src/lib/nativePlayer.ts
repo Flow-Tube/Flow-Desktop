@@ -20,6 +20,7 @@ import {
   snapshotSettings,
   type PlaybackFailure,
 } from "./nativeVideoFacade";
+import { leavePageAt, pagePlace } from "./pageStart";
 import { mayRecover, recordRecovery, type Recoveries } from "./nativeRecovery";
 import { recordPlayerEvent } from "./playerDiagnostics";
 import { qualityPreferences } from "./qualityPreferences";
@@ -737,7 +738,7 @@ async function takeOver(video: HTMLVideoElement) {
     realPause(video);
     const live = !!info.isLive;
     // AVPlayer starts a live broadcast at its live edge by itself.
-    const start = !live && Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const start = live ? 0 : pagePlace(video);
     const pickedAudio = nativeAudioChoice(current.id);
     await closing;
     try {
@@ -768,12 +769,15 @@ async function takeOver(video: HTMLVideoElement) {
       void invoke("native_player_close").catch(() => {});
       return;
     }
+    // Sought while the native player was opening.
+    const sought = live ? start : pagePlace(video);
     attachFacade(video, {
       time: start,
       ...settings,
       onFailed: (failure) => void giveUp(failure),
       onGone: () => void closeNative("position"),
     });
+    if (Math.abs(sought - start) > 1) video.currentTime = sought;
     active = true;
     openedVideoId = current.id;
     openedLive = live;
@@ -821,7 +825,7 @@ async function closeNative(handBack: "position" | "none") {
   const closedAt = await close;
   if (handBack === "none" || !video?.isConnected) return;
   const seconds = closedAt > 0 ? closedAt : lastSeen;
-  if (!wasLive && Number.isFinite(seconds) && seconds > 0) video.currentTime = seconds;
+  if (!wasLive && Number.isFinite(seconds) && seconds > 0) leavePageAt(video, seconds);
   if (wasPlaying) void video.play().catch(() => {});
 }
 

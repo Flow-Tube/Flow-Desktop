@@ -161,6 +161,26 @@ describe("nativeVideoFacade", () => {
     });
   });
 
+  it("keeps a seek made before the video loaded, and makes it once it has", async () => {
+    const state = { current: makeState({ time: 0, ready: false }) };
+    const seeks: unknown[] = [];
+    invokeMock.mockImplementation((cmd: string, args?: unknown) => {
+      if (cmd === "native_player_seek") seeks.push(args);
+      return Promise.resolve(cmd === "native_player_state" ? state.current : undefined);
+    });
+    const video = document.querySelector("video")!;
+    attachFacade(video, { time: 0, autoplay: true, rate: 1, volume: 1, muted: false, onFailed: vi.fn(), onGone: vi.fn() });
+    video.currentTime = 90;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(video.currentTime).toBe(90);
+
+    seeks.length = 0;
+    state.current = makeState({ time: 0, playing: true });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(seeks).toEqual([{ seconds: 90 }]);
+    expect(video.currentTime).toBe(90);
+  });
+
   it("starts a player again that says it plays but doesn't move, from where it froze", async () => {
     const state = { current: makeState({ time: 27, playing: true }) };
     const commands: unknown[][] = [];

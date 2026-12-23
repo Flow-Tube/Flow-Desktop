@@ -862,6 +862,19 @@ if (ON_IOS) {
   window.addEventListener("resize", resyncAfterResize);
   window.addEventListener("orientationchange", resyncAfterResize);
 
+  // Keep the clip-path cutout aligned with scrolling content beneath a sticky player
+  // (where the player's own frame rect does not move, so track() would otherwise only
+  // refresh the hole every 6 frames).
+  let scrollHoleRaf = 0;
+  const resyncHoleOnScroll = () => {
+    if (!active || scrollHoleRaf) return;
+    scrollHoleRaf = window.requestAnimationFrame(() => {
+      scrollHoleRaf = 0;
+      if (active) applyHole();
+    });
+  };
+  document.addEventListener("scroll", resyncHoleOnScroll, { capture: true, passive: true });
+
   // A pick in the quality menu applies to the video playing now.
   onNativeQualityChoice((choice) => {
     if (active && choice.videoId === openedVideoId) {

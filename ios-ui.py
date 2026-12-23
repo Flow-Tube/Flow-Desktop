@@ -719,9 +719,15 @@ replace(
 )
 replace(
     "src/components/watch/GlobalVideoPlayer.tsx",
-    '            : "fixed z-[32] rounded-xl"\n',
-    '            : IS_MOBILE_RUNTIME\n'
+    '            : isTheaterMode\n'
     '            ? "fixed z-[32]"\n'
+    '            : "fixed z-[32] rounded-xl"\n',
+    '            : isTheaterMode\n'
+    '            ? IS_MOBILE_RUNTIME\n'
+    '              ? "fixed z-[32] bg-chrome-black"\n'
+    '              : "fixed z-[32]"\n'
+    '            : IS_MOBILE_RUNTIME\n'
+    '            ? "fixed z-[32] bg-chrome-black"\n'
     '            : "fixed z-[32] rounded-xl"\n',
 )
 replace(

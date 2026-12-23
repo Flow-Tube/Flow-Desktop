@@ -9,7 +9,6 @@ import { openExternal } from "../../lib/openExternal";
 import { hasSettingRow, highlightSettingRow } from "../../lib/settings/highlightSettingRow";
 import { SETTINGS } from "../../lib/settings/schema";
 import type { SettingEntry, SettingsTab } from "../../lib/settings/settingsIndex";
-import { searchSettings } from "../../lib/settings/settingsSearch";
 import { useDebounce } from "../../lib/useDebounce";
 import { usePageEnterMotion } from "../../lib/usePageEnterMotion";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
@@ -17,7 +16,16 @@ import { useNewSettingsStore } from "../../store/useNewSettingsStore";
 import { useSettingsSearchStore } from "../../store/useSettingsSearchStore";
 import { SettingItem } from "../settings/SettingItem";
 import { IOS_PAGES, PAGE_OF_CATEGORY, type Card, type IosPageId, type LinkRow } from "./pages";
-import { iosEntries, iosRevealChain, isLink, pageOfRow, pagePath, pagesUnder } from "./search";
+import {
+  iosEntries,
+  iosRevealChain,
+  isLink,
+  linkOfRow,
+  pageOfRow,
+  pagesUnder,
+  searchIosSettings,
+  searchPathOfRow,
+} from "./search";
 import { RowSource } from "./slots";
 
 interface SettingsRouteState {
@@ -170,7 +178,7 @@ function SearchResults({ results, onOpen }: { results: SettingEntry[]; onOpen: (
             <span className="block text-sm font-medium text-chrome-neutral-200">{getString(entry.title)}</span>
             {entry.summary && <span className="mt-0.5 block text-xs text-chrome-neutral-400">{getString(entry.summary)}</span>}
             <span className="mt-1 block text-xs text-primary">
-              {pagePath(pageOfRow(entry.title) ?? "home").map((title) => getString(title)).join(" › ") || getString("settings_title")}
+              {searchPathOfRow(entry.title).map((title) => getString(title)).join(" › ") || getString("settings_title")}
             </span>
           </span>
           <ChevronRight size={16} className="shrink-0 text-chrome-neutral-500 rtl:-scale-x-100" aria-hidden="true" />
@@ -318,7 +326,7 @@ export function IosSettings() {
   const scroller = useRef<HTMLDivElement>(null);
   const query = useDebounce(useSettingsSearchStore((state) => state.query), 120);
   const entries = useMemo(iosEntries, []);
-  const results = useMemo(() => searchSettings(query, entries), [query, entries]);
+  const results = useMemo(() => searchIosSettings(query, entries), [query, entries]);
   const searching = id === "home" && query.trim().length > 0;
   const visible = useAreaAboveKeyboard();
   useNewSettingMarks(entries);
@@ -377,14 +385,21 @@ export function IosSettings() {
   }, [row, returning, location.key]);
 
   const openResult = (entry: SettingEntry) => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    useSettingsSearchStore.getState().clearQuery();
+    const linked = linkOfRow(entry.title);
+    if (linked) {
+      if ("page" in linked.link) navigate("/settings", { state: { page: linked.link.page } satisfies SettingsRouteState });
+      else if ("path" in linked.link) navigate(linked.link.path);
+      else void openExternal(linked.link.url);
+      return;
+    }
     const chain = iosRevealChain(entry);
     const state: SettingsRouteState = {
       page: pageOfRow(entry.title) ?? "home",
       row: chain.map((step) => step.title),
     };
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     navigate("/settings", { state });
-    useSettingsSearchStore.getState().clearQuery();
   };
 
   const goBack = () => {

@@ -1,6 +1,14 @@
 import type { StringKey } from "../../lib/i18n/index";
+import { getString } from "../../lib/i18n/index";
 import { MUSIC_HOME_SHELVES } from "../../lib/musicHomeShelves";
-import { availableSettings, revealChain, type SettingEntry } from "../../lib/settings/settingsIndex";
+import { foldForSearch } from "../../lib/musicVideoMatching";
+import {
+  SETTINGS_CATEGORY_LABELS,
+  availableSettings,
+  revealChain,
+  type SettingEntry,
+  type SettingsCategory,
+} from "../../lib/settings/settingsIndex";
 import { IOS_PAGES, NOT_ON_IOS, type IosPageId, type LinkRow } from "./pages";
 
 /** The rows only iOS has (DeviceRows.tsx, CodecChoice.tsx), for search and for the dots on new settings. */
@@ -44,6 +52,75 @@ export const IOS_SETTINGS: SettingEntry[] = [
   { title: "ios_device_info", keywords: ["model", "ios version", "codec"], category: "about" },
 ];
 
+/** Extra keywords for iOS Settings pages and navigation links (Sync devices, Backup, etc.). */
+const LINK_KEYWORDS: Partial<Record<StringKey, readonly string[]>> = {
+  ios_page_sync: ["sync", "devices", "pair", "pairing", "qr", "server", "group", "lan", "play on", "handoff", "linked"],
+  ios_page_taste: ["taste", "recommendations", "algorithm", "flowneuro", "musicbrain", "recap", "interests"],
+  ios_page_topics: ["topics", "interests", "blocked", "recommendations", "categories"],
+  settings_appearance: ["appearance", "theme", "colors", "dark", "light", "layout", "icons"],
+  ios_page_theme: ["theme", "dark", "light", "colors", "palette", "oled", "black"],
+  settings_app_icon: ["icon", "home screen", "app icon", "logo"],
+  ios_page_navbar: ["navigation", "tabs", "bottom bar", "tab bar"],
+  settings_group_player_appearance: ["player", "controls", "ambient", "glow", "overlay"],
+  settings_language_region: ["language", "region", "country", "translate", "locale"],
+  ios_page_playback: ["playback", "player", "autoplay", "speed", "gestures", "pip", "picture in picture", "subtitles", "captions", "lyrics"],
+  ios_page_buffer: ["buffer", "buffering", "preload", "stutter"],
+  player_menu_quality: ["quality", "resolution", "1080p", "4k", "codec", "h264", "vp9", "av1", "fps", "wifi", "cellular"],
+  ios_page_content: ["feeds", "home", "subscriptions", "shorts", "music", "library", "notes", "comments"],
+  extensions_integrations: ["integrations", "extensions", "sponsorblock", "dearrow", "ryd", "dislikes", "scrobbling", "last.fm", "ai"],
+  ios_page_sponsorblock: ["sponsorblock", "skip", "sponsor", "intro", "outro", "segments"],
+  ios_page_scrobbling: ["scrobbling", "last.fm", "listenbrainz", "music"],
+  ios_page_aicontent: ["ai", "slop", "generated", "channels", "label", "hide"],
+  settings_profiles: ["profiles", "account", "switch", "user"],
+  ios_page_backup: ["backup", "restore", "export", "import", "save", "data"],
+  settings_history_privacy: ["history", "privacy", "watch history", "search history", "clear"],
+  ios_page_downloads: ["downloads", "offline", "storage", "cache", "local media"],
+  settings_group_cache: ["cache", "storage", "clear", "artwork", "lyrics"],
+  settings_group_notifications: ["notifications", "alerts", "reminders", "subscriptions"],
+  ios_page_network: ["network", "proxy", "connection", "wifi"],
+  ios_page_wellbeing: ["wellbeing", "screen time", "daily limit", "break", "bedtime", "sleep"],
+  ios_page_security: ["security", "lock", "app lock", "face id", "touch id", "passcode", "biometric"],
+  ios_page_about: ["about", "version", "changelog", "license", "device info"],
+  ios_page_diagnostics: ["diagnostics", "logs", "debug", "export logs", "troubleshoot"],
+  settings_check_for_updates: ["updates", "release", "version", "github", "ipa"],
+  ios_page_support: ["support", "donate", "help", "feedback"],
+};
+
+const CATEGORY_OF_PAGE: Record<IosPageId, SettingsCategory> = {
+  home: "data",
+  taste: "taste",
+  topics: "taste",
+  appearance: "appearance",
+  theme: "appearance",
+  appicon: "appearance",
+  navbar: "appearance",
+  playerlook: "appearance",
+  language: "language",
+  playback: "player",
+  lyricsproviders: "lyrics",
+  buffer: "player",
+  quality: "quality",
+  content: "content",
+  musichome: "music",
+  libraryhome: "content",
+  titles: "content",
+  integrations: "extensions",
+  sponsorblock: "extensions",
+  aicontent: "extensions",
+  scrobbling: "extensions",
+  profiles: "profiles",
+  backup: "data",
+  history: "privacy",
+  downloads: "downloads",
+  localmedia: "downloads",
+  cache: "downloads",
+  notifications: "subscriptions",
+  network: "network",
+  wellbeing: "wellbeing",
+  security: "privacy",
+  about: "about",
+};
+
 /** What the pages' own sections hold, which no card lists. */
 const IN_SECTIONS: Partial<Record<IosPageId, RegExp>> = {
   taste: /^(ios_discovery_appetite|recap_title|taste_groups_title|taste_remembered_title|taste_hidden_channels|taste_(export|import|reset)_music)$/,
@@ -64,12 +141,40 @@ export const isLink = (row: StringKey | LinkRow): row is LinkRow => typeof row !
 
 const PAGE_IDS = Object.keys(IOS_PAGES) as IosPageId[];
 
+interface IndexedLink {
+  row: LinkRow;
+  parentPage: IosPageId;
+  sectionTitle?: StringKey;
+}
+
 const PAGE_OF = new Map<string, IosPageId>();
+const SECTION_OF = new Map<string, StringKey>();
+const LINK_BY_TITLE = new Map<StringKey, IndexedLink>();
+
+// TasteCard sits at the top of Settings home outside `cards`.
+const TASTE_LINK: LinkRow = {
+  link: { page: "taste" },
+  title: "ios_page_taste",
+  summary: "ios_page_taste_summary",
+};
+PAGE_OF.set(TASTE_LINK.title, "taste");
+LINK_BY_TITLE.set(TASTE_LINK.title, { row: TASTE_LINK, parentPage: "home" });
+
 for (const id of PAGE_IDS) {
-  for (const row of (IOS_PAGES[id].cards ?? []).flatMap((card) => card.rows ?? [])) {
-    if (!isLink(row)) PAGE_OF.set(row, id);
-    else if (!("page" in row.link)) PAGE_OF.set(row.title, id);
-    else if (!PAGE_OF.has(row.title)) PAGE_OF.set(row.title, id);
+  for (const card of IOS_PAGES[id].cards ?? []) {
+    for (const row of card.rows ?? []) {
+      if (!isLink(row)) {
+        PAGE_OF.set(row, id);
+        if (card.title) SECTION_OF.set(row, card.title);
+      } else {
+        if (!("page" in row.link)) PAGE_OF.set(row.title, id);
+        else if (!PAGE_OF.has(row.title)) PAGE_OF.set(row.title, id);
+        if (card.title && !SECTION_OF.has(row.title)) SECTION_OF.set(row.title, card.title);
+        if (!LINK_BY_TITLE.has(row.title)) {
+          LINK_BY_TITLE.set(row.title, { row, parentPage: id, sectionTitle: card.title });
+        }
+      }
+    }
   }
 }
 for (const shelf of MUSIC_HOME_SHELVES) PAGE_OF.set(shelf.title, "musichome");
@@ -81,11 +186,49 @@ export function pageOfRow(title: StringKey): IosPageId | null {
   return PAGE_OF.get(title) ?? PAGE_IDS.find((id) => IN_SECTIONS[id]?.test(title)) ?? null;
 }
 
-/** Every row the iOS pages show, upstream's and ours. */
-export const iosEntries = (): SettingEntry[] => [
-  ...availableSettings({ portable: false }).filter((entry) => !NOT_ON_IOS.has(entry.title) && pageOfRow(entry.title)),
-  ...IOS_SETTINGS,
-];
+/** The navigation link for a page/route/URL search result, or null for an inline setting row. */
+export function linkOfRow(title: StringKey): LinkRow | null {
+  return LINK_BY_TITLE.get(title)?.row ?? null;
+}
+
+/** Breadcrumb path shown under a search result. */
+export function searchPathOfRow(title: StringKey): StringKey[] {
+  const link = LINK_BY_TITLE.get(title);
+  if (link) return pagePath(link.parentPage);
+  return pagePath(pageOfRow(title) ?? "home");
+}
+
+/** Navigation pages and linked screens as searchable entries. */
+function iosLinkEntries(): SettingEntry[] {
+  const entries: SettingEntry[] = [];
+  for (const { row, parentPage } of LINK_BY_TITLE.values()) {
+    const targetPage = "page" in row.link ? row.link.page : parentPage;
+    entries.push({
+      title: row.title,
+      summary: row.summary,
+      keywords: [...(LINK_KEYWORDS[row.title] ?? [])],
+      category: CATEGORY_OF_PAGE[targetPage] ?? "data",
+    });
+  }
+  return entries;
+}
+
+/** Every row and navigation page the iOS Settings screens show, upstream's and ours. */
+export const iosEntries = (): SettingEntry[] => {
+  const seen = new Set<StringKey>();
+  const combined: SettingEntry[] = [];
+  const add = (entry: SettingEntry) => {
+    if (seen.has(entry.title)) return;
+    seen.add(entry.title);
+    combined.push(entry);
+  };
+  for (const entry of iosLinkEntries()) add(entry);
+  for (const entry of availableSettings({ portable: false })) {
+    if (!NOT_ON_IOS.has(entry.title) && pageOfRow(entry.title)) add(entry);
+  }
+  for (const entry of IOS_SETTINGS) add(entry);
+  return combined;
+};
 
 /** The row, then the rows that reveal it. Upstream's chain can name a row iOS has under another title. */
 export const iosRevealChain = (entry: SettingEntry): SettingEntry[] => {
@@ -106,4 +249,120 @@ export function pagesUnder(id: IosPageId): IosPageId[] {
     for (let at: IosPageId | undefined = candidate; at; at = IOS_PAGES[at].parent) if (at === id) return true;
     return false;
   });
+}
+
+const TITLE_PREFIX = 100;
+const TITLE_WORD_PREFIX = 80;
+const TITLE_CONTAINS = 60;
+const KEYWORD_PREFIX = 55;
+const KEYWORD_CONTAINS = 40;
+const SUMMARY_WORD_PREFIX = 30;
+const SUMMARY_CONTAINS = 25;
+const TITLE_FUZZY = 22;
+const KEYWORD_FUZZY = 18;
+const PAGE_CONTAINS = 15;
+const WORD_SPLIT = /[\s\p{P}]+/u;
+
+/** Optimal String Alignment (Damerau-Levenshtein) distance, early-exiting past `maxDist`. */
+function editDistanceWithin(a: string, b: string, maxDist: number): boolean {
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > maxDist) return false;
+  const cols = lb + 1;
+  const dp = new Uint16Array((la + 1) * cols);
+  for (let i = 0; i <= la; i++) dp[i * cols] = i;
+  for (let j = 0; j <= lb; j++) dp[j] = j;
+  for (let i = 1; i <= la; i++) {
+    let rowMin = maxDist + 1;
+    for (let j = 1; j <= lb; j++) {
+      const cost = a.charCodeAt(i - 1) === b.charCodeAt(j - 1) ? 0 : 1;
+      let cell = Math.min(
+        dp[(i - 1) * cols + j]! + 1,
+        dp[i * cols + j - 1]! + 1,
+        dp[(i - 1) * cols + j - 1]! + cost,
+      );
+      if (
+        i > 1 &&
+        j > 1 &&
+        a.charCodeAt(i - 1) === b.charCodeAt(j - 2) &&
+        a.charCodeAt(i - 2) === b.charCodeAt(j - 1)
+      ) {
+        cell = Math.min(cell, dp[(i - 2) * cols + j - 2]! + 1);
+      }
+      dp[i * cols + j] = cell;
+      if (cell < rowMin) rowMin = cell;
+    }
+    if (rowMin > maxDist) return false;
+  }
+  return dp[la * cols + lb]! <= maxDist;
+}
+
+function fuzzyMatchesToken(word: string, token: string): boolean {
+  if (word.length < 4 || token.length < 3) return false;
+  const maxDist = word.length >= 6 ? 2 : 1;
+  if (editDistanceWithin(word, token, maxDist)) return true;
+  if (token.length > word.length && editDistanceWithin(word, token.slice(0, word.length), 1)) return true;
+  return false;
+}
+
+interface SearchableEntry {
+  title: string;
+  titleWords: string[];
+  summary: string;
+  summaryWords: string[];
+  keywords: string[];
+  keywordWords: string[];
+  context: string;
+}
+
+function scoreWord(word: string, s: SearchableEntry): number | null {
+  if (s.title.startsWith(word)) return TITLE_PREFIX;
+  if (s.titleWords.some((part) => part.startsWith(word))) return TITLE_WORD_PREFIX;
+  if (s.title.includes(word)) return TITLE_CONTAINS;
+  if (s.keywords.some((kw) => kw.startsWith(word)) || s.keywordWords.some((part) => part.startsWith(word))) {
+    return KEYWORD_PREFIX;
+  }
+  if (s.keywords.some((kw) => kw.includes(word))) return KEYWORD_CONTAINS;
+  if (s.summaryWords.some((part) => part.startsWith(word))) return SUMMARY_WORD_PREFIX;
+  if (s.summary.includes(word)) return SUMMARY_CONTAINS;
+  if (s.context.includes(word)) return PAGE_CONTAINS;
+  if (s.titleWords.some((part) => fuzzyMatchesToken(word, part))) return TITLE_FUZZY;
+  if (s.keywordWords.some((part) => fuzzyMatchesToken(word, part))) return KEYWORD_FUZZY;
+  return null;
+}
+
+/**
+ * Ranks iOS Settings rows and navigation pages against `query`. Matches title, summary, keywords,
+ * iOS page hierarchy, and section headings, with single-edit typo tolerance on words of 4+ chars.
+ */
+export function searchIosSettings(query: string, entries: SettingEntry[]): SettingEntry[] {
+  const words = foldForSearch(query).split(WORD_SPLIT).filter(Boolean);
+  if (words.length === 0) return [];
+  const scored: { entry: SettingEntry; score: number; index: number }[] = [];
+  entries.forEach((entry, index) => {
+    const title = foldForSearch(getString(entry.title));
+    const summary = entry.summary ? foldForSearch(getString(entry.summary)) : "";
+    const keywords = [...(entry.keywords ?? []), ...(LINK_KEYWORDS[entry.title] ?? [])].map(foldForSearch);
+    const pathText = searchPathOfRow(entry.title).map((step) => getString(step)).join(" ");
+    const sectionKey = SECTION_OF.get(entry.title);
+    const sectionText = sectionKey ? getString(sectionKey) : "";
+    const categoryText = getString(SETTINGS_CATEGORY_LABELS[entry.category]);
+    const searchable: SearchableEntry = {
+      title,
+      titleWords: title.split(WORD_SPLIT).filter(Boolean),
+      summary,
+      summaryWords: summary.split(WORD_SPLIT).filter(Boolean),
+      keywords,
+      keywordWords: keywords.flatMap((kw) => kw.split(WORD_SPLIT)).filter(Boolean),
+      context: foldForSearch(`${pathText} ${sectionText} ${categoryText}`),
+    };
+    let score = 0;
+    for (const word of words) {
+      const points = scoreWord(word, searchable);
+      if (points === null) return;
+      score += points;
+    }
+    scored.push({ entry, score, index });
+  });
+  return scored.sort((a, b) => b.score - a.score || a.index - b.index).map(({ entry }) => entry);
 }

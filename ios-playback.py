@@ -828,6 +828,28 @@ replace(
     "      set({ controlling: did });\n"
     "      void confirmPause(from, asked).catch(() => undefined);\n",
 )
+# 12. Video equalizer (MediaEqEngine): on iOS, video playback runs through the native AVPlayer
+#     outside WKWebView. If `eq_state_json` is synced as enabled from Desktop/Android via Flow Sync,
+#     MediaEqEngine creates a WKWebView AudioContext and plays a silent 440 Hz probe <audio> element
+#     on every `play` event, which steals iOS's AVAudioSession from the app process and causes
+#     AVPlayer to auto-pause after ~1 second repeatedly. Keep MediaEqEngine disabled on iOS just
+#     like Linux.
+MEDIA_EQ = "src/lib/audio/mediaEqEngine.ts"
+replace(
+    MEDIA_EQ,
+    'import { IS_LINUX_RUNTIME } from "../platform";\n',
+    'import { IS_LINUX_RUNTIME, IS_MOBILE_RUNTIME } from "../platform";\n',
+)
+replace(
+    MEDIA_EQ,
+    "let unavailable = IS_LINUX_RUNTIME;\n",
+    "let unavailable = IS_LINUX_RUNTIME || IS_MOBILE_RUNTIME;\n",
+)
+replace(
+    "src/lib/audio/mediaEqEngine.test.ts",
+    '  vi.doMock("../platform", () => ({ IS_LINUX_RUNTIME: linux }));\n',
+    '  vi.doMock("../platform", () => ({ IS_LINUX_RUNTIME: linux, IS_MOBILE_RUNTIME: false }));\n',
+)
 # The remote bar on a phone: above the tab bar, with room for the title, and its line takes a tap.
 DOCK = "src/components/playon/RemoteDock.tsx"
 replace(

@@ -64,18 +64,6 @@ jobs:
         with:
           workspaces: src-tauri
 
-      - name: Install frontend dependencies
-        run: pnpm install --frozen-lockfile
-
-      # Every script edits upstream files by exact text and stops on a snippet it can't find, so a
-      # change upstream shows up here with the file and the snippet named. Cosmetic edits only skip
-      # with a SKIPPED line instead; those become warnings on the run's summary page.
-      - name: Apply the iOS port
-        run: |
-          set -o pipefail
-          scripts/ios_apply_port.sh 2>&1 | tee port.log
-          { grep "SKIPPED" port.log || true; } | while read -r line; do echo "::warning title=iOS port::$line"; done
-
       - name: Install Pillow
         run: python3 -m pip install Pillow --quiet --break-system-packages || python3 -m pip install Pillow --quiet
 
@@ -89,40 +77,19 @@ jobs:
           xcodebuild -version
           xcodebuild -showsdks | grep -i iphone || true
 
-      - name: Generate the Xcode project
-        run: pnpm tauri ios init --ci
+      # The same script as on a Mac at home, so both make the same app. Not through its `zsh -l`: a login
+      # shell puts the runner's own Node before the one set up above.
+      - name: Build the unsigned IPA
+        run: zsh scripts/ios_local_build.sh device
 
-      - name: Put the Flow icon and alternate icons into the Xcode project
-        run: python3 scripts/ios_app_icons.py
-
-      - name: Add the CarPlay widgets and Siri intents to the Xcode project
-        run: python3 scripts/ios_carplay_xcode.py
-
-      - name: Turn off code signing in the Xcode project
-        run: python3 scripts/ios_unsigned_project.py
-
-      # The export step needs a signing identity and fails without one; the compiled .app is
-      # complete before it, so the next step packs that.
-      - name: Build
-        run: pnpm tauri ios build --export-method debugging 2>&1 | tee build.log || true
-
-      - name: Show compile errors
+      # Every port script edits upstream files by exact text and stops on a snippet it can't find, so a
+      # change upstream fails the build with the file and the snippet named. Cosmetic edits only skip
+      # with a SKIPPED line instead; those become warnings on the run's summary page.
+      - name: Report skipped port edits
         if: always()
         run: |
-          sed 's/\x1b\[[0-9;]*m//g' build.log | grep -E -A8 "^error|error:|\*\* BUILD FAILED" | head -200 || true
-
-      - name: Package the unsigned IPA
-        run: |
-          APP=$(find "$HOME/Library/Developer/Xcode/DerivedData" src-tauri/gen/apple -type d -name "*.app" -path "*iphoneos*" 2>/dev/null | head -n 1)
-          echo "Found: $APP"
-          test -n "$APP"
-          find "$APP" -maxdepth 1 -type f -size +5M | grep -q . || { echo "::error::No app binary in $APP, the build failed"; exit 1; }
-          python3 scripts/ios_info_plist.py check "$APP"
-          python3 scripts/ios_carplay_xcode.py sign "$APP"
-          mkdir -p out/Payload
-          cp -R "$APP" out/Payload/
-          (cd out && zip -qry Flow-iOS.ipa Payload)
-          ls -lh out/Flow-iOS.ipa
+          [ -f port.log ] || exit 0
+          { grep "SKIPPED" port.log || true; } | while read -r line; do echo "::warning title=iOS port::$line"; done
 
       - uses: actions/upload-artifact@v4
         with:

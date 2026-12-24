@@ -26,7 +26,8 @@ concurrency:
 
 jobs:
   ios:
-    runs-on: macos-15
+    # GitHub is short of Apple silicon Macs, so every second attempt (ios-retry.yml) asks for an Intel one.
+    runs-on: ${{ contains(fromJSON('["2","4","6","8","10","12","14","16","18","20"]'), github.run_attempt) && 'macos-15-intel' || 'macos-15' }}
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4

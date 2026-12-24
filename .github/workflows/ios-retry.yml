@@ -1,0 +1,49 @@
+name: iOS build retry
+
+# GitHub often has no Mac free: it gives a job up after 15 minutes without having run a step
+# (actions/runner-images#15291). This asks again until the build gets one. A build that did start
+# and failed is left alone, and so is one that somebody cancelled.
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] only reruns ios.yml, which no pull request can start
+    workflows: [iOS build]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  retry:
+    # One job sees all the attempts through; the attempts it starts must not start another.
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      actions: write
+    steps:
+      - name: Ask for a Mac until the build starts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          run="repos/$GH_REPO/actions/runs/$RUN_ID"
+          for attempt in $(seq 1 20); do
+            state=$(gh api "$run" --jq '"\(.status) \(.conclusion)"')
+            steps=$(gh api "$run/attempts/$attempt/jobs" --jq '[.jobs[].steps | length] | add // 0')
+            echo "Attempt $attempt: $state, $steps steps"
+            if [ "$steps" -gt 0 ]; then echo "The build got a Mac."; exit 0; fi
+            if [ "$state" != "completed failure" ]; then echo "Somebody stopped the build."; exit 0; fi
+            [ "$attempt" -lt 20 ] || break
+
+            gh run rerun "$RUN_ID"
+            next=$((attempt + 1))
+            while true; do
+              sleep 30
+              now=$(gh api "$run" --jq '"\(.run_attempt) \(.status)"') || continue
+              [ "$now" != "$next completed" ] || break
+              steps=$(gh api "$run/attempts/$next/jobs" --jq '[.jobs[].steps | length] | add // 0') || continue
+              [ "$steps" -eq 0 ] || break
+            done
+          done
+          echo "::error::GitHub had no Mac for the iOS build in 20 attempts. Start it again later."
+          exit 1

@@ -39,6 +39,20 @@ describe("a playback error on a phone", () => {
     expect(logs.getAttribute("aria-label")).toBe("Copy logs");
   });
 
+  it("shows a premiere as a countdown with its reminder, not as an error", () => {
+    const startsAtMs = Date.now() + 2 * 3_600_000;
+    render({
+      error: { ...ERROR, startsAtMs },
+      onRetry: vi.fn(),
+      onCopyLogs: vi.fn(),
+      onOpenInBrowser: vi.fn(),
+      upcomingAction: createElement("button", { type: "button" }, "Remind me"),
+    });
+    expect(host.querySelector("[role=alert]")).toBeNull();
+    expect(host.textContent).toContain("2h 0m");
+    expect(buttons().map((button) => button.textContent || button.getAttribute("aria-label"))).toEqual(["Remind me", "Open in browser"]);
+  });
+
   it("leaves out what can't help", () => {
     render({ error: { ...ERROR, retryable: false, canOpenInBrowser: false }, onRetry: vi.fn(), onOpenInBrowser: vi.fn() });
     expect(buttons()).toHaveLength(0);

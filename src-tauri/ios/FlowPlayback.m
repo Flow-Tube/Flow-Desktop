@@ -1,4 +1,5 @@
 #import "FlowPlayback.h"
+#import "FlowCarPlayBridge.h"
 #import "FlowGlassShared.h"
 #import <AVFoundation/AVFoundation.h>
 #import <objc/message.h>
@@ -156,17 +157,94 @@ BOOL flow_playback_toggle_pip(void) {
 
 #pragma mark - Sound
 
-BOOL flow_playback_activate_session(void) {
+static BOOL gAudioObserversStarted = NO;
+static BOOL gVideoWasPlayingBeforeInterruption = NO;
+
+@interface FlowAudioSessionObserver : NSObject
+@end
+
+@implementation FlowAudioSessionObserver
+
+- (void)handleInterruption:(NSNotification *)note {
+    NSDictionary *info = note.userInfo;
+    NSUInteger type = [info[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue];
+    if (type == AVAudioSessionInterruptionTypeBegan) {
+        gVideoWasPlayingBeforeInterruption = (gPlayer != nil && gPlayer.rate > 0.0f);
+        flow_carplay_audio_handle_interruption(YES, NO);
+    } else if (type == AVAudioSessionInterruptionTypeEnded) {
+        NSUInteger options = [info[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue];
+        BOOL shouldResume = (options & AVAudioSessionInterruptionOptionShouldResume) != 0;
+        if (shouldResume && gVideoWasPlayingBeforeInterruption && gPlayer) {
+            flow_playback_activate_session();
+            [gPlayer play];
+        }
+        gVideoWasPlayingBeforeInterruption = NO;
+        flow_carplay_audio_handle_interruption(NO, shouldResume);
+    }
+}
+
+- (void)handleRouteChange:(NSNotification *)note {
+    NSUInteger reason = [note.userInfo[AVAudioSessionRouteChangeReasonKey] unsignedIntegerValue];
+    if (reason == AVAudioSessionRouteChangeReasonOldDeviceUnavailable) {
+        if (gPlayer && gPlayer.rate > 0.0f) {
+            [gPlayer pause];
+        }
+        flow_carplay_audio_handle_route_lost();
+        FlowCarPlayEmit(@{@"type" : @"audioRouteLost"});
+    }
+}
+
+@end
+
+static FlowAudioSessionObserver *gAudioObserver;
+
+BOOL flow_playback_video_plays(void) {
+    return gPlayer != nil && gPlayer.rate > 0.0f;
+}
+
+void flow_playback_forget_interruption(void) {
+    gVideoWasPlayingBeforeInterruption = NO;
+}
+
+void flow_playback_start_audio_observers(void) {
+    if (gAudioObserversStarted) return;
+    gAudioObserversStarted = YES;
+    gAudioObserver = [FlowAudioSessionObserver new];
+    NSNotificationCenter *nc = NSNotificationCenter.defaultCenter;
+    [nc addObserver:gAudioObserver
+           selector:@selector(handleInterruption:)
+               name:AVAudioSessionInterruptionNotification
+             object:AVAudioSession.sharedInstance];
+    [nc addObserver:gAudioObserver
+           selector:@selector(handleRouteChange:)
+               name:AVAudioSessionRouteChangeNotification
+             object:AVAudioSession.sharedInstance];
+}
+
+static BOOL FlowActivateSession(AVAudioSessionMode mode, AVAudioSessionCategoryOptions options, NSString *tag) {
+    flow_playback_start_audio_observers();
     AVAudioSession *session = AVAudioSession.sharedInstance;
     NSError *error = nil;
-    if (![session.category isEqualToString:AVAudioSessionCategoryPlayback] || ![session.mode isEqualToString:AVAudioSessionModeMoviePlayback]) {
-        if (![session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeMoviePlayback options:0 error:&error]) {
-            NSLog(@"[native-player] could not set the audio session up: %@", error);
-        }
+    BOOL set = [session.category isEqualToString:AVAudioSessionCategoryPlayback] && [session.mode isEqualToString:mode] &&
+        session.categoryOptions == options;
+    if (!set && ![session setCategory:AVAudioSessionCategoryPlayback mode:mode options:options error:&error]) {
+        NSLog(@"[%@] could not set the audio session up: %@", tag, error);
     }
     if ([session setActive:YES error:&error]) return YES;
-    NSLog(@"[native-player] could not activate the audio session: %@", error);
+    NSLog(@"[%@] could not activate the audio session: %@", tag, error);
     return NO;
+}
+
+BOOL flow_playback_activate_session(void) {
+    return FlowActivateSession(AVAudioSessionModeMoviePlayback, 0, @"native-player");
+}
+
+BOOL flow_playback_activate_audio_session(void) {
+    return FlowActivateSession(AVAudioSessionModeDefault, 0, @"carplay-audio");
+}
+
+BOOL flow_playback_activate_silent_session(void) {
+    return FlowActivateSession(AVAudioSessionModeDefault, AVAudioSessionCategoryOptionMixWithOthers, @"carplay-audio");
 }
 
 static void FlowLeavingStep(NSDate *end, BOOL (*step)(void), void (^finish)(void)) {

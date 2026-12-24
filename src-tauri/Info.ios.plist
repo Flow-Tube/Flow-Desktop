@@ -27,5 +27,7 @@
   <true/>
   <key>LSSupportsOpeningDocumentsInPlace</key>
   <true/>
+  <key>FlowAppGroup</key>
+  <string>group.dev.redshark.flow</string>
 </dict>
 </plist>

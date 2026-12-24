@@ -1,11 +1,14 @@
 import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Pause, Play, X } from "lucide-react";
+import { Headphones, Pause, Play, X } from "lucide-react";
+import { useAudioOnlyVideoStore } from "../../store/useAudioOnlyVideoStore";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { getString } from "../../lib/i18n/index";
+import { isYoutubeVideoId } from "../../lib/thumbnails";
 
 /*
   The floating mini player's controls as Flow for Android shows them by default
-  (MiniPlayerControls.kt): play and pause in the top-start corner and close in the top-end corner.
+  (MiniPlayerControls.kt): play and pause in the top-start corner and close in the top-end corner,
+  plus one of the port's own that goes on with only the sound.
   Android's skip and previous/next buttons are options that are off by default, so they are not
   here, and neither are a progress bar, a drag handle or an expand button: tapping the video itself
   brings the player back.
@@ -48,16 +51,25 @@ function MiniButton({
 export function AdaptiveMiniControls({
   isPlaying,
   togglePlay,
+  isLive,
 }: {
   isPlaying: boolean;
   togglePlay: () => void;
-  /** Accepted so the player can pass what it has; the two buttons do not depend on them. */
+  /** Accepted so the player can pass what it has; the buttons do not depend on it. */
   containerRef?: React.RefObject<HTMLDivElement | null>;
+  /** A live stream has no sound track of its own to go on with. */
   isLive?: boolean;
 }) {
   const dismissVideoPlayer = usePlayerStore((s) => s.dismissVideoPlayer);
+  const canListen = usePlayerStore((s) => s.currentVideo !== null && isYoutubeVideoId(s.currentVideo.id)) && !isLive;
   const pressRef = useRef<{ x: number; y: number } | null>(null);
 
+  const listen = () => {
+    void useAudioOnlyVideoStore
+      .getState()
+      .switchCurrentVideoToAudioOnly()
+      .catch((error) => console.warn("Failed to go on with only the sound", error));
+  };
   const expand = () => {
     usePlayerStore.getState().expandVideoPlayer();
     window.dispatchEvent(new CustomEvent("flow-video-expand-request"));
@@ -83,6 +95,11 @@ export function AdaptiveMiniControls({
       <MiniButton label={getString(isPlaying ? "pause" : "play")} onClick={togglePlay} className="start-1.5">
         {isPlaying ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="translate-x-px" />}
       </MiniButton>
+      {canListen && (
+        <MiniButton label={getString("ios_audio_only_listen")} onClick={listen} className="start-[3.25rem]">
+          <Headphones size={19} />
+        </MiniButton>
+      )}
       <MiniButton label={getString("player_close_video")} onClick={dismissVideoPlayer} className="end-1.5">
         <X size={19} />
       </MiniButton>

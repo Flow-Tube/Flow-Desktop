@@ -1,0 +1,757 @@
+import { useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { platform } from "@tauri-apps/plugin-os";
+import { useNavigate } from "react-router-dom";
+
+import { toVideoTarget, useAudioOnlyVideoStore, type ResolvedVideoTarget } from "../store/useAudioOnlyVideoStore";
+import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
+import { useLikesStore } from "../store/useLikesStore";
+import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
+import { usePlayerStore } from "../store/usePlayerStore";
+import { useSubscriptionStore } from "../store/useSubscriptionStore";
+import { musicAudioEngine } from "./audio/musicAudioEngine";
+import { getDailyMixes, getHeavyRotation, getMusicQueue } from "./api/music";
+import type { DownloadRecord } from "./api/downloads";
+import { seekToTime } from "./playerSeek";
+import { upgradeMusicImageUrl, youtubeThumbnailUrl } from "./thumbnails";
+import {
+  loadSubscriptionVideos,
+  loadUnfinishedVideos,
+  loadVideoPicks,
+  loadWatchLaterVideos,
+  widgetThumbnailUrl,
+} from "./iosListenSources";
+import { HISTORY_UPDATED_EVENT } from "../store/useHistoryStore";
+import type { VideoSummary } from "../types/video";
+import type { SongItem } from "../types/music";
+
+const CARPLAY_EVENT = "ios-carplay-event";
+/** WidgetKit runs the progress bar by itself; only a jump further than this needs a new snapshot. */
+const ELAPSED_TOLERANCE_SECONDS = 3;
+const VIDEOS_WIDGET_KIND = "FlowVideosWidget";
+
+export type WidgetMediaKind = "music" | "video" | "audioVideo" | "none";
+
+export interface WidgetQuickPick {
+  id: string;
+  action: string;
+  title: string;
+  subtitle: string | null;
+  sfSymbol: string;
+}
+
+export interface WidgetChannelSummary {
+  id: string;
+  name: string;
+  handle: string | null;
+}
+
+/** Why a button started nothing; the widget has the words, in its own language. */
+export type WidgetNotice = "empty" | "failed";
+
+export interface WidgetVideoPick {
+  role: "continue" | "latest";
+  videoId: string;
+  title: string;
+  channelName: string;
+  progressFraction: number;
+  artworkFilename: string | null;
+  artworkUrl?: string | null;
+}
+
+export interface WidgetSnapshotPayload {
+  version: number;
+  kind: WidgetMediaKind;
+  itemId: string | null;
+  title: string;
+  subtitle: string;
+  album: string | null;
+  isPlaying: boolean;
+  audioOnly: boolean;
+  isLiked: boolean;
+  shuffleEnabled: boolean;
+  canGoNext: boolean;
+  canGoPrevious: boolean;
+  elapsedSeconds: number;
+  durationSeconds: number;
+  updatedAtMs: number;
+  artworkFilename: string | null;
+  artworkUrl?: string | null;
+  quickPicks: WidgetQuickPick[];
+  subscribedChannels: WidgetChannelSummary[];
+  videoPicks: WidgetVideoPick[];
+  playbackRate: number;
+  isLoading: boolean;
+  notice: WidgetNotice | null;
+}
+
+export interface WidgetCommandPayload {
+  id: string;
+  type: string;
+  channelQuery?: string | null;
+  channelId?: string | null;
+  query?: string | null;
+  audioOnly?: boolean | null;
+  videoId?: string | null;
+  title?: string | null;
+  seconds?: number | null;
+  createdAtMs?: number;
+}
+
+type NativeCarPlayEvent =
+  | { type: "commandsReady" }
+  // Its arrival is all it is for: it keeps this page running in the background.
+  | { type: "stayAwake" }
+  | { type: "remoteCommand"; command: "play" | "pause" | "toggle" | "next" | "previous" | "seek"; seconds?: number }
+  | { type: "audioRouteLost" }
+  | { type: "audioOnlyStateChanged"; playing: boolean }
+  | { type: "audioOnlyEnded" }
+  | { type: "audioOnlyFailed"; error?: string }
+  | { type: "widgetsInstalled"; kinds: string[] };
+
+const DEFAULT_QUICK_PICKS: WidgetQuickPick[] = [
+  { id: "daily_mix", action: "playDailyMix", title: "Daily Mix", subtitle: "Flow Music", sfSymbol: "waveform" },
+  { id: "likes", action: "playLikedSongs", title: "Favoriten", subtitle: "Gelikte Songs", sfSymbol: "heart.fill" },
+  { id: "downloads", action: "playDownloads", title: "Downloads", subtitle: "Offline", sfSymbol: "arrow.down.circle.fill" },
+  { id: "resume", action: "resumePlayback", title: "Fortsetzen", subtitle: "Weiterhören", sfSymbol: "play.fill" },
+];
+
+function isIosRuntime(): boolean {
+  try {
+    return platform() === "ios";
+  } catch {
+    return false;
+  }
+}
+
+export function downloadRecordToSongItem(record: DownloadRecord): SongItem | null {
+  const id = record.videoId;
+  if (!id) return null;
+  let artists: Array<{ name: string; id: string | null }> = [];
+  if (record.artistsJson) {
+    try {
+      const parsed = JSON.parse(record.artistsJson) as unknown;
+      if (Array.isArray(parsed)) {
+        artists = parsed
+          .map((entry) => (typeof entry === "string" ? { name: entry, id: null } : null))
+          .filter((a): a is { name: string; id: null } => a !== null && a.name.trim().length > 0);
+      }
+    } catch {
+      // Fall back to `record.author` below.
+    }
+  }
+  if (artists.length === 0 && record.author) {
+    artists = [{ name: record.author, id: record.channelId }];
+  }
+  return {
+    id,
+    videoId: id,
+    title: record.title,
+    artists,
+    album: record.album ? { name: record.album, id: record.albumId ?? "" } : null,
+    duration: record.durationSeconds,
+    musicVideoType: null,
+    thumbnail: record.coverUrl ?? record.thumbnailUrl ?? "",
+    explicit: false,
+    playlistId: null,
+    params: null,
+  };
+}
+
+/** What was heard last, which decides whom Play belongs to while both a video and a song are paused. */
+let lastPlayed: "music" | "video" | null = null;
+
+export function noteLastPlayed(surface: "music" | "video"): void {
+  lastPlayed = surface;
+}
+
+function activeSurface(): WidgetMediaKind {
+  if (useAudioOnlyVideoStore.getState().video) return "audioVideo";
+  const music = useMusicPlayerStore.getState();
+  const video = usePlayerStore.getState();
+  if (!music.currentTrack) return video.currentVideo ? "video" : "none";
+  // A song is there from the last launch already; a video only when it was opened in this one.
+  if (music.isPlaying || !video.currentVideo || (lastPlayed === "music" && !video.isPlaying)) return "music";
+  return "video";
+}
+
+type PlaybackSnapshot = Omit<WidgetSnapshotPayload, "videoPicks" | "playbackRate" | "isLoading" | "notice">;
+
+/** Builds the shared `FlowWidgetSnapshot` payload consumed by Swift WidgetKit and Siri queries. */
+export function buildWidgetSnapshot(
+  nowMs = Date.now(),
+  extras: { videoPicks?: WidgetVideoPick[]; notice?: WidgetNotice | null } = {},
+): WidgetSnapshotPayload {
+  const playback = buildPlaybackSnapshot(nowMs);
+  const audioOnly = useAudioOnlyVideoStore.getState();
+  return {
+    ...playback,
+    videoPicks: extras.videoPicks ?? [],
+    playbackRate:
+      playback.kind === "audioVideo" ? audioOnly.rate
+      : playback.kind === "video" ? usePlayerStore.getState().playbackRate
+      : musicAudioEngine.getSpeed() || 1,
+    isLoading: audioOnly.isLoading,
+    notice: extras.notice ?? null,
+  };
+}
+
+function buildPlaybackSnapshot(nowMs: number): PlaybackSnapshot {
+  const audioOnly = useAudioOnlyVideoStore.getState();
+  const music = useMusicPlayerStore.getState();
+  const video = usePlayerStore.getState();
+  const likes = useLikesStore.getState();
+  const subscriptions = useSubscriptionStore.getState().subscriptions;
+
+  const subscribedChannels: WidgetChannelSummary[] = subscriptions
+    .filter((ch) => !ch.isMusic)
+    .slice(0, 60)
+    .map((ch) => ({ id: ch.id, name: ch.name, handle: null }));
+
+  const surface = activeSurface();
+  if (surface === "audioVideo" && audioOnly.video) {
+    const v = audioOnly.video;
+    return {
+      version: 1,
+      kind: "audioVideo",
+      itemId: v.videoId,
+      title: v.title,
+      subtitle: v.channelName,
+      album: "Flow · Audio Only",
+      isPlaying: audioOnly.isPlaying,
+      audioOnly: true,
+      isLiked: likes.isLikedVideo(v.videoId),
+      shuffleEnabled: false,
+      canGoNext: audioOnly.queueIndex < audioOnly.queue.length - 1,
+      canGoPrevious: audioOnly.queueIndex > 0,
+      elapsedSeconds: audioOnly.time,
+      durationSeconds: audioOnly.duration || (v.durationSeconds ?? 0),
+      updatedAtMs: nowMs,
+      artworkFilename: null,
+      artworkUrl: widgetThumbnailUrl(v.videoId, v.thumbnailUrl),
+      quickPicks: DEFAULT_QUICK_PICKS,
+      subscribedChannels,
+    };
+  }
+
+  if (surface === "music" && music.currentTrack) {
+    const track = music.currentTrack;
+    const trackId = track.videoId ?? track.id;
+    const artist = track.artists.map((a) => a.name).join(", ");
+    return {
+      version: 1,
+      kind: "music",
+      itemId: trackId,
+      title: track.title,
+      subtitle: artist || "Flow Music",
+      album: track.album?.name ?? null,
+      isPlaying: music.isPlaying,
+      audioOnly: true,
+      isLiked: likes.isLikedSong(track),
+      shuffleEnabled: music.isShuffle,
+      canGoNext: music.queue.length > 1 || music.radioEnabled || music.radioStationActive,
+      canGoPrevious: music.currentIndex > 0 || music.progress > 3,
+      elapsedSeconds: musicAudioEngine.getCurrentTime() || music.progress,
+      durationSeconds: music.duration || (track.duration ?? 0),
+      updatedAtMs: nowMs,
+      artworkFilename: null,
+      artworkUrl: upgradeMusicImageUrl(track.thumbnail, 512) || track.thumbnail || null,
+      quickPicks: DEFAULT_QUICK_PICKS,
+      subscribedChannels,
+    };
+  }
+
+  if (video.currentVideo) {
+    const v = video.currentVideo;
+    return {
+      version: 1,
+      kind: "video",
+      itemId: v.id,
+      title: v.title,
+      subtitle: v.channelName,
+      album: null,
+      // A premiere is meant to play long before there is anything to play.
+      isPlaying: video.isPlaying && video.playbackStartedVideoId === v.id,
+      audioOnly: false,
+      isLiked: likes.isLikedVideo(v.id),
+      shuffleEnabled: video.isShuffle,
+      canGoNext: video.queue.length > 0 && video.currentIndex >= 0 && video.currentIndex < video.queue.length - 1,
+      canGoPrevious: video.queue.length > 0 && video.currentIndex > 0,
+      elapsedSeconds: video.currentTime,
+      durationSeconds: video.duration || (v.durationSeconds ?? 0),
+      updatedAtMs: nowMs,
+      artworkFilename: null,
+      artworkUrl: widgetThumbnailUrl(v.id, v.thumbnailUrl),
+      quickPicks: DEFAULT_QUICK_PICKS,
+      subscribedChannels,
+    };
+  }
+
+  return {
+    version: 1,
+    kind: "none",
+    itemId: null,
+    title: "Flow",
+    subtitle: "",
+    album: null,
+    isPlaying: false,
+    audioOnly: false,
+    isLiked: false,
+    shuffleEnabled: music.isShuffle,
+    canGoNext: false,
+    canGoPrevious: false,
+    elapsedSeconds: 0,
+    durationSeconds: 0,
+    updatedAtMs: nowMs,
+    artworkFilename: null,
+    artworkUrl: null,
+    quickPicks: DEFAULT_QUICK_PICKS,
+    subscribedChannels,
+  };
+}
+
+export interface CommandExecutionDeps {
+  openWatchVideo?: (videoId: string) => void;
+}
+
+/** The list behind a quick-start button is empty. */
+class NothingToPlayError extends Error {}
+
+async function startVideos(videos: VideoSummary[]): Promise<void> {
+  if (videos.length === 0) throw new NothingToPlayError();
+  await useAudioOnlyVideoStore.getState().playQueueAudioOnly(videos.map(toVideoTarget), 0);
+}
+
+/** What is listened to goes on until there is music to replace it. */
+async function startMusic(songs: SongItem[], label: string): Promise<void> {
+  if (songs.length === 0) throw new NothingToPlayError();
+  useAudioOnlyVideoStore.getState().stop();
+  const video = usePlayerStore.getState();
+  if (video.isPlaying) video.setIsPlaying(false);
+  await useMusicPlayerStore.getState().playQueue(songs, 0, label);
+}
+
+async function startDailyMix(): Promise<void> {
+  try {
+    const mixes = await getDailyMixes(1);
+    const firstMix = mixes[0];
+    const seedIds = firstMix?.seedTrackIds ?? [];
+    if (firstMix && seedIds.length > 0) {
+      const page = await getMusicQueue(seedIds.slice(0, 25));
+      if (page.items.length > 0) {
+        await startMusic(page.items, firstMix.label || "Daily Mix");
+        return;
+      }
+    }
+  } catch (error) {
+    console.warn("[carplay] daily mix expansion failed, falling back to heavy rotation", error);
+  }
+
+  await startMusic(await getHeavyRotation(20), "Daily Mix");
+}
+
+async function startLikedSongs(): Promise<void> {
+  const likes = useLikesStore.getState();
+  if (!likes.loaded) await likes.load();
+  const songs = useLikesStore
+    .getState()
+    .items.filter((item): item is Extract<typeof item, { kind: "music" }> => item.kind === "music")
+    .map((item) => item.song);
+  await startMusic(songs, "Favoriten");
+}
+
+async function startDownloads(): Promise<void> {
+  const library = useDownloadsLibraryStore.getState();
+  await library.ensureLoaded();
+  const records = useDownloadsLibraryStore.getState().records;
+
+  const audioSongs = records
+    .filter((r) => r.mediaKind === "music" || r.mediaKind === "audio")
+    .map(downloadRecordToSongItem)
+    .filter((s): s is SongItem => s !== null);
+
+  if (audioSongs.length > 0) {
+    await startMusic(audioSongs, "Downloads");
+    return;
+  }
+
+  // Fallback: if only videos are downloaded, listen to those.
+  const videos = records
+    .filter((r) => r.mediaKind === "video" && r.videoId)
+    .map((r) => ({
+      videoId: r.videoId as string,
+      title: r.title,
+      channelName: r.author ?? "",
+      channelId: r.channelId,
+      thumbnailUrl: r.coverUrl ?? r.thumbnailUrl,
+      durationSeconds: r.durationSeconds,
+    }));
+  if (videos.length === 0) throw new NothingToPlayError();
+  await useAudioOnlyVideoStore.getState().playQueueAudioOnly(videos, 0);
+}
+
+function handleTransport(command: "play" | "pause" | "toggle" | "next" | "previous" | "seek", seconds?: number): void {
+  const surface = activeSurface();
+  const audioOnly = useAudioOnlyVideoStore.getState();
+  const music = useMusicPlayerStore.getState();
+  const video = usePlayerStore.getState();
+
+  if (surface === "audioVideo") {
+    if (command === "play") audioOnly.play();
+    else if (command === "pause") audioOnly.pause();
+    else if (command === "toggle") audioOnly.togglePlayPause();
+    else if (command === "seek" && typeof seconds === "number") audioOnly.seek(seconds);
+    else if (command === "next") audioOnly.next();
+    else if (command === "previous") audioOnly.previous();
+    return;
+  }
+
+  if (surface === "music") {
+    if (command === "play") music.play();
+    else if (command === "pause") music.pause();
+    else if (command === "toggle") {
+      if (music.isPlaying) music.pause();
+      else music.play();
+    } else if (command === "next") void music.next();
+    else if (command === "previous") void music.previous();
+    else if (command === "seek" && typeof seconds === "number") music.seek(seconds);
+    return;
+  }
+
+  if (surface === "video") {
+    if (command === "play") video.setIsPlaying(true);
+    else if (command === "pause") video.setIsPlaying(false);
+    else if (command === "toggle") video.setIsPlaying(!video.isPlaying);
+    else if (command === "next") video.playNext(true);
+    else if (command === "previous") video.playPrevious();
+    else if (command === "seek" && typeof seconds === "number") seekToTime(seconds);
+  }
+}
+
+/** The place the stores hold can be minutes old here, so the native players are asked. */
+async function currentSeconds(): Promise<number> {
+  const surface = activeSurface();
+  if (surface === "audioVideo") {
+    await useAudioOnlyVideoStore.getState().refresh();
+    return useAudioOnlyVideoStore.getState().time;
+  }
+  if (surface === "video") {
+    const state = await invoke<{ time: number } | null>("native_player_state").catch(() => null);
+    return state?.time ?? usePlayerStore.getState().currentTime;
+  }
+  return musicAudioEngine.getCurrentTime() || useMusicPlayerStore.getState().progress;
+}
+
+async function skipBy(seconds: number): Promise<void> {
+  const now = await currentSeconds();
+  handleTransport("seek", Math.max(0, now + seconds));
+}
+
+async function toggleLikeCurrent(): Promise<void> {
+  const likes = useLikesStore.getState();
+  if (!likes.loaded) await likes.load();
+  const surface = activeSurface();
+  if (surface === "audioVideo") {
+    const v = useAudioOnlyVideoStore.getState().video;
+    if (v) {
+      await likes.toggleVideo({
+        id: v.videoId,
+        title: v.title,
+        channelName: v.channelName,
+        channelId: v.channelId ?? undefined,
+        thumbnailUrl: v.thumbnailUrl ?? undefined,
+        durationSeconds: v.durationSeconds ?? undefined,
+      });
+    }
+  } else if (surface === "music") {
+    const track = useMusicPlayerStore.getState().currentTrack;
+    if (track) await likes.toggleSong(track);
+  } else if (surface === "video") {
+    const v = usePlayerStore.getState().currentVideo;
+    if (v) await likes.toggleVideo(v);
+  }
+}
+
+/** Whether the widgets would show something else, or the wrong place in the track. */
+export function needsNewSnapshot(last: WidgetSnapshotPayload, next: WidgetSnapshotPayload): boolean {
+  const shown = ({ elapsedSeconds: _elapsed, updatedAtMs: _updated, ...rest }: WidgetSnapshotPayload) => JSON.stringify(rest);
+  if (shown(last) !== shown(next)) return true;
+  const played = last.isPlaying ? ((next.updatedAtMs - last.updatedAtMs) / 1000) * last.playbackRate : 0;
+  return Math.abs(last.elapsedSeconds + played - next.elapsedSeconds) > ELAPSED_TOLERANCE_SECONDS;
+}
+
+function soundIsComing(): boolean {
+  const snapshot = buildWidgetSnapshot();
+  return snapshot.isPlaying || snapshot.isLoading;
+}
+
+/** Dispatches a single command received from a Widget button or Siri AppIntent. */
+export async function executeCarPlayCommand(
+  cmd: WidgetCommandPayload,
+  deps: CommandExecutionDeps = {},
+): Promise<void> {
+  switch (cmd.type) {
+    case "togglePlayPause":
+      handleTransport("toggle");
+      break;
+    case "play":
+      handleTransport("play");
+      break;
+    case "resumePlayback":
+      // After a restart nothing is loaded, so it goes on with the last unfinished video.
+      if (activeSurface() === "none") await startVideos((await loadUnfinishedVideos()).slice(0, 1));
+      else handleTransport("play");
+      break;
+    case "pause":
+      handleTransport("pause");
+      break;
+    case "skipBy":
+      if (typeof cmd.seconds === "number") await skipBy(cmd.seconds);
+      break;
+    case "playSubscriptions":
+      await startVideos(await loadSubscriptionVideos());
+      break;
+    case "playWatchLater":
+      await startVideos(await loadWatchLaterVideos());
+      break;
+    case "listenToVideo":
+      if (cmd.videoId) {
+        await startVideos([{ id: cmd.videoId, title: cmd.title ?? "", channelName: cmd.channelQuery ?? "", thumbnailUrl: youtubeThumbnailUrl(cmd.videoId) }]);
+      }
+      break;
+    case "nextTrack":
+      handleTransport("next");
+      break;
+    case "previousTrack":
+      handleTransport("previous");
+      break;
+    case "toggleShuffle":
+      useMusicPlayerStore.getState().toggleShuffle();
+      break;
+    case "toggleLike":
+      await toggleLikeCurrent();
+      break;
+    case "playDailyMix":
+      await startDailyMix();
+      break;
+    case "playLikedSongs":
+      await startLikedSongs();
+      break;
+    case "playDownloads":
+      await startDownloads();
+      break;
+    case "switchCurrentToAudioOnly":
+      await useAudioOnlyVideoStore.getState().switchCurrentVideoToAudioOnly();
+      break;
+    case "playLatestChannelVideo": {
+      const channelQuery = (cmd.channelQuery ?? "").trim();
+      if (!channelQuery && !cmd.channelId) break;
+      if (cmd.audioOnly === false && deps.openWatchVideo) {
+        const target = await invoke<ResolvedVideoTarget>("ios_carplay_resolve_channel_latest", {
+          channelQuery,
+          channelId: cmd.channelId ?? null,
+        });
+        deps.openWatchVideo(target.videoId);
+      } else {
+        await useAudioOnlyVideoStore
+          .getState()
+          .playLatestFromChannel(channelQuery, cmd.channelId ?? null);
+      }
+      break;
+    }
+    case "playSearchVideoAudio": {
+      const query = (cmd.query ?? "").trim();
+      if (!query) break;
+      await useAudioOnlyVideoStore.getState().playSearchAudioOnly(query);
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+/** Mounts once in the main iOS window to bridge CarPlay widgets, Siri AppIntents, and Now Playing. */
+export function IosCarPlayController() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!isIosRuntime()) return;
+
+    let disposed = false;
+    let lastSnapshot: WidgetSnapshotPayload | null = null;
+    // Unknown until they are read once; a snapshot before that would clear the widget's rows.
+    let videoPicks: WidgetVideoPick[] | null = null;
+    let videosWidgetInUse = false;
+    let notice: WidgetNotice | null = null;
+    let draining = Promise.resolve();
+    /** A widget started music that cannot be heard yet; the app is kept awake until it can. */
+    let awaitingMusic = false;
+    let unlisten: (() => void) | null = null;
+
+    const pushSnapshot = async (): Promise<void> => {
+      if (disposed || !videoPicks) return;
+      const snapshot = buildWidgetSnapshot(Date.now(), { videoPicks, notice });
+      if (lastSnapshot && !needsNewSnapshot(lastSnapshot, snapshot)) return;
+      lastSnapshot = snapshot;
+      await invoke("ios_carplay_write_snapshot", { snapshot }).catch(() => {});
+    };
+
+    const refreshVideoPicks = async () => {
+      const playingId = buildWidgetSnapshot().itemId;
+      try {
+        videoPicks = await loadVideoPicks({ playingId, fetch: false });
+        void pushSnapshot();
+        if (!videosWidgetInUse) return;
+        videoPicks = await loadVideoPicks({ playingId, fetch: true });
+      } catch (error) {
+        console.warn("[carplay] failed to read the videos for the widget", error);
+        videoPicks ??= [];
+      }
+      void pushSnapshot();
+    };
+
+    // One after another: the page can hear of the same command twice while it starts.
+    const drainCommands = () => {
+      draining = draining.then(carryOutCommands);
+      return draining;
+    };
+
+    const carryOutCommands = async () => {
+      if (disposed) return;
+      try {
+        const commands = await invoke<WidgetCommandPayload[]>("ios_carplay_drain_commands");
+        for (const cmd of commands) {
+          if (disposed) break;
+          try {
+            notice = null;
+            await executeCarPlayCommand(cmd, {
+              openWatchVideo: (videoId) => navigate(`/watch/${videoId}`),
+            });
+          } catch (error) {
+            console.warn("[carplay] failed to carry out", cmd.type, error);
+            notice = error instanceof NothingToPlayError ? "empty" : "failed";
+          }
+          // Right after a skip the player still gives the old place; the store has the new one.
+          if (cmd.type !== "skipBy") await useAudioOnlyVideoStore.getState().refresh();
+          // WidgetKit draws the widget as soon as the command counts as handled.
+          await pushSnapshot();
+          await invoke("ios_carplay_command_handled", { id: cmd.id, playing: soundIsComing() }).catch(() => {});
+          awaitingMusic = activeSurface() === "music" && soundIsComing();
+        }
+      } catch (error) {
+        console.warn("[carplay] failed to read the queued commands", error);
+      }
+    };
+
+    void invoke("ios_carplay_init")
+      .then(() => {
+        void refreshVideoPicks();
+        return drainCommands();
+      })
+      .catch(() => {});
+
+    void listen<NativeCarPlayEvent>(CARPLAY_EVENT, ({ payload }) => {
+      if (disposed || !payload) return;
+      switch (payload.type) {
+        case "widgetsInstalled":
+          videosWidgetInUse = payload.kinds.includes(VIDEOS_WIDGET_KIND);
+          void refreshVideoPicks();
+          break;
+        case "commandsReady":
+          void drainCommands();
+          break;
+        case "remoteCommand":
+          handleTransport(payload.command, payload.seconds);
+          void pushSnapshot();
+          break;
+        case "audioRouteLost": {
+          const music = useMusicPlayerStore.getState();
+          if (music.isPlaying) music.pause();
+          const video = usePlayerStore.getState();
+          if (video.isPlaying) video.setIsPlaying(false);
+          void pushSnapshot();
+          break;
+        }
+        case "audioOnlyStateChanged":
+          useAudioOnlyVideoStore.getState()._setPlayingFromNative(payload.playing);
+          void useAudioOnlyVideoStore.getState().refresh().then(() => pushSnapshot());
+          break;
+        case "audioOnlyEnded":
+          useAudioOnlyVideoStore.getState()._onEndedFromNative();
+          void pushSnapshot();
+          break;
+        case "audioOnlyFailed":
+          useAudioOnlyVideoStore.getState()._onFailedFromNative(payload.error ?? "Audio playback failed");
+          void pushSnapshot();
+          break;
+      }
+    }).then((stop) => {
+      if (disposed) stop();
+      else {
+        unlisten = stop;
+        void invoke("ios_carplay_request_installed_widgets").catch(() => {});
+        void drainCommands();
+      }
+    });
+
+    const onFocusOrVisible = () => {
+      void refreshVideoPicks();
+      if (document.visibilityState === "visible") {
+        void drainCommands();
+        void pushSnapshot();
+        void invoke("ios_carplay_request_installed_widgets").catch(() => {});
+      }
+    };
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
+
+    const unsubMusic = useMusicPlayerStore.subscribe((state, prev) => {
+      if (state.isPlaying && !prev.isPlaying) {
+        noteLastPlayed("music");
+        useAudioOnlyVideoStore.getState().stop();
+      }
+      if (awaitingMusic && (!state.isPlaying || (!state.isBuffering && musicAudioEngine.getCurrentTime() > 0.5))) {
+        awaitingMusic = false;
+        void invoke("ios_carplay_command_handled", { id: "", playing: false }).catch(() => {});
+      }
+      void pushSnapshot();
+    });
+    const unsubAudioOnly = useAudioOnlyVideoStore.subscribe((state, prev) => {
+      void pushSnapshot();
+      if (state.video !== prev.video) void refreshVideoPicks();
+    });
+    const unsubVideo = usePlayerStore.subscribe((state, prev) => {
+      if (state.isPlaying && !prev.isPlaying) {
+        // A player that is already closed can still report that it plays; nothing does.
+        if (state.currentVideo) {
+          noteLastPlayed("video");
+          useAudioOnlyVideoStore.getState().stop();
+        } else {
+          state.setIsPlaying(false);
+        }
+      }
+      if (state.currentVideo !== prev.currentVideo) void refreshVideoPicks();
+      void pushSnapshot();
+    });
+    const unsubLikes = useLikesStore.subscribe(() => pushSnapshot());
+    const unsubSubs = useSubscriptionStore.subscribe(() => pushSnapshot());
+    const onHistory = () => void refreshVideoPicks();
+    window.addEventListener(HISTORY_UPDATED_EVENT, onHistory);
+
+    return () => {
+      disposed = true;
+      unlisten?.();
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
+      window.removeEventListener(HISTORY_UPDATED_EVENT, onHistory);
+      unsubMusic();
+      unsubAudioOnly();
+      unsubVideo();
+      unsubLikes();
+      unsubSubs();
+    };
+  }, [navigate]);
+
+  return null;
+}

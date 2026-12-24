@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { AlertTriangle, Check, Copy } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { AlertTriangle, Check, Copy, ExternalLink } from "lucide-react";
 
 import { getString } from "../../lib/i18n/index";
 import type { PlayerErrorStateProps } from "./PlayerErrorState";
@@ -28,6 +28,19 @@ export function MobilePlayerError({
   const [copied, setCopied] = useState(false);
   const card = variant === "compact";
   const quiet = `${ACTION} ${card ? "bg-chrome-neutral-500/20 text-chrome-neutral-100" : "bg-chrome-white/15 text-chrome-white"}`;
+
+  if (error.startsAtMs != null && !card) {
+    return (
+      <NotStartedYet
+        error={error}
+        startsAtMs={error.startsAtMs}
+        onDue={onRetry}
+        onOpenInBrowser={error.canOpenInBrowser ? onOpenInBrowser : undefined}
+        reminder={upcomingAction}
+        className={className}
+      />
+    );
+  }
 
   const copyLogs = async () => {
     if ((await onCopyLogs?.()) === false) return;
@@ -91,6 +104,48 @@ export function MobilePlayerError({
             </button>
           )}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A premiere or stream that has not started is no error: the time left comes first, and there is nothing to
+ * retry or to log. Everything fits into a 16:9 player across a 375 pt screen, below its top controls.
+ */
+function NotStartedYet({
+  error,
+  startsAtMs,
+  onDue,
+  onOpenInBrowser,
+  reminder,
+  className,
+}: {
+  error: PlayerErrorStateProps["error"];
+  startsAtMs: number;
+  onDue?: () => void;
+  onOpenInBrowser?: () => void;
+  reminder: ReactNode;
+  className: string;
+}) {
+  return (
+    <div role="status" className={`@container w-full max-w-sm text-center ${className}`}>
+      <div className="[&>p]:mt-0 [&>p]:text-lg [&>p]:text-chrome-white @max-[15rem]:[&>p]:text-xs">
+        <UpcomingCountdown startsAtMs={startsAtMs} onDue={onDue} />
+      </div>
+      <p className="mx-auto mt-1 max-w-72 text-[13px] leading-snug text-chrome-white/75 @max-[15rem]:hidden">{error.hint}</p>
+      <div className="mt-3 flex items-center justify-center gap-2 @max-[15rem]:hidden [&>button]:mt-0 [&>button]:h-9">
+        {reminder}
+        {onOpenInBrowser && (
+          <button
+            type="button"
+            onClick={onOpenInBrowser}
+            aria-label={getString("player_error_open_browser")}
+            className="grid w-9 place-items-center rounded-full bg-surface-container-high text-chrome-neutral-100 transition-transform active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <ExternalLink size={16} />
+          </button>
+        )}
       </div>
     </div>
   );

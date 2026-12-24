@@ -94,6 +94,9 @@ jobs:
       - name: Put the Flow icon and alternate icons into the Xcode project
         run: python3 scripts/ios_app_icons.py
 
+      - name: Add the CarPlay widgets and Siri intents to the Xcode project
+        run: python3 scripts/ios_carplay_xcode.py
+
       - name: Turn off code signing in the Xcode project
         run: python3 scripts/ios_unsigned_project.py
 
@@ -114,6 +117,7 @@ jobs:
           test -n "$APP"
           find "$APP" -maxdepth 1 -type f -size +5M | grep -q . || { echo "::error::No app binary in $APP, the build failed"; exit 1; }
           python3 scripts/ios_info_plist.py check "$APP"
+          python3 scripts/ios_carplay_xcode.py sign "$APP"
           mkdir -p out/Payload
           cp -R "$APP" out/Payload/
           (cd out && zip -qry Flow-iOS.ipa Payload)

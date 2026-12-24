@@ -18,6 +18,9 @@
   "ios_app_lock_turn_off": "Turn off App lock",
   "ios_app_lock_turn_on": "Turn on App lock",
   "ios_app_lock_unlock": "Unlock",
+  "ios_audio_only": "Audio only",
+  "ios_audio_only_listen": "Listen without video",
+  "ios_audio_only_show_video": "Back to the video",
   "ios_brightness_gesture": "Brightness gesture",
   "ios_brightness_gesture_summary": "Swipe the left side in fullscreen to adjust brightness",
   "ios_camera_denied": "Flow may not use the camera. Allow it in the iPhone's settings, then scan again.",
@@ -204,5 +207,6 @@
   "ios_translate_with_summary": "Service used to translate video titles and comments",
   "ios_updates_summary": "Opens the latest release on GitHub",
   "ios_volume_gesture": "Volume gesture",
-  "ios_volume_gesture_summary": "Swipe the right side in fullscreen to adjust volume"
+  "ios_volume_gesture_summary": "Swipe the right side in fullscreen to adjust volume",
+  "ios_widget_failed": "Could not play"
 }

@@ -18,6 +18,9 @@
   "ios_app_lock_turn_off": "App-Sperre ausschalten",
   "ios_app_lock_turn_on": "App-Sperre einschalten",
   "ios_app_lock_unlock": "Entsperren",
+  "ios_audio_only": "Nur Audio",
+  "ios_audio_only_listen": "Ohne Bild weiterhören",
+  "ios_audio_only_show_video": "Zurück zum Video",
   "ios_brightness_gesture": "Helligkeitsgeste",
   "ios_brightness_gesture_summary": "Im Vollbild links wischen, um die Helligkeit zu ändern",
   "ios_camera_denied": "Flow darf die Kamera nicht verwenden. Erlaube es in den iPhone-Einstellungen und scanne dann erneut.",
@@ -204,5 +207,6 @@
   "ios_translate_with_summary": "Dienst zum Übersetzen von Videotiteln und Kommentaren",
   "ios_updates_summary": "Öffnet die neueste Version auf GitHub",
   "ios_volume_gesture": "Lautstärkegeste",
-  "ios_volume_gesture_summary": "Im Vollbild rechts wischen, um die Lautstärke zu ändern"
+  "ios_volume_gesture_summary": "Im Vollbild rechts wischen, um die Lautstärke zu ändern",
+  "ios_widget_failed": "Abspielen nicht möglich"
 }

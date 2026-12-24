@@ -24,6 +24,9 @@ int flow_playback_problem(AVPlayerItem *item, char *reason, size_t size);
 BOOL flow_playback_floats(void);
 /// Floats the video, or brings it back when it floats. False when this device or video can't.
 BOOL flow_playback_toggle_pip(void);
+/// The app is in front again: a video that floated because the app was left goes back into its place. One
+/// floated with the button stays where it is.
+void flow_playback_return_from_pip(void);
 
 /// Sets the audio session up for a video and makes it the active one. False when iOS refused.
 BOOL flow_playback_activate_session(void);

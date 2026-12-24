@@ -33,6 +33,19 @@ static AVPlayer *gPlayer;
 static __weak AVPlayerItem *gFailedItem;
 static NSError *gFailure;
 static BOOL gFloats;
+/// The floating window is on its way back.
+static BOOL gFloatEnds;
+/// It was asked for with the button, not by leaving the app.
+static BOOL gFloatsByButton;
+/// The speed to go on at once the window is gone, 0 to leave the player as it is.
+static float gRateAfterFloat;
+
+static void FlowForgetFloat(void) {
+    gFloats = NO;
+    gFloatEnds = NO;
+    gFloatsByButton = NO;
+    gRateAfterFloat = 0;
+}
 
 @interface FlowPlaybackWatcher : NSObject <AVPlayerViewControllerDelegate>
 @end
@@ -51,18 +64,27 @@ static BOOL gFloats;
 }
 
 - (void)playerViewController:(AVPlayerViewController *)controller failedToStartPictureInPictureWithError:(NSError *)error {
-    gFloats = NO;
+    FlowForgetFloat();
     NSLog(@"[native-player] Picture in Picture did not start: %@", error);
     FlowEmit(@{@"type" : @"pipFailed"});
 }
 
+- (void)playerViewControllerWillStopPictureInPicture:(AVPlayerViewController *)controller {
+    gFloatEnds = YES;
+}
+
 - (void)playerViewControllerDidStopPictureInPicture:(AVPlayerViewController *)controller {
-    gFloats = NO;
+    float rate = gRateAfterFloat;
+    FlowForgetFloat();
+    // Coming back into the app is no pause.
+    if (rate > 0 && gPlayer.rate == 0) gPlayer.rate = rate;
 }
 
 // The page kept the player's place while the video floated, so there is nothing to bring back first.
 - (void)playerViewController:(AVPlayerViewController *)controller
     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler:(void (^)(BOOL restored))done {
+    gFloatEnds = YES;
+    gRateAfterFloat = gPlayer.rate;
     done(YES);
 }
 
@@ -97,7 +119,7 @@ void flow_playback_detach(void) {
     gPlayer = nil;
     gFailedItem = nil;
     gFailure = nil;
-    gFloats = NO;
+    FlowForgetFloat();
 }
 
 /// CoreMedia's codes for the answers that mean "not with these links", as measured: 403 and 401.
@@ -151,8 +173,18 @@ BOOL flow_playback_toggle_pip(void) {
     // AVPlayerViewController has these behind its own button only, which Flow's controls stand in for.
     SEL toggle = NSSelectorFromString(gFloats ? @"stopPictureInPicture" : @"startPictureInPicture");
     if (![gController respondsToSelector:toggle]) return NO;
+    gFloatsByButton = !gFloats;
     ((void (*)(id, SEL))objc_msgSend)(gController, toggle);
     return YES;
+}
+
+void flow_playback_return_from_pip(void) {
+    if (!gFloats || gFloatEnds || gFloatsByButton) return;
+    SEL stop = NSSelectorFromString(@"stopPictureInPicture");
+    if (![gController respondsToSelector:stop]) return;
+    gFloatEnds = YES;
+    gRateAfterFloat = gPlayer.rate;
+    ((void (*)(id, SEL))objc_msgSend)(gController, stop);
 }
 
 #pragma mark - Sound

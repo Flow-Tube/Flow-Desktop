@@ -39,9 +39,6 @@ use tauri::{AppHandle, Manager};
 static HIDE: AtomicBool = AtomicBool::new(false);
 /// Whether the controller's class already answers from `HIDE`.
 static ANSWERING: AtomicBool = AtomicBool::new(false);
-/// Whether the bottom-edge swipe is held back while a video plays, so that its first try reaches the page
-/// and can start Picture in Picture (see `set_pip_swipe_armed`).
-static DEFER_BOTTOM_EDGE: AtomicBool = AtomicBool::new(false);
 
 // `MPVolumeView` lives in MediaPlayer, `AVAudioSession` in AVFoundation, and hidden job webviews in WebKit.
 #[link(name = "MediaPlayer", kind = "framework")]
@@ -126,7 +123,7 @@ extern "C-unwind" fn preferred_screen_edges_deferring_system_gestures(
     _controller: *mut AnyObject,
     _selector: Sel,
 ) -> usize {
-    if HIDE.load(Ordering::Relaxed) || DEFER_BOTTOM_EDGE.load(Ordering::Relaxed) {
+    if HIDE.load(Ordering::Relaxed) {
         UI_RECT_EDGE_BOTTOM
     } else {
         0
@@ -546,6 +543,7 @@ extern "C-unwind" fn app_did_enter_background(_observer: &AnyObject, _selector: 
 extern "C-unwind" fn app_did_become_active(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
     crate::ios_player::bring_picture_back();
     if WAS_AWAY.swap(false, Ordering::AcqRel) {
+        crate::ios_player::return_from_pip();
         crate::ios_bonjour::resume();
         if let Some(app) = AUTO_PIP_APP.get() {
             crate::sync2::lan_peers::reach_now(app);
@@ -607,30 +605,6 @@ fn register_lifecycle_observer() {
 pub fn register_auto_pip(app: AppHandle) {
     let _ = AUTO_PIP_APP.set(app.clone());
     run_on_main(register_lifecycle_observer);
-}
-
-/// Installs the edge answer on the root view controller if it is not there yet, and tells UIKit to ask again.
-fn refresh_gesture_edges() {
-    // SAFETY: the pointer comes from UIKit on the main thread and is used only inside this call.
-    let Some(controller) = (unsafe { root_view_controller().as_ref() }) else {
-        return;
-    };
-    answer_from_hide(controller);
-    // SAFETY: a plain notification that the preference changed.
-    unsafe {
-        let _: () = msg_send![controller, setNeedsUpdateOfScreenEdgesDeferringSystemGestures];
-    }
-}
-
-/// While a video plays, the first swipe up from the bottom edge is held back by the system (it only shows the
-/// home indicator) and reaches the page as an ordinary touch, with the app still in front. That is the one
-/// moment Picture in Picture can be started for a swipe: WebKit only accepts it from a real touch, never from
-/// script the app runs by itself. The page asks for the hold-back here (`armed`) and starts PiP when the swipe
-/// ends; the second swipe then goes home with the video floating.
-#[tauri::command]
-pub fn set_pip_swipe_armed(armed: bool) {
-    DEFER_BOTTOM_EDGE.store(armed, Ordering::Relaxed);
-    run_on_main(refresh_gesture_edges);
 }
 
 // ---------------------------------------------------------------------------

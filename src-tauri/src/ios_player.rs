@@ -30,6 +30,7 @@ unsafe extern "C" {
     fn flow_playback_problem(item: *mut AnyObject, reason: *mut c_char, size: usize) -> c_int;
     fn flow_playback_floats() -> Bool;
     fn flow_playback_toggle_pip() -> Bool;
+    fn flow_playback_return_from_pip();
     fn flow_playback_activate_session() -> Bool;
     fn flow_playback_forget_interruption();
     fn flow_playback_while_leaving(seconds: f64, step: extern "C" fn() -> Bool);
@@ -1564,6 +1565,13 @@ pub(crate) fn bring_picture_back() {
     unsafe {
         let _: () = msg_send![controller, setPlayer: player];
     }
+}
+
+/// The app was left and is in front again (ios_chrome.rs tells): a video that floated meanwhile goes back into
+/// its place. Main thread.
+pub(crate) fn return_from_pip() {
+    // SAFETY: on the main thread.
+    unsafe { flow_playback_return_from_pip() };
 }
 
 /// Plays at the wanted speed.

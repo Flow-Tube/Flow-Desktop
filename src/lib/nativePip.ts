@@ -174,11 +174,31 @@ let leftForBackground = false;
 let exitWhenActive = false;
 /** The app is being left right now (it resigned and has not become active again). */
 let resigning = false;
-/** When a swipe last asked for PiP, and how many times it has been asked again since it fell back. */
-let swipePipAskedAt = 0;
-let swipePipRetries = 0;
-const SWIPE_PIP_RETRY_WINDOW_MS = 2500;
-const SWIPE_PIP_MAX_RETRIES = 3;
+/** When a swipe or leaving the app last asked for PiP, and how many times it has been asked again since. */
+let pipAskedAt = 0;
+let pipRetries = 0;
+const PIP_RETRY_WINDOW_MS = 2500;
+const PIP_MAX_RETRIES = 3;
+/** When to look again after leaving the app asked, within the second WebKit still counts a timer as the gesture. */
+const LEAVE_REASK_AT_MS = [150, 450, 900];
+
+function notePipAsked() {
+  pipAskedAt = Date.now();
+  pipRetries = 0;
+}
+
+/**
+ * Asks for PiP again while the app is still being left and the window is not up: iOS takes the app away
+ * within a fraction of a second, and when that comes before the window has opened, nothing floats.
+ */
+function askAgainWhileLeaving(video: HTMLVideoElement, when: string) {
+  // The native player floats by itself, and asking it would toggle it back.
+  if (!resigning || isNativePlayerActive() || nativePipActive(video) || video.paused || video.ended) return;
+  if (Date.now() - pipAskedAt > PIP_RETRY_WINDOW_MS || pipRetries >= PIP_MAX_RETRIES) return;
+  pipRetries += 1;
+  const result = enterNativePip(video);
+  dbg(`  ask again ${when} (#${pipRetries}) ok=${result.ok} ${result.ok ? "" : result.reason}`);
+}
 
 function autoPipOnLeave() {
   dbg(`LIFECYCLE willResignActive -> autoPipOnLeave native=${isNativePlayerActive()}`);
@@ -205,9 +225,13 @@ function autoPipOnLeave() {
     },
     { once: false },
   );
+  notePipAsked();
   const result = enterNativePip(video);
   attempt.diagnosis = result.ok ? nativePipDiagnosis(video) : result.reason;
   dbg(`  resign result ok=${result.ok} ${result.ok ? "" : result.reason}`);
+  for (const delay of LEAVE_REASK_AT_MS) {
+    window.setTimeout(() => askAgainWhileLeaving(video, `+${delay}ms`), delay);
+  }
 }
 
 /**
@@ -234,26 +258,16 @@ if (ON_IOS) {
   hooks.__flowAutoPipBackground = () => {
     dbg("LIFECYCLE didEnterBackground");
     leftForBackground = true;
+    const video = playerVideo();
+    if (video) askAgainWhileLeaving(video, "in background");
   };
   hooks.__flowAutoPipActive = autoPipOnActive;
-  // A swipe starts PiP, but iOS takes the app away within a fraction of a second, and when that comes before
-  // the floating window has finished opening, the video falls back to inline and nothing floats. Ask again
-  // while the app is still being left.
   document.addEventListener(
     "webkitpresentationmodechanged",
     (event) => {
       const video = event.target;
       if (!(video instanceof HTMLVideoElement) || nativePipActive(video)) return;
-      if (!resigning || Date.now() - swipePipAskedAt > SWIPE_PIP_RETRY_WINDOW_MS) return;
-      if (swipePipRetries >= SWIPE_PIP_MAX_RETRIES) return;
-      swipePipRetries += 1;
-      dbg(`PiP fell back to inline while leaving: retry #${swipePipRetries}`);
-      window.setTimeout(() => {
-        if (!resigning || nativePipActive(video)) return;
-        const result = enterNativePip(video);
-        dbg(`  retry ok=${result.ok} ${result.ok ? "" : result.reason}`);
-        window.setTimeout(() => dbg(`  retry +300ms mode=${(video as PresentationVideo).webkitPresentationMode}`), 300);
-      }, 0);
+      window.setTimeout(() => askAgainWhileLeaving(video, "after falling back"), 0);
     },
     true,
   );
@@ -349,10 +363,7 @@ function trySwipePip() {
   }
   exitWhenActive = false;
   const result = enterNativePip(video);
-  if (result.ok) {
-    swipePipAskedAt = Date.now();
-    swipePipRetries = 0;
-  }
+  if (result.ok) notePipAsked();
   dbg(`trySwipePip: ok=${result.ok} ${result.ok ? "" : result.reason}`);
   for (const delay of [300, 1500]) {
     window.setTimeout(() => dbg(`  +${delay}ms mode=${(video as PresentationVideo).webkitPresentationMode}`), delay);

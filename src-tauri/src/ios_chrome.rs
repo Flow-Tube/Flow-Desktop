@@ -546,6 +546,7 @@ extern "C-unwind" fn app_did_enter_background(_observer: &AnyObject, _selector: 
 extern "C-unwind" fn app_did_become_active(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
     crate::ios_player::bring_picture_back();
     if WAS_AWAY.swap(false, Ordering::AcqRel) {
+        crate::ios_player::return_from_pip();
         crate::ios_bonjour::resume();
         if let Some(app) = AUTO_PIP_APP.get() {
             crate::sync2::lan_peers::reach_now(app);

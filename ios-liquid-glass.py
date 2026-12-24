@@ -60,6 +60,7 @@ replace(
     "            ios_glass::top_bar::ios_glass_set_top_bar_visible,\n"
     "            ios_glass::top_bar::ios_glass_set_top_bar_appearance,\n"
     "            ios_glass::top_bar::ios_glass_set_search_mode,\n"
+    "            ios_glass::top_bar::ios_glass_dismiss_keyboard,\n"
     "            ios_glass::top_bar::ios_glass_top_bar_metrics,\n"
     "            ios_glass::mini_player::ios_glass_update_music_mini_player,\n"
     "            ios_glass::menu::ios_glass_show_action_sheet,\n"

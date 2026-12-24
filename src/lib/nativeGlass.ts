@@ -344,6 +344,12 @@ export function resolveTopBarTitle(
   return "";
 }
 
+/** Dismisses the native search field's keyboard without leaving search mode. */
+export function dismissNativeKeyboard(): void {
+  if (!isNativeGlassEnabled()) return;
+  void invoke("ios_glass_dismiss_keyboard").catch(() => {});
+}
+
 /** Opens a native iOS Liquid Glass action sheet (popover-anchored on iPad). */
 export async function showNativeActionSheet(options: {
   title?: string;

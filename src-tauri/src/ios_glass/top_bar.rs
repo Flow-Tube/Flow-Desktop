@@ -1222,6 +1222,18 @@ pub async fn ios_glass_set_search_mode(
 }
 
 #[tauri::command]
+pub async fn ios_glass_dismiss_keyboard() -> Result<(), String> {
+    on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
+        let ptr = VIEWS.load(Ordering::Acquire);
+        if ptr.is_null() {
+            return;
+        }
+        let views = &*ptr;
+        let _: Bool = msg_send![views.search_field, resignFirstResponder];
+    })
+}
+
+#[tauri::command]
 pub async fn ios_glass_top_bar_metrics() -> Result<TopBarMetrics, String> {
     on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let root = root_view_controller();

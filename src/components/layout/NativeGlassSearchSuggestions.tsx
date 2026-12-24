@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { DeepFlowSearchToggle } from "../search/DeepFlowSearchToggle";
 import { SearchSuggestionsPanel } from "../search/SearchSuggestionsPanel";
 import { resolveChannelId } from "../../lib/api/youtube";
 import { clearSearchHistoryAfterAsking } from "../../lib/clearSearchHistory";
+import { dismissNativeKeyboard, NATIVE_KEYBOARD_HEIGHT_VAR, readCssPxVar } from "../../lib/nativeGlass";
 import { buildSuggestionColumns, isUnsupportedLink, titleSideRows, type SuggestionRow } from "../../lib/searchSuggestions";
 import { personPath, titlePath } from "../../lib/titles/paths";
 import { isTitlesSearchPlace } from "../../lib/titles/searchScope";
@@ -60,6 +61,105 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
 
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [allHistory, setAllHistory] = useState(false);
+  const suggestionsHostRef = useRef<HTMLDivElement | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const keyboardOpenRef = useRef(true);
+  const lastKeyboardHeightRef = useRef(readCssPxVar(NATIVE_KEYBOARD_HEIGHT_VAR));
+  const pendingScrollResetRef = useRef(false);
+  const resetTimersRef = useRef<number[]>([]);
+  const resetFramesRef = useRef<number[]>([]);
+
+  const clearScheduledResets = useCallback(() => {
+    for (const id of resetFramesRef.current) cancelAnimationFrame(id);
+    resetFramesRef.current = [];
+    for (const id of resetTimersRef.current) window.clearTimeout(id);
+    resetTimersRef.current = [];
+  }, []);
+
+  const resetPanelScrollLayer = useCallback(() => {
+    const panel = suggestionsHostRef.current?.querySelector<HTMLElement>("#search-suggestions");
+    if (!panel) return;
+    const maxScroll = Math.max(0, panel.scrollHeight - panel.clientHeight);
+    const clamped = Math.min(panel.scrollTop, maxScroll);
+    // iOS WKWebView can keep a WKChildScrollView stranded at a stale composited scroll offset
+    // when the panel grows to fit all rows after the keyboard hides (maxScroll drops to 0).
+    // Toggling overflowY forces WebKit to re-sync its native scroll layer to the clamped offset.
+    panel.style.overflowY = "hidden";
+    panel.scrollTop = clamped;
+    void panel.offsetHeight;
+    panel.style.overflowY = "";
+    panel.scrollTop = clamped;
+  }, []);
+
+  const scheduleScrollReset = useCallback(
+    (delayMs?: number) => {
+      const frame = requestAnimationFrame(() => {
+        resetPanelScrollLayer();
+      });
+      resetFramesRef.current.push(frame);
+      if (delayMs !== undefined) {
+        const timer = window.setTimeout(() => {
+          resetPanelScrollLayer();
+        }, delayMs);
+        resetTimersRef.current.push(timer);
+      }
+    },
+    [resetPanelScrollLayer],
+  );
+
+  useEffect(() => {
+    const syncKeyboard = (event: Event) => {
+      const detail = (event as CustomEvent<{ height?: number; duration?: number }>).detail;
+      const height = detail?.height;
+      if (typeof height !== "number") return;
+      const prevHeight = lastKeyboardHeightRef.current;
+      lastKeyboardHeightRef.current = height;
+      keyboardOpenRef.current = height > 0;
+      if (height < prevHeight || height === 0) {
+        pendingScrollResetRef.current = true;
+        const durationMs = typeof detail?.duration === "number" ? Math.round(detail.duration * 1000) : 250;
+        scheduleScrollReset(durationMs + 60);
+      }
+    };
+    window.addEventListener("flow-ios-keyboard", syncKeyboard);
+    return () => {
+      window.removeEventListener("flow-ios-keyboard", syncKeyboard);
+      clearScheduledResets();
+    };
+  }, [clearScheduledResets, scheduleScrollReset]);
+
+  useEffect(() => {
+    const panel = suggestionsHostRef.current?.querySelector<HTMLElement>("#search-suggestions");
+    if (panel && panel.scrollTop !== 0) panel.scrollTop = 0;
+  }, [query]);
+
+  const handleTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    if (event.touches.length !== 1) {
+      touchStartYRef.current = null;
+      return;
+    }
+    touchStartYRef.current = event.touches[0]!.clientY;
+  };
+
+  const handleTouchMove = (event: TouchEvent<HTMLDivElement>) => {
+    const startY = touchStartYRef.current;
+    if (startY === null || event.touches.length !== 1) return;
+    if (Math.abs(event.touches[0]!.clientY - startY) < 12) return;
+    touchStartYRef.current = null;
+    if (keyboardOpenRef.current || readCssPxVar(NATIVE_KEYBOARD_HEIGHT_VAR) > 0) {
+      keyboardOpenRef.current = false;
+      pendingScrollResetRef.current = true;
+      dismissNativeKeyboard();
+    }
+  };
+
+  const handleTouchEnd = () => {
+    touchStartYRef.current = null;
+    if (pendingScrollResetRef.current) {
+      pendingScrollResetRef.current = false;
+      scheduleScrollReset(120);
+    }
+  };
 
   useEffect(() => {
     if (suggestionsEnabled && !query.trim()) warmSuggestionsOnFocus();
@@ -163,7 +263,7 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
   return createPortal(
     <div
       data-flow-search-overlay="true"
-      className="fixed inset-0 z-[140] pt-[var(--ios-topbar-height,96px)]"
+      className="fixed inset-0 z-[140] flex flex-col pt-[var(--ios-topbar-height,96px)] pb-[calc(max(var(--ios-keyboard-height,0px),env(safe-area-inset-bottom,0px))+12px)]"
     >
       <button
         type="button"
@@ -172,12 +272,20 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
         className="absolute inset-0 bg-chrome-black/60 backdrop-blur-xl"
       />
       {!query.trim() && (
-        <div className="relative mx-3">
+        <div className="relative z-10 mx-3 shrink-0">
           <DeepFlowSearchToggle />
         </div>
       )}
       {hasRows && (
-        <div className="relative mx-3 max-h-[calc(100dvh-var(--ios-topbar-height,96px)-var(--ios-keyboard-height,0px)-16px)]">
+        <div
+          ref={suggestionsHostRef}
+          data-flow-search-suggestions-host="true"
+          className="pointer-events-none relative z-10 mx-3 mt-1.5 flex min-h-0 flex-1 flex-col [&>#search-suggestions]:pointer-events-auto [&>#search-suggestions]:static [&>#search-suggestions]:inset-x-auto [&>#search-suggestions]:top-auto [&>#search-suggestions]:z-auto [&>#search-suggestions]:max-h-full [&>#search-suggestions]:min-h-0 [&>#search-suggestions]:touch-pan-y [&>#search-suggestions]:[-webkit-overflow-scrolling:touch]"
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
+          onTouchCancel={handleTouchEnd}
+        >
           <SearchSuggestionsPanel
             columns={columns}
             query={query}

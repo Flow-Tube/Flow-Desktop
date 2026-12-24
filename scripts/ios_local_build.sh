@@ -30,6 +30,7 @@ rm -rf src-tauri/gen/apple
 CI=true pnpm tauri ios init --ci > init.log 2>&1 || { tail -20 init.log; exit 1; }
 python3 scripts/ios_info_plist.py merge
 python3 scripts/ios_app_icons.py
+python3 scripts/ios_carplay_xcode.py
 python3 scripts/ios_unsigned_project.py --prebuilt
 
 echo "== frontend"
@@ -48,21 +49,28 @@ echo "== xcode"
 linker=()
 if [ $target = simulator ]; then
   # A simulator reads an app's rights from its binary; without these the keychain, and sync with it, refuses.
-  cat > simulator.entitlements <<'PLIST'
+  # The app and its widgets each have a file of their own, named after the product.
+  for product in Flow:dev.redshark.flow FlowWidgetExtension:dev.redshark.flow.widget; do
+    cat > simulator-${product%%:*}.entitlements <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>application-identifier</key>
-  <string>SIMULATOR.dev.redshark.flow</string>
+  <string>SIMULATOR.${product#*:}</string>
   <key>keychain-access-groups</key>
   <array>
-    <string>SIMULATOR.dev.redshark.flow</string>
+    <string>SIMULATOR.${product#*:}</string>
+  </array>
+  <key>com.apple.security.application-groups</key>
+  <array>
+    <string>group.dev.redshark.flow</string>
   </array>
 </dict>
 </plist>
 PLIST
-  linker=("OTHER_LDFLAGS=\$(inherited) -Wl,-sectcreate,__TEXT,__entitlements,$root/simulator.entitlements")
+  done
+  linker=("OTHER_LDFLAGS=\$(inherited) -Wl,-sectcreate,__TEXT,__entitlements,$root/simulator-\$(PRODUCT_NAME).entitlements")
 fi
 (cd src-tauri/gen/apple && xcodebuild -project flow.xcodeproj -scheme flow_iOS -configuration release -sdk $sdk \
   -destination $destination ARCHS=arm64 ONLY_ACTIVE_ARCH=YES -derivedDataPath $derived $linker build > $root/xcode.log 2>&1) \
@@ -71,8 +79,10 @@ app=$(find $derived -name '*.app' -path "*$sdk*" -maxdepth 5 | head -1)
 python3 scripts/ios_info_plist.py check $app
 if [ $target = device ]; then
   # The debug symbols name the object files by their full path.
-  xcrun strip -S $app/Flow
-  if grep -qaF "$HOME" $app/Flow; then echo "the app names this Mac's home folder"; exit 1; fi
+  binaries=($app/Flow $app/PlugIns/FlowWidgetExtension.appex/FlowWidgetExtension)
+  xcrun strip -S $binaries
+  if grep -qaF "$HOME" $binaries; then echo "the app names this Mac's home folder"; exit 1; fi
+  python3 scripts/ios_carplay_xcode.py sign $app
   rm -rf out && mkdir -p out/Payload
   cp -R $app out/Payload/
   (cd out && zip -qry Flow-iOS.ipa Payload)

@@ -27,6 +27,17 @@ BOOL flow_playback_toggle_pip(void);
 
 /// Sets the audio session up for a video and makes it the active one. False when iOS refused.
 BOOL flow_playback_activate_session(void);
+/// Sets the audio session up for a video that is only listened to. Never for music: that plays in the page, and
+/// WebKit's own session would be interrupted by this one.
+BOOL flow_playback_activate_audio_session(void);
+/// The same for silence, which neither interrupts other sound nor is interrupted by it.
+BOOL flow_playback_activate_silent_session(void);
+/// Whether the native video player plays, with its picture or floating.
+BOOL flow_playback_video_plays(void);
+/// The video was paused on purpose, so the end of an interruption does not start it again.
+void flow_playback_forget_interruption(void);
+/// Starts observing AVAudioSession interruptions (calls, Siri, navi) and route changes (CarPlay unplug).
+void flow_playback_start_audio_observers(void);
 
 /// Keeps the app awake while it leaves the screen and asks `step` every 150 ms, until it returns YES or
 /// `seconds` are over. iOS would otherwise put the app to sleep before its sound goes on.

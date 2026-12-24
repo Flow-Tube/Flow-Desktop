@@ -6,6 +6,6 @@ cd "$(dirname "$0")/.."
 for script in ios-shared-edits ios-port ios-ui ios-adaptive ios-mini-player ios-mini-player-size \
               ios-mini-controls ios-sheet-fade ios-immersive ios-no-sideways-scroll \
               ios-home-cards ios-watch-layout ios-import ios-player-hls ios-liquid-glass \
-              ios-codecs ios-settings ios-playback; do
+              ios-codecs ios-settings ios-playback ios-carplay; do
   python3 "$script.py"
 done

@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ios_chrome::{on_main_thread, root_view_controller, run_on_main};
 
-// ios/FlowPlayback.m, which says what each one does. Main thread only.
+// ios/FlowPlayback.m & ios/FlowCarPlayBridge.m, which say what each one does. Main thread only.
 unsafe extern "C" {
     fn flow_playback_attach(controller: *mut AnyObject);
     fn flow_playback_detach();
@@ -31,7 +31,11 @@ unsafe extern "C" {
     fn flow_playback_floats() -> Bool;
     fn flow_playback_toggle_pip() -> Bool;
     fn flow_playback_activate_session() -> Bool;
+    fn flow_playback_forget_interruption();
     fn flow_playback_while_leaving(seconds: f64, step: extern "C" fn() -> Bool);
+    fn flow_carplay_audio_close();
+    fn flow_carplay_release_remote_commands();
+    fn flow_carplay_emit_remote_command(command: *const c_char);
 }
 
 // `AVPlayerViewController` lives in AVKit; the web view is WebKit's.
@@ -116,6 +120,8 @@ static DESIRED_RATE: AtomicU32 = AtomicU32::new(0x3F80_0000); // 1.0
 static WANTED: AtomicBool = AtomicBool::new(false);
 /// Whether the video was playing as the app was left.
 static PLAYING_AS_LEFT: AtomicBool = AtomicBool::new(false);
+/// Whether audio-only playback has the lock screen and the car's controls (`yield_to_audio_only`).
+static YIELDED: AtomicBool = AtomicBool::new(false);
 /// Whether the player was taken off its view so that its sound could go on in the background.
 static DETACHED_FOR_SOUND: AtomicBool = AtomicBool::new(false);
 /// Remote command target registered with `MPRemoteCommandCenter` while the native player is open.
@@ -351,7 +357,7 @@ unsafe fn ns_string(text: &str) -> *mut AnyObject {
 /// detached from `AVPlayerViewController` for background audio. Main thread.
 unsafe fn publish_now_playing_on_main(force: bool) {
     let player = PLAYER.load(Ordering::Acquire);
-    if player.is_null() {
+    if player.is_null() || YIELDED.load(Ordering::Acquire) {
         return;
     }
     let meta = {
@@ -618,6 +624,24 @@ extern "C-unwind" fn remote_seek(_this: &AnyObject, _sel: Sel, event: *mut AnyOb
     0
 }
 
+extern "C-unwind" fn remote_next_track(
+    _this: &AnyObject,
+    _sel: Sel,
+    _event: *mut AnyObject,
+) -> isize {
+    unsafe { flow_carplay_emit_remote_command(c"next".as_ptr()) };
+    0
+}
+
+extern "C-unwind" fn remote_previous_track(
+    _this: &AnyObject,
+    _sel: Sel,
+    _event: *mut AnyObject,
+) -> isize {
+    unsafe { flow_carplay_emit_remote_command(c"previous".as_ptr()) };
+    0
+}
+
 fn remote_target_class() -> &'static AnyClass {
     static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
     CLASS.get_or_init(|| unsafe {
@@ -647,8 +671,28 @@ fn remote_target_class() -> &'static AnyClass {
             sel!(flowRemoteSeek:),
             remote_seek as extern "C-unwind" fn(_, _, _) -> isize,
         );
+        builder.add_method(
+            sel!(flowRemoteNextTrack:),
+            remote_next_track as extern "C-unwind" fn(_, _, _) -> isize,
+        );
+        builder.add_method(
+            sel!(flowRemotePreviousTrack:),
+            remote_previous_track as extern "C-unwind" fn(_, _, _) -> isize,
+        );
         builder.register()
     })
+}
+
+/// Audio-only playback takes over while a paused video stays on its page: the lock screen and the car
+/// control the audio until that video plays again. Main thread.
+pub fn yield_to_audio_only() {
+    if PLAYER.load(Ordering::Acquire).is_null() {
+        return;
+    }
+    pause_on_main();
+    YIELDED.store(true, Ordering::Release);
+    // SAFETY: on the main thread.
+    unsafe { set_remote_commands_enabled(false) };
 }
 
 unsafe fn set_remote_commands_enabled(enabled: bool) {
@@ -683,6 +727,8 @@ unsafe fn set_remote_commands_enabled(enabled: bool) {
         let fwd_cmd: *mut AnyObject = msg_send![center, skipForwardCommand];
         let back_cmd: *mut AnyObject = msg_send![center, skipBackwardCommand];
         let seek_cmd: *mut AnyObject = msg_send![center, changePlaybackPositionCommand];
+        let next_cmd: *mut AnyObject = msg_send![center, nextTrackCommand];
+        let prev_cmd: *mut AnyObject = msg_send![center, previousTrackCommand];
 
         let pairs = [
             (play_cmd, sel!(flowRemotePlay:)),
@@ -691,6 +737,8 @@ unsafe fn set_remote_commands_enabled(enabled: bool) {
             (fwd_cmd, sel!(flowRemoteSkipForward:)),
             (back_cmd, sel!(flowRemoteSkipBackward:)),
             (seek_cmd, sel!(flowRemoteSeek:)),
+            (next_cmd, sel!(flowRemoteNextTrack:)),
+            (prev_cmd, sel!(flowRemotePreviousTrack:)),
         ];
 
         if enabled {
@@ -1078,6 +1126,7 @@ unsafe fn make_opaque_again(web_view: *mut AnyObject, root_view: *mut AnyObject)
 /// again. Returns where it was, in seconds.
 fn close_on_main() -> f64 {
     DETACHED_FOR_SOUND.store(false, Ordering::Release);
+    let yielded = YIELDED.swap(false, Ordering::AcqRel);
     if let Ok(mut sel) = audio_selection().lock() {
         *sel = AudioSelectionRequest::default();
     }
@@ -1092,7 +1141,9 @@ fn close_on_main() -> f64 {
         flow_playback_detach();
         if !player.is_null() {
             set_remote_commands_enabled(false);
-            clear_now_playing_on_main();
+            if !yielded {
+                clear_now_playing_on_main();
+            }
             let time: CMTime = msg_send![player, currentTime];
             seconds = cm_seconds(time);
             let _: () = msg_send![player, pause];
@@ -1201,6 +1252,11 @@ fn replace_on_main(url: &str, max_size: f64, start: Option<f64>) -> Result<(), S
 /// Puts a player for `url` behind the web view at `frame`, starting at `start` seconds, and plays it.
 fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settings: &Settings) -> Result<(), String> {
     close_on_main();
+    // Release any headless audio-only player or music remote-command targets before native video takes over.
+    unsafe {
+        flow_carplay_audio_close();
+        flow_carplay_release_remote_commands();
+    }
     let c_url = CString::new(url).map_err(|_| "the address has a stray zero byte".to_string())?;
     // SAFETY: UIKit/AVFoundation calls on the main thread. The player and the controller are each kept
     // alive by one reference turned into a raw pointer here and given back in `close_on_main`.
@@ -1297,7 +1353,9 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         let _: () = msg_send![player, setVolume: settings.volume.clamp(0.0, 1.0) as f32];
         let _: () = msg_send![player, setMuted: Bool::new(settings.muted)];
         if start > 0.15 {
-            let _: () = msg_send![player, seekToTime: cm_time(start)];
+            // Exactly there: the sound or the page was at this second just now.
+            let zero = cm_time(0.0);
+            let _: () = msg_send![player, seekToTime: cm_time(start), toleranceBefore: zero, toleranceAfter: zero];
         }
         WANTED.store(settings.autoplay, Ordering::Release);
         if settings.autoplay {
@@ -1513,6 +1571,13 @@ fn play_on_main() {
     WANTED.store(true, Ordering::Release);
     let player = PLAYER.load(Ordering::Acquire);
     if !player.is_null() {
+        if YIELDED.swap(false, Ordering::AcqRel) {
+            // SAFETY: on the main thread.
+            unsafe {
+                flow_carplay_audio_close();
+                set_remote_commands_enabled(true);
+            }
+        }
         activate_playback();
         // SAFETY: live while stored; main thread.
         unsafe {
@@ -1524,6 +1589,8 @@ fn play_on_main() {
 
 fn pause_on_main() {
     WANTED.store(false, Ordering::Release);
+    // SAFETY: on the main thread.
+    unsafe { flow_playback_forget_interruption() };
     let player = PLAYER.load(Ordering::Acquire);
     if !player.is_null() {
         // SAFETY: live while stored; main thread.

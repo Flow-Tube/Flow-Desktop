@@ -42,7 +42,6 @@ replace(
     "            ios_chrome::set_system_volume,\n"
     "            ios_chrome::configure_audio_session,\n"
     "            ios_chrome::register_auto_pip,\n"
-    "            ios_chrome::set_pip_swipe_armed,\n"
     "            ios_chrome::show_airplay_picker,\n"
     "            ios_chrome::share_link_ios,\n"
     "            ios_camera::ios_scan_qr_code,\n"

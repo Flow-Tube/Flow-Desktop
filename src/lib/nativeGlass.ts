@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
 import { releaseBottomSpace, reserveBottomSpace } from "./bottomChrome";
+import { runningPageShift } from "./settingsTransition";
 
 export const NATIVE_TAB_BAR_HEIGHT_VAR = "--ios-tabbar-height";
 export const NATIVE_TOP_BAR_HEIGHT_VAR = "--ios-topbar-height";
@@ -573,6 +574,7 @@ export function useNativeGlassTopBar({
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const mountedRef = useRef(false);
+  const shownLook = useRef<{ title: string; showBack: boolean; showMenu: boolean; showLogo: boolean; showSettings: boolean } | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -622,16 +624,16 @@ export function useNativeGlassTopBar({
     const { dark, accentHex } = readDomThemeAppearance();
     const animated = mountedRef.current;
     mountedRef.current = true;
+    // A bar on its way out keeps the title and buttons of the page it leaves with.
+    const look = { title, showBack, showMenu, showLogo, showSettings };
+    if (visible) shownLook.current = look;
 
     const configured = invoke<NativeTopBarMetrics>("ios_glass_configure_top_bar", {
       config: {
         visible,
         animated,
-        title,
-        showBack,
-        showMenu,
-        showLogo,
-        showSettings,
+        pageShift: runningPageShift(),
+        ...(shownLook.current ?? look),
         unreadCount,
         searching,
         searchPlaceholder,

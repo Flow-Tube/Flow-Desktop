@@ -22,6 +22,7 @@ vi.mock("./api/music", () => ({
 }));
 
 vi.mock("./iosListenSources", () => ({
+  isListenable: () => true,
   loadSubscriptionVideos: vi.fn(),
   loadUnfinishedVideos: vi.fn(),
   loadVideoPicks: vi.fn(),
@@ -29,12 +30,28 @@ vi.mock("./iosListenSources", () => ({
   widgetThumbnailUrl: vi.fn(() => null),
 }));
 
+vi.mock("./api/youtube", async (original) => ({
+  ...(await original<typeof import("./api/youtube")>()),
+  getRelatedVideos: vi.fn(() => Promise.resolve({ items: [] })),
+  getVideoDetails: vi.fn(() => Promise.reject(new Error("offline"))),
+}));
+
+vi.mock("./api/foss", async (original) => ({
+  ...(await original<typeof import("./api/foss")>()),
+  getSponsorBlockSegments: vi.fn(() => Promise.resolve([])),
+}));
+
+import { getSponsorBlockSegments } from "./api/foss";
+import { getRelatedVideos } from "./api/youtube";
+import { audioOnlyQueueFor } from "./iosAudioOnlyQueue";
+import { opensAsSound, setCarPlayConnected } from "./iosCarPlayListening";
 import { loadSubscriptionVideos, loadWatchLaterVideos } from "./iosListenSources";
 import { getDailyMixes, getHeavyRotation, getMusicQueue } from "./api/music";
 import {
   buildWidgetSnapshot,
   downloadRecordToSongItem,
   executeCarPlayCommand,
+  listenInCar,
   needsNewSnapshot,
   noteLastPlayed,
 } from "./iosCarPlayBridge";
@@ -43,6 +60,7 @@ import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
 import { useLikesStore } from "../store/useLikesStore";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
 import { usePlayerStore } from "../store/usePlayerStore";
+import { DEFAULT_SB_ACTIONS, useSettingsStore } from "../store/useSettingsStore";
 import { useSubscriptionStore } from "../store/useSubscriptionStore";
 import type { DownloadRecord } from "./api/downloads";
 import type { SongItem } from "../types/music";
@@ -65,10 +83,14 @@ describe("iosCarPlayBridge", () => {
   beforeEach(() => {
     invokeMock.mockReset();
     invokeMock.mockResolvedValue(undefined);
+    vi.mocked(getRelatedVideos).mockResolvedValue({ items: [] });
+    vi.mocked(getSponsorBlockSegments).mockResolvedValue([]);
+    setCarPlayConnected(false);
     useAudioOnlyVideoStore.setState({
       video: null,
       queue: [],
       queueIndex: -1,
+      upNext: null,
       isPlaying: false,
       isLoading: false,
       time: 0,
@@ -394,5 +416,113 @@ describe("iosCarPlayBridge", () => {
     expect(needsNewSnapshot(last, buildWidgetSnapshot(21_000))).toBe(false);
     useAudioOnlyVideoStore.setState({ time: 60 });
     expect(needsNewSnapshot(last, buildWidgetSnapshot(21_000))).toBe(true);
+  });
+
+  // Ids as YouTube's are, which the player's queue tells from local files by.
+  const [FIRST, SECOND, THIRD] = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc"] as const;
+  const listenToFirst = () => executeCarPlayCommand({ id: "1", type: "listenToVideo", videoId: FIRST, title: "T", channelQuery: "C" });
+
+  it("plays what was added with Play next while listening, then what was queued", async () => {
+    invokeMock.mockResolvedValue({ durationSeconds: 600 });
+    await listenToFirst();
+    const [second, third] = listenTo(SECOND, THIRD);
+    expect(audioOnlyQueueFor(SECOND)?.add(second!, false)).toBe("added");
+    expect(audioOnlyQueueFor(THIRD)?.add(third!, true)).toBe("added");
+    expect(audioOnlyQueueFor(SECOND)?.add(second!, false)).toBe("duplicate");
+    expect(useAudioOnlyVideoStore.getState().queue.map((item) => item.videoId)).toEqual([FIRST, THIRD, SECOND]);
+    expect(invokeMock).toHaveBeenCalledWith("ios_carplay_audio_only_set_navigation", { canNext: true, canPrev: false });
+
+    useAudioOnlyVideoStore.getState()._onEndedFromNative();
+    await vi.waitFor(() => expect(openedIds()).toEqual([FIRST, THIRD]));
+    await vi.waitFor(() => expect(useAudioOnlyVideoStore.getState().isPlaying).toBe(true));
+    await useAudioOnlyVideoStore.getState().next();
+    expect(openedIds()).toEqual([FIRST, THIRD, SECOND]);
+  });
+
+  it("starts a video added after the last one has ended", async () => {
+    invokeMock.mockResolvedValue({ durationSeconds: 600 });
+    await listenToFirst();
+    useAudioOnlyVideoStore.getState()._onEndedFromNative();
+    await vi.waitFor(() => expect(invokeMock).toHaveBeenCalledWith("ios_carplay_command_handled", { id: "", playing: false }));
+    audioOnlyQueueFor(SECOND)?.add(listenTo(SECOND)[0]!, true);
+    await vi.waitFor(() => expect(openedIds()).toEqual([FIRST, SECOND]));
+  });
+
+  it("leaves videos to the player's own queue when nothing is listened to", () => {
+    expect(audioOnlyQueueFor(SECOND)).toBeNull();
+  });
+
+  it("goes on with a related video when the queue is over", async () => {
+    invokeMock.mockResolvedValue({ durationSeconds: 600 });
+    vi.mocked(getRelatedVideos).mockResolvedValue({
+      items: [FIRST, SECOND].map((id) => ({ id, videoId: id, itemType: "video", title: id, channelName: "C" })),
+    } as Awaited<ReturnType<typeof getRelatedVideos>>);
+    await listenToFirst();
+    expect(buildWidgetSnapshot().canGoNext).toBe(true);
+    useAudioOnlyVideoStore.getState()._onEndedFromNative();
+    await vi.waitFor(() => expect(openedIds()).toEqual([FIRST, SECOND]));
+  });
+
+  it("hands the native player the segments to skip and mute, and no others", async () => {
+    invokeMock.mockResolvedValue({ durationSeconds: 600 });
+    const segment = (UUID: string, category: string, actionType = "skip") =>
+      ({ UUID, category, actionType, segment: [10, 20] as [number, number] });
+    vi.mocked(getSponsorBlockSegments).mockResolvedValue([
+      segment("sponsor", "sponsor"),
+      segment("swear", "sponsor", "mute"),
+      segment("filler", "filler"),
+    ]);
+    useSettingsStore.setState({
+      loadSettings: () => Promise.resolve(),
+      sponsorBlockEnabled: true,
+      sponsorBlockActions: { ...DEFAULT_SB_ACTIONS, sponsor: "skip", filler: "ignore" },
+    });
+    await listenToFirst();
+    expect(invokeMock).toHaveBeenCalledWith("ios_carplay_audio_only_set_segments", {
+      segments: [
+        { uuid: "sponsor", start: 10, end: 20, action: "skip" },
+        { uuid: "swear", start: 10, end: 20, action: "mute" },
+      ],
+    });
+  });
+
+  it("opens a stream that stopped once more where it was, then goes on to the next", async () => {
+    const state = { active: true, playing: false, waiting: false, ready: false, time: 250, duration: 600, rate: 1, ended: false, error: "403" };
+    invokeMock.mockImplementation((command) =>
+      Promise.resolve(command === "ios_carplay_audio_only_state" ? state : { durationSeconds: 600 }),
+    );
+    vi.mocked(loadSubscriptionVideos).mockResolvedValue(listenTo(FIRST, SECOND));
+    await executeCarPlayCommand({ id: "1", type: "playSubscriptions" });
+    useAudioOnlyVideoStore.getState()._onFailedFromNative("403");
+    await vi.waitFor(() => expect(openedIds()).toEqual([FIRST, FIRST]));
+    expect(invokeMock).toHaveBeenCalledWith("ios_carplay_audio_only_open", expect.objectContaining({ startSeconds: 250 }));
+    await vi.waitFor(() => expect(useAudioOnlyVideoStore.getState().isPlaying).toBe(true));
+    useAudioOnlyVideoStore.getState()._onFailedFromNative("403");
+    await vi.waitFor(() => expect(openedIds()).toEqual([FIRST, FIRST, SECOND]));
+  });
+
+  it("turns a video opened in the car into sound, and shows its picture when asked to", async () => {
+    invokeMock.mockResolvedValue({ durationSeconds: 600 });
+    expect(opensAsSound(FIRST)).toBe(false);
+    setCarPlayConnected(true);
+    expect(opensAsSound(FIRST)).toBe(true);
+    usePlayerStore.setState({ currentVideo: listenTo(FIRST)[0], startPausedVideoId: FIRST, videoPlayerMode: "watch" });
+    await listenInCar(FIRST);
+    expect(openedIds()).toEqual([FIRST]);
+    useAudioOnlyVideoStore.getState().returnToVideo();
+    expect(usePlayerStore.getState().isPlaying).toBe(true);
+    expect(opensAsSound(FIRST)).toBe(false);
+    expect(opensAsSound(SECOND)).toBe(true);
+  });
+
+  it("plays a video in the car with its picture when it has no sound track of its own", async () => {
+    invokeMock.mockImplementation((command) =>
+      command === "ios_carplay_audio_only_open" ? Promise.reject(new Error("live")) : Promise.resolve(undefined),
+    );
+    setCarPlayConnected(true);
+    usePlayerStore.setState({ currentVideo: listenTo(FIRST)[0], startPausedVideoId: FIRST, videoPlayerMode: "watch" });
+    await listenInCar(FIRST);
+    expect(useAudioOnlyVideoStore.getState().video).toBeNull();
+    expect(usePlayerStore.getState().isPlaying).toBe(true);
   });
 });

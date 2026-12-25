@@ -77,6 +77,30 @@ unsafe impl Encode for CGRect {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+pub(crate) struct CGAffineTransform {
+    pub a: f64,
+    pub b: f64,
+    pub c: f64,
+    pub d: f64,
+    pub tx: f64,
+    pub ty: f64,
+}
+// SAFETY: matches CoreGraphics' `CGAffineTransform` on 64-bit iOS.
+unsafe impl Encode for CGAffineTransform {
+    const ENCODING: Encoding = Encoding::Struct(
+        "CGAffineTransform",
+        &[f64::ENCODING, f64::ENCODING, f64::ENCODING, f64::ENCODING, f64::ENCODING, f64::ENCODING],
+    );
+}
+
+impl CGAffineTransform {
+    pub const fn moved_sideways(tx: f64) -> Self {
+        Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx, ty: 0.0 }
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
 pub(crate) struct UIEdgeInsets {
     pub top: f64,
     pub left: f64,

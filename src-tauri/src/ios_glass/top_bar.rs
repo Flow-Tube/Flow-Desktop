@@ -15,7 +15,7 @@ use tauri::{AppHandle, Emitter};
 use crate::ios_chrome::{on_main_thread, root_view_controller};
 use crate::ios_glass::player::brand_logo;
 use crate::ios_glass::{
-    ANIMATION_OPTIONS, CGRect, CONTROL_EVENT_EDITING_CHANGED, CONTROL_EVENT_EDITING_DID_END_ON_EXIT,
+    ANIMATION_OPTIONS, CGAffineTransform, CGRect, CONTROL_EVENT_EDITING_CHANGED, CONTROL_EVENT_EDITING_DID_END_ON_EXIT,
     CONTROL_EVENT_TOUCH_UP_INSIDE, MAIN_THREAD_TIMEOUT, UIEdgeInsets, create_glass_container,
     create_glass_view, glass_effect, ns_string, pin_edges, rust_string, sf_symbol_sized,
     uicolor_from_hex,
@@ -43,12 +43,20 @@ const SIDE_MARGIN_PT: f64 = 12.0;
 const LOGO_HEIGHT_PT: f64 = 24.0;
 const LOGO_TITLE_GAP_PT: f64 = 8.0;
 const HIDE_OFFSET_PT: f64 = -96.0;
+/// As long as the push in App.css (`page-push`), which the bar moves along with.
+const PAGE_PUSH_SECONDS: f64 = 0.36;
+/// The bar lies over the page that comes in, so it is gone before that page is there, and back after it.
+const PAGE_PUSH_FADE_SECONDS: f64 = 0.16;
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TopBarConfig {
     pub visible: bool,
     pub animated: bool,
+    /// Points the page under the bar moves by while another page covers it, which the bar then moves along
+    /// with instead of leaving upwards; 0 otherwise.
+    #[serde(default)]
+    pub page_shift: f64,
     pub title: String,
     /// Flow's badge before the title, on the pages the tab bar opens.
     pub show_logo: bool,
@@ -999,6 +1007,7 @@ unsafe fn apply_visibility(
     root_view: *mut AnyObject,
     visible: bool,
     animated: bool,
+    page_shift: f64,
 ) {
     let was_visible = LAST_VISIBLE.swap(visible, Ordering::AcqRel);
     let generation = VISIBILITY_GEN.fetch_add(1, Ordering::AcqRel) + 1;
@@ -1015,7 +1024,9 @@ unsafe fn apply_visibility(
             let _: Bool = msg_send![views.search_field, resignFirstResponder];
         }
 
+        let resting = CGAffineTransform::moved_sideways(0.0);
         if !animated || was_visible == visible {
+            let _: () = msg_send![views.container, setTransform: resting];
             let _: () = msg_send![views.top_constraint, setConstant: target_constant];
             let _: () = msg_send![views.scrim, setAlpha: target_alpha];
             let _: () = msg_send![views.scrim, setHidden: Bool::new(!visible)];
@@ -1025,10 +1036,56 @@ unsafe fn apply_visibility(
             return;
         }
 
-        let _: () = msg_send![views.top_constraint, setConstant: target_constant];
         let scrim_addr = views.scrim as usize;
         let container_addr = views.container as usize;
         let root_addr = root_view as usize;
+
+        if page_shift != 0.0 {
+            let constraint_addr = views.top_constraint as usize;
+            let away = CGAffineTransform::moved_sideways(page_shift);
+            if visible {
+                let _: () = msg_send![views.top_constraint, setConstant: target_constant];
+                let _: () = msg_send![root_view, layoutIfNeeded];
+                let _: () = msg_send![views.container, setTransform: away];
+            }
+            let target = if visible { resting } else { away };
+            let slide = RcBlock::new(move || {
+                let _: () = msg_send![container_addr as *mut AnyObject, setTransform: target];
+            });
+            let fade = RcBlock::new(move || {
+                let _: () = msg_send![scrim_addr as *mut AnyObject, setAlpha: target_alpha];
+                let _: () = msg_send![container_addr as *mut AnyObject, setAlpha: target_alpha];
+            });
+            let completion = RcBlock::new(move |_finished: Bool| {
+                if !visible && VISIBILITY_GEN.load(Ordering::Acquire) == generation {
+                    let _: () = msg_send![scrim_addr as *mut AnyObject, setHidden: Bool::YES];
+                    let _: () = msg_send![container_addr as *mut AnyObject, setHidden: Bool::YES];
+                    let _: () = msg_send![container_addr as *mut AnyObject, setTransform: resting];
+                    let _: () = msg_send![constraint_addr as *mut AnyObject, setConstant: target_constant];
+                }
+            });
+            let fade_delay = if visible { PAGE_PUSH_SECONDS - PAGE_PUSH_FADE_SECONDS } else { 0.0 };
+            let _: () = msg_send![
+                class!(UIView),
+                animateWithDuration: PAGE_PUSH_FADE_SECONDS,
+                delay: fade_delay,
+                options: ANIMATION_OPTIONS,
+                animations: &*fade,
+                completion: std::ptr::null_mut::<AnyObject>()
+            ];
+            let _: () = msg_send![
+                class!(UIView),
+                animateWithDuration: PAGE_PUSH_SECONDS,
+                delay: 0.0_f64,
+                options: ANIMATION_OPTIONS,
+                animations: &*slide,
+                completion: &*completion
+            ];
+            return;
+        }
+
+        let _: () = msg_send![views.container, setTransform: resting];
+        let _: () = msg_send![views.top_constraint, setConstant: target_constant];
 
         let animations = RcBlock::new(move || {
             let _: () = msg_send![scrim_addr as *mut AnyObject, setAlpha: target_alpha];
@@ -1158,7 +1215,7 @@ pub async fn ios_glass_configure_top_bar(
             Some(&config.search_placeholder),
             config.animated,
         );
-        apply_visibility(views, root_view, config.visible, config.animated);
+        apply_visibility(views, root_view, config.visible, config.animated, config.page_shift);
         let _: () = msg_send![root_view, layoutIfNeeded];
         measure_metrics(root_view)
     })
@@ -1182,7 +1239,7 @@ pub async fn ios_glass_set_top_bar_visible(
         if root_view.is_null() {
             return;
         }
-        apply_visibility(&*ptr, root_view, visible, animated);
+        apply_visibility(&*ptr, root_view, visible, animated, 0.0);
     })
 }
 

@@ -215,12 +215,17 @@ public enum FlowWidgetStore {
     }
 
     /// Resolved once: the signature cannot change while the process runs.
-    private static let container: URL? = {
-        let fm = FileManager.default
+    private static let groupContainer: URL? = {
         for group in appGroupCandidates() {
-            if let url = fm.containerURL(forSecurityApplicationGroupIdentifier: group) { return url }
+            if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) { return url }
         }
+        return nil
+    }()
+
+    private static let container: URL? = {
+        if let groupContainer { return groupContainer }
         // Signed without any app group: Siri still works, because its intents run in the app itself.
+        let fm = FileManager.default
         guard let url = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("FlowCarPlayShared", isDirectory: true)
         else { return nil }
@@ -229,6 +234,8 @@ public enum FlowWidgetStore {
     }()
 
     public static func sharedContainerURL() -> URL? { container }
+
+    public static var sharesWithWidgets: Bool { groupContainer != nil }
 
     public static func readSnapshot() -> FlowWidgetSnapshot {
         guard let dir = sharedContainerURL() else { return .empty }
@@ -319,6 +326,10 @@ public final class FlowWidgetReloader: NSObject {
 
     @objc public static func sharedContainerPath() -> String? {
         FlowWidgetStore.sharedContainerURL()?.path
+    }
+
+    @objc public static func sharesWithWidgets() -> Bool {
+        FlowWidgetStore.sharesWithWidgets
     }
 
     /// The kinds of the widgets the person has added.

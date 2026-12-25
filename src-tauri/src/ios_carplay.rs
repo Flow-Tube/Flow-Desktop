@@ -63,6 +63,11 @@ unsafe extern "C" {
     fn flow_carplay_audio_pause();
     fn flow_carplay_audio_seek(seconds: f64);
     fn flow_carplay_audio_set_rate(rate: f64);
+    fn flow_carplay_audio_set_navigation(can_next: Bool, can_prev: Bool);
+    fn flow_carplay_audio_set_segments(json: *const c_char);
+    fn flow_carplay_car_connected() -> Bool;
+    fn flow_carplay_has_widgets() -> Bool;
+    fn flow_carplay_shares_with_widgets() -> Bool;
     fn flow_carplay_audio_close();
     fn flow_carplay_audio_state_json() -> *mut c_char;
 }
@@ -230,6 +235,28 @@ pub struct AudioOnlyState {
     pub rate: f64,
     pub ended: bool,
     pub error: Option<String>,
+}
+
+/// A SponsorBlock segment the native player acts on by itself.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListeningSegment {
+    pub uuid: String,
+    pub start: f64,
+    pub end: f64,
+    /// `"skip"` | `"skip_once"` | `"mute"`
+    pub action: String,
+}
+
+/// What Settings says about the car and the widgets.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct CarPlayStatus {
+    pub connected: bool,
+    /// Whether this copy of the app has widgets at all; sideloading tools can remove them.
+    pub has_widgets: bool,
+    /// Whether the app and its widgets share an app group, without which the widgets stay empty.
+    pub shares_with_widgets: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -740,6 +767,34 @@ pub fn ios_carplay_audio_only_set_rate(rate: f64) {
 
 #[cfg(target_os = "ios")]
 #[tauri::command]
+pub fn ios_carplay_audio_only_set_navigation(can_next: bool, can_prev: bool) {
+    run_on_main(move || unsafe { flow_carplay_audio_set_navigation(Bool::new(can_next), Bool::new(can_prev)) });
+}
+
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_segments(segments: Vec<ListeningSegment>) -> Result<(), String> {
+    let json = c_string_clean(&serde_json::to_string(&segments).map_err(|e| e.to_string())?);
+    // SAFETY: main thread; the string lives for the synchronous call.
+    run_on_main(move || unsafe { flow_carplay_audio_set_segments(json.as_ptr()) });
+    Ok(())
+}
+
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub async fn ios_carplay_status() -> Result<CarPlayStatus, String> {
+    // SAFETY: main thread; all three only read.
+    on_main_thread(Duration::from_secs(5), || unsafe {
+        CarPlayStatus {
+            connected: flow_carplay_car_connected().as_bool(),
+            has_widgets: flow_carplay_has_widgets().as_bool(),
+            shares_with_widgets: flow_carplay_shares_with_widgets().as_bool(),
+        }
+    })
+}
+
+#[cfg(target_os = "ios")]
+#[tauri::command]
 pub fn ios_carplay_audio_only_close() {
     AUDIO_ONLY_REQUEST.fetch_add(1, Ordering::AcqRel);
     run_on_main(|| unsafe { flow_carplay_audio_close() });
@@ -801,6 +856,22 @@ pub fn ios_carplay_audio_only_seek(_seconds: f64) {}
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub fn ios_carplay_audio_only_set_rate(_rate: f64) {}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_navigation(_can_next: bool, _can_prev: bool) {}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_segments(_segments: Vec<ListeningSegment>) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub async fn ios_carplay_status() -> Result<CarPlayStatus, String> {
+    Ok(CarPlayStatus::default())
+}
 
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]

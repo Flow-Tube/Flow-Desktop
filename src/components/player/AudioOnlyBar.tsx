@@ -33,6 +33,7 @@ export function AudioOnlyBar() {
   return (
     <div
       ref={barRef}
+      data-audio-only-bar
       className="fixed bottom-[max(1.5rem,calc(max(var(--ios-tabbar-height,0px),var(--ios-mini-player-height,0px))+0.75rem))] left-1/2 z-40 h-16 w-[min(94%,calc(100vw-24px))] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border border-outline-soft bg-surface-container-high"
     >
       <div className="flex h-full items-center gap-1 pe-1.5 ps-2.5">

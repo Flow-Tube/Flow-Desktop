@@ -10,10 +10,16 @@ import { useLikesStore } from "../store/useLikesStore";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSubscriptionStore } from "../store/useSubscriptionStore";
+import { useUiStore } from "../store/useUiStore";
 import { musicAudioEngine } from "./audio/musicAudioEngine";
+import { getString } from "./i18n/index";
+import { readCarPlayStatus } from "./useCarPlayStatus";
+import { countListeningSegment } from "./iosAudioOnlySponsorBlock";
+import { isCarPlayConnected, keepPictureInCar, opensAsSound, setCarPlayConnected } from "./iosCarPlayListening";
 import { getDailyMixes, getHeavyRotation, getMusicQueue } from "./api/music";
 import type { DownloadRecord } from "./api/downloads";
 import { seekToTime } from "./playerSeek";
+import { profileStorage } from "./storage/profileStorage";
 import { upgradeMusicImageUrl, youtubeThumbnailUrl } from "./thumbnails";
 import {
   loadSubscriptionVideos,
@@ -30,6 +36,8 @@ const CARPLAY_EVENT = "ios-carplay-event";
 /** WidgetKit runs the progress bar by itself; only a jump further than this needs a new snapshot. */
 const ELAPSED_TOLERANCE_SECONDS = 3;
 const VIDEOS_WIDGET_KIND = "FlowVideosWidget";
+const WIDGET_HINT_KEY = "flow_carplay_widget_hint_shown";
+const WIDGET_HINT_MS = 8000;
 
 export type WidgetMediaKind = "music" | "video" | "audioVideo" | "none";
 
@@ -99,15 +107,20 @@ export interface WidgetCommandPayload {
   createdAtMs?: number;
 }
 
+type TransportCommand = "play" | "pause" | "toggle" | "next" | "previous" | "seek";
+
 type NativeCarPlayEvent =
   | { type: "commandsReady" }
   // Its arrival is all it is for: it keeps this page running in the background.
   | { type: "stayAwake" }
-  | { type: "remoteCommand"; command: "play" | "pause" | "toggle" | "next" | "previous" | "seek"; seconds?: number }
+  | { type: "remoteCommand"; command: TransportCommand; seconds?: number }
   | { type: "audioRouteLost" }
   | { type: "audioOnlyStateChanged"; playing: boolean }
   | { type: "audioOnlyEnded" }
   | { type: "audioOnlyFailed"; error?: string }
+  /** SponsorBlock skipped or muted a segment. */
+  | { type: "audioOnlySegment"; uuid: string }
+  | { type: "carPlayChanged"; connected: boolean }
   | { type: "widgetsInstalled"; kinds: string[] };
 
 const DEFAULT_QUICK_PICKS: WidgetQuickPick[] = [
@@ -223,7 +236,7 @@ function buildPlaybackSnapshot(nowMs: number): PlaybackSnapshot {
       audioOnly: true,
       isLiked: likes.isLikedVideo(v.videoId),
       shuffleEnabled: false,
-      canGoNext: audioOnly.queueIndex < audioOnly.queue.length - 1,
+      canGoNext: audioOnly.queueIndex < audioOnly.queue.length - 1 || audioOnly.upNext !== null,
       canGoPrevious: audioOnly.queueIndex > 0,
       elapsedSeconds: audioOnly.time,
       durationSeconds: audioOnly.duration || (v.durationSeconds ?? 0),
@@ -391,7 +404,8 @@ async function startDownloads(): Promise<void> {
   await useAudioOnlyVideoStore.getState().playQueueAudioOnly(videos, 0);
 }
 
-function handleTransport(command: "play" | "pause" | "toggle" | "next" | "previous" | "seek", seconds?: number): void {
+/** Resolves once what was asked for plays, or could not be. */
+async function handleTransport(command: TransportCommand, seconds?: number): Promise<void> {
   const surface = activeSurface();
   const audioOnly = useAudioOnlyVideoStore.getState();
   const music = useMusicPlayerStore.getState();
@@ -402,8 +416,8 @@ function handleTransport(command: "play" | "pause" | "toggle" | "next" | "previo
     else if (command === "pause") audioOnly.pause();
     else if (command === "toggle") audioOnly.togglePlayPause();
     else if (command === "seek" && typeof seconds === "number") audioOnly.seek(seconds);
-    else if (command === "next") audioOnly.next();
-    else if (command === "previous") audioOnly.previous();
+    else if (command === "next") await audioOnly.next();
+    else if (command === "previous") await audioOnly.previous();
     return;
   }
 
@@ -413,8 +427,8 @@ function handleTransport(command: "play" | "pause" | "toggle" | "next" | "previo
     else if (command === "toggle") {
       if (music.isPlaying) music.pause();
       else music.play();
-    } else if (command === "next") void music.next();
-    else if (command === "previous") void music.previous();
+    } else if (command === "next") music.next();
+    else if (command === "previous") music.previous();
     else if (command === "seek" && typeof seconds === "number") music.seek(seconds);
     return;
   }
@@ -445,7 +459,7 @@ async function currentSeconds(): Promise<number> {
 
 async function skipBy(seconds: number): Promise<void> {
   const now = await currentSeconds();
-  handleTransport("seek", Math.max(0, now + seconds));
+  await handleTransport("seek", Math.max(0, now + seconds));
 }
 
 async function toggleLikeCurrent(): Promise<void> {
@@ -486,6 +500,30 @@ function soundIsComing(): boolean {
   return snapshot.isPlaying || snapshot.isLoading;
 }
 
+/**
+ * Goes on with a video the player opened paused because the car plays it (`opensAsSound`). What has no
+ * sound track of its own, a live stream for instance, plays with its picture after all.
+ */
+export async function listenInCar(videoId: string): Promise<void> {
+  const isOpen = () => {
+    const { currentVideo, startPausedVideoId } = usePlayerStore.getState();
+    return currentVideo?.id === videoId && startPausedVideoId === videoId;
+  };
+  if (!isOpen() || useAudioOnlyVideoStore.getState().video?.videoId === videoId) return;
+  if (!usePlayerStore.getState().currentVideo?.isLive) {
+    try {
+      await useAudioOnlyVideoStore.getState().switchCurrentVideoToAudioOnly();
+      return;
+    } catch (error) {
+      console.warn("Failed to listen to a video in the car", error);
+    }
+  }
+  if (!isOpen()) return;
+  keepPictureInCar(videoId);
+  useAudioOnlyVideoStore.getState().stop();
+  usePlayerStore.getState().setIsPlaying(true);
+}
+
 /** Dispatches a single command received from a Widget button or Siri AppIntent. */
 export async function executeCarPlayCommand(
   cmd: WidgetCommandPayload,
@@ -493,18 +531,18 @@ export async function executeCarPlayCommand(
 ): Promise<void> {
   switch (cmd.type) {
     case "togglePlayPause":
-      handleTransport("toggle");
+      await handleTransport("toggle");
       break;
     case "play":
-      handleTransport("play");
+      await handleTransport("play");
       break;
     case "resumePlayback":
       // After a restart nothing is loaded, so it goes on with the last unfinished video.
       if (activeSurface() === "none") await startVideos((await loadUnfinishedVideos()).slice(0, 1));
-      else handleTransport("play");
+      else await handleTransport("play");
       break;
     case "pause":
-      handleTransport("pause");
+      await handleTransport("pause");
       break;
     case "skipBy":
       if (typeof cmd.seconds === "number") await skipBy(cmd.seconds);
@@ -521,10 +559,10 @@ export async function executeCarPlayCommand(
       }
       break;
     case "nextTrack":
-      handleTransport("next");
+      await handleTransport("next");
       break;
     case "previousTrack":
-      handleTransport("previous");
+      await handleTransport("previous");
       break;
     case "toggleShuffle":
       useMusicPlayerStore.getState().toggleShuffle();
@@ -583,6 +621,7 @@ export function IosCarPlayController() {
     // Unknown until they are read once; a snapshot before that would clear the widget's rows.
     let videoPicks: WidgetVideoPick[] | null = null;
     let videosWidgetInUse = false;
+    let widgetsInUse: boolean | null = null;
     let notice: WidgetNotice | null = null;
     let draining = Promise.resolve();
     /** A widget started music that cannot be heard yet; the app is kept awake until it can. */
@@ -644,9 +683,44 @@ export function IosCarPlayController() {
       }
     };
 
+    /** Once: nothing in the car says that Flow has widgets for it, and only the iPhone's settings add them. */
+    const hintAtWidgets = () => {
+      if (!isCarPlayConnected() || widgetsInUse !== false || document.visibilityState !== "visible") return;
+      if (profileStorage.getItem(WIDGET_HINT_KEY)) return;
+      profileStorage.setItem(WIDGET_HINT_KEY, "true");
+      useUiStore.getState().showToast({
+        message: getString("ios_carplay_hint"),
+        durationMs: WIDGET_HINT_MS,
+        actions: [{
+          label: getString("ios_carplay_hint_action"),
+          onSelect: () => navigate("/settings", { state: { page: "carplay" } }),
+        }],
+      });
+    };
+
+    // The car can take over while this page is asleep.
+    const readConnection = async () => {
+      const status = await readCarPlayStatus().catch(() => null);
+      if (disposed || !status) return;
+      setCarPlayConnected(status.connected);
+      hintAtWidgets();
+    };
+
+    // The buttons of the car, the lock screen and headphones. iOS may have this page asleep, so the app is
+    // kept awake until the next video or song plays.
+    const carryOutRemoteCommand = async (command: TransportCommand, seconds?: number) => {
+      await handleTransport(command, seconds);
+      void pushSnapshot();
+      // A video with its picture opens on its own; nothing says here when it plays.
+      if (activeSurface() === "video") return;
+      await invoke("ios_carplay_command_handled", { id: "", playing: soundIsComing() }).catch(() => {});
+      awaitingMusic = activeSurface() === "music" && soundIsComing();
+    };
+
     void invoke("ios_carplay_init")
       .then(() => {
         void refreshVideoPicks();
+        void readConnection();
         return drainCommands();
       })
       .catch(() => {});
@@ -656,14 +730,15 @@ export function IosCarPlayController() {
       switch (payload.type) {
         case "widgetsInstalled":
           videosWidgetInUse = payload.kinds.includes(VIDEOS_WIDGET_KIND);
+          widgetsInUse = payload.kinds.length > 0;
+          hintAtWidgets();
           void refreshVideoPicks();
           break;
         case "commandsReady":
           void drainCommands();
           break;
         case "remoteCommand":
-          handleTransport(payload.command, payload.seconds);
-          void pushSnapshot();
+          void carryOutRemoteCommand(payload.command, payload.seconds);
           break;
         case "audioRouteLost": {
           const music = useMusicPlayerStore.getState();
@@ -676,6 +751,15 @@ export function IosCarPlayController() {
         case "audioOnlyStateChanged":
           useAudioOnlyVideoStore.getState()._setPlayingFromNative(payload.playing);
           void useAudioOnlyVideoStore.getState().refresh().then(() => pushSnapshot());
+          break;
+        case "audioOnlySegment": {
+          const video = useAudioOnlyVideoStore.getState().video;
+          if (video) countListeningSegment(payload.uuid, video);
+          break;
+        }
+        case "carPlayChanged":
+          setCarPlayConnected(payload.connected);
+          hintAtWidgets();
           break;
         case "audioOnlyEnded":
           useAudioOnlyVideoStore.getState()._onEndedFromNative();
@@ -700,6 +784,7 @@ export function IosCarPlayController() {
       if (document.visibilityState === "visible") {
         void drainCommands();
         void pushSnapshot();
+        void readConnection();
         void invoke("ios_carplay_request_installed_widgets").catch(() => {});
       }
     };
@@ -732,6 +817,10 @@ export function IosCarPlayController() {
         }
       }
       if (state.currentVideo !== prev.currentVideo) void refreshVideoPicks();
+      const opened = state.startPausedVideoId;
+      const isNew = opened !== prev.startPausedVideoId || state.queue !== prev.queue || state.currentVideo !== prev.currentVideo;
+      // Once whoever opened it is done, which may still put it into the mini player.
+      if (opened && isNew && opensAsSound(opened)) queueMicrotask(() => void listenInCar(opened));
       void pushSnapshot();
     });
     const unsubLikes = useLikesStore.subscribe(() => pushSnapshot());

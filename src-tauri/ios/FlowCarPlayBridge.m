@@ -28,12 +28,24 @@ void FlowCarPlayEmit(NSDictionary *event) {
     if (json) gCallback(json.UTF8String);
 }
 
+static void FlowStayAwakeOnMain(BOOL willPlay);
+
+/// The page opens the next or previous one, for which iOS must not leave it asleep.
+static void FlowEmitNavigation(NSString *command) {
+    FlowStayAwakeOnMain(YES);
+    FlowCarPlayEmit(@{@"type" : @"remoteCommand", @"command" : command});
+}
+
 void flow_carplay_emit_remote_command(const char *command) {
     if (!command || command[0] == '\0') return;
-    FlowCarPlayEmit(@{
-        @"type" : @"remoteCommand",
-        @"command" : [NSString stringWithUTF8String:command] ?: @"",
-    });
+    NSString *name = [NSString stringWithUTF8String:command] ?: @"";
+    if ([name isEqualToString:@"next"] || [name isEqualToString:@"previous"]) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            FlowEmitNavigation(name);
+        });
+        return;
+    }
+    FlowCarPlayEmit(@{@"type" : @"remoteCommand", @"command" : name});
 }
 
 void flow_carplay_free_string(char *ptr) {
@@ -47,6 +59,7 @@ void flow_carplay_free_string(char *ptr) {
 @protocol FlowWidgetReloading
 + (void)reloadAll;
 + (nullable NSString *)sharedContainerPath;
++ (BOOL)sharesWithWidgets;
 + (void)installedKinds:(void (^)(NSArray<NSString *> *kinds))completion;
 @end
 
@@ -67,6 +80,43 @@ void flow_carplay_request_installed_widgets(void) {
     [FlowWidgetHelper() installedKinds:^(NSArray<NSString *> *kinds) {
         FlowCarPlayEmit(@{@"type" : @"widgetsInstalled", @"kinds" : kinds});
     }];
+}
+
+BOOL flow_carplay_shares_with_widgets(void) {
+    return [FlowWidgetHelper() sharesWithWidgets];
+}
+
+BOOL flow_carplay_has_widgets(void) {
+    NSURL *folder = NSBundle.mainBundle.builtInPlugInsURL;
+    if (!folder) return NO;
+    NSArray<NSURL *> *plugins = [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder
+                                                            includingPropertiesForKeys:nil
+                                                                               options:0
+                                                                                 error:nil];
+    for (NSURL *plugin in plugins) {
+        if ([plugin.pathExtension isEqualToString:@"appex"]) return YES;
+    }
+    return NO;
+}
+
+#pragma mark - Connection to the Car
+
+static BOOL gCarConnected = NO;
+
+BOOL flow_carplay_car_connected(void) {
+    for (AVAudioSessionPortDescription *port in AVAudioSession.sharedInstance.currentRoute.outputs) {
+        if ([port.portType isEqualToString:AVAudioSessionPortCarAudio]) return YES;
+    }
+    return NO;
+}
+
+void flow_carplay_handle_route_change(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        BOOL connected = flow_carplay_car_connected();
+        if (connected == gCarConnected) return;
+        gCarConnected = connected;
+        FlowCarPlayEmit(@{@"type" : @"carPlayChanged", @"connected" : @(connected)});
+    });
 }
 
 static NSString *FlowSanitizeItemID(NSString *itemId) {
@@ -238,6 +288,13 @@ void flow_carplay_start_observing(void) {
     flow_playback_start_audio_observers();
     if (gObservingDarwin) return;
     gObservingDarwin = YES;
+    // The car can take over while the app is in the background, where no route change reaches it.
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification
+                                                    object:nil
+                                                     queue:nil
+                                                usingBlock:^(NSNotification *note) {
+                                                    flow_carplay_handle_route_change();
+                                                }];
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillTerminateNotification
                                                     object:nil
                                                      queue:nil
@@ -267,6 +324,14 @@ static BOOL gAudioWanted = NO;
 static BOOL gAudioWasPlayingBeforeInterruption = NO;
 static double gAudioDesiredRate = 1.0;
 static NSString *gAudioError = nil;
+
+/// SponsorBlock's segments of the open video, and what has been done about them (as `SponsorBlockTracker` in
+/// src/lib/sponsorBlockPolicy.ts does for the video player).
+static NSArray<NSDictionary *> *gSegments = nil;
+static NSMutableSet<NSString *> *gSegmentsHandled = nil;
+static NSMutableSet<NSString *> *gSegmentsSkippedOnce = nil;
+static id gSegmentObserver = nil;
+static BOOL gSegmentSeeks = NO;
 
 #pragma mark - Staying awake for a command
 
@@ -393,12 +458,18 @@ static FlowCarPlayRemoteTarget *gRemoteTarget = nil;
 
 static void FlowPublishAudioOnlyNowPlaying(void);
 
+/// The page has to open the video again before it can go on.
+static BOOL FlowAudioIsBroken(void) {
+    return gAudioError != nil || gAudioPlayer.currentItem.status == AVPlayerItemStatusFailed;
+}
+
 @implementation FlowCarPlayRemoteTarget
 
 - (MPRemoteCommandHandlerStatus)onPlay:(MPRemoteCommandEvent *)event {
-    if (gAudioPlayer) {
+    if (gAudioPlayer && !FlowAudioIsBroken()) {
         flow_carplay_audio_play();
     } else {
+        if (gAudioPlayer) FlowStayAwakeOnMain(YES);
         FlowCarPlayEmit(@{@"type" : @"remoteCommand", @"command" : @"play"});
     }
     return MPRemoteCommandHandlerStatusSuccess;
@@ -418,7 +489,7 @@ static void FlowPublishAudioOnlyNowPlaying(void);
         if (gAudioPlayer.rate > 0.0f) {
             flow_carplay_audio_pause();
         } else {
-            flow_carplay_audio_play();
+            return [self onPlay:event];
         }
     } else {
         FlowCarPlayEmit(@{@"type" : @"remoteCommand", @"command" : @"toggle"});
@@ -427,12 +498,12 @@ static void FlowPublishAudioOnlyNowPlaying(void);
 }
 
 - (MPRemoteCommandHandlerStatus)onNext:(MPRemoteCommandEvent *)event {
-    FlowCarPlayEmit(@{@"type" : @"remoteCommand", @"command" : @"next"});
+    FlowEmitNavigation(@"next");
     return MPRemoteCommandHandlerStatusSuccess;
 }
 
 - (MPRemoteCommandHandlerStatus)onPrevious:(MPRemoteCommandEvent *)event {
-    FlowCarPlayEmit(@{@"type" : @"remoteCommand", @"command" : @"previous"});
+    FlowEmitNavigation(@"previous");
     return MPRemoteCommandHandlerStatusSuccess;
 }
 
@@ -464,6 +535,8 @@ static void FlowPublishAudioOnlyNowPlaying(void);
     NSError *err = note.userInfo[AVPlayerItemFailedToPlayToEndTimeErrorKey];
     gAudioError = err.localizedDescription ?: @"Audio playback failed";
     gAudioWanted = NO;
+    // The page opens it again.
+    FlowStayAwakeOnMain(YES);
     FlowCarPlayEmit(@{@"type" : @"audioOnlyFailed", @"error" : gAudioError});
 }
 
@@ -592,10 +665,90 @@ static void FlowPublishAudioOnlyNowPlaying(void) {
     );
 }
 
+#pragma mark - SponsorBlock
+
+/// A rewind this far before a segment puts it back in play (`REARM_MARGIN_SECONDS`).
+static const double kFlowRearmSeconds = 1.0;
+/// What is left of a video that ends in a segment, so that it still ends by itself and the next one follows.
+static const double kFlowEndSeconds = 0.3;
+
+static void FlowActOnSegments(double position) {
+    if (!gAudioPlayer || gSegments.count == 0 || gSegmentSeeks || gAudioEnded) return;
+    BOOL mute = NO;
+    for (NSDictionary *segment in gSegments) {
+        NSString *uuid = segment[@"uuid"];
+        NSString *action = segment[@"action"];
+        double start = [segment[@"start"] doubleValue];
+        double end = [segment[@"end"] doubleValue];
+        if (position < start - kFlowRearmSeconds) [gSegmentsHandled removeObject:uuid];
+        if (position < start || position >= end) continue;
+        BOOL first = ![gSegmentsHandled containsObject:uuid];
+        BOOL mutes = [action isEqualToString:@"mute"];
+        if (mutes) {
+            mute = YES;
+        } else if (!first || ([action isEqualToString:@"skip_once"] && [gSegmentsSkippedOnce containsObject:uuid])) {
+            continue;
+        }
+        if (!first) continue;
+        [gSegmentsHandled addObject:uuid];
+        FlowCarPlayEmit(@{@"type" : @"audioOnlySegment", @"uuid" : uuid});
+        if (mutes) continue;
+        if ([action isEqualToString:@"skip_once"]) [gSegmentsSkippedOnce addObject:uuid];
+        double duration = FlowCMSeconds(gAudioPlayer.currentItem.duration);
+        double target = duration > 0 ? MIN(end, MAX(position, duration - kFlowEndSeconds)) : end;
+        gSegmentSeeks = YES;
+        AVPlayer *player = gAudioPlayer;
+        [player seekToTime:CMTimeMakeWithSeconds(target, 1000)
+            toleranceBefore:kCMTimeZero
+             toleranceAfter:kCMTimeZero
+          completionHandler:^(BOOL finished) {
+              dispatch_async(dispatch_get_main_queue(), ^{
+                  if (player != gAudioPlayer) return;
+                  gSegmentSeeks = NO;
+                  FlowPublishAudioOnlyNowPlaying();
+                  FlowPatchSnapshot(gAudioWanted, target);
+                  FlowCarPlayEmit(@{@"type" : @"audioOnlyStateChanged", @"playing" : @(gAudioWanted)});
+              });
+          }];
+        return;
+    }
+    if (gAudioPlayer.muted != mute) gAudioPlayer.muted = mute;
+}
+
+static void FlowForgetSegments(void) {
+    if (gSegmentObserver) [gAudioPlayer removeTimeObserver:gSegmentObserver];
+    gSegmentObserver = nil;
+    gSegments = nil;
+    gSegmentsHandled = nil;
+    gSegmentsSkippedOnce = nil;
+    gSegmentSeeks = NO;
+    gAudioPlayer.muted = NO;
+}
+
+void flow_carplay_audio_set_segments(const char *json) {
+    if (!gAudioPlayer || !json) return;
+    FlowForgetSegments();
+    NSArray *segments = [NSJSONSerialization JSONObjectWithData:[NSData dataWithBytes:json length:strlen(json)] options:0 error:nil];
+    if (![segments isKindOfClass:NSArray.class] || segments.count == 0) return;
+    gSegments = segments;
+    gSegmentsHandled = [NSMutableSet set];
+    gSegmentsSkippedOnce = [NSMutableSet set];
+    gSegmentObserver = [gAudioPlayer addPeriodicTimeObserverForInterval:CMTimeMakeWithSeconds(0.25, 1000)
+                                                                  queue:dispatch_get_main_queue()
+                                                             usingBlock:^(CMTime time) {
+                                                                 FlowActOnSegments(FlowCMSeconds(time));
+                                                             }];
+}
+
+void flow_carplay_audio_set_navigation(BOOL can_next, BOOL can_prev) {
+    if (gAudioPlayer) FlowConfigureRemoteCommands(YES, can_next, can_prev);
+}
+
 void flow_carplay_audio_close(void) {
     // Now Playing may already belong to the video or the music that replaces this.
     BOOL hadPlayer = gAudioPlayer != nil;
     if (gAudioPlayer) {
+        FlowForgetSegments();
         if (gAudioTimeObserver) {
             [gAudioPlayer removeTimeObserver:gAudioTimeObserver];
             gAudioTimeObserver = nil;
@@ -686,6 +839,7 @@ void flow_carplay_audio_play(void) {
     if (!gAudioPlayer) return;
     flow_playback_activate_audio_session();
     gAudioWanted = YES;
+    if (gAudioEnded) [gAudioPlayer seekToTime:kCMTimeZero];
     gAudioEnded = NO;
     gAudioPlayer.rate = (float)gAudioDesiredRate;
     FlowPublishAudioOnlyNowPlaying();

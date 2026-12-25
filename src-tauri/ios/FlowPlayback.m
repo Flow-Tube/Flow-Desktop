@@ -224,6 +224,7 @@ static BOOL gVideoWasPlayingBeforeInterruption = NO;
         flow_carplay_audio_handle_route_lost();
         FlowCarPlayEmit(@{@"type" : @"audioRouteLost"});
     }
+    flow_carplay_handle_route_change();
 }
 
 @end

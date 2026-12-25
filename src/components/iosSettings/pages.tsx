@@ -4,6 +4,7 @@ import {
   Archive,
   Bell,
   Bug,
+  Car,
   CirclePlay,
   Download,
   Funnel,
@@ -59,8 +60,10 @@ import { SubscriptionsTab } from "../settings/tabs/SubscriptionsTab";
 import { WellbeingTab } from "../settings/tabs/WellbeingTab";
 import { AppIconPicker } from "./AppIconPicker";
 import { CodecChoice } from "./CodecChoice";
+import { CarPlayGuide } from "./CarPlayGuide";
 import {
   AppearanceRows,
+  CarPlayRows,
   DownloadRows,
   LanguageRows,
   NotificationRows,
@@ -88,6 +91,7 @@ export type IosPageId =
   | "playback"
   | "lyricsproviders"
   | "buffer"
+  | "carplay"
   | "quality"
   | "content"
   | "musichome"
@@ -175,6 +179,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         title: "ios_section_watching",
         rows: [
           page("playback", "ios_page_playback", "ios_page_playback_summary", CirclePlay),
+          page("carplay", "ios_page_carplay", "ios_page_carplay_summary", Car),
           page("quality", "player_menu_quality", "ios_page_quality_summary", Gauge),
           page("content", "ios_page_content", "ios_page_content_summary", Rows2),
           page("integrations", "extensions_integrations", "ios_page_integrations_summary", Puzzle),
@@ -350,6 +355,12 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
     ],
   },
 
+  carplay: {
+    title: "ios_page_carplay",
+    sources: [CarPlayRows],
+    cards: [{ rows: ["ios_carplay_audio_only"] }],
+    sections: [CarPlayGuide],
+  },
   playback: {
     title: "ios_page_playback",
     sources: [PlayerTab, ContentTab, MusicTab, LyricsTab, QualityTab, PlaybackRows],

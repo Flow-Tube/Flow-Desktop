@@ -2119,4 +2119,44 @@ replace(
     "          )}\n",
 )
 
+# Under the floating top bar a row of chips scrolls away with its page, as on Home and Subscriptions.
+# Pinned, it stops below the bar with the page showing in the gap above it.
+PINNED = "src/components/layout/PinnedBar.tsx"
+replace(
+    PINNED,
+    'import { useIsPinned } from "../../lib/useIsPinned";\n',
+    'import { useIsPinned } from "../../lib/useIsPinned";\n'
+    'import { isNativeGlassEnabled } from "../../lib/nativeGlass";\n',
+)
+replace(
+    PINNED,
+    "  const pinned = useIsPinned(ref);\n",
+    "  const pinned = useIsPinned(ref);\n"
+    "  if (isNativeGlassEnabled()) return <div className={className}>{children}</div>;\n",
+)
+EXPLORE = "src/pages/ExploreCategories.tsx"
+replace(
+    EXPLORE,
+    "import { getString } from '../lib/i18n/index';\n",
+    "import { getString } from '../lib/i18n/index';\n"
+    "import { isNativeGlassEnabled } from '../lib/nativeGlass';\n",
+)
+replace(
+    EXPLORE,
+    '        <div className="sticky top-0 z-20 -mx-4 -mt-2 flex flex-col gap-4 border-b border-outline-soft bg-background px-4 pb-4 pt-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">\n',
+    '        <div className={`-mx-4 -mt-2 flex flex-col gap-4 px-4 pt-2 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8 ${isNativeGlassEnabled() ? "" : "sticky top-0 z-20 border-b border-outline-soft bg-background pb-4"}`}>\n',
+)
+SECTIONS = "src/components/titles/details/SectionNav.tsx"
+replace(
+    SECTIONS,
+    'import { getString } from "../../../lib/i18n/index";\n',
+    'import { getString } from "../../../lib/i18n/index";\n'
+    'import { isNativeGlassEnabled } from "../../../lib/nativeGlass";\n',
+)
+replace(
+    SECTIONS,
+    "        className={`sticky top-0 z-20 -mt-px border-b",
+    '        className={`${isNativeGlassEnabled() ? "relative" : "sticky top-0"} z-20 -mt-px border-b',
+)
+
 print("ios-liquid-glass: done")

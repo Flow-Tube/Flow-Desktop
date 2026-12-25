@@ -107,6 +107,7 @@ SETTINGS = [
     ("BRIGHTNESS_GESTURE", "brightness_gesture_enabled", "player", True, None, "device"),
     ("VOLUME_GESTURE", "volume_gesture_enabled", "player", True, None, "device"),
     ("PINCH_ZOOM", "pinch_zoom_enabled", "player", True, None, "device"),
+    ("CARPLAY_AUDIO_ONLY", "carplay_audio_only_enabled", "player", True, None, "device"),
     ("APP_LOCK", "app_lock_enabled", "content", False, None, "device"),
     ("APP_LOCK_GRACE_SECONDS", "app_lock_grace_seconds", "content", "0", ["0", "60", "300", "900", "1800"], "device"),
     ("HIDE_IN_APP_SWITCHER", "hide_in_app_switcher", "content", False, None, "device"),
@@ -370,7 +371,104 @@ with open("src/App.css", "a", encoding="utf-8", newline="\n") as f:
 }
 """
     )
+    f.write(
+        """
+/* Settings pushes the page it covers away, as a page of the system's does (src/lib/settingsTransition.ts). */
+html[data-page-push] {
+  --page-push: 100%;
+  --page-push-shift: -28%;
+}
+html[data-page-push][dir="rtl"] {
+  --page-push: -100%;
+  --page-push-shift: 28%;
+}
+html[data-page-push] #flow-page-pane {
+  view-transition-name: flow-page;
+  background-color: var(--color-background);
+}
+html[data-page-push] [data-audio-only-bar] {
+  view-transition-name: flow-audio-only-bar;
+}
+html[data-page-push]::view-transition-old(root) {
+  display: none;
+}
+html[data-page-push]::view-transition-new(root),
+html[data-page-push]::view-transition-group(flow-page) {
+  animation: none;
+}
+html[data-page-push]::view-transition-group(flow-page) {
+  overflow: clip;
+}
+html[data-page-push]::view-transition-image-pair(flow-page) {
+  isolation: auto;
+}
+html[data-page-push]::view-transition-old(flow-page),
+html[data-page-push]::view-transition-new(flow-page) {
+  height: 100%;
+  mix-blend-mode: normal;
+  animation: 360ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+html[data-page-push="forward"]::view-transition-old(flow-page) {
+  animation-name: page-push-under;
+}
+html[data-page-push="forward"]::view-transition-new(flow-page) {
+  z-index: 1;
+  animation-name: page-push-over;
+}
+html[data-page-push="back"]::view-transition-old(flow-page) {
+  z-index: 1;
+  animation-name: page-push-over;
+  animation-direction: reverse;
+  animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+}
+html[data-page-push="back"]::view-transition-new(flow-page) {
+  animation-name: page-push-under;
+  animation-direction: reverse;
+  animation-timing-function: cubic-bezier(1, 0, 0.68, 0.28);
+}
+@keyframes page-push-over {
+  from {
+    transform: translateX(var(--page-push));
+  }
+}
+@keyframes page-push-under {
+  to {
+    filter: brightness(0.7);
+    transform: translateX(var(--page-push-shift));
+  }
+}
+"""
+    )
 print("appended to src/App.css")
+
+# Settings slides in over the page it is opened from, and its pages over each other.
+MOTION = "src/lib/usePageEnterMotion.ts"
+after(MOTION, 'import { MOTION_EASE, motionMs } from "./motion";\n', 'import { isPagePushRunning } from "./settingsTransition";\n')
+after(MOTION, "    shownKey.current = key;\n", "    if (isPagePushRunning()) return;\n")
+ROUTER = "src/components/layout/TabRouter.tsx"
+after(
+    ROUTER,
+    'import { isMusicRoute } from "../../lib/musicRoutes";\n',
+    'import { stepWithPagePush } from "../../lib/settingsTransition";\n',
+)
+replace(
+    ROUTER,
+    "    if (!opensInMainWindow(to)) useTabsStore.getState().push(to, state);\n",
+    "    if (opensInMainWindow(to)) return;\n"
+    "    const from = currentEntry(activeTab(useTabsStore.getState())).pathname;\n"
+    '    stepWithPagePush(from, to, "forward", () => useTabsStore.getState().push(to, state));\n',
+)
+TABS = "src/store/useTabsStore.ts"
+before(TABS, "  goInTab,\n", "  currentEntry,\n")
+after(TABS, 'import { create } from "zustand";\n', 'import { stepWithPagePush } from "../lib/settingsTransition";\n')
+replace(
+    TABS,
+    '    if (next) set({ ...updateTab(current, next), action: NavigationType.Pop, cause: "history", lastStep: delta < 0 ? -1 : 1 });\n',
+    "    if (!next) return;\n"
+    '    stepWithPagePush(currentEntry(activeTab(current)).pathname, currentEntry(next), delta < 0 ? "back" : "forward", () =>\n'
+    '      set({ ...updateTab(get(), next), action: NavigationType.Pop, cause: "history", lastStep: delta < 0 ? -1 : 1 }),\n'
+    "    );\n",
+)
 
 # 4. The controller that keeps the phone in step with the settings.
 APP = "src/App.tsx"

@@ -87,6 +87,10 @@ export function PlaybackRows() {
   );
 }
 
+export function CarPlayRows() {
+  return <SwitchRow setting={SETTINGS.CARPLAY_AUDIO_ONLY} title="ios_carplay_audio_only" summary="ios_carplay_audio_only_summary" />;
+}
+
 function LoadingAnimationRow() {
   const [value, setValue] = usePreference(SETTINGS.LOADING_ANIMATION);
   return (

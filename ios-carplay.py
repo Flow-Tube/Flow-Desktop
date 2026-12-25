@@ -42,6 +42,9 @@ replace(
     "            ios_carplay::ios_carplay_audio_only_pause,\n"
     "            ios_carplay::ios_carplay_audio_only_seek,\n"
     "            ios_carplay::ios_carplay_audio_only_set_rate,\n"
+    "            ios_carplay::ios_carplay_audio_only_set_navigation,\n"
+    "            ios_carplay::ios_carplay_audio_only_set_segments,\n"
+    "            ios_carplay::ios_carplay_status,\n"
     "            ios_carplay::ios_carplay_audio_only_close,\n"
     "            ios_carplay::ios_carplay_audio_only_state,\n",
 )
@@ -92,6 +95,90 @@ replace(
     "  const playing = somethingPlaying || musicLoaded;\n",
     "  const audioOnly = useAudioOnlyVideoStore((s) => s.video !== null);\n"
     "  const playing = somethingPlaying || musicLoaded || audioOnly;\n",
+)
+
+# 1d. "Play next" and "Add to queue" go to what is listened to, and in the car a video opens as sound.
+PLAYER = "src/store/usePlayerStore.ts"
+replace(
+    PLAYER,
+    'import { startsVideosPaused } from "../lib/startPaused";\n',
+    'import { startsVideosPaused } from "../lib/startPaused";\n'
+    'import { audioOnlyQueueFor } from "../lib/iosAudioOnlyQueue";\n'
+    'import { opensAsSound } from "../lib/iosCarPlayListening";\n',
+)
+replace(
+    PLAYER,
+    "(videoId !== state.currentVideo?.id && startsVideosPaused()));\n",
+    "(videoId !== state.currentVideo?.id && (startsVideosPaused() || opensAsSound(videoId))));\n",
+)
+for is_next in ("false", "true"):
+    replace(
+        PLAYER,
+        f'      remote.command("queue", {{ queue: queueWith(remote, [video.id], {is_next}) }});\n'
+        '      return "added";\n'
+        "    }\n",
+        f'      remote.command("queue", {{ queue: queueWith(remote, [video.id], {is_next}) }});\n'
+        '      return "added";\n'
+        "    }\n"
+        "    const listening = audioOnlyQueueFor(video.id);\n"
+        f"    if (listening) return listening.add(video, {is_next});\n",
+    )
+CARD = "src/components/video/VideoCard.tsx"
+replace(
+    CARD,
+    "import { usePlayerStore } from '../../store/usePlayerStore';\n",
+    "import { usePlayerStore } from '../../store/usePlayerStore';\n"
+    "import { audioOnlyQueueFor } from '../../lib/iosAudioOnlyQueue';\n",
+)
+replace(
+    CARD,
+    "    const isDuplicate = player.currentVideo?.id === video.id\n"
+    "      || player.queue.some((item) => item.id === video.id);\n",
+    "    const listening = audioOnlyQueueFor(video.id);\n"
+    "    const isDuplicate = listening\n"
+    "      ? listening.has(video.id)\n"
+    "      : player.currentVideo?.id === video.id || player.queue.some((item) => item.id === video.id);\n",
+)
+replace(
+    CARD,
+    "    const startsPlayback = !player.currentVideo && player.queue.length === 0;\n",
+    "    const startsPlayback = !listening && !player.currentVideo && player.queue.length === 0;\n",
+)
+replace(
+    CARD,
+    "      undo: () => {\n        const { queue, removeFromQueue } = usePlayerStore.getState();\n",
+    "      undo: () => {\n"
+    "        if (listening) return listening.remove(video.id);\n"
+    "        const { queue, removeFromQueue } = usePlayerStore.getState();\n",
+)
+
+# 1e. A page left while its video is only listened to takes its silent player along, instead of leaving it
+# floating beside the audio-only bar.
+GLOBAL = "src/components/watch/GlobalVideoPlayer.tsx"
+replace(
+    GLOBAL,
+    'import { usePlayerStore } from "../../store/usePlayerStore";\n',
+    'import { useAudioOnlyVideoStore } from "../../store/useAudioOnlyVideoStore";\n'
+    'import { usePlayerStore } from "../../store/usePlayerStore";\n',
+)
+replace(
+    GLOBAL,
+    '    if (action === "expand") expandVideoPlayer();\n'
+    '    else if (action === "enter-pip") enterVideoPip("auto");\n'
+    '    else if (action === "dismiss") dismissVideoPlayer();\n',
+    "    const listening = useAudioOnlyVideoStore.getState().video !== null;\n"
+    '    if (action === "expand") expandVideoPlayer();\n'
+    '    else if (action === "enter-pip" && !listening) enterVideoPip("auto");\n'
+    '    else if (action !== "none") dismissVideoPlayer();\n',
+)
+replace(
+    GLOBAL,
+    "    if (!currentVideo) return;\n"
+    '    enterVideoPip("manual");\n'
+    "    if (!watchVideoIdFromPath(location.pathname)) return;\n",
+    "    if (!currentVideo) return;\n"
+    '    if (useAudioOnlyVideoStore.getState().video === null) enterVideoPip("manual");\n'
+    "    if (!watchVideoIdFromPath(location.pathname)) return;\n",
 )
 
 # 2. Mount the CarPlay / Siri / Widget backend controller in the main window.

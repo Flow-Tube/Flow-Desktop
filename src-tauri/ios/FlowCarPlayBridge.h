@@ -35,6 +35,14 @@ void flow_carplay_stay_awake(BOOL will_play);
 /// again. `playing`: something is playing now. An empty id only lets it rest.
 void flow_carplay_mark_command_handled(const char *command_id, BOOL playing);
 
+/// Whether a car plays this app's sound over CarPlay. Each change is emitted as `carPlayChanged`.
+BOOL flow_carplay_car_connected(void);
+void flow_carplay_handle_route_change(void);
+/// Whether this copy of the app still has its widgets, which some sideloading tools remove.
+BOOL flow_carplay_has_widgets(void);
+/// Whether the widgets can read what the app writes, which takes an app group in the signature.
+BOOL flow_carplay_shares_with_widgets(void);
+
 /// Emits `widgetsInstalled` with the kinds of the widgets the person has added.
 void flow_carplay_request_installed_widgets(void);
 
@@ -56,6 +64,11 @@ void flow_carplay_audio_play(void);
 void flow_carplay_audio_pause(void);
 void flow_carplay_audio_seek(double seconds);
 void flow_carplay_audio_set_rate(double rate);
+/// Which of the buttons beside Play the car and the lock screen offer, once the queue has changed.
+void flow_carplay_audio_set_navigation(BOOL can_next, BOOL can_prev);
+/// SponsorBlock's segments of the open video, a JSON array of `{uuid, start, end, action}` in seconds, where
+/// `action` is "skip", "skip_once" or "mute". Emits `audioOnlySegment` for each that is acted on.
+void flow_carplay_audio_set_segments(const char *json);
 void flow_carplay_audio_close(void);
 /// Carries out "togglePlayPause" or "skipBy" on the audio-only player at once, without the page, which can take
 /// seconds in the background, and updates the widgets. NO when the page has to do it. Main thread.

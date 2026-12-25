@@ -64,6 +64,7 @@ import { CarPlayGuide } from "./CarPlayGuide";
 import {
   AppearanceRows,
   CarPlayRows,
+  ContentRows,
   DownloadRows,
   IntegrationRows,
   LanguageRows,
@@ -516,7 +517,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
   },
   content: {
     title: "ios_page_content",
-    sources: [ContentTab, SubscriptionsTab],
+    sources: [ContentTab, SubscriptionsTab, ContentRows],
     cards: [
       {
         title: "home",
@@ -524,6 +525,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
           "settings_home_feed",
           "settings_home_refresh_on_reselect",
           "settings_continue_watching",
+          "ios_hide_members_only",
           "settings_home_shorts_shelf",
           "settings_home_subscriptions",
           "settings_home_max_age",

@@ -118,6 +118,10 @@ export function ResumeRewindRows() {
   );
 }
 
+export function ContentRows() {
+  return <SwitchRow setting={SETTINGS.HIDE_MEMBERS_ONLY} title="ios_hide_members_only" summary="ios_hide_members_only_summary" />;
+}
+
 export function IntegrationRows() {
   return (
     <>

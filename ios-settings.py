@@ -111,6 +111,7 @@ SETTINGS = [
     ("RESUME_REWIND_MIN_PAUSE", "resume_rewind_min_pause", "player", "30", ["0", "15", "30", "60", "120", "300"], "device"),
     ("SPONSORBLOCK_STARTS_OFF", "sponsorblock_starts_off", "extensions", False, None, "profile"),
     ("DEARROW_TITLES_ONLY", "dearrow_titles_only", "extensions", False, None, "profile"),
+    ("HIDE_MEMBERS_ONLY", "hide_members_only", "content", False, None, "profile"),
     ("CARPLAY_AUDIO_ONLY", "carplay_audio_only_enabled", "player", True, None, "device"),
     ("APP_LOCK", "app_lock_enabled", "content", False, None, "device"),
     ("APP_LOCK_GRACE_SECONDS", "app_lock_grace_seconds", "content", "0", ["0", "60", "300", "900", "1800"], "device"),

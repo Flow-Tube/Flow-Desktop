@@ -35,6 +35,7 @@ export const IOS_SETTINGS: SettingEntry[] = [
   { title: "ios_resume_rewind_min_pause", summary: "ios_resume_rewind_min_pause_summary", keywords: ["pause", "rewind"], category: "player" },
   { title: "ios_sponsorblock_starts_off", summary: "ios_sponsorblock_starts_off_summary", keywords: ["sponsorblock", "skip"], category: "extensions" },
   { title: "ios_dearrow_titles_only", summary: "ios_dearrow_titles_only_summary", keywords: ["dearrow", "clickbait", "thumbnails"], category: "extensions" },
+  { title: "ios_hide_members_only", summary: "ios_hide_members_only_summary", keywords: ["members", "paid", "join"], category: "content" },
   { title: "ios_quality_wifi", summary: "ios_quality_wifi_summary", keywords: ["resolution", "1080p", "4k", "hd", "video"], category: "quality" },
   { title: "ios_quality_mobile", keywords: ["cellular", "resolution", "data usage", "5g", "lte", "video"], category: "quality" },
   { title: "ios_quality_remember", summary: "ios_quality_remember_summary", category: "quality" },

@@ -136,7 +136,10 @@ function currentFrame(): Frame | null {
   if (!content) return null;
   const rect = content.getBoundingClientRect();
   if (rect.width < 1 || rect.height < 1) return null;
-  const radius = Number.parseFloat(getComputedStyle(content).borderTopLeftRadius) || 0;
+  const contentRadius = Number.parseFloat(getComputedStyle(content).borderTopLeftRadius) || 0;
+  const outer = content.closest<HTMLElement>("[data-flow-player-frame]");
+  const outerRadius = outer ? Number.parseFloat(getComputedStyle(outer).borderTopLeftRadius) || 0 : 0;
+  const radius = contentRadius || Math.max(0, outerRadius - 1);
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height, radius };
 }
 
@@ -209,8 +212,13 @@ function applyHole() {
   document.querySelectorAll<HTMLElement>("[data-flow-glow-host]").forEach((host) => {
     if (!host.hasAttribute(HOLE_ATTR)) host.setAttribute(HOLE_ATTR, "");
   });
-  const radius = Number.parseFloat(getComputedStyle(content).borderTopLeftRadius) || 0;
-  cutOutUnder(root, content.getBoundingClientRect(), radius);
+  const outer = root.closest<HTMLElement>("[data-flow-player-frame]");
+  const holeEl = outer && outer.clientWidth > 0 && outer.clientHeight > 0 ? outer : content;
+  const radius =
+    Number.parseFloat(getComputedStyle(holeEl).borderTopLeftRadius) ||
+    Number.parseFloat(getComputedStyle(content).borderTopLeftRadius) ||
+    0;
+  cutOutUnder(root, holeEl.getBoundingClientRect(), radius);
 }
 
 function isCompositedLayer(element: HTMLElement): boolean {
@@ -345,6 +353,47 @@ function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
     }
   };
 
+  const isVerticalScroller = (el: HTMLElement): boolean => {
+    const style = getComputedStyle(el);
+    return style.overflowY === "auto" || style.overflowY === "scroll";
+  };
+
+  // When an ancestor outside `root` is itself a vertical scroll viewport (e.g. `#flow-page-pane`
+  // behind the floating mini player), clip that stationary viewport rather than scrolling cards/shelves
+  // inside it — otherwise WebKit's scroll compositor carries a child's `clip-path` hole up the screen
+  // as a dark ghost box during momentum flings.
+  const addCutTargets = (start: HTMLElement) => {
+    const chain: HTMLElement[] = [];
+    let cursor: HTMLElement = start;
+    while (cursor.parentElement && !cursor.parentElement.contains(root)) {
+      chain.push(cursor);
+      cursor = cursor.parentElement;
+    }
+    chain.push(cursor);
+
+    let stationaryScrollerIdx = -1;
+    for (let i = chain.length - 1; i >= 0; i -= 1) {
+      if (isVerticalScroller(chain[i]!)) {
+        stationaryScrollerIdx = i;
+        break;
+      }
+    }
+
+    const from = stationaryScrollerIdx >= 0 ? stationaryScrollerIdx : 0;
+    for (let i = from; i < chain.length; i += 1) {
+      const node = chain[i]!;
+      const isTop = i === chain.length - 1;
+      if (
+        !aboveRoot.has(node) &&
+        !isOverlayElement(node) &&
+        (isTop || i === stationaryScrollerIdx || isCompositedLayer(node)) &&
+        rectsOverlap(node.getBoundingClientRect(), rect)
+      ) {
+        targets.add(node);
+      }
+    }
+  };
+
   for (const [x, y] of interiorPoints) {
     const stack = document.elementsFromPoint(x, y);
     let seenRoot = false;
@@ -359,21 +408,7 @@ function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
         continue;
       }
       if (element.contains(root) || aboveRoot.has(element) || isOverlayElement(element)) continue;
-      let cursor: HTMLElement = element;
-      while (cursor.parentElement && !cursor.parentElement.contains(root)) {
-        if (
-          !aboveRoot.has(cursor) &&
-          !isOverlayElement(cursor) &&
-          isCompositedLayer(cursor) &&
-          rectsOverlap(cursor.getBoundingClientRect(), rect)
-        ) {
-          targets.add(cursor);
-        }
-        cursor = cursor.parentElement;
-      }
-      if (!aboveRoot.has(cursor) && !isOverlayElement(cursor) && rectsOverlap(cursor.getBoundingClientRect(), rect)) {
-        targets.add(cursor);
-      }
+      addCutTargets(element);
     }
   }
 
@@ -399,21 +434,7 @@ function cutOutUnder(root: HTMLElement, rect: DOMRect, radius: number) {
       ) {
         continue;
       }
-      let cursor: HTMLElement = element;
-      while (cursor.parentElement && !cursor.parentElement.contains(root)) {
-        if (
-          !aboveRoot.has(cursor) &&
-          !isOverlayElement(cursor) &&
-          isCompositedLayer(cursor) &&
-          rectsOverlap(cursor.getBoundingClientRect(), rect)
-        ) {
-          targets.add(cursor);
-        }
-        cursor = cursor.parentElement;
-      }
-      if (!aboveRoot.has(cursor) && !isOverlayElement(cursor) && rectsOverlap(cursor.getBoundingClientRect(), rect)) {
-        targets.add(cursor);
-      }
+      addCutTargets(element);
     }
   }
 
@@ -492,6 +513,19 @@ function uncut() {
   for (const element of document.querySelectorAll<HTMLElement>(`[${CUT_ATTR}]`)) {
     element.style.removeProperty("clip-path");
     element.removeAttribute(CUT_ATTR);
+  }
+}
+
+/** Pushes the current frame and hole immediately, for main-thread animations that move the player. */
+export function syncNativePlayerFrameNow(): void {
+  if (!active) return;
+  const frame = currentFrame();
+  if (!frame) return;
+  const key = [frame.x, frame.y, frame.width, frame.height, frame.radius].map((n) => n.toFixed(1)).join(",");
+  if (key !== lastFrameKey) {
+    lastFrameKey = key;
+    void invoke("native_player_set_frame", { frame }).catch(() => {});
+    applyHole();
   }
 }
 

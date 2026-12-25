@@ -221,6 +221,46 @@ replace(
     "    }\n\n"
     "    // Register the upstream audio URL with the shared proxy and rewrite to a\n",
 )
+replace(
+    "src-tauri/src/streaming/proxy.rs",
+    "    let fill_ahead =\n"
+    "        target_url_override.is_none() && !head_only && manager.fill_ahead.allows(&token);\n"
+    "    let target_url = target_url_override.unwrap_or_else(|| match &session.kind {\n"
+    "        StreamSessionKind::Remote { remote_url } => remote_url.clone(),\n"
+    "        StreamSessionKind::Inline { .. } | StreamSessionKind::Local { .. } => String::new(),\n"
+    "    });\n",
+    "    let is_override = target_url_override.is_some();\n"
+    "    let fill_ahead =\n"
+    "        !is_override && !head_only && manager.fill_ahead.allows(&token);\n"
+    "    let target_url = target_url_override.unwrap_or_else(|| match &session.kind {\n"
+    "        StreamSessionKind::Remote { remote_url } => remote_url.clone(),\n"
+    "        StreamSessionKind::Inline { .. } | StreamSessionKind::Local { .. } => String::new(),\n"
+    "    });\n"
+    "\n"
+    "    if session.content_type == crate::ios_live_radio::PLAYLIST_TYPE {\n"
+    "        if !is_override || crate::ios_live_radio::is_playlist_url(&target_url) {\n"
+    "            let proxy_base = format!(\"http://127.0.0.1:{}{path}\", manager.get_port());\n"
+    "            let ua = user_agent_for_media_url(&target_url, &session.user_agent);\n"
+    "            return match crate::ios_live_radio::fetch_rewritten_playlist(&target_url, &ua, &proxy_base).await {\n"
+    "                Ok(body) => write_full_body(&mut socket, crate::ios_live_radio::PLAYLIST_TYPE, \"no-cache, no-store, must-revalidate\", &body, head_only).await,\n"
+    "                Err(status) => write_status_only(&mut socket, status, \"Bad Gateway\", \"Failed to proxy live playlist\").await,\n"
+    "            };\n"
+    "        }\n"
+    "        let mut segment_session = session.clone();\n"
+    "        segment_session.content_type = \"application/octet-stream\".to_string();\n"
+    "        return relay_remote(\n"
+    "            &mut socket,\n"
+    "            &client,\n"
+    "            &manager,\n"
+    "            &segment_session,\n"
+    "            &target_url,\n"
+    "            head.range.as_deref(),\n"
+    "            &path,\n"
+    "            head_only,\n"
+    "        )\n"
+    "        .await;\n"
+    "    }\n",
+)
 CONTROLS = "src/components/music/sheet/mobile/PlaybackControls.tsx"
 after(CONTROLS, 'import { formatTime } from "../../../../lib/musicFormat";\n', 'import { isOnAir } from "../../../../lib/liveRadio";\n')
 after(

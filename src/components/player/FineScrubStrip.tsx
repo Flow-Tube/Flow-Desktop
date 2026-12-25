@@ -19,7 +19,7 @@ const SPARE_FRAMES = 3;
 /** A scroll moves every frame; the video follows at a pace it can show. */
 const SEEK_EVERY_MS = 120;
 const CLOSE_PULL_PX = 60;
-const TOUCHES = ["touchstart", "touchmove", "touchend", "pointerdown", "pointermove", "pointerup", "click"] as const;
+const TOUCHES = ["touchstart", "touchmove", "touchend", "pointerdown", "pointermove", "pointerup", "mousedown", "mousemove", "mouseup", "click"] as const;
 
 interface FineScrubStripProps {
   player: RefObject<HTMLElement | null>;
@@ -114,11 +114,22 @@ function Strip({ level, duration, seekTo, session }: FineScrubStripProps & {
     }, Math.max(0, seek.current.at + SEEK_EVERY_MS - Date.now()));
   };
 
+  const stop = (event: { stopPropagation: () => void }) => event.stopPropagation();
   const height = storyboardTileHeight(level, FRAME_WIDTH);
   return (
     <div
       ref={root}
       data-drag-ignore="true"
+      onMouseDown={stop}
+      onMouseMove={stop}
+      onMouseUp={stop}
+      onPointerDown={stop}
+      onPointerMove={stop}
+      onPointerUp={stop}
+      onTouchStart={stop}
+      onTouchMove={stop}
+      onTouchEnd={stop}
+      onClick={stop}
       className="absolute inset-x-3 top-1/2 z-[60] -translate-y-1/2 overflow-hidden rounded-2xl bg-chrome-black/80 pb-3 text-chrome-white"
     >
       <div className="relative grid h-11 place-items-center">
@@ -126,6 +137,10 @@ function Strip({ level, duration, seekTo, session }: FineScrubStripProps & {
         <button
           type="button"
           aria-label={getString("close")}
+          onClick={(event) => {
+            event.stopPropagation();
+            close();
+          }}
           className="absolute end-1 top-0.5 grid h-10 w-10 place-items-center"
         >
           <X size={20} />

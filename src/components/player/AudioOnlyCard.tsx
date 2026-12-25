@@ -153,12 +153,14 @@ function Position({ chapters }: { chapters: VideoChapter[] }) {
   const duration = useAudioOnlyVideoStore((state) => state.duration);
   const seek = useAudioOnlyVideoStore((state) => state.seek);
   const isLive = useAudioOnlyVideoStore((state) => !state.isLoading && state.duration <= 0);
-  const chapter = chapters[chapterAt(chapters, time)];
+  const [scrubRatio, setScrubRatio] = useState<number | null>(null);
+  const shownTime = scrubRatio !== null && duration > 0 ? scrubRatio * duration : time;
+  const chapter = chapters[chapterAt(chapters, shownTime)];
   return (
     <div className="pt-4">
       {chapter && <p dir="auto" className="truncate pb-1 text-xs font-medium text-chrome-neutral-300">{chapter.title}</p>}
       {duration > 0 ? (
-        <MediaScrubber progress={time} duration={duration} onSeek={seek} size="lg" showTimes ariaLabel={getString("music_seek")} />
+        <MediaScrubber progress={time} duration={duration} onSeek={seek} onHover={setScrubRatio} size="lg" showTimes ariaLabel={getString("music_seek")} />
       ) : (
         isLive && <p className="py-2 text-center text-xs font-semibold text-chrome-neutral-100">{getString("live_badge")}</p>
       )}

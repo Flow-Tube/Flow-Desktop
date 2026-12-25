@@ -82,5 +82,13 @@ export function IosDeviceController() {
     }
   }, [loadingAnimation]);
 
+  // Warm the lazy Settings chunk after launch so the very first tap on Settings slides in without a Suspense gap.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import("../../pages/Settings").catch(() => {});
+    }, 2000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return null;
 }

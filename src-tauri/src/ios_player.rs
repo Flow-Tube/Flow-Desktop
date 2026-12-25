@@ -1064,9 +1064,12 @@ unsafe fn apply_frame(view: *mut AnyObject, web_view: *mut AnyObject, frame: &Fr
                 height: frame.height.max(0.0),
             },
         };
+        let _: () = msg_send![class!(CATransaction), begin];
+        let _: () = msg_send![class!(CATransaction), setDisableActions: Bool::YES];
         let _: () = msg_send![view, setFrame: rect];
         let layer: *mut AnyObject = msg_send![view, layer];
         let _: () = msg_send![layer, setCornerRadius: frame.radius.max(0.0)];
+        let _: () = msg_send![class!(CATransaction), commit];
     }
 }
 

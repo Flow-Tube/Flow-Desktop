@@ -9,7 +9,107 @@ use crate::api::http::shared_client;
 use crate::models::music_stream::MusicStreamInfo;
 use crate::streaming::proxy::StreamingManager;
 
-const PLAYLIST_TYPE: &str = "application/vnd.apple.mpegurl";
+pub const PLAYLIST_TYPE: &str = "application/vnd.apple.mpegurl";
+
+/// Whether `url` points at an HLS playlist rather than a media segment.
+pub fn is_playlist_url(url: &str) -> bool {
+    let Ok(parsed) = reqwest::Url::parse(url) else {
+        return url.contains(".m3u8");
+    };
+    let path = parsed.path();
+    parsed.host_str() == Some("manifest.googlevideo.com")
+        || path.ends_with(".m3u8")
+        || path.contains("/hls_playlist/")
+        || path.contains("/hls_variant/")
+}
+
+fn proxy_url(proxy_base: &str, base: Option<&reqwest::Url>, raw: &str) -> Option<String> {
+    let resolved = match base {
+        Some(base) => base.join(raw).ok()?,
+        None => reqwest::Url::parse(raw).ok()?,
+    };
+    if !matches!(resolved.scheme(), "http" | "https") {
+        return None;
+    }
+    let mut local = reqwest::Url::parse(proxy_base).ok()?;
+    local.query_pairs_mut().append_pair("url", resolved.as_str());
+    Some(local.to_string())
+}
+
+fn rewrite_tag_uris(line: &str, base: Option<&reqwest::Url>, proxy_base: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some(pos) = rest.find("URI=\"") {
+        let value_start = pos + 5;
+        let after = &rest[value_start..];
+        let Some(end_rel) = after.find('"') else {
+            break;
+        };
+        let raw_uri = &after[..end_rel];
+        out.push_str(&rest[..value_start]);
+        match proxy_url(proxy_base, base, raw_uri) {
+            Some(rewritten) => out.push_str(&rewritten),
+            None => out.push_str(raw_uri),
+        }
+        out.push('"');
+        rest = &after[end_rel + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Rewrites every segment and sub-playlist URI in an HLS manifest to go through the local proxy so
+/// WKWebView's `media-src` CSP and WebAudio CORS both allow playback.
+pub fn rewrite_playlist(playlist: &str, base_url: &str, proxy_base: &str) -> String {
+    let base = reqwest::Url::parse(base_url).ok();
+    let mut out = String::with_capacity(playlist.len() + 256);
+    for line in playlist.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            out.push('\n');
+        } else if trimmed.starts_with('#') {
+            if trimmed.contains("URI=\"") {
+                out.push_str(&rewrite_tag_uris(trimmed, base.as_ref(), proxy_base));
+            } else {
+                out.push_str(trimmed);
+            }
+            out.push('\n');
+        } else if let Some(rewritten) = proxy_url(proxy_base, base.as_ref(), trimmed) {
+            out.push_str(&rewritten);
+            out.push('\n');
+        } else {
+            out.push_str(trimmed);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Fetches an upstream HLS playlist (decompressed) and rewrites its segment/rendition URIs to `proxy_base`.
+pub async fn fetch_rewritten_playlist(
+    url: &str,
+    user_agent: &str,
+    proxy_base: &str,
+) -> Result<Vec<u8>, u16> {
+    let mut req = shared_client().get(url);
+    if !user_agent.is_empty() {
+        req = req.header("User-Agent", user_agent);
+    }
+    let response = req.send().await.map_err(|error| {
+        tracing::warn!(error = %error.without_url(), "failed to fetch live HLS playlist");
+        502u16
+    })?;
+    let status = response.status();
+    if !status.is_success() {
+        tracing::warn!(status = status.as_u16(), "upstream rejected live HLS playlist");
+        return Err(status.as_u16());
+    }
+    let text = response.text().await.map_err(|error| {
+        tracing::warn!(error = %error.without_url(), "failed to read live HLS playlist");
+        502u16
+    })?;
+    Ok(rewrite_playlist(&text, url, proxy_base).into_bytes())
+}
 
 /// The live playlist of a player answer, or `None` for anything that is not on air.
 pub fn live_manifest(answer: &Value) -> Option<&str> {
@@ -89,5 +189,48 @@ mod tests {
             #EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO=\"233\"\nhttps://video\n";
         assert_eq!(sound_rendition(master), Some("https://high"));
         assert_eq!(sound_rendition("#EXTM3U\nhttps://video\n"), None);
+    }
+
+    #[test]
+    fn identifies_hls_playlist_urls_vs_segments() {
+        assert!(is_playlist_url(
+            "https://manifest.googlevideo.com/api/manifest/hls_playlist/expire/1/file/index.m3u8"
+        ));
+        assert!(is_playlist_url(
+            "https://manifest.googlevideo.com/api/manifest/hls_variant/expire/1"
+        ));
+        assert!(is_playlist_url("https://example.com/live/stream.m3u8?token=abc"));
+        assert!(!is_playlist_url(
+            "https://rr1---sn-abc.googlevideo.com/videoplayback/id/1/itag/234/sq/99"
+        ));
+    }
+
+    #[test]
+    fn rewrites_manifest_segments_and_tag_uris_to_local_proxy() {
+        let base = "https://manifest.googlevideo.com/api/manifest/hls_playlist/a/index.m3u8";
+        let proxy = "http://127.0.0.1:4567/proxy/tok-1";
+        let input = "#EXTM3U\n\
+            #EXT-X-VERSION:7\n\
+            #EXT-X-MAP:URI=\"https://rr1.googlevideo.com/init?a=1&b=2\"\n\
+            #EXTINF:2.0,\n\
+            https://rr1.googlevideo.com/seg1.m4s?sq=1\n\
+            #EXTINF:2.0,\n\
+            seg2.m4s\n";
+        let out = rewrite_playlist(input, base, proxy);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines[0], "#EXTM3U");
+        assert_eq!(lines[1], "#EXT-X-VERSION:7");
+        assert_eq!(
+            lines[2],
+            "#EXT-X-MAP:URI=\"http://127.0.0.1:4567/proxy/tok-1?url=https%3A%2F%2Frr1.googlevideo.com%2Finit%3Fa%3D1%26b%3D2\""
+        );
+        assert_eq!(
+            lines[4],
+            "http://127.0.0.1:4567/proxy/tok-1?url=https%3A%2F%2Frr1.googlevideo.com%2Fseg1.m4s%3Fsq%3D1"
+        );
+        assert_eq!(
+            lines[6],
+            "http://127.0.0.1:4567/proxy/tok-1?url=https%3A%2F%2Fmanifest.googlevideo.com%2Fapi%2Fmanifest%2Fhls_playlist%2Fa%2Fseg2.m4s"
+        );
     }
 }

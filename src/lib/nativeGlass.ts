@@ -7,6 +7,7 @@ import { runningPageShift } from "./settingsTransition";
 import { BAR_ACCENT_VAR } from "./useBarColours";
 
 export const NATIVE_TAB_BAR_HEIGHT_VAR = "--ios-tabbar-height";
+export const NATIVE_SAFE_BOTTOM_VAR = "--ios-safe-bottom";
 export const NATIVE_TOP_BAR_HEIGHT_VAR = "--ios-topbar-height";
 export const NATIVE_APP_SAFE_TOP_VAR = "--ios-app-safe-top";
 export const NATIVE_MINI_PLAYER_BOTTOM_VAR = "--ios-mini-player-height";
@@ -261,9 +262,12 @@ export function applyNativeTabBarMetrics(metrics: NativeTabBarMetrics | null, ba
   const prev = document.documentElement.style.getPropertyValue(NATIVE_TAB_BAR_HEIGHT_VAR);
   if (height > 0) {
     document.documentElement.style.setProperty(NATIVE_TAB_BAR_HEIGHT_VAR, next);
+    const safeBottom = metrics && metrics.safeBottom > 0 ? Math.round(metrics.safeBottom) : 0;
+    document.documentElement.style.setProperty(NATIVE_SAFE_BOTTOM_VAR, `${safeBottom}px`);
     reserveBottomSpace(NATIVE_TAB_BAR_KEY, height);
   } else {
     document.documentElement.style.removeProperty(NATIVE_TAB_BAR_HEIGHT_VAR);
+    document.documentElement.style.removeProperty(NATIVE_SAFE_BOTTOM_VAR);
     releaseBottomSpace(NATIVE_TAB_BAR_KEY);
   }
   notifyTabBarHeight(height);

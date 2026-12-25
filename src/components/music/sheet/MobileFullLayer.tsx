@@ -141,7 +141,7 @@ export function MobileFullLayer({
 
   const iconClass = "h-6 w-6 [stroke-width:2.3]";
   return (
-    <GlassIslands active={open && !covered} dark={dark} hostRef={rootRef}>
+    <GlassIslands active={open && !covered} dark={dark} hostRef={rootRef} layoutKey={Boolean(musicError.errorInfo && (isQueue || isLyrics))}>
       <div ref={rootRef} className="group/glass relative flex min-h-0 flex-1 flex-col">
         {/* The default background, in the cover's own colours rather than washed towards black. */}
         {playerColors.style === "blur_gradient" && dark && coverSrc && (
@@ -203,21 +203,21 @@ export function MobileFullLayer({
         </header>
 
         <main className="relative flex min-h-0 flex-1 flex-col px-6">
-          {/* The cover carries the error; the lyrics and the queue have none, so it lies over them. */}
-          {musicError.errorInfo && (isQueue || isLyrics) && (
-            <div className="absolute inset-x-5 top-22 z-20 flex justify-center" data-sheet-drag-ignore>
-              <PlayerErrorState
-                variant="compact"
-                error={musicError.errorInfo}
-                onRetry={musicError.onRetry}
-                onCopyLogs={musicError.onCopyLogs}
-                onOpenInBrowser={musicError.onOpenInBrowser}
-              />
-            </div>
-          )}
           {isQueue || isLyrics ? (
             <>
               <SongStrip track={shownTrack} onOpen={onBackToPlayer} />
+              {/* In flow above the queue and lyrics so native glass controls below shift down instead of overlapping it. */}
+              {musicError.errorInfo && (
+                <div className="relative z-20 flex shrink-0 justify-center pt-3" data-sheet-drag-ignore>
+                  <PlayerErrorState
+                    variant="compact"
+                    error={musicError.errorInfo}
+                    onRetry={musicError.onRetry}
+                    onCopyLogs={musicError.onCopyLogs}
+                    onOpenInBrowser={musicError.onOpenInBrowser}
+                  />
+                </div>
+              )}
               {isQueue ? (
                 <MobileQueue />
               ) : (
@@ -369,11 +369,11 @@ function SongStrip({ track, onOpen }: { track: SongItem; onOpen: () => void }) {
   );
 }
 
-/** The error in place of the cover, all of it: a blurred, darkened copy lies on top, so no edge shows through. */
+/** The error in place of the cover, all of it: replaces the sharp artwork so no corner ring bleeds through. */
 function CoverError({ track, musicError }: { track: SongItem; musicError: MobileFullLayerProps["musicError"] }) {
   if (!musicError.errorInfo) return null;
   return (
-    <div className="visible absolute inset-0 z-10 overflow-hidden rounded-[14px] bg-chrome-black" data-sheet-drag-ignore>
+    <div className="visible absolute inset-0 z-10 overflow-hidden bg-chrome-black" data-sheet-drag-ignore>
       <div className="absolute -inset-8 opacity-45 blur-xl saturate-150">
         <MusicArtwork src={track.thumbnail} alt="" className="h-full w-full" />
       </div>
@@ -407,10 +407,12 @@ function NowPlaying({
     <div className="flex min-h-0 flex-1 flex-col items-center justify-evenly">
       <div
         className={`relative aspect-square w-full max-w-[44dvh] shrink-0 overflow-hidden rounded-[14px] shadow-2xl shadow-chrome-black/50 ${
-          artworkHidden ? "invisible" : ""
-        }`}
+          musicError.errorInfo ? "bg-chrome-black" : ""
+        } ${artworkHidden ? "invisible" : ""}`}
       >
-        {hideArtwork ? (
+        {musicError.errorInfo ? (
+          <CoverError track={track} musicError={musicError} />
+        ) : hideArtwork ? (
           <HiddenArtworkPlate track={track} />
         ) : (
           <>
@@ -418,7 +420,6 @@ function NowPlaying({
             {!artworkHidden && <AnimatedArtworkLoop track={track} />}
           </>
         )}
-        <CoverError track={track} musicError={musicError} />
       </div>
       <div className="flex w-full items-center gap-3">
         <div className="min-w-0 flex-1">

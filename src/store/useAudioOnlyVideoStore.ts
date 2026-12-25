@@ -524,9 +524,13 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
     },
 
     stop: () => {
-      const wasActive = get().video !== null || get().isPlaying || get().isLoading;
+      const { video, duration, time } = get();
+      const wasActive = video !== null || get().isPlaying || get().isLoading;
       stopPolling();
       saveCurrent();
+      if (video && duration > 0 && time > 0 && usePlayerStore.getState().currentVideo?.id === video.videoId) {
+        seekToTime(time);
+      }
       request += 1;
       set({ video: null, queue: [], queueIndex: -1, upNext: null, isPlaying: false, isLoading: false, time: 0, duration: 0, error: null });
       clearListeningSegments();

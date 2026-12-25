@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Combine, Loader2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -37,6 +37,38 @@ function MergeDialog({ playlists, onClose }: { playlists: StoredPlaylist[]; onCl
   const showToast = useUiStore((state) => state.showToast);
   const toggle = (id: string) => setChosen((ids) => (ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]));
 
+  // Undo iOS WKWebView scrolling the window upward when focusing the name input, since the backdrop
+  // already reserves `--ios-keyboard-height` at the bottom.
+  useEffect(() => {
+    const reset = () => {
+      if ((window.visualViewport?.pageTop ?? 0) > 0 || window.scrollY > 0) window.scrollTo(0, 0);
+    };
+    let poll = 0;
+    const onFocusIn = () => {
+      reset();
+      window.clearInterval(poll);
+      poll = window.setInterval(reset, 100);
+    };
+    const onFocusOut = () => {
+      window.clearInterval(poll);
+      reset();
+    };
+    const viewport = window.visualViewport;
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("focusout", onFocusOut);
+    viewport?.addEventListener("resize", reset);
+    viewport?.addEventListener("scroll", reset);
+    window.addEventListener("scroll", reset);
+    return () => {
+      window.clearInterval(poll);
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("focusout", onFocusOut);
+      viewport?.removeEventListener("resize", reset);
+      viewport?.removeEventListener("scroll", reset);
+      window.removeEventListener("scroll", reset);
+    };
+  }, []);
+
   const merge = async () => {
     setBusy(true);
     // In the order they were picked.
@@ -61,7 +93,7 @@ function MergeDialog({ playlists, onClose }: { playlists: StoredPlaylist[]; onCl
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[130] grid place-items-center bg-chrome-black/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]">
+    <div className="fixed inset-0 z-[130] grid place-items-center bg-chrome-black/70 px-4 pb-[max(1rem,var(--ios-keyboard-height,0px),env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]">
       <div
         role="dialog"
         aria-modal="true"

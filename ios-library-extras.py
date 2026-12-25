@@ -160,6 +160,11 @@ replace(HEADER, "  onEdit?: () => void;\n", "  onEdit?: () => void;\n  onPickCov
 replace(HEADER, "  onEdit,\n  onAddAll,\n", "  onEdit,\n  onPickCover,\n  onAddAll,\n")
 replace(
     HEADER,
+    '      className={`flex w-full items-center gap-3 px-3.5 py-2.5 text-sm transition-colors ${\n',
+    '      className={`flex w-full items-center gap-3 px-3.5 py-2.5 text-start text-sm transition-colors ${\n',
+)
+replace(
+    HEADER,
     "              {canAddToQueue && (\n",
     "              {onPickCover && (\n"
     "                <PlaylistMenuItem\n"

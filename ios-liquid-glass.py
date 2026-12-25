@@ -1085,7 +1085,7 @@ replace_optional(
     "                  left,\n"
     "                  maxWidth: `calc(100vw - ${margin * 2}px)`,\n"
     "                  maxHeight: IS_ADAPTIVE_LAYOUT ? `${availHeight}px` : undefined,\n"
-    "                  zIndex: IS_ADAPTIVE_LAYOUT ? 130 : undefined,\n"
+    "                  zIndex: IS_ADAPTIVE_LAYOUT ? 150 : undefined,\n"
     '                  visibility: "visible",\n'
     "                  transformOrigin: `bottom ${horizontal}`,\n"
     "                },\n"
@@ -1105,7 +1105,7 @@ replace_optional(
     "              left,\n"
     "              maxWidth: `calc(100vw - ${margin * 2}px)`,\n"
     "              maxHeight: IS_ADAPTIVE_LAYOUT ? `${availHeight}px` : undefined,\n"
-    "              zIndex: IS_ADAPTIVE_LAYOUT ? 130 : undefined,\n"
+    "              zIndex: IS_ADAPTIVE_LAYOUT ? 150 : undefined,\n"
     '              visibility: "visible",\n'
     "              transformOrigin: `top ${horizontal}`,\n"
     "            },\n"
@@ -1155,7 +1155,7 @@ replace_optional(
     "      {IS_ADAPTIVE_LAYOUT && (\n"
     "        <div\n"
     '          aria-hidden="true"\n'
-    '          className="fixed inset-0 z-[129] bg-chrome-black/35 backdrop-blur-[2px] transition-opacity"\n'
+    '          className="fixed inset-0 z-[149] bg-chrome-black/35 backdrop-blur-[2px] transition-opacity"\n'
     "          onPointerDown={(event) => {\n"
     "            event.stopPropagation();\n"
     "          }}\n"

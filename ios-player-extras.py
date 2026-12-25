@@ -119,10 +119,23 @@ after(
     "              event.currentTarget.setPointerCapture(event.pointerId);\n",
     "              fineScrubPull.begin(event.clientX, event.clientY);\n",
 )
-after(
+replace(
     CONTROLS,
-    "            <SeekFilmstrip ref={filmstripRef} />\n",
-    "            <FineScrubStrip player={containerRef} level={fineLevel} duration={duration} seekTo={seekTo} />\n",
+    "      <PlayerSettingsMenu\n",
+    "      <FineScrubStrip player={containerRef} level={fineLevel} duration={duration} seekTo={seekTo} />\n\n"
+    "      <PlayerSettingsMenu\n",
+)
+
+# 4. Dropdown menus open above mobile sheets (AudioOnlyCard is z-[135], dialogs z-[140]).
+replace(
+    "src/components/ui/Select.tsx",
+    '          className="z-[130] max-h-60 min-w-[12rem] overflow-y-auto rounded-xl border border-outline-soft bg-surface-container-high py-1.5"\n',
+    '          className="z-[150] max-h-60 min-w-[12rem] overflow-y-auto rounded-xl border border-outline-soft bg-surface-container-high py-1.5"\n',
+)
+replace(
+    "src/components/ui/FilterSelect.tsx",
+    '          className="z-[130] max-h-72 min-w-[12rem] overflow-y-auto rounded-xl border border-outline-soft bg-surface-container-high py-1.5"\n',
+    '          className="z-[150] max-h-72 min-w-[12rem] overflow-y-auto rounded-xl border border-outline-soft bg-surface-container-high py-1.5"\n',
 )
 
 print("ios-player-extras: done")

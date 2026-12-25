@@ -7,6 +7,7 @@ import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { useNotificationStore } from "../../store/useNotificationStore";
 import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
 import { useMusicPlayerCovers } from "../../lib/useMusicPlayerCovers";
+import { useMusicPlayerError } from "../../lib/useMusicPlayerError";
 import { useSettingsSearchStore } from "../../store/useSettingsSearchStore";
 import { usePageTitleStore } from "../../store/usePageTitleStore";
 import { useWatchSheetStore } from "../../store/useWatchSheetStore";
@@ -331,7 +332,8 @@ export function AdaptiveTopbar() {
         store.openOverlay("full");
         break;
       case "togglePlay":
-        store.togglePlay();
+        if (store.streamError) store.retryCurrentTrack();
+        else store.togglePlay();
         break;
       case "next":
         store.next();
@@ -342,11 +344,16 @@ export function AdaptiveTopbar() {
     }
   }, []);
 
+  const musicError = useMusicPlayerError();
+  const miniArtist =
+    musicError.errorInfo?.title ??
+    (currentTrack?.artists?.map((a) => a.name).filter(Boolean).join(", ") ?? "");
+
   useNativeGlassMusicMiniPlayer({
     enabled: nativeGlass,
     visible: musicMiniVisible,
     title: currentTrack?.title ?? "",
-    artist: currentTrack?.artists?.map((a) => a.name).filter(Boolean).join(", ") ?? "",
+    artist: miniArtist,
     artworkUrl: currentTrack?.thumbnail ?? null,
     isPlaying: musicPlaying,
     hasNext: hasNextTrack,

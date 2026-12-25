@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("./adaptive/runtime", () => ({ IS_ADAPTIVE_LAYOUT: true }));
 vi.mock("./motion", () => ({ motionMs: () => 200 }));
@@ -6,6 +6,11 @@ vi.mock("./motion", () => ({ motionMs: () => 200 }));
 import { isPagePushRunning, pushesPage, stepWithPagePush } from "./settingsTransition";
 
 describe("the push into Settings", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+    document.documentElement.removeAttribute("data-page-push");
+  });
+
   it("is for Settings and its pages only", () => {
     expect(pushesPage("/explore", "/settings")).toBe(true);
     expect(pushesPage("/settings", "/settings")).toBe(true);
@@ -14,26 +19,27 @@ describe("the push into Settings", () => {
     expect(pushesPage("/", "/settings/import")).toBe(false);
   });
 
-  it("makes the step at once where the web view can't animate it", () => {
+  it("makes the step at once when the route is not Settings", () => {
     const update = vi.fn();
-    stepWithPagePush("/", "/settings", "forward", update);
+    stepWithPagePush("/", "/explore", "forward", update);
     expect(update).toHaveBeenCalledOnce();
     expect(isPagePushRunning()).toBe(false);
   });
 
-  it("marks the page while the push runs, and not longer", async () => {
-    let finish = () => {};
-    const finished = new Promise<void>((resolve) => { finish = resolve; });
-    const start = vi.fn((run: () => unknown) => {
-      void run();
-      return { ready: Promise.resolve(), finished };
-    });
-    Object.assign(document, { startViewTransition: start });
+  it("animates the page pane while the push runs, and clears the mark when finished", async () => {
+    const pane = document.createElement("main");
+    pane.id = "flow-page-pane";
+    const fakeAnim = { onfinish: null as (() => void) | null, oncancel: null as (() => void) | null, cancel: vi.fn() };
+    const animate = vi.fn(() => fakeAnim as unknown as Animation);
+    pane.animate = animate;
+    document.body.append(pane);
+
     const update = vi.fn();
     stepWithPagePush("/settings", "/", "back", update);
     expect(update).toHaveBeenCalledOnce();
     expect(document.documentElement.getAttribute("data-page-push")).toBe("back");
-    finish();
-    await vi.waitFor(() => expect(isPagePushRunning()).toBe(false));
+    await vi.waitFor(() => expect(animate).toHaveBeenCalledOnce());
+    fakeAnim.onfinish?.();
+    expect(isPagePushRunning()).toBe(false);
   });
 });

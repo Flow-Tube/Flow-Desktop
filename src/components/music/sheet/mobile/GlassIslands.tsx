@@ -43,6 +43,8 @@ interface GlassIslandsProps {
   dark: boolean;
   /** An ancestor of the controls with the class `group/glass`; it is marked while UIKit draws them. */
   hostRef: RefObject<HTMLElement | null>;
+  /** Changes when siblings shift the controls without resizing them, so UIKit re-measures. */
+  layoutKey?: string | number | boolean;
   children: ReactNode;
 }
 
@@ -51,7 +53,7 @@ interface GlassIslandsProps {
  * once the player rests, UIKit draws the real Liquid Glass at the same places. Which of the two shows
  * is a mark on the page and not React state, so the start of a drag never waits for a render.
  */
-export function GlassIslands({ active, dark, hostRef, children }: GlassIslandsProps) {
+export function GlassIslands({ active, dark, hostRef, layoutKey, children }: GlassIslandsProps) {
   const enabled = isNativeGlassEnabled();
   const entries = useRef(new Map<string, Registered>());
   const handlers = useRef<GlassHandlers>(new Map());
@@ -135,7 +137,7 @@ export function GlassIslands({ active, dark, hostRef, children }: GlassIslandsPr
     [observer, push],
   );
 
-  useEffect(() => push(), [active, dark, push]);
+  useEffect(() => push(), [active, dark, layoutKey, push]);
 
   useEffect(() => {
     window.addEventListener("resize", push);

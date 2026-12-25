@@ -587,6 +587,7 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
           reopenedAt = Date.now();
           const mine = request;
           const state = await invoke<AudioOnlyStateSnapshot>("ios_carplay_audio_only_state").catch(() => null);
+          await invoke("ios_music_link_failed", { videoId: video.videoId }).catch(() => {});
           if (mine === request) await open(queueIndex, { startSeconds: state?.time || get().time });
         } else if (queueIndex < queue.length - 1) {
           await open(queueIndex + 1);

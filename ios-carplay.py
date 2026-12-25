@@ -30,6 +30,7 @@ replace(
     LIB,
     "            ios_camera::ios_open_app_settings,\n",
     "            ios_camera::ios_open_app_settings,\n"
+    "            ios_music_clients::ios_music_link_failed,\n"
     "            ios_carplay::ios_carplay_init,\n"
     "            ios_carplay::ios_carplay_write_snapshot,\n"
     "            ios_carplay::ios_carplay_drain_commands,\n"

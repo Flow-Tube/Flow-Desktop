@@ -107,6 +107,8 @@
   "ios_download_waits_for_wifi": "%s downloads once you are on Wi-Fi",
   "ios_download_wifi_only": "Download over Wi-Fi only",
   "ios_download_wifi_only_summary": "Downloads wait while you are on mobile data",
+  "ios_error_copy_text": "Copy error text",
+  "ios_error_text_copied": "Copied",
   "ios_fade_on_pause": "Fade on pause",
   "ios_fade_on_pause_summary": "Music fades out when you pause and back in when you play",
   "ios_feed_mute": "Mute",

@@ -26,6 +26,7 @@ import { useMusicPlayerStore } from "../../../store/useMusicPlayerStore";
 import type { SongItem } from "../../../types/music";
 import { useControlledDevice, type ControlledDevice } from "../../../lib/live/usePlayOn";
 import { youtubeThumbnailUrl } from "../../../lib/thumbnails";
+import { MobilePlayerError } from "../../ui/MobilePlayerError";
 import { PlayerErrorState } from "../../ui/PlayerErrorState";
 import { ArtistLinks } from "../ArtistLinks";
 import { MusicArtwork } from "../MusicArtwork";
@@ -202,9 +203,9 @@ export function MobileFullLayer({
         </header>
 
         <main className="relative flex min-h-0 flex-1 flex-col px-6">
-          {/* Over the cover, so that nothing below it has to move. */}
-          {musicError.errorInfo && (
-            <div className="absolute inset-x-5 top-3 z-20 flex justify-center" data-sheet-drag-ignore>
+          {/* The cover carries the error; the lyrics and the queue have none, so it lies over them. */}
+          {musicError.errorInfo && (isQueue || isLyrics) && (
+            <div className="absolute inset-x-5 top-22 z-20 flex justify-center" data-sheet-drag-ignore>
               <PlayerErrorState
                 variant="compact"
                 error={musicError.errorInfo}
@@ -257,7 +258,12 @@ export function MobileFullLayer({
               )}
             </>
           ) : (
-            <NowPlaying track={shownTrack} artworkHidden={playerColors.style === "immersive"} onNavigate={onCloseOverlay} />
+            <NowPlaying
+              track={shownTrack}
+              artworkHidden={playerColors.style === "immersive"}
+              onNavigate={onCloseOverlay}
+              musicError={musicError}
+            />
           )}
         </main>
 
@@ -363,7 +369,38 @@ function SongStrip({ track, onOpen }: { track: SongItem; onOpen: () => void }) {
   );
 }
 
-function NowPlaying({ track, artworkHidden, onNavigate }: { track: SongItem; artworkHidden: boolean; onNavigate: () => void }) {
+/** The error in place of the cover, all of it: a blurred, darkened copy lies on top, so no edge shows through. */
+function CoverError({ track, musicError }: { track: SongItem; musicError: MobileFullLayerProps["musicError"] }) {
+  if (!musicError.errorInfo) return null;
+  return (
+    <div className="visible absolute inset-0 z-10 overflow-hidden rounded-[14px] bg-chrome-black" data-sheet-drag-ignore>
+      <div className="absolute -inset-8 opacity-45 blur-xl saturate-150">
+        <MusicArtwork src={track.thumbnail} alt="" className="h-full w-full" />
+      </div>
+      <div className="relative h-full">
+        <MobilePlayerError
+          variant="cover"
+          error={musicError.errorInfo}
+          onRetry={musicError.onRetry}
+          onCopyLogs={musicError.onCopyLogs}
+          onOpenInBrowser={musicError.onOpenInBrowser}
+        />
+      </div>
+    </div>
+  );
+}
+
+function NowPlaying({
+  track,
+  artworkHidden,
+  onNavigate,
+  musicError,
+}: {
+  track: SongItem;
+  artworkHidden: boolean;
+  onNavigate: () => void;
+  musicError: MobileFullLayerProps["musicError"];
+}) {
   const loading = useMusicPlayerStore((s) => s.loadingStreamId !== null);
   const [hideArtwork] = useBoolPref(SETTINGS.MUSIC_HIDE_ARTWORK);
   return (
@@ -381,6 +418,7 @@ function NowPlaying({ track, artworkHidden, onNavigate }: { track: SongItem; art
             {!artworkHidden && <AnimatedArtworkLoop track={track} />}
           </>
         )}
+        <CoverError track={track} musicError={musicError} />
       </div>
       <div className="flex w-full items-center gap-3">
         <div className="min-w-0 flex-1">

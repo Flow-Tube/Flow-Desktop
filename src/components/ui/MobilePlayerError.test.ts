@@ -32,6 +32,15 @@ describe("a playback error on a phone", () => {
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
+  it("copies its report from the cover too, and says so", async () => {
+    const onCopyLogs = vi.fn(() => Promise.resolve(true));
+    render({ onRetry: vi.fn(), onCopyLogs, onOpenInBrowser: vi.fn(), variant: "cover" });
+    const copy = buttons().find((button) => button.textContent === "Copy error text")!;
+    await act(async () => copy.click());
+    expect(onCopyLogs).toHaveBeenCalledTimes(1);
+    expect(copy.textContent).toBe("Copied");
+  });
+
   it("keeps the logs behind an icon over the video, so that the actions take one row", () => {
     render({ onRetry: vi.fn(), onCopyLogs: vi.fn(), onOpenInBrowser: vi.fn() });
     const logs = buttons()[1]!;

@@ -1,0 +1,31 @@
+name: upstream-watch
+
+# Daily check for new commits in Enumave/FlowiOS and Flow-Tube/Flow-Desktop.
+# Opens or updates a single review issue per repository only when new commits appear.
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # Daily, 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: upstream-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check watched upstream repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/upstream_watch.py

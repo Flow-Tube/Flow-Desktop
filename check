@@ -8,7 +8,7 @@ python3 -c '
 import ast, pathlib, sys
 for path in sys.argv[1:]:
     ast.parse(pathlib.Path(path).read_text(encoding="utf-8"), filename=path)
-' ios-*.py scripts/ios_*.py
+' ios-*.py scripts/ios_*.py scripts/upstream_watch.py
 
 echo "== Install frontend dependencies"
 if [ ! -d node_modules ]; then

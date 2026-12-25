@@ -1,0 +1,56 @@
+name: pr-size
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check PR diff size
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LARGE_OK: ${{ contains(github.event.pull_request.labels.*.name, 'large-ok') }}
+          MAX_LINES: 500
+        run: |
+          set -euo pipefail
+          lines=$(git diff --numstat "$BASE_SHA...$HEAD_SHA" -- . \
+            ':(glob,exclude)**/pnpm-lock.yaml' \
+            ':(glob,exclude)**/package-lock.json' \
+            ':(glob,exclude)**/yarn.lock' \
+            ':(glob,exclude)**/Cargo.lock' \
+            ':(glob,exclude)**/flake.lock' \
+            ':(glob,exclude)**/bun.lock' \
+            ':(glob,exclude)**/bun.lockb' \
+            ':(glob,exclude)**/poetry.lock' \
+            ':(glob,exclude)**/uv.lock' \
+            ':(glob,exclude)**/go.sum' \
+            ':(glob,exclude)**/Podfile.lock' \
+            ':(glob,exclude)**/*.snap' \
+            ':(glob,exclude)**/*.generated.*' \
+            | awk '$1 != "-" && $2 != "-" { s += $1 + $2 } END { print s + 0 }')
+
+          echo "Net changed lines (excluding lockfiles, snapshots, binaries, generated files): $lines (limit: $MAX_LINES)"
+
+          if [ "$lines" -gt "$MAX_LINES" ]; then
+            if [ "$LARGE_OK" = "true" ]; then
+              echo "Exceeds $MAX_LINES lines, allowed via large-ok label."
+              exit 0
+            fi
+            echo "::error::PR changes $lines net lines (limit: $MAX_LINES). Split into smaller issues/PRs, or get explicit approval for the large-ok label."
+            exit 1
+          fi

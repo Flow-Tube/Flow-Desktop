@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+echo "== Python syntax check (iOS port & build scripts)"
+python3 -c '
+import ast, pathlib, sys
+for path in sys.argv[1:]:
+    ast.parse(pathlib.Path(path).read_text(encoding="utf-8"), filename=path)
+' ios-*.py scripts/ios_*.py
+
+echo "== Install frontend dependencies"
+if [ ! -d node_modules ]; then
+  pnpm install --frozen-lockfile
+fi
+
+echo "== Verify release version consistency"
+pnpm verify:version
+
+echo "== Dry-run iOS port scripts and verify patched frontend tests & build"
+tmp_dir="$(mktemp -d)"
+cleanup() {
+  rm -rf "$tmp_dir"
+}
+trap cleanup EXIT
+
+# Copy workspace into a temporary directory without mutating the caller's working tree.
+tar --exclude='./.git' \
+    --exclude='./node_modules' \
+    --exclude='./dist' \
+    --exclude='./out' \
+    --exclude='./dd' \
+    --exclude='./src-tauri/target' \
+    --exclude='./src-tauri/gen' \
+    -cf - . | tar -xf - -C "$tmp_dir"
+ln -s "$PWD/node_modules" "$tmp_dir/node_modules"
+
+(
+  cd "$tmp_dir"
+  scripts/ios_apply_port.sh > port.log 2>&1 || {
+    echo "iOS port script failed:" >&2
+    tail -n 30 port.log >&2
+    exit 1
+  }
+  if grep -q "SKIPPED" port.log; then
+    echo "Note: cosmetic edits skipped during iOS port:"
+    grep "SKIPPED" port.log
+  fi
+  pnpm_config_verify_deps_before_run=false pnpm test
+  pnpm_config_verify_deps_before_run=false pnpm build
+)
+
+echo "All checks passed."

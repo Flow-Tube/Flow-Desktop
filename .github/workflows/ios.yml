@@ -1,11 +1,10 @@
 name: iOS build
 
-# Builds an unsigned IPA of the newest Flow Desktop with the iOS port applied, and publishes it as
+# Builds an unsigned IPA of Flow for iOS from this repository's main branch, and publishes it as
 # a GitHub Release. Sign it on your own device with iLoader (or AltStore / SideStore).
 #
-# Every run first merges Flow-Tube/Flow-Desktop's main into the checkout, so the weekly build is
-# always the current Flow. The merge stays inside the runner: the repository itself is synced by
-# hand, because GITHUB_TOKEN may not push upstream's workflow changes.
+# Flow-iOS is a Hard Fork of Flow-Tube/Flow-Desktop; upstream changes are brought in deliberately
+# via dedicated sync PRs rather than auto-merged in CI.
 
 on:
   schedule:
@@ -34,19 +33,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Merge the newest Flow Desktop
-        id: upstream
+      - name: Read build metadata
+        id: meta
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add upstream https://github.com/Flow-Tube/Flow-Desktop.git
-          git fetch --no-tags upstream main
-          if ! git merge --no-edit upstream/main; then
-            echo "::error::Flow Desktop's main does not merge cleanly into this repository. Sync the fork by hand."
-            git merge --abort
-            exit 1
-          fi
-          echo "sha=$(git rev-parse --short upstream/main)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
           echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
@@ -100,14 +90,13 @@ jobs:
         if: github.event_name == 'schedule' || inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.upstream.outputs.version }}
-          UPSTREAM_SHA: ${{ steps.upstream.outputs.sha }}
-        # -R: the checkout also has the upstream remote, which gh would otherwise pick.
+          VERSION: ${{ steps.meta.outputs.version }}
+          BUILD_SHA: ${{ steps.meta.outputs.sha }}
         run: |
           TAG="v${VERSION}-ios.$(date -u +%Y%m%d)"
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then TAG="${TAG}.${GITHUB_RUN_NUMBER}"; fi
           cat > notes.md <<EOF
-          Unsigned iOS build of Flow Desktop ${VERSION} (Flow-Tube/Flow-Desktop@${UPSTREAM_SHA}) with the iOS port.
+          Unsigned iOS build of Flow for iOS ${VERSION} (${BUILD_SHA}).
 
           Install: sign \`Flow-iOS.ipa\` with iLoader, AltStore or SideStore. With a free Apple ID the signature lasts 7 days; a new build comes every Sunday.
 

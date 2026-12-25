@@ -1322,6 +1322,16 @@ replace_optional(
     "always minimize docked player when leaving any /watch/ route",
 )
 replace_optional(
+    "src/lib/watchRouteSync.test.ts",
+    '  it("keeps the player when the page left was another video\'s", () => {\n'
+    '    expect(decideRouteChangePlayerAction({ ...base, previousWatchId: "b" })).toBe("none");\n'
+    "  });\n",
+    '  it("minimizes the docked player when leaving any watch route on iOS", () => {\n'
+    '    expect(decideRouteChangePlayerAction({ ...base, previousWatchId: "b" })).toBe("enter-pip");\n'
+    "  });\n",
+    "update watchRouteSync test for iOS docked minimize behavior",
+)
+replace_optional(
     "src/components/layout/Sidebar.tsx",
     "  const isSubsSectionCollapsed = useUiStore((s) => s.isSubsSectionCollapsed);\n"
     "  const toggleSubsSection = useUiStore((s) => s.toggleSubsSection);\n",
@@ -1532,7 +1542,7 @@ replace_optional(
     "                      />\n"
     "                    )}\n"
     "                    {video.durationSeconds && video.durationSeconds > 0 && (\n"
-    '                      <span className="absolute bottom-1.5 right-1.5 rounded bg-chrome-black/85 px-1 py-0.5 text-[11px] font-semibold leading-none text-chrome-white">\n'
+    '                      <span className="absolute bottom-1.5 end-1.5 rounded bg-chrome-black/85 px-1 py-0.5 text-[11px] font-semibold leading-none text-chrome-white">\n'
     "                        {formatDuration(video.durationSeconds)}\n"
     "                      </span>\n"
     "                    )}\n"

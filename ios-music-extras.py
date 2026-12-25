@@ -183,9 +183,9 @@ replace(
     "    if (get().currentTrack !== currentTrack || get().loadingStreamId !== null) return;\n",
 )
 LIB = "src-tauri/src/lib.rs"
-after(LIB, "mod errors;\n", "mod ios_music_clients;\n")
+after(LIB, "mod errors;\n", "mod ios_live_radio;\nmod ios_music_clients;\n")
 PLAYBACK = "src-tauri/src/api/innertube/music/playback.rs"
-after(PLAYBACK, "use crate::errors::{AppError, AppResult};\n", "use crate::ios_music_clients;\n")
+after(PLAYBACK, "use crate::errors::{AppError, AppResult};\n", "use crate::ios_live_radio;\nuse crate::ios_music_clients;\n")
 replace(
     PLAYBACK,
     "        for client in gated_last(clients::DIRECT_AUDIO_CLIENTS, |client| client.name) {\n",
@@ -199,6 +199,55 @@ replace(
     "                    ios_music_clients::note_client(video_id, client.name);\n"
     "                    return Ok(*info);\n"
     "                }\n",
+)
+
+# 9. A live stream, a 24/7 radio for instance, plays its live playlist (ios_live_radio.rs).
+replace(
+    PLAYBACK,
+    '        let streaming = &res["streamingData"];\n        let Some((format, url)) = pick_audio_format(',
+    "        if let Some(manifest) = ios_live_radio::live_manifest(&res) {\n"
+    "            let info = ios_live_radio::stream_info(video_id, manifest, client.name, client.user_agent).await;\n"
+    "            return ClientAnswer::Playable(Box::new(info));\n"
+    "        }\n\n"
+    '        let streaming = &res["streamingData"];\n        let Some((format, url)) = pick_audio_format(',
+)
+replace(
+    "src-tauri/src/commands/music.rs",
+    "    // Register the upstream audio URL with the shared proxy and rewrite to a\n",
+    "    if let Some(playlist) = crate::ios_live_radio::local_playlist(&info, &streaming_manager) {\n"
+    "        info.audio_url = playlist;\n"
+    "        info.user_agent = String::new();\n"
+    "        return Ok(info);\n"
+    "    }\n\n"
+    "    // Register the upstream audio URL with the shared proxy and rewrite to a\n",
+)
+CONTROLS = "src/components/music/sheet/mobile/PlaybackControls.tsx"
+after(CONTROLS, 'import { formatTime } from "../../../../lib/musicFormat";\n', 'import { isOnAir } from "../../../../lib/liveRadio";\n')
+after(
+    CONTROLS,
+    "  const { progress, duration, isPlaying, remote } = useShownPlayback();\n",
+    "  const onAir = useMusicPlayerStore((s) => !remote && isOnAir(s.currentTrack, s.duration));\n",
+)
+replace(
+    CONTROLS,
+    "  const dragging = preview !== null;\n  return (\n",
+    "  const dragging = preview !== null;\n  if (onAir) return <LiveLine />;\n  return (\n",
+)
+replace(
+    CONTROLS,
+    "/** The timeline with previous, play/pause and next;",
+    "/** In the timeline's place, and as high, for a live stream: it has no length and nothing to seek in. */\n"
+    "function LiveLine() {\n"
+    '  const line = "h-[3px] flex-1 rounded-full bg-[color-mix(in_srgb,var(--player-ink)_24%,transparent)]";\n'
+    "  return (\n"
+    '    <div className="flex h-[38px] items-center gap-3 text-xs font-semibold text-[var(--player-ink)]">\n'
+    "      <span className={line} />\n"
+    '      {getString("live_badge")}\n'
+    "      <span className={line} />\n"
+    "    </div>\n"
+    "  );\n"
+    "}\n\n"
+    "/** The timeline with previous, play/pause and next;",
 )
 
 print("ios-music-extras: done")

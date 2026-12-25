@@ -199,7 +199,8 @@ let steeredAt = 0;
 
 /** Keeps the place in the video, as the video player does, so either of them can go on from it. */
 function saveProgress(video: ResolvedVideoTarget, time: number, duration: number) {
-  if (time <= 0 || !shouldRecordWatchHistory()) return;
+  // A live stream has no length, and no place to go on from.
+  if (time <= 0 || duration <= 0 || !shouldRecordWatchHistory()) return;
   lastProgressSaveAt = Date.now();
   saveLocalWatchProgress(video.videoId, time, duration);
   noteWatchLaterProgress(video.videoId, time, duration);
@@ -452,14 +453,15 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
     },
 
     returnToVideo: () => {
-      const { video, queue, queueIndex, time, rate } = get();
+      const { video, queue, queueIndex, duration, rate } = get();
       if (!video) return;
+      const time = duration > 0 ? get().time : 0;
       get().stop();
       keepPictureInCar(video.videoId);
       const player = usePlayerStore.getState();
       // Its page is still open with the player on it.
       if (player.currentVideo?.id === video.videoId) {
-        seekToTime(time);
+        if (time > 0) seekToTime(time);
         player.setIsPlaying(true);
         return;
       }

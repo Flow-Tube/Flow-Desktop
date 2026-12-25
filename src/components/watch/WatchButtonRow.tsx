@@ -13,11 +13,10 @@ import type { VideoSummary } from "../../types/video";
 import { Button } from "../ui/Button";
 
 /** Goes on with only the sound, as the mini player's headphones do. */
-export function ListenButton({ video, isLive }: { video: VideoSummary; isLive: boolean }) {
+export function ListenButton({ video }: { video: VideoSummary }) {
   const listening = useAudioOnlyVideoStore((state) => state.video?.videoId === video.id);
   const showToast = useUiStore((state) => state.showToast);
-  // A live stream has no sound track of its own to go on with.
-  if (isLive || !isYoutubeVideoId(video.id)) return null;
+  if (!isYoutubeVideoId(video.id)) return null;
   const toggle = () => {
     const store = useAudioOnlyVideoStore.getState();
     if (listening) store.returnToVideo();

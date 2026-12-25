@@ -26,7 +26,6 @@ PLAYER_EDITS = [
         "          <AdaptiveMiniControls\n"
         "            containerRef={containerRef}\n"
         "            isPlaying={isPlaying}\n"
-        "            isLive={isLive}\n"
         "            togglePlay={togglePlay}\n"
         "          />\n"
         "        ) : (\n"

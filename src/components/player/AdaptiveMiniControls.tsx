@@ -51,17 +51,14 @@ function MiniButton({
 export function AdaptiveMiniControls({
   isPlaying,
   togglePlay,
-  isLive,
 }: {
   isPlaying: boolean;
   togglePlay: () => void;
   /** Accepted so the player can pass what it has; the buttons do not depend on it. */
   containerRef?: React.RefObject<HTMLDivElement | null>;
-  /** A live stream has no sound track of its own to go on with. */
-  isLive?: boolean;
 }) {
   const dismissVideoPlayer = usePlayerStore((s) => s.dismissVideoPlayer);
-  const canListen = usePlayerStore((s) => s.currentVideo !== null && isYoutubeVideoId(s.currentVideo.id)) && !isLive;
+  const canListen = usePlayerStore((s) => s.currentVideo !== null && isYoutubeVideoId(s.currentVideo.id));
   const pressRef = useRef<{ x: number; y: number } | null>(null);
 
   const listen = () => {

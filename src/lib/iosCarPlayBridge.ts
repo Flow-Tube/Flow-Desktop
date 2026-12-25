@@ -503,8 +503,8 @@ function soundIsComing(): boolean {
 }
 
 /**
- * Goes on with a video the player opened paused because the car plays it (`opensAsSound`). What has no
- * sound track of its own, a live stream for instance, plays with its picture after all.
+ * Goes on with a video the player opened paused because the car plays it (`opensAsSound`). What cannot be
+ * played as sound plays with its picture after all.
  */
 export async function listenInCar(videoId: string): Promise<void> {
   const isOpen = () => {
@@ -512,13 +512,11 @@ export async function listenInCar(videoId: string): Promise<void> {
     return currentVideo?.id === videoId && startPausedVideoId === videoId;
   };
   if (!isOpen() || useAudioOnlyVideoStore.getState().video?.videoId === videoId) return;
-  if (!usePlayerStore.getState().currentVideo?.isLive) {
-    try {
-      await useAudioOnlyVideoStore.getState().switchCurrentVideoToAudioOnly();
-      return;
-    } catch (error) {
-      console.warn("Failed to listen to a video in the car", error);
-    }
+  try {
+    await useAudioOnlyVideoStore.getState().switchCurrentVideoToAudioOnly();
+    return;
+  } catch (error) {
+    console.warn("Failed to listen to a video in the car", error);
   }
   if (!isOpen()) return;
   keepPictureInCar(videoId);

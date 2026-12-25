@@ -11,7 +11,7 @@ use tauri::State;
 
 use crate::errors::{AppError, ErrorResponse};
 use crate::models::channel::ChannelItem;
-use crate::models::music_stream::{MusicAudioQuality, MusicCodec};
+use crate::models::music_stream::{MusicAudioQuality, MusicCodec, MusicStreamInfo};
 use crate::models::search::SearchVideosRequest;
 use crate::models::video::VideoSummary;
 use crate::security::validation::{MAX_SEARCH_CHARS, search_query, validate_channel_id, validate_video_id};
@@ -562,6 +562,39 @@ pub async fn ios_carplay_resolve_video_search(
 /// Counts opens and closes, so a stream that resolves after a newer request is not played over it.
 static AUDIO_ONLY_REQUEST: AtomicU64 = AtomicU64::new(0);
 
+/// The local address of a video's sound, as a playlist where `AVPlayer` needs one.
+async fn local_audio(info: &MusicStreamInfo, streaming_manager: &StreamingManager) -> String {
+    let token = uuid::Uuid::new_v4().to_string();
+    let content_type = info
+        .mime_type
+        .split(';')
+        .next()
+        .unwrap_or("audio/mp4")
+        .to_string();
+    streaming_manager.register_music_stream(
+        token.clone(),
+        info.audio_url.clone(),
+        content_type,
+        info.user_agent.clone(),
+    );
+    let port = streaming_manager.get_port();
+    let media = format!("/stream/{token}");
+    let mut stream_url = format!("http://127.0.0.1:{port}{media}");
+    if hls::SERVE_AAC_AS_HLS
+        && info.mime_type.starts_with("audio/mp4")
+        && let Some(playlist) = hls::aac_playlist(port, &media).await
+    {
+        let hls_token = uuid::Uuid::new_v4().to_string();
+        streaming_manager.register_inline_session(
+            hls_token.clone(),
+            playlist.into_bytes(),
+            "application/vnd.apple.mpegurl".into(),
+        );
+        stream_url = format!("http://127.0.0.1:{port}/stream/{hls_token}");
+    }
+    stream_url
+}
+
 /// Resolves an audio-only stream for any YouTube video (preferring hardware-decoded AAC on iOS)
 /// and starts the headless native `AVPlayer` without touching MusicBrain or music history.
 #[tauri::command]
@@ -592,34 +625,13 @@ pub async fn ios_carplay_audio_only_open(
             .map_err(ErrorResponse::from)?,
     };
 
-    let token = uuid::Uuid::new_v4().to_string();
-    let content_type = info
-        .mime_type
-        .split(';')
-        .next()
-        .unwrap_or("audio/mp4")
-        .to_string();
-    streaming_manager.register_music_stream(
-        token.clone(),
-        info.audio_url.clone(),
-        content_type,
-        info.user_agent.clone(),
-    );
-    let port = streaming_manager.get_port();
-    let media = format!("/stream/{token}");
-    let mut stream_url = format!("http://127.0.0.1:{port}{media}");
-    if hls::SERVE_AAC_AS_HLS
-        && info.mime_type.starts_with("audio/mp4")
-        && let Some(playlist) = hls::aac_playlist(port, &media).await
-    {
-        let hls_token = uuid::Uuid::new_v4().to_string();
-        streaming_manager.register_inline_session(
-            hls_token.clone(),
-            playlist.into_bytes(),
-            "application/vnd.apple.mpegurl".into(),
-        );
-        stream_url = format!("http://127.0.0.1:{port}/stream/{hls_token}");
-    }
+    let live = crate::ios_live_radio::local_playlist(&info, &streaming_manager);
+    // A live stream starts where it is now, not where it was left.
+    let start_seconds = if live.is_some() { 0.0 } else { start_seconds };
+    let stream_url = match live {
+        Some(playlist) => playlist,
+        None => local_audio(&info, &streaming_manager).await,
+    };
 
     #[cfg(target_os = "ios")]
     {

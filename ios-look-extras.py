@@ -65,7 +65,7 @@ replace(
     "            </button>\n"
     "          </div>\n"
     "              ),\n"
-    "              listen: <ListenButton video={saveTarget} isLive={Boolean(currentVideo.isLive || videoData?.isLive)} />,\n"
+    "              listen: <ListenButton video={saveTarget} />,\n"
     "              watched: <MarkWatchedButton video={saveTarget} />,\n"
     "              note: <WatchNoteButton video={currentVideo} videoData={videoData} />,\n"
     "              share: (\n"

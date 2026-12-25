@@ -12,6 +12,7 @@ import { seekToTime } from "../lib/playerSeek";
 import { autoplayCandidates } from "../lib/relatedLane";
 import { SETTINGS } from "../lib/settings/schema";
 import { isMusicVideo } from "../lib/utils";
+import { sleepTimerTakesEnd } from "../lib/useSleepTimerDriver";
 import { clearLocalWatchProgress, readSavedWatchProgress, saveLocalWatchProgress } from "../lib/useVideoStream";
 import { noteWatchLaterFinished, noteWatchLaterProgress } from "../lib/watchLaterCleanup";
 import type { VideoSummary } from "../types/video";
@@ -66,6 +67,9 @@ interface AudioOnlyVideoStoreState {
   /** Resolves once the next one plays, for a car's button pressed while iOS has the app in the background. */
   next: () => Promise<void>;
   previous: () => Promise<void>;
+  playQueueItem: (index: number) => Promise<void>;
+  /** Takes a video out of the queue; the one playing stays. */
+  removeFromQueue: (videoId: string) => void;
   playLatestFromChannel: (channelQuery: string, channelId?: string | null) => Promise<ResolvedVideoTarget>;
   playSearchAudioOnly: (query: string) => Promise<ResolvedVideoTarget>;
   switchCurrentVideoToAudioOnly: () => Promise<boolean>;
@@ -365,14 +369,7 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
             else syncNavigation();
             return "added";
           },
-          remove: (videoId) => {
-            const { queue, queueIndex } = get();
-            const at = queue.findIndex((item) => item.videoId === videoId);
-            if (at < 0 || at === queueIndex) return;
-            set({ queue: queue.filter((_, index) => index !== at), queueIndex: at < queueIndex ? queueIndex - 1 : queueIndex });
-            void prepareUpNext(request);
-            syncNavigation();
-          },
+          remove: get().removeFromQueue,
         },
   );
 
@@ -418,6 +415,17 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
       const { queueIndex, time } = get();
       if (queueIndex > 0 && time < PREVIOUS_RESTART_SECONDS) await openFromControls(() => open(queueIndex - 1));
       else get().seek(0);
+    },
+
+    playQueueItem: (index) => openFromControls(() => open(index)),
+
+    removeFromQueue: (videoId) => {
+      const { queue, queueIndex } = get();
+      const at = queue.findIndex((item) => item.videoId === videoId);
+      if (at < 0 || at === queueIndex) return;
+      set({ queue: queue.filter((_, index) => index !== at), queueIndex: at < queueIndex ? queueIndex - 1 : queueIndex });
+      void prepareUpNext(request);
+      syncNavigation();
     },
 
     playLatestFromChannel: (channelQuery, channelId = null) =>
@@ -557,6 +565,11 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
         noteWatchLaterFinished(video.videoId);
       }
       set({ isPlaying: false, time: 0 });
+      // "End of video" of the sleep timer was waiting for this.
+      if (sleepTimerTakesEnd("video")) {
+        rest();
+        return;
+      }
       void advance()
         .catch((error) => console.warn("Failed to open the next video", error))
         .finally(rest);

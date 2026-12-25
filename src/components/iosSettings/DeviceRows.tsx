@@ -87,6 +87,46 @@ export function PlaybackRows() {
   );
 }
 
+const secondsLabel = (seconds: number) =>
+  seconds < 60 ? getString("ios_seconds", seconds) : getPlural("ios_minutes", seconds / 60);
+
+const REWIND_SECONDS = [0, 5, 10, 15, 20, 30];
+const REWIND_MIN_PAUSES = [0, 15, 30, 60, 120, 300];
+
+/** Jumping back a little when a paused video goes on. */
+export function ResumeRewindRows() {
+  const [seconds] = usePreference(SETTINGS.RESUME_REWIND_SECONDS);
+  return (
+    <>
+      <ChoiceRow
+        setting={SETTINGS.RESUME_REWIND_SECONDS}
+        title="ios_resume_rewind"
+        summary="ios_resume_rewind_summary"
+        options={REWIND_SECONDS.map((value) => ({ value: String(value), label: value === 0 ? getString("ios_off") : secondsLabel(value) }))}
+      />
+      <ChoiceRow
+        setting={SETTINGS.RESUME_REWIND_MIN_PAUSE}
+        title="ios_resume_rewind_min_pause"
+        summary="ios_resume_rewind_min_pause_summary"
+        disabled={seconds === "0"}
+        options={REWIND_MIN_PAUSES.map((value) => ({
+          value: String(value),
+          label: value === 0 ? getString("ios_resume_rewind_any_pause") : secondsLabel(value),
+        }))}
+      />
+    </>
+  );
+}
+
+export function IntegrationRows() {
+  return (
+    <>
+      <SwitchRow setting={SETTINGS.SPONSORBLOCK_STARTS_OFF} title="ios_sponsorblock_starts_off" summary="ios_sponsorblock_starts_off_summary" />
+      <SwitchRow setting={SETTINGS.DEARROW_TITLES_ONLY} title="ios_dearrow_titles_only" summary="ios_dearrow_titles_only_summary" />
+    </>
+  );
+}
+
 export function CarPlayRows() {
   return <SwitchRow setting={SETTINGS.CARPLAY_AUDIO_ONLY} title="ios_carplay_audio_only" summary="ios_carplay_audio_only_summary" />;
 }

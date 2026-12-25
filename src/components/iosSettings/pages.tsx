@@ -65,10 +65,12 @@ import {
   AppearanceRows,
   CarPlayRows,
   DownloadRows,
+  IntegrationRows,
   LanguageRows,
   NotificationRows,
   PlaybackRows,
   QualityRows,
+  ResumeRewindRows,
   SecurityRows,
   WellbeingRows,
 } from "./DeviceRows";
@@ -363,7 +365,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
   },
   playback: {
     title: "ios_page_playback",
-    sources: [PlayerTab, ContentTab, MusicTab, LyricsTab, QualityTab, PlaybackRows],
+    sources: [PlayerTab, ContentTab, MusicTab, LyricsTab, QualityTab, PlaybackRows, ResumeRewindRows],
     cards: [
       {
         title: "settings_group_playback",
@@ -374,6 +376,8 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
           "settings_queue_autoplay",
           "settings_autoplay_delay",
           "settings_loop_every_video",
+          "ios_resume_rewind",
+          "ios_resume_rewind_min_pause",
         ],
       },
       {
@@ -567,11 +571,11 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
   },
   integrations: {
     title: "extensions_integrations",
-    sources: [ExtensionsPage],
+    sources: [ExtensionsPage, IntegrationRows],
     cards: [
       {
         title: "extensions_sponsor_block",
-        rows: ["extensions_sponsor_block", page("sponsorblock", "ios_page_sponsorblock", "ios_page_sponsorblock_summary"), "extensions_submit_segments"],
+        rows: ["extensions_sponsor_block", "ios_sponsorblock_starts_off", page("sponsorblock", "ios_page_sponsorblock", "ios_page_sponsorblock_summary"), "extensions_submit_segments"],
       },
       {
         title: "ios_section_scrobbling",
@@ -582,6 +586,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         rows: [
           "extensions_de_arrow",
           "extensions_de_arrow_random_frame",
+          "ios_dearrow_titles_only",
           "extensions_de_arrow_thumbnails_only",
           "extensions_de_arrow_badge",
         ],

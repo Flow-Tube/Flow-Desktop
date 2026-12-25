@@ -69,6 +69,10 @@ void flow_carplay_audio_set_navigation(BOOL can_next, BOOL can_prev);
 /// SponsorBlock's segments of the open video, a JSON array of `{uuid, start, end, action}` in seconds, where
 /// `action` is "skip", "skip_once" or "mute". Emits `audioOnlySegment` for each that is acted on.
 void flow_carplay_audio_set_segments(const char *json);
+/// How far playback jumps back when it goes on after a pause of at least `min_pause`, in seconds; 0 for never.
+void flow_carplay_audio_set_resume_rewind(double seconds, double min_pause);
+/// Pauses what is listened to in `seconds`, whichever video that is then; a negative number takes it back.
+void flow_carplay_audio_set_sleep(double seconds);
 void flow_carplay_audio_close(void);
 /// Carries out "togglePlayPause" or "skipBy" on the audio-only player at once, without the page, which can take
 /// seconds in the background, and updates the widgets. NO when the page has to do it. Main thread.

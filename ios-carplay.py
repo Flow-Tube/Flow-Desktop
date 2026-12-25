@@ -44,6 +44,8 @@ replace(
     "            ios_carplay::ios_carplay_audio_only_set_rate,\n"
     "            ios_carplay::ios_carplay_audio_only_set_navigation,\n"
     "            ios_carplay::ios_carplay_audio_only_set_segments,\n"
+    "            ios_carplay::ios_carplay_audio_only_set_resume_rewind,\n"
+    "            ios_carplay::ios_carplay_audio_only_set_sleep,\n"
     "            ios_carplay::ios_carplay_status,\n"
     "            ios_carplay::ios_carplay_audio_only_close,\n"
     "            ios_carplay::ios_carplay_audio_only_state,\n",
@@ -179,6 +181,22 @@ replace(
     "    if (!currentVideo) return;\n"
     '    if (useAudioOnlyVideoStore.getState().video === null) enterVideoPip("manual");\n'
     "    if (!watchVideoIdFromPath(location.pathname)) return;\n",
+)
+
+# 1f. What pauses all playback, the sleep timer for instance, pauses what is only listened to as well.
+PAUSE = "src/lib/pauseOtherPlayback.ts"
+replace(
+    PAUSE,
+    'import { usePlayerStore } from "../store/usePlayerStore";\n',
+    'import { useAudioOnlyVideoStore } from "../store/useAudioOnlyVideoStore";\n'
+    'import { usePlayerStore } from "../store/usePlayerStore";\n',
+)
+replace(
+    PAUSE,
+    "  if (video.isPlaying) video.setIsPlaying(false);\n",
+    "  if (video.isPlaying) video.setIsPlaying(false);\n"
+    "  const listening = useAudioOnlyVideoStore.getState();\n"
+    "  if (listening.isPlaying) listening.pause();\n",
 )
 
 # 2. Mount the CarPlay / Siri / Widget backend controller in the main window.

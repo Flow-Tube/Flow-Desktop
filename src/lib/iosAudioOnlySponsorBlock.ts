@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { getSponsorBlockSegments, type SponsorBlockSegment } from "./api/foss";
 import { recapSponsorSkip } from "./recap/recapQueue";
+import { sponsorBlockActsOn } from "./sponsorBlockPerVideo";
 import { segmentAction } from "./sponsorBlockPolicy";
 import { useSettingsStore, type SponsorBlockCategory } from "../store/useSettingsStore";
 
@@ -19,8 +20,7 @@ export function clearListeningSegments(): void {
 export async function loadListeningSegments(videoId: string): Promise<SponsorBlockSegment[]> {
   try {
     await useSettingsStore.getState().loadSettings();
-    const { sponsorBlockEnabled, serverUrl } = useSettingsStore.getState();
-    return sponsorBlockEnabled ? await getSponsorBlockSegments(videoId, serverUrl) : [];
+    return sponsorBlockActsOn(videoId) ? await getSponsorBlockSegments(videoId, useSettingsStore.getState().serverUrl) : [];
   } catch (error) {
     console.warn("Failed to load the SponsorBlock segments of what is listened to", error);
     return [];

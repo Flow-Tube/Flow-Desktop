@@ -333,6 +333,11 @@ static NSMutableSet<NSString *> *gSegmentsSkippedOnce = nil;
 static id gSegmentObserver = nil;
 static BOOL gSegmentSeeks = NO;
 
+static double gResumeRewind = 0;
+static double gResumeRewindMinPause = 0;
+static NSDate *gAudioPausedAt = nil;
+static NSTimer *gSleepTimer = nil;
+
 #pragma mark - Staying awake for a command
 
 // A button's command is carried out by the page. In the background iOS suspends the page's process, and WebKit
@@ -744,6 +749,24 @@ void flow_carplay_audio_set_navigation(BOOL can_next, BOOL can_prev) {
     if (gAudioPlayer) FlowConfigureRemoteCommands(YES, can_next, can_prev);
 }
 
+void flow_carplay_audio_set_resume_rewind(double seconds, double min_pause) {
+    gResumeRewind = MAX(0.0, seconds);
+    gResumeRewindMinPause = MAX(0.0, min_pause);
+}
+
+void flow_carplay_audio_set_sleep(double seconds) {
+    [gSleepTimer invalidate];
+    gSleepTimer = nil;
+    if (seconds < 0) return;
+    // The page has the timer and its countdown, but iOS may have the page asleep when it runs out.
+    gSleepTimer = [NSTimer scheduledTimerWithTimeInterval:seconds
+                                                  repeats:NO
+                                                    block:^(NSTimer *timer) {
+                                                        gSleepTimer = nil;
+                                                        if (gAudioWanted) flow_carplay_audio_pause();
+                                                    }];
+}
+
 void flow_carplay_audio_close(void) {
     // Now Playing may already belong to the video or the music that replaces this.
     BOOL hadPlayer = gAudioPlayer != nil;
@@ -769,6 +792,7 @@ void flow_carplay_audio_close(void) {
     gAudioWanted = NO;
     gAudioWasPlayingBeforeInterruption = NO;
     gAudioError = nil;
+    gAudioPausedAt = nil;
     if (!hadPlayer) return;
     FlowConfigureRemoteCommands(NO, NO, NO);
     MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = nil;
@@ -839,7 +863,12 @@ void flow_carplay_audio_play(void) {
     if (!gAudioPlayer) return;
     flow_playback_activate_audio_session();
     gAudioWanted = YES;
-    if (gAudioEnded) [gAudioPlayer seekToTime:kCMTimeZero];
+    if (gAudioEnded) {
+        [gAudioPlayer seekToTime:kCMTimeZero];
+    } else if (gAudioPausedAt && gResumeRewind > 0 && -gAudioPausedAt.timeIntervalSinceNow >= gResumeRewindMinPause) {
+        flow_carplay_audio_seek(FlowCMSeconds(gAudioPlayer.currentTime) - gResumeRewind);
+    }
+    gAudioPausedAt = nil;
     gAudioEnded = NO;
     gAudioPlayer.rate = (float)gAudioDesiredRate;
     FlowPublishAudioOnlyNowPlaying();
@@ -849,6 +878,7 @@ void flow_carplay_audio_play(void) {
 void flow_carplay_audio_pause(void) {
     if (!gAudioPlayer) return;
     gAudioWanted = NO;
+    if (!gAudioPausedAt) gAudioPausedAt = NSDate.date;
     [gAudioPlayer pause];
     FlowPublishAudioOnlyNowPlaying();
     FlowCarPlayEmit(@{@"type" : @"audioOnlyStateChanged", @"playing" : @NO});
@@ -856,6 +886,8 @@ void flow_carplay_audio_pause(void) {
 
 void flow_carplay_audio_seek(double seconds) {
     if (!gAudioPlayer) return;
+    // Sought while paused: that is where to go on.
+    gAudioPausedAt = nil;
     double target = MAX(0.0, seconds);
     // Exact, because AVPlayer otherwise lands on the start of a segment, seconds away.
     [gAudioPlayer seekToTime:CMTimeMakeWithSeconds(target, 1000)
@@ -907,6 +939,7 @@ void flow_carplay_audio_handle_interruption(BOOL began, BOOL should_resume) {
     if (!gAudioPlayer) return;
     if (began) {
         gAudioWasPlayingBeforeInterruption = gAudioWanted && (gAudioPlayer.rate > 0.0f);
+        if (!gAudioPausedAt) gAudioPausedAt = NSDate.date;
         [gAudioPlayer pause];
         FlowPublishAudioOnlyNowPlaying();
     } else {

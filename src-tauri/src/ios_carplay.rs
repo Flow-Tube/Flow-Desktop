@@ -65,6 +65,8 @@ unsafe extern "C" {
     fn flow_carplay_audio_set_rate(rate: f64);
     fn flow_carplay_audio_set_navigation(can_next: Bool, can_prev: Bool);
     fn flow_carplay_audio_set_segments(json: *const c_char);
+    fn flow_carplay_audio_set_resume_rewind(seconds: f64, min_pause: f64);
+    fn flow_carplay_audio_set_sleep(seconds: f64);
     fn flow_carplay_car_connected() -> Bool;
     fn flow_carplay_has_widgets() -> Bool;
     fn flow_carplay_shares_with_widgets() -> Bool;
@@ -782,6 +784,20 @@ pub fn ios_carplay_audio_only_set_segments(segments: Vec<ListeningSegment>) -> R
 
 #[cfg(target_os = "ios")]
 #[tauri::command]
+pub fn ios_carplay_audio_only_set_resume_rewind(seconds: f64, min_pause_seconds: f64) {
+    run_on_main(move || unsafe { flow_carplay_audio_set_resume_rewind(seconds, min_pause_seconds) });
+}
+
+/// `None` takes the sleep timer back.
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_sleep(seconds: Option<f64>) {
+    let seconds = seconds.map_or(-1.0, |seconds| seconds.max(0.0));
+    run_on_main(move || unsafe { flow_carplay_audio_set_sleep(seconds) });
+}
+
+#[cfg(target_os = "ios")]
+#[tauri::command]
 pub async fn ios_carplay_status() -> Result<CarPlayStatus, String> {
     // SAFETY: main thread; all three only read.
     on_main_thread(Duration::from_secs(5), || unsafe {
@@ -866,6 +882,14 @@ pub fn ios_carplay_audio_only_set_navigation(_can_next: bool, _can_prev: bool) {
 pub fn ios_carplay_audio_only_set_segments(_segments: Vec<ListeningSegment>) -> Result<(), String> {
     Ok(())
 }
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_resume_rewind(_seconds: f64, _min_pause_seconds: f64) {}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn ios_carplay_audio_only_set_sleep(_seconds: Option<f64>) {}
 
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]

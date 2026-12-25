@@ -10,6 +10,7 @@ import { useLikesStore } from "../store/useLikesStore";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSubscriptionStore } from "../store/useSubscriptionStore";
+import { useSleepTimerStore } from "../store/useSleepTimerStore";
 import { useUiStore } from "../store/useUiStore";
 import { musicAudioEngine } from "./audio/musicAudioEngine";
 import { getString } from "./i18n/index";
@@ -19,6 +20,7 @@ import { isCarPlayConnected, keepPictureInCar, opensAsSound, setCarPlayConnected
 import { getDailyMixes, getHeavyRotation, getMusicQueue } from "./api/music";
 import type { DownloadRecord } from "./api/downloads";
 import { seekToTime } from "./playerSeek";
+import { watchResumeRewind } from "./resumeRewind";
 import { profileStorage } from "./storage/profileStorage";
 import { upgradeMusicImageUrl, youtubeThumbnailUrl } from "./thumbnails";
 import {
@@ -823,6 +825,13 @@ export function IosCarPlayController() {
       if (opened && isNew && opensAsSound(opened)) queueMicrotask(() => void listenInCar(opened));
       void pushSnapshot();
     });
+    const sendSleep = () => {
+      const { mode, endsAt } = useSleepTimerStore.getState();
+      const seconds = mode === "timer" && endsAt !== null ? (endsAt - Date.now()) / 1000 : null;
+      void invoke("ios_carplay_audio_only_set_sleep", { seconds }).catch(() => {});
+    };
+    const unsubSleep = useSleepTimerStore.subscribe(sendSleep);
+    const stopRewind = watchResumeRewind();
     const unsubLikes = useLikesStore.subscribe(() => pushSnapshot());
     const unsubSubs = useSubscriptionStore.subscribe(() => pushSnapshot());
     const onHistory = () => void refreshVideoPicks();
@@ -837,6 +846,8 @@ export function IosCarPlayController() {
       unsubMusic();
       unsubAudioOnly();
       unsubVideo();
+      unsubSleep();
+      stopRewind();
       unsubLikes();
       unsubSubs();
     };

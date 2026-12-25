@@ -68,6 +68,7 @@ import {
   DownloadRows,
   IntegrationRows,
   LanguageRows,
+  MusicRows,
   NotificationRows,
   PlaybackRows,
   QualityRows,
@@ -292,7 +293,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
   playerlook: {
     title: "settings_group_player_appearance",
     parent: "appearance",
-    sources: [PlayerTab, MusicTab, LyricsTab, QualityRows],
+    sources: [PlayerTab, MusicTab, LyricsTab, QualityRows, MusicRows],
     cards: [
       { title: "ios_section_seek_bar", rows: ["settings_idle_progress", "settings_frame_step"] },
       {
@@ -301,6 +302,8 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
           "settings_music_player_background",
           "settings_hide_music_artwork",
           "settings_animated_artwork",
+          "ios_music_video_covers",
+          "ios_player_lyric_line",
           "settings_music_artwork_control_colors",
           "settings_music_plain_control_colors",
           "settings_music_split_transport",
@@ -366,7 +369,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
   },
   playback: {
     title: "ios_page_playback",
-    sources: [PlayerTab, ContentTab, MusicTab, LyricsTab, QualityTab, PlaybackRows, ResumeRewindRows],
+    sources: [PlayerTab, ContentTab, MusicTab, LyricsTab, QualityTab, PlaybackRows, ResumeRewindRows, MusicRows],
     cards: [
       {
         title: "settings_group_playback",
@@ -462,7 +465,10 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
           "settings_crossfade_skip",
           "settings_crossfade_albums",
           "settings_crossfade_curve",
+          "ios_song_gap",
+          "ios_fade_on_pause",
           "music_autoplay",
+          "ios_radio_similar",
           "settings_pause_when_muted",
           "settings_music_restore_queue",
           "settings_music_resume_long_tracks",

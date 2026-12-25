@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""Music features Flow for Android has and Flow Desktop does not: two more styles of sung lyrics, the sung
+line above the title, a pause between songs, fades on pause and resume, similar songs in endless radio and
+music videos as moving covers.
+
+Run from the repository root AFTER ios-settings.py and ios-liquid-glass.py. Every edit is an exact-text
+replacement and the script stops with an error if a snippet is not found.
+"""
+import sys
+
+
+def replace(path, old, new, count=1):
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    found = text.count(old)
+    if found != count:
+        sys.exit(f"ios-music-extras: {path}: expected {count} match(es), found {found} for:\n{old}")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text.replace(old, new))
+    print(f"patched {path}")
+
+
+def after(path, marker, added):
+    replace(path, marker, marker + added)
+
+
+# 1. Lyrics in the manner of Apple Music and of Braccato (src/lib/lyrics/display/styledMotion.ts).
+LOOK = "src/lib/lyrics/useLyricsLook.ts"
+replace(LOOK, 'export type LyricsAnimation = "cadence" | "classic" | "calm";\n', 'export type LyricsAnimation = "cadence" | "apple_music" | "braccato" | "classic" | "calm";\n')
+replace(
+    LOOK,
+    'const ANIMATIONS: readonly LyricsAnimation[] = ["cadence", "classic", "calm"];\n',
+    'const ANIMATIONS: readonly LyricsAnimation[] = ["cadence", "apple_music", "braccato", "classic", "calm"];\n',
+)
+replace(
+    "src/lib/settings/schema.ts",
+    '"cadence", "wired", ["cadence", "classic", "calm"]),\n',
+    '"cadence", "wired", ["cadence", "apple_music", "braccato", "classic", "calm"]),\n',
+)
+SURFACE = "src/lib/lyrics/display/karaokeSurface.ts"
+replace(SURFACE, "import { CADENCE_EXIT_MS, CADENCE_PEAK_EM, drawCadence,", "import { CADENCE_PEAK_EM, drawCadence,")
+after(SURFACE, 'import { cssBlurOf } from "./rowMotion";\n', 'import { drawStyled, drawsLetters, lineExitMs } from "./styledMotion";\n')
+replace(SURFACE, 'options.motion && options.animation === "cadence";\n', "options.motion && drawsLetters(options.animation);\n")
+replace(SURFACE, "if (this.exitMs >= CADENCE_EXIT_MS)", "if (this.exitMs >= lineExitMs(this.options.animation))")
+replace(SURFACE, "this.exitMs / CADENCE_EXIT_MS : 1;", "this.exitMs / lineExitMs(this.options.animation) : 1;")
+replace(
+    SURFACE,
+    "      drawCadence(ctx, this.options.geometry, this.sungPaint, frame);\n",
+    '      if (this.options.animation === "cadence") drawCadence(ctx, this.options.geometry, this.sungPaint, frame);\n'
+    "      else drawStyled(ctx, this.options.geometry, this.sungPaint, frame, this.options.animation, this.options.textSize);\n",
+)
+PANEL = "src/components/music/lyrics/LyricsPanel.tsx"
+replace(PANEL, 'animation === "cadence" && motionEnabled', "drawsLetters(animation) && motionEnabled")
+replace(PANEL, 'import type { LyricsAnimation', 'import { drawsLetters } from "../../../lib/lyrics/display/styledMotion";\nimport type { LyricsAnimation')
+LINE = "src/components/music/dock/MiniLyricsLine.tsx"
+replace(LINE, 'look.animation === "cadence"', "drawsLetters(look.animation)")
+after(LINE, 'import { layoutText } from "../../../lib/lyrics/display/textLayout";\n', 'import { drawsLetters } from "../../../lib/lyrics/display/styledMotion";\n')
+
+# 2. The sung line above the title, and the music video on the cover.
+FULL = "src/components/music/sheet/MobileFullLayer.tsx"
+after(
+    FULL,
+    'import { artistsText } from "../../../lib/musicFormat";\n',
+    'import { useAnimatedArtwork } from "../../../lib/useAnimatedArtwork";\n'
+    'import { useMusicVideoClip } from "../../../lib/useMusicVideoClip";\n'
+    'import { MusicVideoLoop } from "../player/MusicVideoLoop";\n'
+    'import { PlayerLyricLine } from "../player/PlayerLyricLine";\n',
+)
+after(
+    FULL,
+    "  const [hideArtwork] = useBoolPref(SETTINGS.MUSIC_HIDE_ARTWORK);\n  return (\n"[: -len("  return (\n")],
+    "  // An album's own motion artwork goes first.\n"
+    "  const { loopUrl } = useAnimatedArtwork(track);\n"
+    "  const clip = useMusicVideoClip(track, !hideArtwork && !artworkHidden && !loopUrl);\n",
+)
+replace(
+    FULL,
+    "            {!artworkHidden && <AnimatedArtworkLoop track={track} />}\n          </>\n",
+    "            {!artworkHidden && <AnimatedArtworkLoop track={track} />}\n"
+    "            {clip && <MusicVideoLoop key={clip} url={clip} />}\n"
+    "          </>\n",
+)
+replace(
+    FULL,
+    '          <MarqueeText as="h1" className="text-[22px]',
+    "          <PlayerLyricLine track={track} />\n"
+    '          <MarqueeText as="h1" className="text-[22px]',
+)
+
+# 3. Fades on pause and resume, and the pause between songs.
+ENGINE = "src/lib/audio/musicAudioEngine.ts"
+after(ENGINE, "  private crossfadeEnabled = false;\n", "  private fadesOnPause = false;\n")
+replace(ENGINE, "    return this.eqEngaged || this.crossfadeEnabled;\n", "    return this.eqEngaged || this.crossfadeEnabled || this.fadesOnPause;\n")
+replace(
+    ENGINE,
+    "  /** Back to full volume after a fade-out stopped or was cancelled. */\n",
+    "  setFadesOnPause(on: boolean): void {\n"
+    "    this.fadesOnPause = on;\n"
+    "    this.engageWhilePlaying();\n"
+    "  }\n"
+    "\n"
+    "  /** Whether the volume can glide: an element's own volume can't be set on iOS, the graph's can. */\n"
+    "  canFade(): boolean {\n"
+    "    return this.graphReady && !!this.active.el && !this.active.el.paused;\n"
+    "  }\n"
+    "\n"
+    "  /** Plays, rising from silence to full volume once the music runs. */\n"
+    "  async playFadingIn(seconds: number): Promise<void> {\n"
+    "    if (this.needsGraph()) this.ensureGraph();\n"
+    "    const gain = this.graphReady ? this.volGain?.gain : undefined;\n"
+    "    if (!this.ctx || !gain) return this.play();\n"
+    "    this.fadeLevel = 1;\n"
+    "    gain.cancelScheduledValues(this.ctx.currentTime);\n"
+    "    gain.setValueAtTime(0, this.ctx.currentTime);\n"
+    "    await this.play();\n"
+    "    const start = this.ctx.currentTime;\n"
+    "    gain.cancelScheduledValues(start);\n"
+    "    gain.setValueAtTime(0, start);\n"
+    "    gain.linearRampToValueAtTime(this.muted ? 0 : volumeGain(this.volume), start + seconds);\n"
+    "  }\n"
+    "\n"
+    "  /** Back to full volume after a fade-out stopped or was cancelled. */\n",
+)
+MUSIC = "src/store/useMusicPlayerStore.ts"
+after(
+    MUSIC,
+    'import { radioSession } from "../lib/musicRadioSession";\n',
+    'import { pauseMusic, playMusic } from "../lib/audio/pauseFade";\n'
+    'import { afterSongGap, cancelSongGap, pauseSongGap, resumeSongGap } from "../lib/audio/songGap";\n',
+)
+replace(
+    MUSIC,
+    "    userPaused = false;\n    void musicAudioEngine.play();\n    set({ isPlaying: true });\n",
+    "    userPaused = false;\n    if (!resumeSongGap()) playMusic();\n    set({ isPlaying: true });\n",
+)
+replace(
+    MUSIC,
+    "    stopStallWatch();\n    musicAudioEngine.pause();\n    set({ isPlaying: false });\n  },\n",
+    "    stopStallWatch();\n    if (!pauseSongGap()) pauseMusic();\n    set({ isPlaying: false });\n  },\n",
+)
+replace(MUSIC, "      return;\n    }\n    get().next();\n  },\n", "      return;\n    }\n    afterSongGap(() => get().next());\n  },\n")
+replace(MUSIC, "  dismiss: () => {\n", "  dismiss: () => {\n    cancelSongGap();\n")
+with open(MUSIC, encoding="utf-8") as f:
+    if "  _loadIndex: async (index, " not in f.read():
+        sys.exit(f"ios-music-extras: {MUSIC}: _loadIndex not found")
+with open(MUSIC, encoding="utf-8") as f:
+    text = f.read()
+head = text.index("  _loadIndex: async (index, ")
+body = text.index("{\n", text.index("=>", head)) + 2
+with open(MUSIC, "w", encoding="utf-8", newline="\n") as f:
+    f.write(text[:body] + "    // Another song was picked during the pause between two.\n    cancelSongGap();\n" + text[body:])
+CONTROLLER = "src/components/iosSettings/IosDeviceController.tsx"
+after(CONTROLLER, 'import { watchDownloadNetwork } from "../../lib/downloadPolicy";\n', 'import { watchPauseFade } from "../../lib/audio/pauseFade";\n')
+after(CONTROLLER, "  useEffect(watchDownloadNetwork, []);\n", "  useEffect(watchPauseFade, []);\n")
+
+# 4. Similar songs in endless radio, from ListenBrainz' open data.
+RADIO = "src/lib/musicRadioSession.ts"
+after(RADIO, 'import { growPool, nextAnchor, nextBatch, radioAnchors } from "./musicRadioPlanner";\n', 'import { withSimilarSongs } from "./similarSongs";\n')
+replace(
+    RADIO,
+    '    const ranked = await rankMusicCandidates(candidates, "radio").catch(() => candidates);\n',
+    '    const own = await rankMusicCandidates(candidates, "radio").catch(() => candidates);\n'
+    "    const ranked = await withSimilarSongs(own, ctx.seed, (track) => {\n"
+    "      const id = videoIdOf(track);\n"
+    "      return !ctx.queueIds.has(id) && !this.seen.has(id) && !ctx.isHidden(track);\n"
+    "    });\n",
+)
+after("src-tauri/src/api/lyrics_http.rs", '    "artwork.boidu.dev",\n', '    "labs.api.listenbrainz.org",\n')
+
+print("ios-music-extras: done")

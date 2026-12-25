@@ -118,6 +118,25 @@ export function ResumeRewindRows() {
   );
 }
 
+const SONG_GAPS = [0, 1, 2, 3, 5, 10, 15];
+
+export function MusicRows() {
+  return (
+    <>
+      <ChoiceRow
+        setting={SETTINGS.MUSIC_SONG_GAP_SECONDS}
+        title="ios_song_gap"
+        summary="ios_song_gap_summary"
+        options={SONG_GAPS.map((value) => ({ value: String(value), label: value === 0 ? getString("ios_off") : getPlural("ios_seconds_long", value) }))}
+      />
+      <SwitchRow setting={SETTINGS.MUSIC_FADE_ON_PAUSE} title="ios_fade_on_pause" summary="ios_fade_on_pause_summary" />
+      <SwitchRow setting={SETTINGS.MUSIC_RADIO_SIMILAR} title="ios_radio_similar" summary="ios_radio_similar_summary" />
+      <SwitchRow setting={SETTINGS.MUSIC_PLAYER_LYRIC_LINE} title="ios_player_lyric_line" summary="ios_player_lyric_line_summary" />
+      <SwitchRow setting={SETTINGS.MUSIC_VIDEO_COVERS} title="ios_music_video_covers" summary="ios_music_video_covers_summary" />
+    </>
+  );
+}
+
 export function ContentRows() {
   return <SwitchRow setting={SETTINGS.HIDE_MEMBERS_ONLY} title="ios_hide_members_only" summary="ios_hide_members_only_summary" />;
 }

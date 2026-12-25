@@ -138,7 +138,12 @@ export function MusicRows() {
 }
 
 export function ContentRows() {
-  return <SwitchRow setting={SETTINGS.HIDE_MEMBERS_ONLY} title="ios_hide_members_only" summary="ios_hide_members_only_summary" />;
+  return (
+    <>
+      <SwitchRow setting={SETTINGS.HOME_AUTOPLAY} title="ios_home_autoplay" summary="ios_home_autoplay_summary" />
+      <SwitchRow setting={SETTINGS.HIDE_MEMBERS_ONLY} title="ios_hide_members_only" summary="ios_hide_members_only_summary" />
+    </>
+  );
 }
 
 export function IntegrationRows() {
@@ -195,6 +200,15 @@ export function AppearanceRows() {
           { value: "compact", label: getString("settings_option_compact") },
           { value: "medium", label: getString("settings_option_medium") },
           { value: "large", label: getString("settings_option_large") },
+        ]}
+      />
+      <ChoiceRow
+        setting={SETTINGS.BAR_COLOURS}
+        title="ios_bar_colours"
+        summary="ios_bar_colours_summary"
+        options={[
+          { value: "theme", label: getString("ios_bar_colours_theme") },
+          { value: "music", label: getString("ios_bar_colours_music") },
         ]}
       />
       <SwitchRow setting={SETTINGS.TAB_LABELS} title="ios_tab_labels" summary="ios_tab_labels_summary" />

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
 import { releaseBottomSpace, reserveBottomSpace } from "./bottomChrome";
 import { runningPageShift } from "./settingsTransition";
+import { BAR_ACCENT_VAR } from "./useBarColours";
 
 export const NATIVE_TAB_BAR_HEIGHT_VAR = "--ios-tabbar-height";
 export const NATIVE_TOP_BAR_HEIGHT_VAR = "--ios-topbar-height";
@@ -141,7 +142,7 @@ export function readDomThemeAppearance(): { dark: boolean; accentHex: string | n
   const root = document.documentElement;
   const variant = root.getAttribute("data-theme-variant");
   const dark = variant !== "light";
-  const rawPrimary = getComputedStyle(root).getPropertyValue("--color-primary-val").trim();
+  const rawPrimary = root.style.getPropertyValue(BAR_ACCENT_VAR).trim() || getComputedStyle(root).getPropertyValue("--color-primary-val").trim();
   const accentHex = HEX_COLOR.test(rawPrimary) ? rawPrimary : null;
   return { dark, accentHex };
 }

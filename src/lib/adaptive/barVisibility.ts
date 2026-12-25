@@ -1,6 +1,7 @@
 import { useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { SETTINGS } from "../settings/schema";
+import { moveDockedBars } from "./dockedBars";
 import { IS_ADAPTIVE_LAYOUT } from "./runtime";
 
 /*
@@ -28,6 +29,7 @@ const listeners = new Set<() => void>();
 function setHidden(next: boolean) {
   if (hidden === next) return;
   hidden = next;
+  moveDockedBars(next);
   listeners.forEach((listener) => listener());
 }
 

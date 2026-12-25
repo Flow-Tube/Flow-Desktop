@@ -36,6 +36,21 @@ ALTERNATE_ICONS = [
     "expressive_cookie",
     "expressive_oval",
     "expressive_pill",
+    # Flow for Android's art icons (src/lib/iosArtIcons.ts, scripts/ios_art_icons.py).
+    "clapper",
+    "clapper_dark",
+    "neon",
+    "aurora",
+    "mallow",
+    "wafer",
+    "baklava",
+    "gummy",
+    "donut",
+    "cane",
+    "telly",
+    "mixtape",
+    "bauhaus",
+    "tide",
 ]
 
 

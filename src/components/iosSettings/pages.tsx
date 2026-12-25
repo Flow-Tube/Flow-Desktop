@@ -81,6 +81,7 @@ import { LyricsProvidersBlock } from "./LyricsProvidersBlock";
 import { SponsorBlockDetails } from "./SponsorBlockDetails";
 import { TastePage, TopicsPage } from "./TastePages";
 import { ThemePalettes } from "./ThemePalettes";
+import { WatchButtonOrder } from "./WatchButtonOrder";
 
 export type IosPageId =
   | "home"
@@ -95,6 +96,7 @@ export type IosPageId =
   | "playback"
   | "lyricsproviders"
   | "buffer"
+  | "watchbuttons"
   | "carplay"
   | "quality"
   | "content"
@@ -287,7 +289,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
     sources: [ContentTab, AppearanceRows],
     cards: [
       { title: "settings_group_nav_tabs", rows: ["settings_music_tab", "settings_start_page"] },
-      { title: "ios_section_style", rows: ["ios_tab_labels", "ios_hide_nav_on_scroll"] },
+      { title: "ios_section_style", rows: ["ios_bar_colours", "ios_tab_labels", "ios_hide_nav_on_scroll"] },
     ],
   },
   playerlook: {
@@ -367,6 +369,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
     cards: [{ rows: ["ios_carplay_audio_only"] }],
     sections: [CarPlayGuide],
   },
+  watchbuttons: { title: "ios_page_watch_buttons", parent: "playback", sections: [WatchButtonOrder] },
   playback: {
     title: "ios_page_playback",
     sources: [PlayerTab, ContentTab, MusicTab, LyricsTab, QualityTab, PlaybackRows, ResumeRewindRows, MusicRows],
@@ -445,6 +448,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
       {
         title: "settings_group_watch_page",
         rows: [
+          page("watchbuttons", "ios_page_watch_buttons", "ios_page_watch_buttons_summary"),
           "settings_related_videos",
           "settings_comments",
           "settings_comment_gifs",
@@ -531,6 +535,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
           "settings_home_feed",
           "settings_home_refresh_on_reselect",
           "settings_continue_watching",
+          "ios_home_autoplay",
           "ios_hide_members_only",
           "settings_home_shorts_shelf",
           "settings_home_subscriptions",

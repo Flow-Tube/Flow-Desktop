@@ -6,6 +6,7 @@ import { configurePrivacy, hapticTick, scheduleBedtime, setHapticsEnabled } from
 import { SETTINGS } from "../../lib/settings/schema";
 import { useBoolPref, useNumberPref, usePreference } from "../../lib/usePreference";
 import { watchDailyLimit } from "../../lib/wellbeing/dailyLimit";
+import { useBarColours } from "../../lib/useBarColours";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 
 /** Rows of a list keep their own width unless the person picked another; see `--flow-row-thumb` in ios-settings.py. */
@@ -63,6 +64,7 @@ export function IosDeviceController() {
     );
   }, [loaded, bedtimeOn, reminders, bedtime]);
 
+  useBarColours();
   useEffect(() => (limited ? watchDailyLimit(limitMinutes) : undefined), [limited, limitMinutes]);
   useEffect(watchDownloadNetwork, []);
 

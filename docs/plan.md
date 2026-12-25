@@ -24,5 +24,6 @@ Build **Flow for iOS** — a privacy-first, native-feeling YouTube and YouTube M
 - [ ] **Partial / clip video downloads** — allow downloading only selected timestamp ranges/segments of a video instead of the entire video
 - [ ] **Seamless cross-device control** — smooth, well-tested control and handoff across Flow iOS, Flow Desktop, and Flow for Android (Play On, remote transport, and sync reliability)
 - [ ] **Near-instant new-upload push notifications** — notify the user on iOS as soon as possible after a subscribed YouTube channel uploads a new video
+- [ ] **AltStore Classic source** *(later)* — set unique per-release iOS version/build numbers, generate and host `source.json` in the weekly release workflow, add the source URL + badge/QR to `README.md`, and verify on a real device (#41)
 
 <!-- Check off items automatically in the PR that completes them: - [x] Item (#12) -->

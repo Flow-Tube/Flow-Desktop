@@ -6,6 +6,8 @@
 /// Follows `controller` and its player until `flow_playback_detach`.
 void flow_playback_attach(AVPlayerViewController *controller);
 void flow_playback_detach(void);
+/// Loops the current item natively (including in Picture in Picture and behind a locked screen).
+void flow_playback_set_loop(BOOL enabled, float rate);
 
 /// What went wrong with an item, together.
 enum {

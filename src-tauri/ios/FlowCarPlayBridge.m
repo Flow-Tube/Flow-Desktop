@@ -589,6 +589,54 @@ void flow_carplay_release_remote_commands(void) {
     FlowConfigureRemoteCommands(NO, NO, NO);
 }
 
+static NSURL *FlowFallbackYouTubeArtworkURL(NSString *urlString) {
+    NSString *prefix = nil;
+    if ([urlString hasPrefix:@"https://i.ytimg.com/vi/"]) {
+        prefix = @"https://i.ytimg.com/vi/";
+    } else if ([urlString hasPrefix:@"https://i.ytimg.com/vi_webp/"]) {
+        prefix = @"https://i.ytimg.com/vi_webp/";
+    } else {
+        return nil;
+    }
+    NSString *rest = [urlString substringFromIndex:prefix.length];
+    NSRange slash = [rest rangeOfString:@"/"];
+    if (slash.location != 11) return nil;
+    NSString *videoId = [rest substringToIndex:11];
+    NSString *fallback = [NSString stringWithFormat:@"https://i.ytimg.com/vi/%@/hqdefault.jpg", videoId];
+    if ([fallback isEqualToString:urlString]) return nil;
+    return [NSURL URLWithString:fallback];
+}
+
+static void FlowDownloadArtworkURL(NSURL *url, NSURL *fallbackURL, uint64_t gen, dispatch_block_t onLoaded) {
+    if (!url) return;
+    NSURLSessionDataTask *task = [NSURLSession.sharedSession
+        dataTaskWithURL:url
+      completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+          NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class]
+              ? ((NSHTTPURLResponse *)response).statusCode
+              : 200;
+          UIImage *img = (!error && status >= 200 && status < 300 && data.length > 0 && data.length <= 6 * 1024 * 1024)
+              ? [UIImage imageWithData:data]
+              : nil;
+          if (!img) {
+              if (fallbackURL) {
+                  FlowDownloadArtworkURL(fallbackURL, nil, gen, onLoaded);
+              }
+              return;
+          }
+          MPMediaItemArtwork *art = [[MPMediaItemArtwork alloc] initWithBoundsSize:img.size
+                                                                    requestHandler:^UIImage *(CGSize size) {
+                                                                        return img;
+                                                                    }];
+          dispatch_async(dispatch_get_main_queue(), ^{
+              if (gArtworkGen != gen) return;
+              gNowPlayingArtwork = art;
+              if (onLoaded) onLoaded();
+          });
+      }];
+    [task resume];
+}
+
 static void FlowFetchNowPlayingArtworkIfNeeded(NSString *urlString, dispatch_block_t onLoaded) {
     if (urlString.length == 0) {
         gNowPlayingArtworkURL = nil;
@@ -603,24 +651,7 @@ static void FlowFetchNowPlayingArtworkIfNeeded(NSString *urlString, dispatch_blo
     uint64_t gen = ++gArtworkGen;
     NSURL *url = [NSURL URLWithString:urlString];
     if (!url) return;
-
-    NSURLSessionDataTask *task = [NSURLSession.sharedSession
-        dataTaskWithURL:url
-      completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-          if (error || data.length == 0 || data.length > 6 * 1024 * 1024) return;
-          UIImage *img = [UIImage imageWithData:data];
-          if (!img) return;
-          MPMediaItemArtwork *art = [[MPMediaItemArtwork alloc] initWithBoundsSize:img.size
-                                                                    requestHandler:^UIImage *(CGSize size) {
-                                                                        return img;
-                                                                    }];
-          dispatch_async(dispatch_get_main_queue(), ^{
-              if (gArtworkGen != gen) return;
-              gNowPlayingArtwork = art;
-              if (onLoaded) onLoaded();
-          });
-      }];
-    [task resume];
+    FlowDownloadArtworkURL(url, FlowFallbackYouTubeArtworkURL(urlString), gen, onLoaded);
 }
 
 static void FlowSetNowPlayingDict(

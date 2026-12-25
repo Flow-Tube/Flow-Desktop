@@ -18,8 +18,12 @@ import {
   nativePlayerTime,
   realPause,
   snapshotSettings,
+  type NativePlayerKind,
   type PlaybackFailure,
 } from "./nativeVideoFacade";
+import { getActiveShortSession } from "./iosShortsSession";
+import { youtubeThumbnailUrl } from "./thumbnails";
+import { pickDirectUrl } from "./useShortStream";
 import { leavePageAt, pagePlace } from "./pageStart";
 import { mayRecover, recordRecovery, type Recoveries } from "./nativeRecovery";
 import { recordPlayerEvent } from "./playerDiagnostics";
@@ -55,6 +59,7 @@ const ON_IOS = (() => {
 const STYLE_ID = "flow-native-player-hole";
 const HOLE_ATTR = "data-flow-native-hole";
 const CUT_ATTR = "data-flow-native-cut";
+export const SHORT_ROOT_ATTR = "data-short-player-root";
 /** Frames the player may be missing from the page before the native one is closed (about 0.7 s). */
 const MISSING_FRAMES = 40;
 
@@ -74,7 +79,10 @@ type Frame = { x: number; y: number; width: number; height: number; radius: numb
 
 let active = false;
 let opening = false;
+let openedKind: NativePlayerKind | null = null;
 let openedVideoId: string | null = null;
+let shortFit: "fit" | "zoom" = "zoom";
+let shortResizeCleanup: (() => void) | null = null;
 /** A live broadcast: the two players count its time differently, so no position passes between them. */
 let openedLive = false;
 /** The playing video's streams, and what it plays from now. */
@@ -112,8 +120,29 @@ function playerRoot(): HTMLElement | null {
   return document.getElementById("flow-player-root");
 }
 
+function shortRootFor(videoId?: string | null): HTMLElement | null {
+  if (videoId) {
+    return document.querySelector<HTMLElement>(`[${SHORT_ROOT_ATTR}="${videoId}"]`);
+  }
+  return document.querySelector<HTMLElement>(`[${SHORT_ROOT_ATTR}]`);
+}
+
 function playerContent(): HTMLElement | null {
   return playerRoot()?.querySelector<HTMLElement>("[data-player-content]") ?? null;
+}
+
+function activeRoot(): HTMLElement | null {
+  return openedKind === "short" ? shortRootFor(openedVideoId) : playerRoot();
+}
+
+function activeContent(): HTMLElement | null {
+  return openedKind === "short" ? activeRoot() : playerContent();
+}
+
+function activeVideo(): HTMLVideoElement | null {
+  return openedKind === "short"
+    ? (activeRoot()?.querySelector<HTMLVideoElement>("video") ?? null)
+    : playerVideo();
 }
 
 function isClear(color: string): boolean {
@@ -131,13 +160,13 @@ function pageBackdrop(): [number, number, number] {
 }
 
 /** Where the player is on the page. The content box is the one that clips the picture. */
-function currentFrame(): Frame | null {
-  const content = playerContent();
+function currentFrame(kind: NativePlayerKind = openedKind ?? "video", videoId: string | null = openedVideoId): Frame | null {
+  const content = kind === "short" ? shortRootFor(videoId) : playerContent();
   if (!content) return null;
   const rect = content.getBoundingClientRect();
   if (rect.width < 1 || rect.height < 1) return null;
   const contentRadius = Number.parseFloat(getComputedStyle(content).borderTopLeftRadius) || 0;
-  const outer = content.closest<HTMLElement>("[data-flow-player-frame]");
+  const outer = content.closest<HTMLElement>(kind === "short" ? ".short-frame" : "[data-flow-player-frame]");
   const outerRadius = outer ? Number.parseFloat(getComputedStyle(outer).borderTopLeftRadius) || 0 : 0;
   const radius = contentRadius || Math.max(0, outerRadius - 1);
   return { x: rect.left, y: rect.top, width: rect.width, height: rect.height, radius };
@@ -190,15 +219,15 @@ function applyHole() {
     style.textContent =
       `#flow-player-root[${HOLE_ATTR}],#flow-player-root[${HOLE_ATTR}][data-fullscreen="true"],[${HOLE_ATTR}]{` +
       "background:transparent !important;background-color:transparent !important;background-image:none !important}" +
-      "#flow-player-root video{opacity:0 !important}" +
+      `#flow-player-root video,[${SHORT_ROOT_ATTR}] video{opacity:0 !important}` +
       // The cut below makes the page a layer of its own, so its text can't rise above the glow any more.
       // Blended in, the glow tints the page and leaves the text as it is.
       `[data-flow-glow-host][${HOLE_ATTR}]{mix-blend-mode:screen}` +
       `:root[data-theme-variant="light"] [data-flow-glow-host][${HOLE_ATTR}]{mix-blend-mode:multiply}`;
     document.head.appendChild(style);
   }
-  const root = playerRoot();
-  const content = playerContent();
+  const root = activeRoot();
+  const content = activeContent();
   if (!root || !content) return;
   if (!content.hasAttribute(HOLE_ATTR)) content.setAttribute(HOLE_ATTR, "");
   if (!root.hasAttribute(HOLE_ATTR)) root.setAttribute(HOLE_ATTR, "");
@@ -212,7 +241,7 @@ function applyHole() {
   document.querySelectorAll<HTMLElement>("[data-flow-glow-host]").forEach((host) => {
     if (!host.hasAttribute(HOLE_ATTR)) host.setAttribute(HOLE_ATTR, "");
   });
-  const outer = root.closest<HTMLElement>("[data-flow-player-frame]");
+  const outer = root.closest<HTMLElement>(openedKind === "short" ? ".short-frame" : "[data-flow-player-frame]");
   const holeEl = outer && outer.clientWidth > 0 && outer.clientHeight > 0 ? outer : content;
   const radius =
     Number.parseFloat(getComputedStyle(holeEl).borderTopLeftRadius) ||
@@ -533,12 +562,19 @@ export function syncNativePlayerFrameNow(): void {
 function track() {
   if (!active) return;
   frameCount += 1;
-  const videoId = usePlayerStore.getState().currentVideo?.id ?? null;
-  if (videoId !== openedVideoId) {
-    // Another video: its own start takes over again. The page's element now belongs to it, so nothing
-    // of the old one is handed back.
-    void closeNative("none");
-    return;
+  if (openedKind === "short") {
+    if (!shortRootFor(openedVideoId)) {
+      void closeNative("none");
+      return;
+    }
+  } else {
+    const videoId = usePlayerStore.getState().currentVideo?.id ?? null;
+    if (videoId !== openedVideoId) {
+      // Another video: its own start takes over again. The page's element now belongs to it, so nothing
+      // of the old one is handed back.
+      void closeNative("none");
+      return;
+    }
   }
   const frame = currentFrame();
   if (!frame) {
@@ -647,7 +683,11 @@ async function recover(failure: PlaybackFailure): Promise<boolean> {
     await invoke("ios_links_refused", { url: refusedUrl, ageSeconds: (Date.now() - issuedAt) / 1000 }).catch(() => {});
   }
   try {
-    const info = await resolveStreamInfo(videoId, { refresh: true, timeoutMs: NEW_LINKS_TIMEOUT_MS });
+    const info = await resolveStreamInfo(videoId, {
+      refresh: true,
+      plainLinks: openedKind === "short",
+      timeoutMs: NEW_LINKS_TIMEOUT_MS,
+    });
     const { source: next } = await sourceFor(info, await planFor(videoId, info));
     if (!active || openedVideoId !== videoId) return true;
     if (!next) return false;
@@ -728,7 +768,7 @@ function followPictureSize() {
   window.clearTimeout(stepTimer);
   // Another playlist while the app is being left would end the Picture in Picture that is starting, and
   // the sound behind a locked screen; AVPlayer itself takes less for the floating window.
-  if (!active || openedLive || document.hidden) return;
+  if (!active || openedKind !== "video" || openedLive || document.hidden) return;
   const small = showsSmallPicture() && lowersSmallPlayer();
   if (small === steppedDown) return;
   stepTimer = window.setTimeout(
@@ -750,6 +790,10 @@ function followPictureSize() {
 /** The mini player always shows the whole picture, as the page's player does. */
 function applyFit() {
   if (!active) return;
+  if (openedKind === "short") {
+    void invoke("native_player_set_fit", { fit: shortFit }).catch(() => {});
+    return;
+  }
   const { videoFit, videoPlayerMode } = usePlayerStore.getState();
   void invoke("native_player_set_fit", { fit: videoPlayerMode === "pip" ? "fit" : videoFit }).catch(() => {});
 }
@@ -758,7 +802,8 @@ function applyFit() {
 async function takeOver(video: HTMLVideoElement) {
   const current = usePlayerStore.getState().currentVideo;
   if (!current || isPageOnly(current.id)) return;
-  const frame = currentFrame();
+  if (active && openedKind === "short") await closeNative("none");
+  const frame = currentFrame("video", current.id);
   if (!frame) return;
   opening = true;
   try {
@@ -779,7 +824,7 @@ async function takeOver(video: HTMLVideoElement) {
       await invoke("native_player_open", {
         url: first.url,
         start,
-        frame: currentFrame() ?? frame,
+        frame: currentFrame("video", current.id) ?? frame,
         backdrop: pageBackdrop(),
         settings: {
           ...settings,
@@ -789,6 +834,10 @@ async function takeOver(video: HTMLVideoElement) {
           artworkUrl: current.thumbnailUrl ?? null,
           audioLanguage: pickedAudio?.languageCode ?? null,
           audioLabel: pickedAudio?.label ?? null,
+          looping: false,
+          preferTrackNav: false,
+          canNext: true,
+          canPrev: true,
         },
       });
     } catch (error) {
@@ -806,6 +855,8 @@ async function takeOver(video: HTMLVideoElement) {
     // Sought while the native player was opening.
     const sought = live ? start : pagePlace(video);
     attachFacade(video, {
+      kind: "video",
+      rootSelector: "#flow-player-root",
       time: start,
       ...settings,
       onFailed: (failure) => void giveUp(failure),
@@ -813,6 +864,7 @@ async function takeOver(video: HTMLVideoElement) {
     });
     if (Math.abs(sought - start) > 1) video.currentTime = sought;
     active = true;
+    openedKind = "video";
     openedVideoId = current.id;
     openedLive = live;
     openedInfo = info;
@@ -830,11 +882,169 @@ async function takeOver(video: HTMLVideoElement) {
   } finally {
     opening = false;
     // Another video that started while this one was being opened was turned away.
-    const waiting = playerVideo();
+    const waiting = document.querySelector<HTMLVideoElement>("#flow-player-root video");
     if (!active && waiting && !waiting.paused && usePlayerStore.getState().currentVideo?.id !== current.id) {
       void takeOver(waiting).catch((error) => dbg(`native player could not take over: ${String(error)}`));
     }
   }
+}
+
+/** Hands the active Short to the native AVPlayer for hardware PiP, lock-screen Now Playing, and seamless looping. */
+async function takeOverShort(video: HTMLVideoElement, shortId: string) {
+  if (!shortId || isPageOnly(shortId)) return;
+  if (active && (openedKind !== "short" || openedVideoId !== shortId)) {
+    await closeNative("none");
+  }
+  const rootSelector = `[${SHORT_ROOT_ATTR}="${shortId}"]`;
+  const root = shortRootFor(shortId);
+  if (!root || !root.contains(video)) return;
+  const frame = currentFrame("short", shortId);
+  if (!frame) return;
+  opening = true;
+  try {
+    const info = await resolveStreamInfo(shortId, { plainLinks: true });
+    let first: Source | null = null;
+    if (info.hlsManifestUrl) {
+      first = (await sourceFor(info, await planFor(shortId, info))).source;
+    }
+    if (!first) {
+      const direct = pickDirectUrl(info);
+      if (direct) first = { url: direct, maxSize: 0 };
+    }
+    if (!first || !shortRootFor(shortId)?.contains(video) || video.paused) return;
+
+    const settings = { ...snapshotSettings(video, rootSelector), autoplay: true };
+    const start = Number.isFinite(video.currentTime) && video.currentTime > 0 ? video.currentTime : 0;
+    realPause(video);
+    const pickedAudio = nativeAudioChoice(shortId);
+    const session = getActiveShortSession();
+    const match = session?.id === shortId ? session : null;
+    const title = match?.title?.trim() || "Short";
+    const artist = match?.channelName?.trim() || "";
+    const artworkUrl = match?.thumbnailUrl || youtubeThumbnailUrl(shortId);
+    const looping = match?.looping ?? true;
+    const canNext = match?.canGoNext ?? true;
+    const canPrev = match?.canGoPrevious ?? false;
+
+    await closing;
+    try {
+      await invoke("native_player_open", {
+        url: first.url,
+        start,
+        frame: currentFrame("short", shortId) ?? frame,
+        backdrop: [0, 0, 0],
+        settings: {
+          ...settings,
+          maxSize: first.maxSize,
+          title,
+          artist,
+          artworkUrl,
+          audioLanguage: pickedAudio?.languageCode ?? null,
+          audioLabel: pickedAudio?.label ?? null,
+          looping,
+          preferTrackNav: true,
+          canNext,
+          canPrev,
+        },
+      });
+    } catch (error) {
+      pageOnly.set(shortId, Date.now());
+      recordPlayerEvent(`native player could not open short ${shortId}: ${String(error)}`);
+      void invoke("native_player_close").catch(() => {});
+      void video.play().catch(() => {});
+      return;
+    }
+
+    if (!shortRootFor(shortId)?.contains(video)) {
+      void invoke("native_player_close").catch(() => {});
+      return;
+    }
+
+    attachFacade(video, {
+      kind: "short",
+      rootSelector,
+      time: start,
+      ...settings,
+      onFailed: (failure) => void giveUp(failure),
+      onGone: () => void closeNative("position"),
+    });
+    active = true;
+    openedKind = "short";
+    openedVideoId = shortId;
+    openedLive = false;
+    openedInfo = info;
+    openedAt = Date.now();
+    source = first;
+    steppedDown = false;
+    shortFit = video.videoWidth > 0 && video.videoHeight > 0 && video.videoWidth > video.videoHeight ? "fit" : "zoom";
+    lastFrameKey = "";
+    missingFrames = 0;
+    shortResizeCleanup?.();
+    const syncShortFit = () => {
+      if (!active || openedKind !== "short" || openedVideoId !== shortId) return;
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        const nextFit = video.videoWidth > video.videoHeight ? "fit" : "zoom";
+        if (nextFit !== shortFit) {
+          shortFit = nextFit;
+          applyFit();
+        }
+      }
+    };
+    video.addEventListener("loadedmetadata", syncShortFit);
+    video.addEventListener("resize", syncShortFit);
+    shortResizeCleanup = () => {
+      video.removeEventListener("loadedmetadata", syncShortFit);
+      video.removeEventListener("resize", syncShortFit);
+    };
+
+    applyHole();
+    window.requestAnimationFrame(track);
+    recordPlayerEvent(`native player took over short ${shortId} at ${Math.round(start)}s`);
+    dbg(`native player took over short ${shortId} at ${start.toFixed(1)}s`);
+    applyFit();
+  } finally {
+    opening = false;
+    const nextShortRoot = shortRootFor();
+    const nextShortId = nextShortRoot?.getAttribute(SHORT_ROOT_ATTR) ?? null;
+    const waitingShort = nextShortRoot?.querySelector<HTMLVideoElement>("video") ?? null;
+    if (!active && nextShortId && nextShortId !== shortId && waitingShort && !waitingShort.paused) {
+      void takeOverShort(waitingShort, nextShortId).catch((error) =>
+        dbg(`native player could not take over short: ${String(error)}`),
+      );
+    }
+  }
+}
+
+/** Closes the native player if it currently owns the active Short (or the given `shortId`). */
+export async function closeNativeShort(shortId?: string): Promise<void> {
+  if (!active || openedKind !== "short") return;
+  if (shortId && openedVideoId !== shortId) return;
+  await closeNative("none");
+}
+
+/** Updates Now Playing metadata on the active native Short without restarting playback. */
+export function updateNativeShortMetadata(
+  shortId: string,
+  meta: { title: string; artist: string; artworkUrl: string | null },
+): void {
+  if (!ON_IOS || !active || openedKind !== "short" || openedVideoId !== shortId) return;
+  void invoke("native_player_update_metadata", {
+    title: meta.title,
+    artist: meta.artist,
+    artworkUrl: meta.artworkUrl,
+  }).catch(() => {});
+}
+
+/** Updates lock-screen Previous/Next availability on the active native Short. */
+export function updateNativeShortNavigation(shortId: string, canNext: boolean, canPrev: boolean): void {
+  if (!ON_IOS || !active || openedKind !== "short" || openedVideoId !== shortId) return;
+  void invoke("native_player_set_navigation", { canNext, canPrev }).catch(() => {});
+}
+
+/** Updates native looping on the active Short. */
+export function updateNativeShortLoop(shortId: string, looping: boolean): void {
+  if (!ON_IOS || !active || openedKind !== "short" || openedVideoId !== shortId) return;
+  void invoke("native_player_set_loop", { looping }).catch(() => {});
 }
 
 /**
@@ -843,15 +1053,18 @@ async function takeOver(video: HTMLVideoElement) {
  */
 async function closeNative(handBack: "position" | "none") {
   if (!active) return;
-  const video = playerVideo();
+  const video = activeVideo();
   const wasPlaying = video ? !video.paused : false;
   const wasLive = openedLive;
   active = false;
+  openedKind = null;
   openedVideoId = null;
   openedInfo = null;
   source = null;
   sourceChange += 1;
   window.clearTimeout(stepTimer);
+  shortResizeCleanup?.();
+  shortResizeCleanup = null;
   removeHole();
   const lastSeen = detachFacade();
   const close = invoke<number>("native_player_close").catch(() => 0);
@@ -917,9 +1130,20 @@ if (ON_IOS) {
     }
     // The page's player can't play a picked stream, so a pick gives a native player that failed to
     // start (a slow connection is enough for that) another try, now with the picked one.
-    const video = playerVideo();
-    if (active || opening || !pageOnly.delete(choice.videoId) || !video || video.paused) return;
-    void takeOver(video).catch((error) => recordPlayerEvent(`native player could not take over: ${String(error)}`));
+    const regularVideo = document.querySelector<HTMLVideoElement>("#flow-player-root video");
+    if (!active && !opening && pageOnly.delete(choice.videoId)) {
+      if (regularVideo && !regularVideo.paused) {
+        void takeOver(regularVideo).catch((error) => recordPlayerEvent(`native player could not take over: ${String(error)}`));
+      } else {
+        const shortRoot = shortRootFor(choice.videoId);
+        const shortVideo = shortRoot?.querySelector<HTMLVideoElement>("video") ?? null;
+        if (shortVideo && !shortVideo.paused) {
+          void takeOverShort(shortVideo, choice.videoId).catch((error) =>
+            recordPlayerEvent(`native player could not take over short: ${String(error)}`),
+          );
+        }
+      }
+    }
   });
   document.addEventListener("visibilitychange", followPictureSize);
   usePlayerStore.subscribe((state, previous) => {
@@ -939,9 +1163,21 @@ if (ON_IOS) {
   // so videos never play briefly in WKWebView, stop, and restart from 0:00 in AVPlayer.
   const onVideoPlayStart = (event: Event) => {
     const video = event.target;
-    if (!(video instanceof HTMLVideoElement) || video !== playerVideo()) return;
-    if (active || opening || isNativePlayerActive()) return;
-    void takeOver(video).catch((error) => dbg(`native player could not take over: ${String(error)}`));
+    if (!(video instanceof HTMLVideoElement)) return;
+    const regularVideo = document.querySelector<HTMLVideoElement>("#flow-player-root video");
+    if (video === regularVideo) {
+      if (opening) return;
+      if (active && openedKind === "video") return;
+      void takeOver(video).catch((error) => dbg(`native player could not take over: ${String(error)}`));
+      return;
+    }
+    const shortRoot = video.closest<HTMLElement>(`[${SHORT_ROOT_ATTR}]`);
+    const shortId = shortRoot?.getAttribute(SHORT_ROOT_ATTR);
+    if (!shortId) return;
+    if (opening) return;
+    if (active && openedKind === "short" && openedVideoId === shortId) return;
+    if (isNativePlayerActive() && openedKind === "short" && openedVideoId === shortId) return;
+    void takeOverShort(video, shortId).catch((error) => dbg(`native player could not take over short: ${String(error)}`));
   };
   document.addEventListener("play", onVideoPlayStart, true);
   document.addEventListener("playing", onVideoPlayStart, true);

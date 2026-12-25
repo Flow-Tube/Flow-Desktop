@@ -38,6 +38,9 @@ replace(
     "            ios_player::native_player_replace,\n",
     "            ios_player::native_player_replace,\n"
     "            ios_player::native_player_toggle_pip,\n"
+    "            ios_player::native_player_update_metadata,\n"
+    "            ios_player::native_player_set_navigation,\n"
+    "            ios_player::native_player_set_loop,\n"
     "            ios_links::ios_links_refused,\n"
     "            ios_camera::ios_open_app_settings,\n",
 )
@@ -502,6 +505,188 @@ replace(
     SURFACE,
     "  useVideoEq(videoRef, audioRef, hasSeparateAudio ? audioUrl : null, 1);\n",
     "  useVideoEq(videoRef, audioRef, hasSeparateAudio ? audioUrl : null, muted ? 0 : 1);\n",
+)
+# Native AVPlayer takeover, Lock Screen sync, and Audio-Only resume handoff for Shorts on iOS.
+replace(
+    SURFACE,
+    'import { noteShortEnded, noteShortProgress } from "../../lib/shortViews";\n',
+    'import { noteShortEnded, noteShortProgress } from "../../lib/shortViews";\n'
+    'import { closeNativeShort, SHORT_ROOT_ATTR } from "../../lib/nativePlayer";\n'
+    'import { consumePendingShortResume, updateActiveShortSession } from "../../lib/iosShortsSession";\n',
+)
+replace(
+    SURFACE,
+    "  const userPausedRef = useRef(false);\n",
+    "  const userPausedRef = useRef(false);\n"
+    "  const tearingDownRef = useRef(false);\n",
+)
+replace(
+    SURFACE,
+    "    let syncTimer: number | null = null;\n"
+    "\n"
+    "    const teardown = () => {\n",
+    "    let syncTimer: number | null = null;\n"
+    "\n"
+    "    const teardown = () => {\n"
+    "      tearingDownRef.current = true;\n"
+    "      void closeNativeShort(videoId);\n",
+)
+replace(
+    SURFACE,
+    "      if (audio) {\n"
+    "        audio.pause();\n"
+    '        audio.removeAttribute("src");\n'
+    "        audio.load();\n"
+    "      }\n"
+    "    };\n",
+    "      if (audio) {\n"
+    "        audio.pause();\n"
+    '        audio.removeAttribute("src");\n'
+    "        audio.load();\n"
+    "      }\n"
+    "      tearingDownRef.current = false;\n"
+    "    };\n",
+)
+replace(
+    SURFACE,
+    "    if (video.paused) {\n"
+    "      userPausedRef.current = false;\n",
+    "    if (video.paused || userPausedRef.current) {\n"
+    "      userPausedRef.current = false;\n",
+)
+replace(
+    SURFACE,
+    "    const syncProgress = () => {\n"
+    "      advanceAfterIntervalRef.current(video.currentTime || 0);\n"
+    "      const known = Number.isFinite(video.duration) && video.duration > 0;\n"
+    "      if (known) setDuration(video.duration);\n"
+    "      noteShortProgress(videoId, (video.currentTime || 0) * 1000, known ? video.duration * 1000 : 0);\n"
+    "    };\n"
+    "\n"
+    '    video.addEventListener("timeupdate", syncProgress);\n'
+    '    video.addEventListener("durationchange", syncProgress);\n'
+    '    video.addEventListener("loadedmetadata", syncProgress);\n'
+    "    return () => {\n"
+    '      video.removeEventListener("timeupdate", syncProgress);\n'
+    '      video.removeEventListener("durationchange", syncProgress);\n'
+    '      video.removeEventListener("loadedmetadata", syncProgress);\n'
+    "    };\n"
+    "  }, [dashUrl, videoUrl, videoId]);\n",
+    "    const syncProgress = () => {\n"
+    "      advanceAfterIntervalRef.current(video.currentTime || 0);\n"
+    "      const known = Number.isFinite(video.duration) && video.duration > 0;\n"
+    "      if (known) setDuration(video.duration);\n"
+    "      noteShortProgress(videoId, (video.currentTime || 0) * 1000, known ? video.duration * 1000 : 0);\n"
+    "      if (active) {\n"
+    "        if (!video.paused && userPausedRef.current) {\n"
+    "          userPausedRef.current = false;\n"
+    "          setUserPaused(false);\n"
+    "        }\n"
+    "        updateActiveShortSession(videoId, {\n"
+    "          currentTime: video.currentTime || 0,\n"
+    "          ...(known ? { durationSeconds: video.duration } : {}),\n"
+    "          playbackRate: video.playbackRate || playbackRate,\n"
+    "          isPlaying: !video.paused,\n"
+    "        });\n"
+    "      }\n"
+    "    };\n"
+    "    const applyPendingResume = () => {\n"
+    "      if (!active) return;\n"
+    "      const handoff = consumePendingShortResume(videoId);\n"
+    "      if (!handoff) return;\n"
+    "      if (handoff.rate > 0 && handoff.rate !== playbackRate) setPlaybackRate(normalizePlaybackRate(handoff.rate));\n"
+    "      if (handoff.time > 0.25) {\n"
+    "        try { video.currentTime = handoff.time; } catch {}\n"
+    "      }\n"
+    "    };\n"
+    "    const syncPlayState = (event: Event) => {\n"
+    "      if (!active || tearingDownRef.current) return;\n"
+    '      if (event.type === "play" || event.type === "playing") {\n'
+    "        userPausedRef.current = false;\n"
+    "        setUserPaused(false);\n"
+    "        updateActiveShortSession(videoId, { isPlaying: true, currentTime: video.currentTime || 0 });\n"
+    "        return;\n"
+    "      }\n"
+    "      if (!video.ended && video.paused && video.readyState >= 2) {\n"
+    "        userPausedRef.current = true;\n"
+    "        setUserPaused(true);\n"
+    "        updateActiveShortSession(videoId, { isPlaying: false, currentTime: video.currentTime || 0 });\n"
+    "      }\n"
+    "    };\n"
+    "\n"
+    '    video.addEventListener("timeupdate", syncProgress);\n'
+    '    video.addEventListener("durationchange", syncProgress);\n'
+    '    video.addEventListener("loadedmetadata", syncProgress);\n'
+    '    video.addEventListener("loadedmetadata", applyPendingResume);\n'
+    '    video.addEventListener("canplay", applyPendingResume);\n'
+    '    video.addEventListener("play", syncPlayState);\n'
+    '    video.addEventListener("playing", syncPlayState);\n'
+    '    video.addEventListener("pause", syncPlayState);\n'
+    "    return () => {\n"
+    '      video.removeEventListener("timeupdate", syncProgress);\n'
+    '      video.removeEventListener("durationchange", syncProgress);\n'
+    '      video.removeEventListener("loadedmetadata", syncProgress);\n'
+    '      video.removeEventListener("loadedmetadata", applyPendingResume);\n'
+    '      video.removeEventListener("canplay", applyPendingResume);\n'
+    '      video.removeEventListener("play", syncPlayState);\n'
+    '      video.removeEventListener("playing", syncPlayState);\n'
+    '      video.removeEventListener("pause", syncPlayState);\n'
+    "    };\n"
+    "  }, [active, dashUrl, playbackRate, videoUrl, videoId]);\n",
+)
+replace(
+    SURFACE,
+    '  return (\n    <div className="relative h-full w-full">\n      <video\n',
+    '  return (\n    <div className="relative h-full w-full" {...(active ? { [SHORT_ROOT_ATTR]: videoId } : {})}>\n      <video\n',
+)
+# Forward Short quality & audio track picks to native AVPlayer on iOS without reloading the `<video>`.
+SHORT_STREAM = "src/lib/useShortStream.ts"
+replace(
+    SHORT_STREAM,
+    'import { codecRank } from "./codecPreference";\n',
+    'import { codecRank } from "./codecPreference";\n'
+    'import { PREFERS_HLS } from "./nativeHls";\n'
+    'import { chooseNativeQuality } from "./nativeQuality";\n'
+    'import { chooseNativeAudioTrack } from "./nativeAudio";\n',
+)
+replace(
+    SHORT_STREAM,
+    '  const selectQuality = useCallback((variant: StreamVariant | "auto") => {\n'
+    "    const info = streamInfoRef.current;\n"
+    "    if (!info) return;\n"
+    '    const nextQuality = variant === "auto" ? "Auto" : variant.id;\n'
+    '    setSelectedQualityId(variant === "auto" ? "auto" : variant.id);\n'
+    "    applyStreamInfo(info, nextQuality, selectedAudioRef.current);\n"
+    "  }, [applyStreamInfo]);\n",
+    '  const selectQuality = useCallback((variant: StreamVariant | "auto") => {\n'
+    "    const info = streamInfoRef.current;\n"
+    "    if (!info) return;\n"
+    '    chooseNativeQuality(videoId, variant === "auto" ? null : variant);\n'
+    '    const nextQuality = variant === "auto" ? "Auto" : variant.id;\n'
+    '    setSelectedQualityId(variant === "auto" ? "auto" : variant.id);\n'
+    "    if (PREFERS_HLS && info.hlsManifestUrl) return;\n"
+    "    applyStreamInfo(info, nextQuality, selectedAudioRef.current);\n"
+    "  }, [applyStreamInfo, videoId]);\n",
+)
+replace(
+    SHORT_STREAM,
+    "  const selectAudioTrack = useCallback((id: string) => {\n"
+    "    const info = streamInfoRef.current;\n"
+    "    if (!info) return;\n"
+    "    selectedAudioRef.current = id;\n"
+    "    setSelectedAudioTrackId(id);\n"
+    "    applyStreamInfo(info, qualityRef.current, id);\n"
+    "  }, [applyStreamInfo]);\n",
+    "  const selectAudioTrack = useCallback((id: string) => {\n"
+    "    const info = streamInfoRef.current;\n"
+    "    if (!info) return;\n"
+    "    const picked = (info.audioTracks || []).find((track) => track.id === id);\n"
+    "    if (picked) chooseNativeAudioTrack(videoId, { languageCode: picked.languageCode, label: picked.label });\n"
+    "    selectedAudioRef.current = id;\n"
+    "    setSelectedAudioTrackId(id);\n"
+    "    if (PREFERS_HLS && info.hlsManifestUrl) return;\n"
+    "    applyStreamInfo(info, qualityRef.current, id);\n"
+    "  }, [applyStreamInfo, videoId]);\n",
 )
 
 # 8. Playback errors on a phone.

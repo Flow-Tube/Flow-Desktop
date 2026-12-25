@@ -34,6 +34,16 @@ fn codecs(mime_type: &str) -> Option<&str> {
     Some(&mime_type[start..start + length])
 }
 
+/// The quality tier (short side in pixels) of a video variant: 1080 for both 1920x1080 and 1080x1920.
+fn short_side(variant: &StreamVariant) -> Option<u64> {
+    match (variant.width, variant.height) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => Some(w.min(h)),
+        (_, Some(h)) if h > 0 => Some(h),
+        (Some(w), _) if w > 0 => Some(w),
+        _ => None,
+    }
+}
+
 fn is_avc_video(variant: &StreamVariant) -> bool {
     let mime = variant.mime_type.as_deref().unwrap_or_default();
     variant.is_playable
@@ -41,7 +51,7 @@ fn is_avc_video(variant: &StreamVariant) -> bool {
         && !variant.local_url.is_empty()
         && mime.starts_with("video/mp4")
         && codecs(mime).is_some_and(|codec| codec.starts_with("avc1"))
-        && variant.height.is_some_and(|height| height <= MAX_HEIGHT)
+        && short_side(variant).is_some_and(|side| side <= MAX_HEIGHT)
 }
 
 fn is_aac(track: &AudioTrack) -> bool {
@@ -167,9 +177,9 @@ pub async fn attach_master(info: &mut StreamInfo, manager: &StreamingManager) {
         return;
     }
     let mut videos: Vec<&StreamVariant> = info.variants.iter().filter(|v| is_avc_video(v)).collect();
-    // One per height, the highest bitrate (60 fps over 30 at the same height).
-    videos.sort_by_key(|v| (v.height, std::cmp::Reverse(v.bitrate)));
-    videos.dedup_by_key(|v| v.height);
+    // One per quality tier (short side), the highest bitrate (60 fps over 30 at the same tier).
+    videos.sort_by_key(|v| (short_side(v), std::cmp::Reverse(v.bitrate)));
+    videos.dedup_by_key(|v| short_side(v));
     if let Some(url) = serve_master(manager, &videos, &info.audio_tracks).await {
         info.hls_manifest_url = Some(url);
     }
@@ -323,6 +333,22 @@ mod tests {
         assert!(!is_avc_video(&vp9));
         assert!(!is_servable(&variant(r#"video/mp4; codecs="avc1.42001E, mp4a.40.2""#, false)));
         assert!(!is_servable(&variant(r#"video/webm; codecs="vp8""#, true)));
+    }
+
+    #[test]
+    fn portrait_shorts_use_short_side_for_default_h264_ladder() {
+        let mut short_1080 = variant(r#"video/mp4; codecs="avc1.640028""#, true);
+        short_1080.width = Some(1080);
+        short_1080.height = Some(1920);
+        let mut short_720 = variant(r#"video/mp4; codecs="avc1.640020""#, true);
+        short_720.width = Some(720);
+        short_720.height = Some(1280);
+        let mut short_1440 = variant(r#"video/mp4; codecs="avc1.640032""#, true);
+        short_1440.width = Some(1440);
+        short_1440.height = Some(2560);
+        assert!(is_avc_video(&short_1080));
+        assert!(is_avc_video(&short_720));
+        assert!(!is_avc_video(&short_1440));
     }
 
     #[test]

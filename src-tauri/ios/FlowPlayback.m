@@ -39,6 +39,9 @@ static BOOL gFloatEnds;
 static BOOL gFloatsByButton;
 /// The speed to go on at once the window is gone, 0 to leave the player as it is.
 static float gRateAfterFloat;
+/// Loop the current item natively when it reaches its end (Shorts in PiP / background).
+static BOOL gLooping;
+static float gLoopRate = 1.0f;
 
 static void FlowForgetFloat(void) {
     gFloats = NO;
@@ -59,8 +62,23 @@ static void FlowForgetFloat(void) {
     NSLog(@"[native-player] the video stopped before its end: %@", gFailure);
 }
 
+- (void)ended:(NSNotification *)note {
+    if (note.object != gPlayer.currentItem || !gLooping) return;
+    AVPlayer *player = gPlayer;
+    float rate = gLoopRate > 0.0f ? gLoopRate : 1.0f;
+    [player seekToTime:kCMTimeZero
+       toleranceBefore:kCMTimeZero
+        toleranceAfter:kCMTimeZero
+     completionHandler:^(BOOL finished) {
+         if (gLooping && player == gPlayer) {
+             player.rate = rate;
+         }
+     }];
+}
+
 - (void)playerViewControllerWillStartPictureInPicture:(AVPlayerViewController *)controller {
     gFloats = YES;
+    NSLog(@"[native-player] Picture in Picture will start");
 }
 
 - (void)playerViewController:(AVPlayerViewController *)controller failedToStartPictureInPictureWithError:(NSError *)error {
@@ -76,6 +94,7 @@ static void FlowForgetFloat(void) {
 - (void)playerViewControllerDidStopPictureInPicture:(AVPlayerViewController *)controller {
     float rate = gRateAfterFloat;
     FlowForgetFloat();
+    NSLog(@"[native-player] Picture in Picture did stop");
     // Coming back into the app is no pause.
     if (rate > 0 && gPlayer.rate == 0) gPlayer.rate = rate;
 }
@@ -110,6 +129,15 @@ void flow_playback_attach(AVPlayerViewController *controller) {
                                            selector:@selector(failed:)
                                                name:AVPlayerItemFailedToPlayToEndTimeNotification
                                              object:nil];
+    [NSNotificationCenter.defaultCenter addObserver:gWatcher
+                                           selector:@selector(ended:)
+                                               name:AVPlayerItemDidPlayToEndTimeNotification
+                                             object:nil];
+}
+
+void flow_playback_set_loop(BOOL enabled, float rate) {
+    gLooping = enabled;
+    gLoopRate = rate > 0.0f ? rate : 1.0f;
 }
 
 void flow_playback_detach(void) {
@@ -119,6 +147,8 @@ void flow_playback_detach(void) {
     gPlayer = nil;
     gFailedItem = nil;
     gFailure = nil;
+    gLooping = NO;
+    gLoopRate = 1.0f;
     FlowForgetFloat();
 }
 
@@ -169,13 +199,40 @@ BOOL flow_playback_floats(void) {
 }
 
 BOOL flow_playback_toggle_pip(void) {
-    if (!gController.player.currentItem || !AVPictureInPictureController.isPictureInPictureSupported) return NO;
-    // AVPlayerViewController has these behind its own button only, which Flow's controls stand in for.
+    BOOL hasItem = gController.player.currentItem != nil;
+    BOOL supported = AVPictureInPictureController.isPictureInPictureSupported;
     SEL toggle = NSSelectorFromString(gFloats ? @"stopPictureInPicture" : @"startPictureInPicture");
-    if (![gController respondsToSelector:toggle]) return NO;
-    gFloatsByButton = !gFloats;
-    ((void (*)(id, SEL))objc_msgSend)(gController, toggle);
-    return YES;
+    BOOL responds = [gController respondsToSelector:toggle];
+    AVAudioSession *session = AVAudioSession.sharedInstance;
+    NSLog(
+        @"[native-player] toggle_pip item=%d supported=%d responds=%d floats=%d cat=%@ mode=%@",
+        hasItem,
+        supported,
+        responds,
+        gFloats,
+        session.category,
+        session.mode
+    );
+    if (!hasItem || !supported) return NO;
+    // AVPlayerViewController has these behind its own button only, which Flow's controls stand in for.
+    if (responds) {
+        gFloatsByButton = !gFloats;
+        ((void (*)(id, SEL))objc_msgSend)(gController, toggle);
+        return YES;
+    }
+    // Fallback for iOS versions where AVPlayerViewController keeps start/stop on its internal PiP controller.
+    @try {
+        id pip = [gController valueForKey:@"pictureInPictureController"];
+        if (!pip) pip = [gController valueForKey:@"_pictureInPictureController"];
+        if (pip && [pip respondsToSelector:toggle]) {
+            gFloatsByButton = !gFloats;
+            ((void (*)(id, SEL))objc_msgSend)(pip, toggle);
+            return YES;
+        }
+    } @catch (NSException *exception) {
+        NSLog(@"[native-player] toggle_pip KVC fallback unavailable: %@", exception.reason);
+    }
+    return NO;
 }
 
 void flow_playback_return_from_pip(void) {

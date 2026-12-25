@@ -49,7 +49,13 @@ export type PlaybackFailure = {
   refused: boolean;
 };
 
+export type NativePlayerKind = "video" | "short";
+
 export type FacadeStart = {
+  /** Which playback surface owns the native player (defaults to regular watch/mini video). */
+  kind?: NativePlayerKind;
+  /** CSS selector for the DOM subtree holding the video/audio elements (defaults to `#flow-player-root`). */
+  rootSelector?: string;
   /** Where the native player starts, in seconds. */
   time: number;
   /** Whether it plays at once. */
@@ -76,9 +82,7 @@ const STALL_TIMEOUT_MS = 20_000;
 const STANDSTILL_MS = 4000;
 const SEEK_DONE_SECONDS = 0.75;
 const SEEK_GIVE_UP_MS = 2000;
-const VIDEO_SELECTOR = "#flow-player-root video";
-const AUDIO_SELECTOR = "#flow-player-root audio";
-const ROOT_ID = "flow-player-root";
+const DEFAULT_ROOT_SELECTOR = "#flow-player-root";
 
 type SourceSwap = {
   /** The player has the new playlist: until then its reports are still about the old one, which is ready. */
@@ -87,6 +91,8 @@ type SourceSwap = {
 };
 
 type Facade = {
+  kind: NativePlayerKind;
+  rootSelector: string;
   video: HTMLVideoElement;
   start: FacadeStart;
   state: NativeState | null;
@@ -124,6 +130,10 @@ const silencedAudio = new Set<HTMLAudioElement>();
 
 export function isNativePlayerActive(): boolean {
   return facade !== null;
+}
+
+export function nativePlayerKind(): NativePlayerKind | null {
+  return facade?.kind ?? null;
 }
 
 // ---- the real element underneath ------------------------------------------------------------------
@@ -164,17 +174,25 @@ function define(element: object, name: string, descriptor: PropertyDescriptor) {
   Object.defineProperty(element, name, { configurable: true, ...descriptor });
 }
 
-function playerRoot(): HTMLElement | null {
-  return document.getElementById(ROOT_ID);
+function rootFor(rootSelector: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(rootSelector);
 }
 
-function hasExternalAudio(): boolean {
-  return playerRoot()?.querySelector("audio") != null;
+function externalAudioIn(rootSelector: string): HTMLAudioElement | null {
+  const audio = rootFor(rootSelector)?.querySelector<HTMLAudioElement>("audio") ?? null;
+  return audio && audio.getAttribute("src") ? audio : null;
+}
+
+function hasExternalAudio(rootSelector: string): boolean {
+  return externalAudioIn(rootSelector) != null;
 }
 
 /** What the page has set for the volume of the element that carries the sound, read before taking over. */
-export function snapshotSettings(video: HTMLVideoElement): Omit<FacadeStart, "time" | "onFailed" | "onGone"> {
-  const audio = playerRoot()?.querySelector<HTMLAudioElement>("audio") ?? null;
+export function snapshotSettings(
+  video: HTMLVideoElement,
+  rootSelector = DEFAULT_ROOT_SELECTOR,
+): Omit<FacadeStart, "time" | "onFailed" | "onGone" | "kind" | "rootSelector"> {
+  const audio = externalAudioIn(rootSelector);
   const source: HTMLMediaElement = audio ?? video;
   return {
     autoplay: !realGet<boolean>(video, "paused"),
@@ -198,7 +216,7 @@ function send(command: string, args?: Record<string, unknown>) {
 }
 
 function pushVolume(current: Facade) {
-  const external = hasExternalAudio();
+  const external = hasExternalAudio(current.rootSelector);
   const volume = external ? current.audioVolume : current.videoVolume;
   const muted = external ? current.audioMuted : current.videoMuted;
   send("native_player_set_volume", { volume, muted: muted || volume === 0 });
@@ -418,14 +436,17 @@ function restore(element: object, names: readonly string[]) {
 
 /** The elements as they are now: the page can replace its video or audio element at any time. */
 function adoptElements(current: Facade) {
-  const video = document.querySelector<HTMLVideoElement>(VIDEO_SELECTOR);
+  const root = rootFor(current.rootSelector);
+  const video = root?.querySelector<HTMLVideoElement>("video") ?? null;
   if (video && video !== current.video) {
     restore(current.video, VIDEO_PROPERTIES);
     current.video = video;
     realPause(video);
     standInForVideo(current);
   }
-  for (const audio of document.querySelectorAll<HTMLAudioElement>(AUDIO_SELECTOR)) standInForAudio(current, audio);
+  if (root) {
+    for (const audio of root.querySelectorAll<HTMLAudioElement>("audio")) standInForAudio(current, audio);
+  }
   for (const audio of [...silencedAudio]) {
     if (!audio.isConnected) silencedAudio.delete(audio);
   }
@@ -557,21 +578,22 @@ function apply(current: Facade, state: NativeState) {
   // keep the player store aligned so the play/pause button never disagrees with AVPlayer.
   // While a seek is under way AVPlayer stands still without that being anyone's pause.
   if (!current.seek && now - current.commandAt > SETTLE_MS) {
-    const store = usePlayerStore.getState();
+    const syncPlayerStore = current.kind === "video";
+    const store = syncPlayerStore ? usePlayerStore.getState() : null;
     const stopped = !state.playing && !state.waiting && state.ready && !state.ended;
     if (stopped && state.wanted && current.startedAt !== null && now - current.startedAt < START_AGAIN_MS) {
       current.startedAt = null;
       current.commandAt = now;
       send("native_player_play");
-    } else if (stopped && (current.intent || store.isPlaying)) {
+    } else if (stopped && (current.intent || Boolean(store?.isPlaying))) {
       current.intent = false;
       emit(current, "pause");
-      if (usePlayerStore.getState().isPlaying) usePlayerStore.getState().setIsPlaying(false);
-    } else if (state.playing && (!current.intent || !store.isPlaying)) {
+      if (syncPlayerStore && usePlayerStore.getState().isPlaying) usePlayerStore.getState().setIsPlaying(false);
+    } else if (state.playing && (!current.intent || (syncPlayerStore && !store?.isPlaying))) {
       current.intent = true;
       // Update the store before dispatching `play` so Player.tsx's `pauseUnaskedStart` recognises
       // an intentional native resume (Control Center / Lock Screen / PiP) instead of pausing it.
-      if (!store.isPlaying) store.setIsPlaying(true);
+      if (syncPlayerStore && store && !store.isPlaying) store.setIsPlaying(true);
       emit(current, "play");
     }
   }
@@ -632,7 +654,11 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
   detachFacade();
   const now = performance.now();
   const realDuration = realGet<number>(video, "duration");
+  const kind = start.kind ?? "video";
+  const rootSelector = start.rootSelector ?? DEFAULT_ROOT_SELECTOR;
   const current: Facade = {
+    kind,
+    rootSelector,
     video,
     start,
     state: null,
@@ -659,13 +685,13 @@ export function attachFacade(video: HTMLVideoElement, start: FacadeStart) {
     observer: null,
   };
   facade = current;
-  if (start.autoplay && !usePlayerStore.getState().isPlaying) {
+  if (kind === "video" && start.autoplay && !usePlayerStore.getState().isPlaying) {
     usePlayerStore.getState().setIsPlaying(true);
   }
   realPause(video);
   standInForVideo(current);
   adoptElements(current);
-  const root = playerRoot();
+  const root = rootFor(rootSelector);
   if (root) {
     current.observer = new MutationObserver(() => adoptElements(current));
     current.observer.observe(root, { childList: true, subtree: true });

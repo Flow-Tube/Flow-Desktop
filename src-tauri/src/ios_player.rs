@@ -27,6 +27,7 @@ use crate::ios_chrome::{on_main_thread, root_view_controller, run_on_main};
 unsafe extern "C" {
     fn flow_playback_attach(controller: *mut AnyObject);
     fn flow_playback_detach();
+    fn flow_playback_set_loop(enabled: Bool, rate: f32);
     fn flow_playback_problem(item: *mut AnyObject, reason: *mut c_char, size: usize) -> c_int;
     fn flow_playback_floats() -> Bool;
     fn flow_playback_toggle_pip() -> Bool;
@@ -125,6 +126,12 @@ static PLAYING_AS_LEFT: AtomicBool = AtomicBool::new(false);
 static YIELDED: AtomicBool = AtomicBool::new(false);
 /// Whether the player was taken off its view so that its sound could go on in the background.
 static DETACHED_FOR_SOUND: AtomicBool = AtomicBool::new(false);
+/// Whether the current item loops natively (Shorts).
+static LOOPING: AtomicBool = AtomicBool::new(false);
+/// When true (Shorts), lock screen exposes Previous/Next instead of ±10s skip.
+static PREFER_TRACK_NAV: AtomicBool = AtomicBool::new(false);
+static CAN_NEXT: AtomicBool = AtomicBool::new(true);
+static CAN_PREV: AtomicBool = AtomicBool::new(true);
 /// Remote command target registered with `MPRemoteCommandCenter` while the native player is open.
 static REMOTE_TARGET: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
 static REMOTE_ENABLED: AtomicBool = AtomicBool::new(false);
@@ -137,6 +144,7 @@ static NOW_PLAYING_ARTWORK: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null
 struct NowPlayingMeta {
     title: String,
     artist: String,
+    artwork_url: Option<String>,
     duration: f64,
     elapsed: f64,
     rate: f64,
@@ -180,6 +188,10 @@ fn desired_rate() -> f32 {
     f32::from_bits(DESIRED_RATE.load(Ordering::Acquire))
 }
 
+fn default_true() -> bool {
+    true
+}
+
 /// How the player starts: playing or paused, how fast, how loud, the largest picture it may pick,
 /// and what the lock screen calls it.
 #[derive(Clone, Deserialize)]
@@ -202,6 +214,14 @@ pub struct Settings {
     audio_language: Option<String>,
     #[serde(default)]
     audio_label: Option<String>,
+    #[serde(default)]
+    looping: bool,
+    #[serde(default)]
+    prefer_track_nav: bool,
+    #[serde(default = "default_true")]
+    can_next: bool,
+    #[serde(default = "default_true")]
+    can_prev: bool,
 }
 
 /// How the player is doing, for the page's stand-in for the `<video>` element to report.
@@ -499,34 +519,79 @@ unsafe fn clear_now_playing_on_main() {
     }
 }
 
+fn fallback_youtube_artwork_url(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("https://i.ytimg.com/vi/")
+        .or_else(|| url.strip_prefix("https://i.ytimg.com/vi_webp/"))?;
+    let video_id = rest.split('/').next()?;
+    if video_id.len() != 11 {
+        return None;
+    }
+    let fallback = format!("https://i.ytimg.com/vi/{video_id}/hqdefault.jpg");
+    (fallback != url).then_some(fallback)
+}
+
+unsafe fn fetch_url_bytes(url: &str) -> Option<Vec<u8>> {
+    unsafe {
+        let ns_u = ns_string(url);
+        if ns_u.is_null() {
+            return None;
+        }
+        let ns_url: *mut AnyObject = msg_send![class!(NSURL), URLWithString: ns_u];
+        if ns_url.is_null() {
+            return None;
+        }
+        let data: *mut AnyObject = msg_send![class!(NSData), dataWithContentsOfURL: ns_url];
+        if data.is_null() {
+            return None;
+        }
+        let len: usize = msg_send![data, length];
+        if len == 0 || len > 4 * 1024 * 1024 {
+            return None;
+        }
+        let ptr: *const u8 = msg_send![data, bytes];
+        if ptr.is_null() {
+            return None;
+        }
+        Some(std::slice::from_raw_parts(ptr, len).to_vec())
+    }
+}
+
 fn load_now_playing_artwork_async(url: Option<String>) {
     let generation = ARTWORK_GEN.fetch_add(1, Ordering::AcqRel) + 1;
     let Some(url) = url.filter(|u| u.starts_with("http://") || u.starts_with("https://")) else {
         return;
     };
     std::thread::spawn(move || {
-        let bytes = unsafe {
-            let ns_u = ns_string(&url);
-            if ns_u.is_null() {
-                return;
+        let mut candidates = vec![url.clone()];
+        if let Some(fallback) = fallback_youtube_artwork_url(&url) {
+            candidates.push(fallback);
+        }
+        let mut loaded_bytes: Option<Vec<u8>> = None;
+        for candidate in candidates {
+            if let Some(bytes) = unsafe { fetch_url_bytes(&candidate) } {
+                let valid = unsafe {
+                    let data: *mut AnyObject = msg_send![
+                        class!(NSData),
+                        dataWithBytes: bytes.as_ptr(),
+                        length: bytes.len()
+                    ];
+                    if data.is_null() {
+                        false
+                    } else {
+                        let raw_image: *mut AnyObject =
+                            msg_send![class!(UIImage), imageWithData: data];
+                        !raw_image.is_null()
+                    }
+                };
+                if valid {
+                    loaded_bytes = Some(bytes);
+                    break;
+                }
             }
-            let ns_url: *mut AnyObject = msg_send![class!(NSURL), URLWithString: ns_u];
-            if ns_url.is_null() {
-                return;
-            }
-            let data: *mut AnyObject = msg_send![class!(NSData), dataWithContentsOfURL: ns_url];
-            if data.is_null() {
-                return;
-            }
-            let len: usize = msg_send![data, length];
-            if len == 0 || len > 4 * 1024 * 1024 {
-                return;
-            }
-            let ptr: *const u8 = msg_send![data, bytes];
-            if ptr.is_null() {
-                return;
-            }
-            std::slice::from_raw_parts(ptr, len).to_vec()
+        }
+        let Some(bytes) = loaded_bytes else {
+            return;
         };
 
         run_on_main(move || unsafe {
@@ -696,9 +761,48 @@ pub fn yield_to_audio_only() {
     unsafe { set_remote_commands_enabled(false) };
 }
 
+unsafe fn apply_remote_command_modes_on_main() {
+    if !REMOTE_ENABLED.load(Ordering::Acquire) {
+        return;
+    }
+    unsafe {
+        ensure_media_player_loaded();
+        let Some(center_cls) = AnyClass::get(c"MPRemoteCommandCenter") else {
+            return;
+        };
+        let center: *mut AnyObject = msg_send![center_cls, sharedCommandCenter];
+        if center.is_null() {
+            return;
+        }
+        let fwd_cmd: *mut AnyObject = msg_send![center, skipForwardCommand];
+        let back_cmd: *mut AnyObject = msg_send![center, skipBackwardCommand];
+        let next_cmd: *mut AnyObject = msg_send![center, nextTrackCommand];
+        let prev_cmd: *mut AnyObject = msg_send![center, previousTrackCommand];
+        let prefer_track = PREFER_TRACK_NAV.load(Ordering::Acquire);
+        let can_next = CAN_NEXT.load(Ordering::Acquire);
+        let can_prev = CAN_PREV.load(Ordering::Acquire);
+
+        if !fwd_cmd.is_null() {
+            let _: () = msg_send![fwd_cmd, setEnabled: Bool::new(!prefer_track)];
+        }
+        if !back_cmd.is_null() {
+            let _: () = msg_send![back_cmd, setEnabled: Bool::new(!prefer_track)];
+        }
+        if !next_cmd.is_null() {
+            let _: () = msg_send![next_cmd, setEnabled: Bool::new(!prefer_track || can_next)];
+        }
+        if !prev_cmd.is_null() {
+            let _: () = msg_send![prev_cmd, setEnabled: Bool::new(!prefer_track || can_prev)];
+        }
+    }
+}
+
 unsafe fn set_remote_commands_enabled(enabled: bool) {
     let was = REMOTE_ENABLED.swap(enabled, Ordering::AcqRel);
     if was == enabled {
+        if enabled {
+            unsafe { apply_remote_command_modes_on_main() };
+        }
         return;
     }
     unsafe {
@@ -757,6 +861,7 @@ unsafe fn set_remote_commands_enabled(enabled: bool) {
                     let _: () = msg_send![cmd, addTarget: target, action: action];
                 }
             }
+            apply_remote_command_modes_on_main();
         } else {
             for (cmd, _action) in pairs {
                 if !cmd.is_null() {
@@ -1130,6 +1235,10 @@ unsafe fn make_opaque_again(web_view: *mut AnyObject, root_view: *mut AnyObject)
 /// again. Returns where it was, in seconds.
 fn close_on_main() -> f64 {
     DETACHED_FOR_SOUND.store(false, Ordering::Release);
+    LOOPING.store(false, Ordering::Release);
+    PREFER_TRACK_NAV.store(false, Ordering::Release);
+    CAN_NEXT.store(true, Ordering::Release);
+    CAN_PREV.store(true, Ordering::Release);
     let yielded = YIELDED.swap(false, Ordering::AcqRel);
     if let Ok(mut sel) = audio_selection().lock() {
         *sel = AudioSelectionRequest::default();
@@ -1261,6 +1370,9 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         flow_carplay_audio_close();
         flow_carplay_release_remote_commands();
     }
+    // Configure AVAudioSession (Playback + MoviePlayback) BEFORE creating/attaching
+    // AVPlayerViewController so AVKit sees a PiP-eligible audio session on viewDidAppear.
+    activate_playback();
     let c_url = CString::new(url).map_err(|_| "the address has a stray zero byte".to_string())?;
     // SAFETY: UIKit/AVFoundation calls on the main thread. The player and the controller are each kept
     // alive by one reference turned into a raw pointer here and given back in `close_on_main`.
@@ -1354,6 +1466,11 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         }
 
         DESIRED_RATE.store((settings.rate.clamp(0.25, 4.0) as f32).to_bits(), Ordering::Release);
+        LOOPING.store(settings.looping, Ordering::Release);
+        PREFER_TRACK_NAV.store(settings.prefer_track_nav, Ordering::Release);
+        CAN_NEXT.store(settings.can_next, Ordering::Release);
+        CAN_PREV.store(settings.can_prev, Ordering::Release);
+        flow_playback_set_loop(Bool::new(settings.looping), desired_rate());
         let _: () = msg_send![player, setVolume: settings.volume.clamp(0.0, 1.0) as f32];
         let _: () = msg_send![player, setMuted: Bool::new(settings.muted)];
         if start > 0.15 {
@@ -1376,6 +1493,7 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
             *meta = NowPlayingMeta {
                 title: settings.title.clone(),
                 artist: settings.artist.clone(),
+                artwork_url: settings.artwork_url.clone(),
                 ..NowPlayingMeta::default()
             };
         }
@@ -1463,7 +1581,10 @@ fn state_on_main() -> Option<PlayerState> {
                 state.buffered_end = end;
             }
         }
-        state.ended = state.duration > 0.0 && time >= state.duration - 0.15 && control == 0;
+        state.ended = !LOOPING.load(Ordering::Acquire)
+            && state.duration > 0.0
+            && time >= state.duration - 0.15
+            && control == 0;
         // An item whose segments are refused or gone stays "ready": the player just stops, as if paused.
         let mut reason = [0; 400];
         let problem = flow_playback_problem(item, reason.as_mut_ptr(), reason.len());
@@ -1628,6 +1749,9 @@ fn seek_on_main(seconds: f64) {
 /// Sets the wanted speed, and applies it at once if the player is going.
 fn set_rate_on_main(rate: f64) {
     DESIRED_RATE.store((rate.clamp(0.25, 4.0) as f32).to_bits(), Ordering::Release);
+    unsafe {
+        flow_playback_set_loop(Bool::new(LOOPING.load(Ordering::Acquire)), desired_rate());
+    }
     let player = PLAYER.load(Ordering::Acquire);
     if !player.is_null() {
         // SAFETY: live while stored; main thread.
@@ -1809,6 +1933,67 @@ pub fn native_player_set_fit(fit: String) {
 #[tauri::command]
 pub fn native_player_set_volume(volume: f64, muted: bool) {
     run_on_main(move || set_volume_on_main(volume, muted));
+}
+
+/// Updates Now Playing metadata (title, artist, artwork) while the native player is open — e.g.
+/// when a Short's full details finish resolving after playback has already started.
+#[tauri::command]
+pub fn native_player_update_metadata(
+    title: String,
+    artist: String,
+    artwork_url: Option<String>,
+) {
+    run_on_main(move || {
+        let player = PLAYER.load(Ordering::Acquire);
+        if player.is_null() {
+            return;
+        }
+        let artwork_changed = if let Ok(mut meta) = now_playing_meta().lock() {
+            let changed = artwork_url.is_some() && meta.artwork_url != artwork_url;
+            if !title.trim().is_empty() {
+                meta.title = title.clone();
+            }
+            if !artist.trim().is_empty() {
+                meta.artist = artist.clone();
+            }
+            if changed {
+                meta.artwork_url = artwork_url.clone();
+            }
+            changed
+        } else {
+            false
+        };
+        // SAFETY: `player` is live while stored; main thread.
+        unsafe {
+            let item: *mut AnyObject = msg_send![player, currentItem];
+            if !item.is_null() {
+                set_now_playing_metadata(item, &title, &artist);
+            }
+            publish_now_playing_on_main(true);
+        }
+        if artwork_changed {
+            load_now_playing_artwork_async(artwork_url);
+        }
+    });
+}
+
+/// Updates whether the lock screen's Previous / Next controls are enabled (Shorts feed bounds).
+#[tauri::command]
+pub fn native_player_set_navigation(can_next: bool, can_prev: bool) {
+    run_on_main(move || {
+        CAN_NEXT.store(can_next, Ordering::Release);
+        CAN_PREV.store(can_prev, Ordering::Release);
+        unsafe { apply_remote_command_modes_on_main() };
+    });
+}
+
+/// Enables or disables native looping on the active item (Shorts loop mode in PiP / background).
+#[tauri::command]
+pub fn native_player_set_loop(looping: bool) {
+    run_on_main(move || {
+        LOOPING.store(looping, Ordering::Release);
+        unsafe { flow_playback_set_loop(Bool::new(looping), desired_rate()) };
+    });
 }
 
 /// Samples the current video frame from `AVPlayerItemVideoOutput` downsampled to `width x height`

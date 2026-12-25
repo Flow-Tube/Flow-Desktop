@@ -156,9 +156,12 @@ export function enterNativePip(video: HTMLVideoElement): NativePipResult {
 // app runs through the web view is treated as one, which this relies on, and when it does not hold,
 // the next time the app is opened says so rather than leaving a swipe that silently did nothing.
 
-/** The one video in the player. */
+/** The active video in the regular player or Shorts player. */
 export function playerVideo(): HTMLVideoElement | null {
-  return document.querySelector<HTMLVideoElement>("#flow-player-root video");
+  return (
+    document.querySelector<HTMLVideoElement>("#flow-player-root video") ??
+    document.querySelector<HTMLVideoElement>("[data-short-player-root] video")
+  );
 }
 
 type AutoPipAttempt = { at: number; diagnosis: string; entered: boolean };

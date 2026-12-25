@@ -17,6 +17,11 @@ import { getString } from "./i18n/index";
 import { readCarPlayStatus } from "./useCarPlayStatus";
 import { countListeningSegment } from "./iosAudioOnlySponsorBlock";
 import { isCarPlayConnected, keepPictureInCar, opensAsSound, setCarPlayConnected } from "./iosCarPlayListening";
+import {
+  getActiveShortSession,
+  setReturnToShortHandler,
+  subscribeActiveShortSession,
+} from "./iosShortsSession";
 import { getDailyMixes, getHeavyRotation, getMusicQueue } from "./api/music";
 import type { DownloadRecord } from "./api/downloads";
 import { seekToTime } from "./playerSeek";
@@ -181,8 +186,12 @@ export function noteLastPlayed(surface: "music" | "video"): void {
   lastPlayed = surface;
 }
 
-function activeSurface(): WidgetMediaKind {
+type ActiveSurface = WidgetMediaKind | "short";
+
+function activeSurface(): ActiveSurface {
   if (useAudioOnlyVideoStore.getState().video) return "audioVideo";
+  const shortSession = getActiveShortSession();
+  if (shortSession) return "short";
   const music = useMusicPlayerStore.getState();
   const video = usePlayerStore.getState();
   if (!music.currentTrack) return video.currentVideo ? "video" : "none";
@@ -200,11 +209,13 @@ export function buildWidgetSnapshot(
 ): WidgetSnapshotPayload {
   const playback = buildPlaybackSnapshot(nowMs);
   const audioOnly = useAudioOnlyVideoStore.getState();
+  const shortSession = getActiveShortSession();
   return {
     ...playback,
     videoPicks: extras.videoPicks ?? [],
     playbackRate:
       playback.kind === "audioVideo" ? audioOnly.rate
+      : playback.kind === "video" && shortSession && playback.itemId === shortSession.id ? shortSession.playbackRate
       : playback.kind === "video" ? usePlayerStore.getState().playbackRate
       : musicAudioEngine.getSpeed() || 1,
     isLoading: audioOnly.isLoading,
@@ -248,6 +259,33 @@ function buildPlaybackSnapshot(nowMs: number): PlaybackSnapshot {
       quickPicks: DEFAULT_QUICK_PICKS,
       subscribedChannels,
     };
+  }
+
+  if (surface === "short") {
+    const short = getActiveShortSession();
+    if (short) {
+      return {
+        version: 1,
+        kind: "video",
+        itemId: short.id,
+        title: short.title,
+        subtitle: short.channelName,
+        album: null,
+        isPlaying: short.isPlaying,
+        audioOnly: false,
+        isLiked: likes.isLikedVideo(short.id),
+        shuffleEnabled: false,
+        canGoNext: short.canGoNext,
+        canGoPrevious: short.canGoPrevious,
+        elapsedSeconds: short.currentTime,
+        durationSeconds: short.durationSeconds,
+        updatedAtMs: nowMs,
+        artworkFilename: null,
+        artworkUrl: widgetThumbnailUrl(short.id, short.thumbnailUrl),
+        quickPicks: DEFAULT_QUICK_PICKS,
+        subscribedChannels,
+      };
+    }
   }
 
   if (surface === "music" && music.currentTrack) {
@@ -423,6 +461,18 @@ async function handleTransport(command: TransportCommand, seconds?: number): Pro
     return;
   }
 
+  if (surface === "short") {
+    const short = getActiveShortSession();
+    if (!short) return;
+    if (command === "play") short.play();
+    else if (command === "pause") short.pause();
+    else if (command === "toggle") short.togglePlayPause();
+    else if (command === "seek" && typeof seconds === "number") short.seek(seconds);
+    else if (command === "next") short.next();
+    else if (command === "previous") short.previous();
+    return;
+  }
+
   if (surface === "music") {
     if (command === "play") music.play();
     else if (command === "pause") music.pause();
@@ -452,6 +502,10 @@ async function currentSeconds(): Promise<number> {
     await useAudioOnlyVideoStore.getState().refresh();
     return useAudioOnlyVideoStore.getState().time;
   }
+  if (surface === "short") {
+    const state = await invoke<{ time: number } | null>("native_player_state").catch(() => null);
+    return state?.time ?? getActiveShortSession()?.currentTime ?? 0;
+  }
   if (surface === "video") {
     const state = await invoke<{ time: number } | null>("native_player_state").catch(() => null);
     return state?.time ?? usePlayerStore.getState().currentTime;
@@ -478,6 +532,18 @@ async function toggleLikeCurrent(): Promise<void> {
         channelId: v.channelId ?? undefined,
         thumbnailUrl: v.thumbnailUrl ?? undefined,
         durationSeconds: v.durationSeconds ?? undefined,
+      });
+    }
+  } else if (surface === "short") {
+    const short = getActiveShortSession();
+    if (short) {
+      await likes.toggleVideo({
+        id: short.id,
+        title: short.title,
+        channelName: short.channelName,
+        channelId: short.channelId ?? undefined,
+        thumbnailUrl: short.thumbnailUrl ?? undefined,
+        durationSeconds: short.durationSeconds || undefined,
       });
     }
   } else if (surface === "music") {
@@ -711,11 +777,14 @@ export function IosCarPlayController() {
     const carryOutRemoteCommand = async (command: TransportCommand, seconds?: number) => {
       await handleTransport(command, seconds);
       void pushSnapshot();
-      // A video with its picture opens on its own; nothing says here when it plays.
-      if (activeSurface() === "video") return;
+      // A video or Short with its picture opens on its own; nothing says here when it plays.
+      const surface = activeSurface();
+      if (surface === "video" || surface === "short") return;
       await invoke("ios_carplay_command_handled", { id: "", playing: soundIsComing() }).catch(() => {});
-      awaitingMusic = activeSurface() === "music" && soundIsComing();
+      awaitingMusic = surface === "music" && soundIsComing();
     };
+
+    setReturnToShortHandler((videoId) => navigate(`/shorts/${videoId}`));
 
     void invoke("ios_carplay_init")
       .then(() => {
@@ -745,6 +814,8 @@ export function IosCarPlayController() {
           if (music.isPlaying) music.pause();
           const video = usePlayerStore.getState();
           if (video.isPlaying) video.setIsPlaying(false);
+          const shortSession = getActiveShortSession();
+          if (shortSession?.isPlaying) shortSession.pause();
           void pushSnapshot();
           break;
         }
@@ -757,10 +828,19 @@ export function IosCarPlayController() {
           if (video) countListeningSegment(payload.uuid, video);
           break;
         }
-        case "carPlayChanged":
+        case "carPlayChanged": {
           setCarPlayConnected(payload.connected);
           hintAtWidgets();
+          if (payload.connected) {
+            const shortSession = getActiveShortSession();
+            if (shortSession && opensAsSound(shortSession.id)) {
+              void shortSession.switchToAudioOnly().catch((error) =>
+                console.warn("[carplay] failed to switch active Short to audio-only", error),
+              );
+            }
+          }
           break;
+        }
         case "audioOnlyEnded":
           useAudioOnlyVideoStore.getState()._onEndedFromNative();
           void pushSnapshot();
@@ -806,6 +886,7 @@ export function IosCarPlayController() {
       void pushSnapshot();
       if (state.video !== prev.video) void refreshVideoPicks();
     });
+    const unsubShort = subscribeActiveShortSession(() => void pushSnapshot());
     const unsubVideo = usePlayerStore.subscribe((state, prev) => {
       if (state.isPlaying && !prev.isPlaying) {
         // A player that is already closed can still report that it plays; nothing does.
@@ -843,7 +924,9 @@ export function IosCarPlayController() {
       window.removeEventListener(HISTORY_UPDATED_EVENT, onHistory);
       unsubMusic();
       unsubAudioOnly();
+      unsubShort();
       unsubVideo();
+      setReturnToShortHandler(null);
       unsubSleep();
       stopRewind();
       unsubLikes();

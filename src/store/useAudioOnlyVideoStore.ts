@@ -7,7 +7,9 @@ import { shouldRecordWatchHistory } from "../lib/deepFlow";
 import { provideAudioOnlyQueue } from "../lib/iosAudioOnlyQueue";
 import { clearListeningSegments, loadListeningSegments, sendListeningSegments } from "../lib/iosAudioOnlySponsorBlock";
 import { keepPictureInCar } from "../lib/iosCarPlayListening";
-import { isListenable } from "../lib/iosListenSources";
+import { isListenable, widgetThumbnailUrl } from "../lib/iosListenSources";
+import { getActiveShortSession, returnToShortVideo, shortItemToAudioTarget } from "../lib/iosShortsSession";
+import { fetchFeedShorts, visibleFetchedShorts } from "../lib/useShortsFeed";
 import { seekToTime } from "../lib/playerSeek";
 import { autoplayCandidates } from "../lib/relatedLane";
 import { SETTINGS } from "../lib/settings/schema";
@@ -28,6 +30,7 @@ export interface ResolvedVideoTarget {
   channelId: string | null;
   thumbnailUrl: string | null;
   durationSeconds: number | null;
+  isShort?: boolean;
 }
 
 export interface AudioOnlyStateSnapshot {
@@ -155,26 +158,33 @@ function errorText(error: unknown): string {
 
 /** A link or autoplay's pick is only an id at first; the car shows a title. */
 async function withTitle(target: ResolvedVideoTarget): Promise<ResolvedVideoTarget> {
-  if (target.title) return target;
+  const hasRealTitle = Boolean(target.title.trim()) && (!target.isShort || target.title.trim() !== "Short");
+  if (hasRealTitle && (!target.isShort || target.channelName.trim().length > 0)) return target;
   const details = await getVideoDetails(target.videoId).catch(() => null);
   if (!details) return target;
   return {
     ...target,
-    title: details.title,
+    title: details.title || target.title,
     channelName: details.channelName || target.channelName,
     channelId: details.channelId ?? target.channelId,
     thumbnailUrl: target.thumbnailUrl ?? details.thumbnailUrl ?? null,
+    durationSeconds: details.durationSeconds ?? target.durationSeconds,
   };
 }
 
-/** The first related video to listen to that is neither queued already nor hidden from the feeds. */
-async function findUpNext(videoId: string, queue: ResolvedVideoTarget[]): Promise<ResolvedVideoTarget | null> {
+/** The first related video (or next Short) to listen to that is neither queued already nor hidden from the feeds. */
+async function findUpNext(current: ResolvedVideoTarget, queue: ResolvedVideoTarget[]): Promise<ResolvedVideoTarget | null> {
   if (useAppSettingsStore.getState().values[SETTINGS.AUTOPLAY_ENABLED] === "false") return null;
   try {
     await useFeedActionsStore.getState().load();
-    const { dismissedVideoIds, watchedVideoIds, blockedChannelIds, suppressedChannelIds } = useFeedActionsStore.getState();
     const queued = new Set(queue.map((item) => item.videoId));
-    const { items } = await getRelatedVideos(videoId);
+    if (current.isShort) {
+      const feed = await fetchFeedShorts(current.videoId);
+      const nextShort = visibleFetchedShorts(feed.items).find((item) => !queued.has(item.id));
+      return nextShort ? shortItemToAudioTarget(nextShort) : null;
+    }
+    const { dismissedVideoIds, watchedVideoIds, blockedChannelIds, suppressedChannelIds } = useFeedActionsStore.getState();
+    const { items } = await getRelatedVideos(current.videoId);
     const pick = autoplayCandidates(items, null).find((video) => {
       const channelId = cleanChannelId(video.channelId);
       return isListenable(video)
@@ -202,8 +212,10 @@ function saveProgress(video: ResolvedVideoTarget, time: number, duration: number
   // A live stream has no length, and no place to go on from.
   if (time <= 0 || duration <= 0 || !shouldRecordWatchHistory()) return;
   lastProgressSaveAt = Date.now();
-  saveLocalWatchProgress(video.videoId, time, duration);
-  noteWatchLaterProgress(video.videoId, time, duration);
+  if (!video.isShort) {
+    saveLocalWatchProgress(video.videoId, time, duration);
+    noteWatchLaterProgress(video.videoId, time, duration);
+  }
   void addWatchRecord(
     {
       videoId: video.videoId,
@@ -214,6 +226,7 @@ function saveProgress(video: ResolvedVideoTarget, time: number, duration: number
       watchDurationSeconds: Math.floor(time),
       totalDurationSeconds: Math.floor(duration),
       isMusic: isMusicVideo(video),
+      isShort: Boolean(video.isShort),
     },
     { progress: true },
   ).catch((error) => console.warn("Failed to save the listening progress", error));
@@ -243,7 +256,7 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
     clearListeningSegments();
     const startSeconds = Math.max(
       0,
-      options.startSeconds ?? readSavedWatchProgress(target.videoId, target.durationSeconds ?? 0),
+      options.startSeconds ?? (target.isShort ? 0 : readSavedWatchProgress(target.videoId, target.durationSeconds ?? 0)),
     );
     const rate = options.rate ?? get().rate;
 
@@ -252,6 +265,8 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
     if (music.isPlaying) music.pause();
     const player = usePlayerStore.getState();
     if (player.isPlaying) player.setIsPlaying(false);
+    const activeShort = getActiveShortSession();
+    if (activeShort?.isPlaying) activeShort.pause();
 
     set({
       video: target,
@@ -278,7 +293,7 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
         rate,
         title: named.title,
         artist: named.channelName,
-        artworkUrl: named.thumbnailUrl,
+        artworkUrl: named.thumbnailUrl ?? widgetThumbnailUrl(named.videoId),
         canNext: index < get().queue.length - 1,
         canPrev: index > 0,
       });
@@ -320,7 +335,7 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
   const prepareUpNext = async (mine: number) => {
     const { video, queue, queueIndex } = get();
     if (!video || queueIndex < queue.length - 1) return;
-    const upNext = await findUpNext(video.videoId, queue);
+    const upNext = await findUpNext(video, queue);
     if (!upNext || mine !== request) return;
     set({ upNext });
     syncNavigation();
@@ -437,7 +452,11 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
     switchCurrentVideoToAudioOnly: async () => {
       const player = usePlayerStore.getState();
       const current = player.currentVideo;
-      if (!current) return false;
+      if (!current) {
+        const shortSession = getActiveShortSession();
+        if (shortSession) return shortSession.switchToAudioOnly();
+        return false;
+      }
       const queued = player.queue[player.currentIndex]?.id === current.id;
       const queue = (queued ? player.queue : [current]).map(toVideoTarget);
       const index = queued ? player.currentIndex : 0;
@@ -458,6 +477,10 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
       const time = duration > 0 ? get().time : 0;
       get().stop();
       keepPictureInCar(video.videoId);
+      if (video.isShort) {
+        returnToShortVideo(video.videoId, time, rate);
+        return;
+      }
       const player = usePlayerStore.getState();
       // Its page is still open with the player on it.
       if (player.currentVideo?.id === video.videoId) {

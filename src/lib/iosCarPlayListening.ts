@@ -6,18 +6,28 @@ import { useAppSettingsStore } from "../store/useAppSettingsStore";
 let connected = false;
 /** The video whose picture was asked for in the car, which must not turn into sound again at once. */
 let pictureFor: string | null = null;
+const connectionListeners = new Set<(connected: boolean) => void>();
 
 export function setCarPlayConnected(next: boolean): void {
   if (connected && !next) pictureFor = null;
+  if (connected === next) return;
   connected = next;
+  for (const listener of connectionListeners) listener(connected);
 }
 
 export function isCarPlayConnected(): boolean {
   return connected;
 }
 
+export function onCarPlayConnectedChange(listener: (connected: boolean) => void): () => void {
+  connectionListeners.add(listener);
+  return () => connectionListeners.delete(listener);
+}
+
 export function keepPictureInCar(videoId: string): void {
+  if (pictureFor === videoId) return;
   pictureFor = videoId;
+  for (const listener of connectionListeners) listener(connected);
 }
 
 /**

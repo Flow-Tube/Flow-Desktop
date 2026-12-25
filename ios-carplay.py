@@ -184,20 +184,238 @@ replace(
     "    if (!watchVideoIdFromPath(location.pathname)) return;\n",
 )
 
-# 1f. What pauses all playback, the sleep timer for instance, pauses what is only listened to as well.
+# 1f. What pauses all playback, the sleep timer for instance, pauses what is only listened to (and Shorts) as well.
 PAUSE = "src/lib/pauseOtherPlayback.ts"
 replace(
     PAUSE,
     'import { usePlayerStore } from "../store/usePlayerStore";\n',
     'import { useAudioOnlyVideoStore } from "../store/useAudioOnlyVideoStore";\n'
-    'import { usePlayerStore } from "../store/usePlayerStore";\n',
+    'import { usePlayerStore } from "../store/usePlayerStore";\n'
+    'import { getActiveShortSession } from "./iosShortsSession";\n',
 )
 replace(
     PAUSE,
     "  if (video.isPlaying) video.setIsPlaying(false);\n",
     "  if (video.isPlaying) video.setIsPlaying(false);\n"
     "  const listening = useAudioOnlyVideoStore.getState();\n"
-    "  if (listening.isPlaying) listening.pause();\n",
+    "  if (listening.isPlaying) listening.pause();\n"
+    "  const activeShort = getActiveShortSession();\n"
+    "  if (activeShort?.isPlaying) activeShort.pause();\n",
+)
+
+# 1g. Shorts in CarPlay (automatic Audio-Only when CarPlay is connected, background-safe prev/next,
+#     Shorts queue forwarding to ShortPlayer / MobileShortPlayer, and ShortCard Audio-Only menu item).
+SHORTS_FEED = "src/components/shorts/ShortsFeed.tsx"
+replace(
+    SHORTS_FEED,
+    'import { usePlayerStore } from "../../store/usePlayerStore";\n',
+    'import { usePlayerStore } from "../../store/usePlayerStore";\n'
+    'import { useAudioOnlyVideoStore } from "../../store/useAudioOnlyVideoStore";\n'
+    'import { keepPictureInCar, opensAsSound } from "../../lib/iosCarPlayListening";\n'
+    'import { shortItemToAudioTarget } from "../../lib/iosShortsSession";\n',
+)
+replace(
+    SHORTS_FEED,
+    "  const scrollToIndex = useCallback((index: number) => {\n"
+    "    const clamped = Math.max(0, Math.min(index, feedStateRef.current.itemCount - 1));\n"
+    '    slideRefs.current[clamped]?.scrollIntoView({ behavior: "smooth", block: "start" });\n'
+    "  }, []);\n"
+    "\n"
+    "  const advanceToNext = useCallback(() => {\n",
+    "  const scrollToIndex = useCallback((index: number) => {\n"
+    "    const clamped = Math.max(0, Math.min(index, feedStateRef.current.itemCount - 1));\n"
+    "    if (document.hidden) setActiveIndex(clamped);\n"
+    '    slideRefs.current[clamped]?.scrollIntoView({ behavior: document.hidden ? "instant" : "smooth", block: "start" });\n'
+    "  }, []);\n"
+    "\n"
+    "  const goToPrevious = useCallback(() => {\n"
+    "    const { activeIndex: current } = feedStateRef.current;\n"
+    "    if (current > 0) scrollToIndex(current - 1);\n"
+    "  }, [scrollToIndex]);\n"
+    "\n"
+    "  // When CarPlay is connected, Shorts open automatically in Audio-Only mode with the full Shorts queue.\n"
+    "  useEffect(() => {\n"
+    "    if (!activeShort || !opensAsSound(activeShort.id)) return;\n"
+    "    const store = useAudioOnlyVideoStore.getState();\n"
+    "    if (store.video?.videoId === activeShort.id) return;\n"
+    "    const queueTargets = items.map((item) => shortItemToAudioTarget(item));\n"
+    "    void store.playQueueAudioOnly(queueTargets, activeIndex).catch((err) => {\n"
+    '      console.warn("[shorts] failed to open Short in CarPlay audio-only mode", err);\n'
+    "      keepPictureInCar(activeShort.id);\n"
+    "    });\n"
+    "  }, [activeIndex, activeShort, items]);\n"
+    "\n"
+    "  // Keep the visible Short slide in sync when CarPlay or Lock Screen advances the Audio-Only Shorts queue.\n"
+    "  const audioOnlyShortId = useAudioOnlyVideoStore((state) => (state.video?.isShort ? state.video.videoId : null));\n"
+    "  useEffect(() => {\n"
+    "    if (!audioOnlyShortId) return;\n"
+    "    const idx = items.findIndex((item) => item.id === audioOnlyShortId);\n"
+    "    if (idx >= 0 && idx !== activeIndex) {\n"
+    "      setActiveIndex(idx);\n"
+    '      slideRefs.current[idx]?.scrollIntoView({ behavior: document.hidden ? "instant" : "smooth", block: "start" });\n'
+    "    }\n"
+    "  }, [activeIndex, audioOnlyShortId, items]);\n"
+    "\n"
+    "  const advanceToNext = useCallback(() => {\n",
+)
+replace(
+    SHORTS_FEED,
+    "                  onRequestAdvance={advanceToNext}\n",
+    "                  onRequestAdvance={advanceToNext}\n"
+    "                  onRequestPrevious={goToPrevious}\n"
+    '                  canGoNext={activeIndex < items.length - 1 || routeState?.queueEnd !== "stop"}\n'
+    "                  canGoPrevious={activeIndex > 0}\n"
+    "                  shortsQueue={items}\n"
+    "                  activeIndex={index}\n",
+)
+
+SHORT_PLAYER = "src/components/shorts/ShortPlayer.tsx"
+replace(
+    SHORT_PLAYER,
+    'import { MobileShortPlayer } from "./MobileShortPlayer";\n',
+    'import { MobileShortPlayer } from "./MobileShortPlayer";\n'
+    'import { useShortIosSession } from "../../lib/useShortIosSession";\n'
+    'import { opensAsSound } from "../../lib/iosCarPlayListening";\n',
+)
+replace(
+    SHORT_PLAYER,
+    "  onRequestAdvance: () => void;\n"
+    "  onMoreLikeThis: () => void;\n",
+    "  onRequestAdvance: () => void;\n"
+    "  onRequestPrevious?: () => void;\n"
+    "  canGoNext?: boolean;\n"
+    "  canGoPrevious?: boolean;\n"
+    "  shortsQueue?: ShortItem[];\n"
+    "  activeIndex?: number;\n"
+    "  onMoreLikeThis: () => void;\n",
+)
+replace(
+    SHORT_PLAYER,
+    "  onRequestAdvance,\n"
+    "  onMoreLikeThis,\n",
+    "  onRequestAdvance,\n"
+    "  onRequestPrevious,\n"
+    "  canGoNext = true,\n"
+    "  canGoPrevious = false,\n"
+    "  shortsQueue,\n"
+    "  activeIndex,\n"
+    "  onMoreLikeThis,\n",
+)
+replace(
+    SHORT_PLAYER,
+    "  if (IS_ADAPTIVE_LAYOUT && !wide) {\n",
+    "  const isMobileShort = IS_ADAPTIVE_LAYOUT && !wide;\n"
+    "  const resolvedTitle =\n"
+    '    short.title.trim() && short.title !== "Short" ? short.title : details?.title?.trim() || short.title || getString("shorts_short");\n'
+    '  const resolvedChannel = short.channelName.trim() || details?.channelName?.trim() || "";\n'
+    "  const { isAudioOnlyHere: wideAudioOnlyHere } = useShortIosSession({\n"
+    "    short,\n"
+    "    active: active && !isMobileShort,\n"
+    "    title: resolvedTitle,\n"
+    "    channelName: resolvedChannel,\n"
+    "    channelId: short.channelId ?? details?.channelId ?? null,\n"
+    "    thumbnailUrl: details?.thumbnailUrl ?? short.thumbnailUrl ?? null,\n"
+    "    durationSeconds: details?.durationSeconds ?? null,\n"
+    "    playbackMode,\n"
+    "    canGoNext,\n"
+    "    canGoPrevious,\n"
+    "    shortsQueue,\n"
+    "    activeIndex,\n"
+    "    onRequestAdvance,\n"
+    "    onRequestPrevious,\n"
+    "  });\n"
+    "  const wideSuppressVideo = active && !isMobileShort && (wideAudioOnlyHere || opensAsSound(short.id));\n"
+    "\n"
+    "  if (isMobileShort) {\n",
+)
+replace(
+    SHORT_PLAYER,
+    "        onRequestAdvance={onRequestAdvance}\n"
+    "        onMoreLikeThis={onMoreLikeThis}\n",
+    "        onRequestAdvance={onRequestAdvance}\n"
+    "        onRequestPrevious={onRequestPrevious}\n"
+    "        canGoNext={canGoNext}\n"
+    "        canGoPrevious={canGoPrevious}\n"
+    "        shortsQueue={shortsQueue}\n"
+    "        activeIndex={activeIndex}\n"
+    "        onMoreLikeThis={onMoreLikeThis}\n",
+)
+replace(
+    SHORT_PLAYER,
+    "            <ShortVideoSurface\n"
+    "              videoId={short.id}\n"
+    "              dashUrl={active ? dashUrl : null}\n"
+    "              videoUrl={active ? videoUrl : null}\n"
+    "              audioUrl={active ? audioUrl : null}\n",
+    "            <ShortVideoSurface\n"
+    "              videoId={short.id}\n"
+    "              dashUrl={active && !wideSuppressVideo ? dashUrl : null}\n"
+    "              videoUrl={active && !wideSuppressVideo ? videoUrl : null}\n"
+    "              audioUrl={active && !wideSuppressVideo ? audioUrl : null}\n",
+)
+replace(
+    SHORT_PLAYER,
+    "              poster={thumbnail}\n"
+    "              active={active}\n",
+    "              poster={thumbnail}\n"
+    "              active={active && !wideSuppressVideo}\n",
+)
+
+SHORT_CARD = "src/components/shorts/ShortCard.tsx"
+replace(
+    SHORT_CARD,
+    "  EyeOff,\n",
+    "  EyeOff,\n"
+    "  Headphones,\n",
+)
+replace(
+    SHORT_CARD,
+    'import { useDownloadStore } from "../../store/useDownloadStore";\n',
+    'import { useDownloadStore } from "../../store/useDownloadStore";\n'
+    'import { useAudioOnlyVideoStore } from "../../store/useAudioOnlyVideoStore";\n'
+    'import { nativePipPlatform } from "../../lib/nativePip";\n'
+    'import { shortItemToAudioTarget } from "../../lib/iosShortsSession";\n',
+)
+replace(
+    SHORT_CARD,
+    "  const downloadShort = () => {\n"
+    "    setMenuAnchor(null);\n"
+    "    useDownloadStore.getState().openVideo(video);\n"
+    "  };\n",
+    "  const downloadShort = () => {\n"
+    "    setMenuAnchor(null);\n"
+    "    useDownloadStore.getState().openVideo(video);\n"
+    "  };\n"
+    "\n"
+    "  const listenShortAudioOnly = () => {\n"
+    "    setMenuAnchor(null);\n"
+    "    const list = queue.length > 0 ? queue : [short];\n"
+    "    const startIdx = Math.max(0, list.findIndex((item) => item.id === short.id));\n"
+    "    const targets = list.map((item) =>\n"
+    "      item.id === short.id ? shortItemToAudioTarget(item, { title }) : shortItemToAudioTarget(item),\n"
+    "    );\n"
+    "    void useAudioOnlyVideoStore.getState().playQueueAudioOnly(targets, startIdx).catch((err) => {\n"
+    '      console.warn("Failed to listen to Short audio-only", err);\n'
+    '      showToast({ variant: "error", message: getString("ios_widget_failed") });\n'
+    "    });\n"
+    "  };\n",
+)
+replace(
+    SHORT_CARD,
+    '            {\n'
+    '              id: "download",\n',
+    "            ...(nativePipPlatform()\n"
+    "              ? [{\n"
+    '                id: "listen",\n'
+    '                label: getString("ios_audio_only_listen"),\n'
+    '                tileLabel: getString("ios_audio_only"),\n'
+    "                icon: <Headphones size={18} />,\n"
+    '                group: "quick" as const,\n'
+    "                onSelect: listenShortAudioOnly,\n"
+    "              }]\n"
+    "              : []),\n"
+    '            {\n'
+    '              id: "download",\n',
 )
 
 # 2. Mount the CarPlay / Siri / Widget backend controller in the main window.

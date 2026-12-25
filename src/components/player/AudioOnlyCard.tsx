@@ -92,7 +92,17 @@ export function AudioOnlyCard({ onClose }: { onClose: () => void }) {
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
           <div className="flex items-center gap-3.5 pt-2">
-            {art && <img src={art} alt="" className="aspect-video w-32 shrink-0 rounded-xl object-cover" />}
+            {art && (
+              <img
+                src={art}
+                alt=""
+                className={
+                  video.isShort
+                    ? "aspect-[9/16] w-16 shrink-0 rounded-xl object-cover"
+                    : "aspect-video w-32 shrink-0 rounded-xl object-cover"
+                }
+              />
+            )}
             <div className="min-w-0">
               <p dir="auto" className="line-clamp-2 text-[15px] font-semibold leading-snug text-chrome-neutral-100">{video.title}</p>
               <p dir="auto" className="mt-1 truncate text-[13px] text-chrome-neutral-400">{video.channelName}</p>

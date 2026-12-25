@@ -7,11 +7,15 @@ import {
   ChevronLeft,
   Download,
   FileText,
+  Headphones,
   Link2,
   Loader2,
   MessageCircle,
+  MonitorPlay,
   MoreHorizontal,
   Music2,
+  Pause,
+  PictureInPicture2,
   Play,
   Search,
   Share2,
@@ -36,7 +40,13 @@ import { SHORTS_MUTE_ATTR } from "../../lib/shortsMute";
 import { logInteraction } from "../../lib/api/recommendation";
 import { useUiStore } from "../../store/useUiStore";
 import { useDownloadStore } from "../../store/useDownloadStore";
+import { useAudioOnlyVideoStore } from "../../store/useAudioOnlyVideoStore";
 import { usePlayerStore } from "../../store/usePlayerStore";
+import { nativePipPlatform, toggleNativePip } from "../../lib/nativePip";
+import { SHORT_ROOT_ATTR } from "../../lib/nativePlayer";
+import { onCarPlayConnectedChange, opensAsSound } from "../../lib/iosCarPlayListening";
+import { useShortIosSession } from "../../lib/useShortIosSession";
+import { AudioOnlyCard } from "../player/AudioOnlyCard";
 import { useFeedbackToasts } from "../video/useFeedbackToasts";
 import { showSaveFailedToast, showSaveToast } from "../../lib/saveToast";
 import { isShortSaved, removeShortFromLibrary, saveShortToLibrary } from "../../lib/savedShortsLibrary";
@@ -76,6 +86,11 @@ interface MobileShortPlayerProps {
   onRequestPanel: (panel: ShortsPanelState) => void;
   onToggleMute: () => void;
   onRequestAdvance: () => void;
+  onRequestPrevious?: () => void;
+  canGoNext?: boolean;
+  canGoPrevious?: boolean;
+  shortsQueue?: ShortItem[];
+  activeIndex?: number;
   onMoreLikeThis: () => void;
   onUnavailable: () => void;
 }
@@ -114,6 +129,11 @@ export function MobileShortPlayer({
   onRequestPanel,
   onToggleMute,
   onRequestAdvance,
+  onRequestPrevious,
+  canGoNext = true,
+  canGoPrevious = false,
+  shortsQueue,
+  activeIndex,
   onMoreLikeThis,
   onUnavailable,
 }: MobileShortPlayerProps) {
@@ -121,8 +141,14 @@ export function MobileShortPlayer({
   const showToast = useUiStore((s) => s.showToast);
   const feedback = useFeedbackToasts();
   const likeFromSurfaceRef = useRef<() => void>(() => {});
+  const containerRef = useRef<HTMLDivElement>(null);
   const [savedToLibrary, setSavedToLibrary] = useState(false);
   const [webMoreOpen, setWebMoreOpen] = useState(false);
+  const [audioCardOpen, setAudioCardOpen] = useState(false);
+  const [, setCarPlayTick] = useState(0);
+  const isIos = nativePipPlatform();
+
+  useEffect(() => onCarPlayConnectedChange(() => setCarPlayTick((n) => n + 1)), []);
 
   const channelId = short.channelId ?? details?.channelId ?? null;
   const fetchedAvatar = useChannelAvatar(channelId);
@@ -133,6 +159,30 @@ export function MobileShortPlayer({
     (short.title.trim() && short.title !== "Short" ? short.title : details?.title?.trim() || short.title || getString("shorts_short"));
   const channelName = short.channelName.trim() || details?.channelName?.trim() || "Unknown channel";
   const resolvedThumbnailUrl = details?.thumbnailUrl ?? short.thumbnailUrl;
+
+  const { isAudioOnlyHere, switchToAudioOnly } = useShortIosSession({
+    short,
+    active,
+    title,
+    channelName,
+    channelId,
+    thumbnailUrl: resolvedThumbnailUrl ?? null,
+    durationSeconds: details?.durationSeconds ?? null,
+    playbackMode,
+    canGoNext,
+    canGoPrevious,
+    shortsQueue,
+    activeIndex,
+    onRequestAdvance,
+    onRequestPrevious,
+  });
+  const audioOnlyPlaying = useAudioOnlyVideoStore((s) => s.isPlaying);
+  const audioOnlyLoading = useAudioOnlyVideoStore((s) => s.isLoading);
+  const suppressVideoForCarPlay = active && (isAudioOnlyHere || opensAsSound(short.id));
+
+  useEffect(() => {
+    if (!isAudioOnlyHere) setAudioCardOpen(false);
+  }, [isAudioOnlyHere]);
 
   const likeCountText = rydData
     ? formatCount(rydData.likes)
@@ -253,9 +303,38 @@ export function MobileShortPlayer({
     }
   };
 
+  const triggerPictureInPicture = () => {
+    const videoEl =
+      document.querySelector<HTMLVideoElement>(`[${SHORT_ROOT_ATTR}="${short.id}"] video`) ??
+      containerRef.current?.querySelector<HTMLVideoElement>("video") ??
+      null;
+    if (!videoEl) return;
+    const result = toggleNativePip(videoEl);
+    if (!result.ok) {
+      showToast({ variant: "error", message: getString("ios_pip_failed") });
+    }
+  };
+
+  const triggerListenAudioOnly = () => {
+    if (isAudioOnlyHere) {
+      useAudioOnlyVideoStore.getState().returnToVideo();
+      return;
+    }
+    void switchToAudioOnly().catch((error) => {
+      console.warn("Failed to listen to Short without video", error);
+      showToast({ variant: "error", message: getString("ios_widget_failed") });
+    });
+  };
+
   const runMoreAction = (actionId: string) => {
     setWebMoreOpen(false);
     switch (actionId) {
+      case "pip":
+        triggerPictureInPicture();
+        break;
+      case "listen":
+        triggerListenAudioOnly();
+        break;
       case "description":
         onRequestPanel("description");
         break;
@@ -309,14 +388,14 @@ export function MobileShortPlayer({
   };
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-chrome-black select-none">
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden bg-chrome-black select-none">
       {/* Full-bleed vertical video canvas */}
       <div className="absolute inset-0">
         <ShortVideoSurface
           videoId={short.id}
-          dashUrl={active ? dashUrl : null}
-          videoUrl={active ? videoUrl : null}
-          audioUrl={active ? audioUrl : null}
+          dashUrl={active && !suppressVideoForCarPlay ? dashUrl : null}
+          videoUrl={active && !suppressVideoForCarPlay ? videoUrl : null}
+          audioUrl={active && !suppressVideoForCarPlay ? audioUrl : null}
           audioTracks={audioTracks}
           selectedAudioTrackId={selectedAudioTrackId}
           onSelectAudioTrack={onSelectAudioTrack}
@@ -326,7 +405,7 @@ export function MobileShortPlayer({
           selectedQualityId={selectedQualityId}
           onSelectQuality={onSelectQuality}
           poster={thumbnail}
-          active={active}
+          active={active && !suppressVideoForCarPlay}
           muted={muted}
           volume={volume}
           playbackMode={playbackMode}
@@ -336,8 +415,61 @@ export function MobileShortPlayer({
         />
       </div>
 
+      {/* Crisp dimmed backdrop while playing in Audio-Only mode (avoids poster crop jump) */}
+      {active && suppressVideoForCarPlay && thumbnail && (
+        <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden bg-chrome-black">
+          <img src={thumbnail} alt="" className="h-full w-full object-cover opacity-65" />
+          <div className="absolute inset-0 bg-chrome-black/30" />
+        </div>
+      )}
+
+      {/* Inline Audio-Only status card while listening to this Short in CarPlay or Audio-Only mode */}
+      {active && isAudioOnlyHere && (
+        <div className="pointer-events-none absolute inset-x-0 top-1/2 z-25 flex -translate-y-1/2 justify-start ps-4 pe-[78px]">
+          <div className="pointer-events-auto flex w-full max-w-[280px] items-center gap-2 rounded-2xl border border-chrome-white/15 bg-chrome-black/75 p-2 text-chrome-white shadow-2xl backdrop-blur-xl">
+            <button
+              type="button"
+              onClick={() => setAudioCardOpen(true)}
+              aria-label={getString("ios_audio_open_card", title)}
+              className="flex min-w-0 flex-1 items-center gap-2.5 ps-1 text-start"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary/25 text-primary">
+                <Headphones className="h-[18px] w-[18px]" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold">{getString("ios_audio_only")}</span>
+                <span className="block truncate text-xs text-chrome-white/75">{channelName}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label={getString(audioOnlyPlaying ? "pause" : "play")}
+              disabled={audioOnlyLoading}
+              onClick={() => useAudioOnlyVideoStore.getState().togglePlayPause()}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-chrome-white/15 text-chrome-white active:scale-90"
+            >
+              {audioOnlyLoading ? (
+                <Loader2 className="h-[18px] w-[18px] animate-spin" />
+              ) : audioOnlyPlaying ? (
+                <Pause className="h-[18px] w-[18px]" fill="currentColor" />
+              ) : (
+                <Play className="ms-0.5 h-[18px] w-[18px]" fill="currentColor" />
+              )}
+            </button>
+            <button
+              type="button"
+              aria-label={getString("ios_audio_only_show_video")}
+              onClick={() => useAudioOnlyVideoStore.getState().returnToVideo()}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-chrome-white/15 text-chrome-white active:scale-90"
+            >
+              <MonitorPlay className="h-[18px] w-[18px]" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Loading / unavailable indicators */}
-      {active && loading && !dashUrl && !videoUrl && (
+      {active && !suppressVideoForCarPlay && loading && !dashUrl && !videoUrl && (
         <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center">
           <Loader2 className="h-9 w-9 animate-spin text-chrome-white/85 drop-shadow" />
         </div>
@@ -356,9 +488,9 @@ export function MobileShortPlayer({
               type="button"
               aria-label={getString("topbar_back")}
               onClick={goBack}
-              className="grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
+              className="grid h-9 w-9 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
             >
-              <ChevronLeft className="h-6 w-6 rtl:-scale-x-100" />
+              <ChevronLeft className="h-5 w-5 rtl:-scale-x-100" />
             </button>
             <span className={`text-[19px] font-bold tracking-tight text-chrome-white ${SHADOW}`}>
               {getString("sidebar_shorts")}
@@ -366,17 +498,27 @@ export function MobileShortPlayer({
           </div>
 
           <div
-            className={`pointer-events-auto flex items-center gap-2 ${
-              captions.length > 0 ? "me-[96px]" : "me-[48px]"
+            className={`pointer-events-auto flex items-center gap-1.5 ${
+              suppressVideoForCarPlay ? "me-0" : captions.length > 0 ? "me-[84px]" : "me-[42px]"
             }`}
           >
+            {isIos && !suppressVideoForCarPlay && (
+              <button
+                type="button"
+                aria-label={getString("ios_shorts_pip" as Parameters<typeof getString>[0])}
+                onClick={triggerPictureInPicture}
+                className="grid h-9 w-9 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
+              >
+                <PictureInPicture2 className="h-[18px] w-[18px]" />
+              </button>
+            )}
             <button
               type="button"
               aria-label={getString("search")}
               onClick={() => navigate("/search")}
-              className="grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
+              className="grid h-9 w-9 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
             >
-              <Search className="h-[19px] w-[19px]" />
+              <Search className="h-[18px] w-[18px]" />
             </button>
             <button
               type="button"
@@ -384,9 +526,9 @@ export function MobileShortPlayer({
               aria-label={muted ? "Unmute" : "Mute"}
               aria-pressed={muted}
               onClick={onToggleMute}
-              className="grid h-10 w-10 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
+              className="grid h-9 w-9 place-items-center rounded-full bg-chrome-black/35 text-chrome-white backdrop-blur-md transition-transform active:scale-90"
             >
-              {muted || volume === 0 ? <VolumeX className="h-[19px] w-[19px]" /> : <Volume2 className="h-[19px] w-[19px]" />}
+              {muted || volume === 0 ? <VolumeX className="h-[18px] w-[18px]" /> : <Volume2 className="h-[18px] w-[18px]" />}
             </button>
           </div>
         </div>
@@ -558,6 +700,16 @@ export function MobileShortPlayer({
                 <div className="flex flex-col gap-3">
                   <div className="overflow-hidden rounded-2xl bg-surface-container-high divide-y divide-outline-soft/50">
                     {[
+                      ...(isIos && !isAudioOnlyHere
+                        ? [{ id: "pip", label: getString("ios_shorts_pip" as Parameters<typeof getString>[0]), icon: <PictureInPicture2 className="h-5 w-5" /> }]
+                        : []),
+                      ...(isIos
+                        ? [{
+                            id: "listen",
+                            label: getString(isAudioOnlyHere ? "ios_audio_only_show_video" : "ios_audio_only_listen"),
+                            icon: isAudioOnlyHere ? <MonitorPlay className="h-5 w-5" /> : <Headphones className="h-5 w-5" />,
+                          }]
+                        : []),
                       { id: "description", label: getString("shorts_description_title"), icon: <FileText className="h-5 w-5" /> },
                       {
                         id: "save",
@@ -605,6 +757,12 @@ export function MobileShortPlayer({
               </div>
             </motion.div>
           </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {audioCardOpen && isAudioOnlyHere && (
+          <AudioOnlyCard key="shorts-audio-card" onClose={() => setAudioCardOpen(false)} />
         )}
       </AnimatePresence>
 

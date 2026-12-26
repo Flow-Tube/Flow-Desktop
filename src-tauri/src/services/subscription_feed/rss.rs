@@ -2,8 +2,9 @@
 //! exact dates, views, descriptions and each upload's kind (its link opens the
 //! Shorts player or the watch page), but no length.
 
-use std::collections::HashSet;
-use std::time::Duration;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use reqwest::StatusCode;
 
@@ -13,6 +14,11 @@ use crate::models::video::VideoSummary;
 
 const DEFAULT_RETRY_DELAY: Duration = Duration::from_millis(1_500);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(10);
+/// How long a feed just read is handed to the next caller instead of asking again. Several screens load the
+/// subscription feed at the same moment, and the site answers a burst of the same feeds with 503.
+const REUSE_FOR: Duration = Duration::from_secs(30);
+/// How long feeds are not asked for after the site refused one even on the retry.
+const PAUSE_AFTER_REFUSAL: Duration = Duration::from_secs(60);
 /// A publish date this far ahead is a scheduled premiere or stream, not clock skew.
 const UPCOMING_MARGIN_SECS: i64 = 60;
 const SNIPPET_CHARS: usize = 300;
@@ -218,6 +224,8 @@ enum Attempt {
     Failed {
         reason: String,
         retry_after: Option<Duration>,
+        /// The site answered 429 or 5xx: it wants fewer requests.
+        refused: bool,
     },
 }
 
@@ -226,6 +234,7 @@ async fn attempt(client: &reqwest::Client, url: &str) -> Attempt {
         return Attempt::Failed {
             reason: "waiting while Google blocks this network".into(),
             retry_after: None,
+            refused: false,
         };
     }
     let response = match client.get(url).send().await {
@@ -234,6 +243,7 @@ async fn attempt(client: &reqwest::Client, url: &str) -> Attempt {
             return Attempt::Failed {
                 reason: error.to_string(),
                 retry_after: retry_delay(None, None),
+                refused: false,
             };
         }
     };
@@ -251,11 +261,13 @@ async fn attempt(client: &reqwest::Client, url: &str) -> Attempt {
             return Attempt::Failed {
                 reason: "Google flagged unusual traffic from this network".into(),
                 retry_after: None,
+                refused: false,
             };
         }
         return Attempt::Failed {
             reason: format!("HTTP {status}"),
             retry_after: retry_delay(Some(status), retry_after.as_deref()),
+            refused: status == StatusCode::TOO_MANY_REQUESTS || status.is_server_error(),
         };
     }
     block::record_answer();
@@ -264,38 +276,167 @@ async fn attempt(client: &reqwest::Client, url: &str) -> Attempt {
         Ok(_) => Attempt::Failed {
             reason: "empty body".into(),
             retry_after: None,
+            refused: false,
         },
         Err(error) => Attempt::Failed {
             reason: error.to_string(),
             retry_after: retry_delay(None, None),
+            refused: false,
         },
     }
 }
 
+/// A channel's feed, shared with everyone asking for it at the same time.
+pub async fn fetch_rss(client: &reqwest::Client, channel_id: &str) -> Result<String, String> {
+    shared(
+        &FEEDS,
+        channel_id,
+        Instant::now(),
+        fetch_fresh(client, channel_id),
+    )
+    .await
+}
+
+type Feed = Result<String, String>;
+type SharedFeed = Arc<tokio::sync::OnceCell<(Instant, Feed)>>;
+
+/// Feeds being read or just read, by channel.
+static FEEDS: LazyLock<Mutex<HashMap<String, SharedFeed>>> = LazyLock::new(Mutex::default);
+static PAUSED_UNTIL: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Callers asking for the same channel at once wait for one request; a feed read less than
+/// [`REUSE_FOR`] ago is handed out again. A failure is shared only with those already waiting.
+async fn shared(
+    feeds: &Mutex<HashMap<String, SharedFeed>>,
+    channel_id: &str,
+    now: Instant,
+    fetch: impl Future<Output = Feed>,
+) -> Feed {
+    let cell = {
+        let mut feeds = feeds.lock().unwrap_or_else(PoisonError::into_inner);
+        feeds.retain(|_, cell| {
+            cell.get().is_none_or(|(read, feed)| {
+                feed.is_ok() && now.saturating_duration_since(*read) < REUSE_FOR
+            })
+        });
+        Arc::clone(feeds.entry(channel_id.to_string()).or_default())
+    };
+    let (_, feed) = cell
+        .get_or_init(|| async { (Instant::now(), fetch.await) })
+        .await;
+    feed.clone()
+}
+
+/// Whether feeds are paused at `now`, ending a pause that is over.
+fn paused(until: &mut Option<Instant>, now: Instant) -> bool {
+    if until.is_some_and(|end| now >= end) {
+        *until = None;
+    }
+    until.is_some()
+}
+
 /// A channel's feed, retried once after a 429, a 5xx or a dropped connection: a
 /// sweep over hundreds of channels meets the odd one, and without the retry
-/// that channel's uploads vanish until the next refresh.
-pub async fn fetch_rss(client: &reqwest::Client, channel_id: &str) -> Result<String, String> {
+/// that channel's uploads vanish until the next refresh. When the site refuses the
+/// retry too, the remaining channels wait instead of being refused one by one.
+async fn fetch_fresh(client: &reqwest::Client, channel_id: &str) -> Feed {
+    if paused(
+        &mut PAUSED_UNTIL.lock().unwrap_or_else(PoisonError::into_inner),
+        Instant::now(),
+    ) {
+        return Err("waiting: YouTube refused feeds a moment ago".into());
+    }
     let url = format!("https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}");
-    match attempt(client, &url).await {
-        Attempt::Feed(body) => Ok(body),
+    let failure = match attempt(client, &url).await {
+        Attempt::Feed(body) => return Ok(body),
         Attempt::Failed {
             retry_after: Some(delay),
             ..
         } => {
             tokio::time::sleep(delay).await;
-            match attempt(client, &url).await {
-                Attempt::Feed(body) => Ok(body),
-                Attempt::Failed { reason, .. } => Err(reason),
-            }
+            attempt(client, &url).await
         }
-        Attempt::Failed { reason, .. } => Err(reason),
+        failed @ Attempt::Failed { .. } => failed,
+    };
+    match failure {
+        Attempt::Feed(body) => Ok(body),
+        Attempt::Failed {
+            reason, refused, ..
+        } => {
+            if refused {
+                let mut until = PAUSED_UNTIL.lock().unwrap_or_else(PoisonError::into_inner);
+                if until.is_none() {
+                    tracing::warn!(seconds = PAUSE_AFTER_REFUSAL.as_secs(), %reason, "YouTube refuses feeds; pausing them");
+                }
+                *until = Some(Instant::now() + PAUSE_AFTER_REFUSAL);
+            }
+            Err(reason)
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn block_on<F: Future>(future: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+            .block_on(future)
+    }
+
+    #[test]
+    fn callers_at_the_same_time_share_one_request() {
+        let feeds = Mutex::default();
+        let count = std::sync::atomic::AtomicUsize::new(0);
+        let calls = &count;
+        let fetch = move || async move {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            Ok::<_, String>("feed".to_string())
+        };
+        let now = Instant::now();
+        let (first, second) = block_on(async {
+            tokio::join!(
+                shared(&feeds, "UC1", now, fetch()),
+                shared(&feeds, "UC1", now, fetch())
+            )
+        });
+        assert_eq!((first, second), (Ok("feed".into()), Ok("feed".into())));
+        assert_eq!(count.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn a_feed_is_reused_briefly_and_a_failure_not_at_all() {
+        let feeds = Mutex::default();
+        let now = Instant::now();
+        let read = |feed: Feed, at: Instant| block_on(shared(&feeds, "UC1", at, async { feed }));
+        assert_eq!(read(Ok("old".into()), now), Ok("old".into()));
+        assert_eq!(
+            read(Ok("new".into()), now + REUSE_FOR / 2),
+            Ok("old".into())
+        );
+        assert_eq!(
+            read(Err("503".into()), now + REUSE_FOR * 2),
+            Err("503".into())
+        );
+        assert_eq!(
+            read(Ok("new".into()), now + REUSE_FOR * 2),
+            Ok("new".into())
+        );
+    }
+
+    #[test]
+    fn a_pause_ends_on_time() {
+        let now = Instant::now();
+        let mut until = Some(now + PAUSE_AFTER_REFUSAL);
+        assert!(paused(&mut until, now));
+        assert!(!paused(&mut until, now + PAUSE_AFTER_REFUSAL));
+        assert_eq!(until, None);
+        assert!(!paused(&mut None, now));
+    }
 
     const NOW: &str = "2026-10-20T12:00:00+00:00";
 

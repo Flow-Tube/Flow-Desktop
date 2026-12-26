@@ -51,6 +51,7 @@ table	home_neighbour_channels	PROFILE	private	FlowNeuro v5 neighbour channels
 table	subscription_watermarks	PROFILE	private	A shared watermark would swallow another profile's alerts
 table	music_queue_state	PROFILE	private	Last music queue
 table	music_resume_positions	PROFILE	private	Long-track resume points
+table	video_queue_state	PROFILE	private	Last video queue
 table	scrobble_queue	PROFILE	private	Pending scrobbles for this profile's accounts
 table	scrobble_loves	PROFILE	private	Pending loves for this profile's accounts
 table	scrobble_accounts	PROFILE	private	Mirror of this profile's keychain entry

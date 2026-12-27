@@ -347,6 +347,24 @@ pub struct StartDownloadRequest {
     /// A subtitle track to save with a video.
     #[serde(default)]
     pub subtitle: Option<subtitles::SubtitleChoice>,
+    /// Optional start timestamp (in seconds) for a partial / clip download.
+    #[serde(default)]
+    pub clip_start_seconds: Option<f64>,
+    /// Optional end timestamp (in seconds) for a partial / clip download.
+    #[serde(default)]
+    pub clip_end_seconds: Option<f64>,
+}
+
+impl StartDownloadRequest {
+    pub fn clip_range(&self) -> Result<Option<muxer::ClipRange>, String> {
+        match (self.clip_start_seconds, self.clip_end_seconds) {
+            (None, None) => Ok(None),
+            (Some(start), Some(end)) => muxer::ClipRange::new(start, end).map(Some),
+            (Some(_), None) | (None, Some(_)) => {
+                Err("Clip downloads require both a start and an end time".to_string())
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -433,6 +451,9 @@ pub async fn start_download(
             "A download needs one video quality or one music quality".into(),
         )));
     }
+    let clip = request
+        .clip_range()
+        .map_err(|msg| ErrorResponse::from(AppError::Validation(msg)))?;
 
     let directory = naming::resolve_destination_directory(
         &app,
@@ -444,12 +465,18 @@ pub async fn start_download(
         .map_err(|error| download_error(format!("Could not create download folder: {error}")))?;
 
     let tags = job::request_download_tags(&request);
-    let stem = naming::download_file_stem(
+    let base_stem = naming::download_file_stem(
         &request.title,
         request.media_kind,
         &tags,
         request.collection_db_id.is_some(),
     );
+    let stem = match clip {
+        Some(range) => {
+            naming::append_clip_suffix(&base_stem, range.start_seconds, range.end_seconds)
+        }
+        None => base_stem,
+    };
     let id = Uuid::new_v4().to_string();
     let file_path = {
         let registry = manager.lock()?;

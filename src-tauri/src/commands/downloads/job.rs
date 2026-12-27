@@ -300,10 +300,17 @@ async fn mux_pair(
             })
             .collect(),
     };
+    let clip = job.request.clip_range().ok().flatten();
     let expectation = muxer::validate::OutputExpectation {
         video: true,
         audio: true,
-        duration_seconds: expected_seconds(job),
+        // Keyframe-aligned video clips can start several seconds before the requested
+        // timestamp, so skip the full-length duration check for clipped outputs.
+        duration_seconds: if clip.is_some() {
+            None
+        } else {
+            expected_seconds(job)
+        },
     };
     let video_mime = source.current(Role::Video).await.mime_type;
     let audio_mime = source.current(Role::Audio).await.mime_type;
@@ -328,7 +335,7 @@ async fn mux_pair(
             },
             &output_path,
             Some(&embedded),
-            None,
+            clip,
             &control.cancelled,
         )?;
         match output {
@@ -419,15 +426,18 @@ async fn package_song(
         cover: prepared.cover.clone(),
         chapters: Vec::new(),
     };
+    let clip = job.request.clip_range().ok().flatten();
     let expectation = muxer::validate::OutputExpectation {
         video: false,
         audio: true,
-        duration_seconds: expected_seconds(job),
+        duration_seconds: clip
+            .map(|range| range.end_seconds - range.start_seconds)
+            .or_else(|| expected_seconds(job)),
     };
     let control = job.control.clone();
     let (source, staged) = (input.to_path_buf(), output.clone());
     let remuxed = tokio::task::spawn_blocking(move || {
-        muxer::remux_audio_to_m4a(&source, &staged, Some(&metadata), None, &control.cancelled)
+        muxer::remux_audio_to_m4a(&source, &staged, Some(&metadata), clip, &control.cancelled)
     })
     .await
     .map_err(|error| format!("Audio packaging stopped unexpectedly: {error}"))?;
@@ -532,7 +542,8 @@ async fn save_subtitles(
         ));
         return None;
     };
-    let saved = subtitles::save_subtitle(app, &job.id, &packaged.file, track, emitter).await?;
+    let clip = job.request.clip_range().ok().flatten();
+    let saved = subtitles::save_subtitle(app, &job.id, &packaged.file, track, clip, emitter).await?;
     serde_json::to_string(&[saved]).ok()
 }
 
@@ -566,9 +577,17 @@ async fn record_completed_download(
         media_kind: request.media_kind.as_str().to_string(),
         file_path: packaged.file.to_string_lossy().into_owned(),
         thumbnail_url: request.thumbnail_url.clone(),
-        duration_seconds: request
-            .duration_seconds
-            .and_then(|seconds| i64::try_from(seconds).ok()),
+        duration_seconds: job
+            .request
+            .clip_range()
+            .ok()
+            .flatten()
+            .map(|range| (range.end_seconds - range.start_seconds).round().max(1.0) as i64)
+            .or_else(|| {
+                request
+                    .duration_seconds
+                    .and_then(|seconds| i64::try_from(seconds).ok())
+            }),
         quality_label: Some(request.quality_label.clone()),
         file_size_bytes,
         collection_db_id: request.collection_db_id,

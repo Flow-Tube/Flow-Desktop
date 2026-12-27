@@ -35,6 +35,10 @@ export interface StartDownloadRequest {
   loudnessDb?: number;
   /** What is written into the file besides the title. */
   tags?: DownloadTagsInput;
+  /** Optional clip start timestamp (seconds) for partial downloads. */
+  clipStartSeconds?: number;
+  /** Optional clip end timestamp (seconds) for partial downloads. */
+  clipEndSeconds?: number;
 }
 
 /** Tags the caller knows. Field names match the backend's `DownloadTags`. */

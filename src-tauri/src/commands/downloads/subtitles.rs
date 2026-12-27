@@ -56,14 +56,19 @@ pub async fn save_subtitle(
     id: &str,
     media_path: &Path,
     track: &CaptionTrack,
+    clip: Option<super::muxer::ClipRange>,
     emitter: &ProgressEmitter,
 ) -> Option<SavedSubtitle> {
-    let vtt = match fetch(&track.url).await {
+    let raw_vtt = match fetch(&track.url).await {
         Ok(vtt) => vtt,
         Err(error) => {
             emitter.log(format!("Could not save the subtitles: {error}"));
             return None;
         }
+    };
+    let vtt = match clip {
+        Some(range) => trim_vtt(&raw_vtt, range.start_seconds, range.end_seconds),
+        None => raw_vtt,
     };
     let dir = app.path().app_data_dir().ok()?.join(SUBTITLE_STORE_DIR);
     tokio::fs::create_dir_all(&dir).await.ok()?;
@@ -118,6 +123,77 @@ async fn fetch(url: &str) -> Result<String, String> {
         return Err("the caption server did not return WebVTT".into());
     }
     Ok(text)
+}
+
+/// Filters and shifts `WebVTT` cues into `[start_seconds, end_seconds]` so clipped
+/// downloads get matching subtitles starting at `00:00:00.000`.
+pub fn trim_vtt(vtt: &str, start_seconds: f64, end_seconds: f64) -> String {
+    let start_ms = (start_seconds.max(0.0) * 1000.0).round() as u64;
+    let end_ms = (end_seconds.max(0.0) * 1000.0).round() as u64;
+    let mut out = String::from("WEBVTT\n\n");
+    let mut lines = vtt.lines().peekable();
+    while let Some(line) = lines.next() {
+        let Some((raw_start, rest)) = line.split_once("-->") else {
+            continue;
+        };
+        let raw_end = rest.split_whitespace().next().unwrap_or_default();
+        let (Some(cue_start), Some(cue_end)) = (parse_vtt_ms(raw_start.trim()), parse_vtt_ms(raw_end))
+        else {
+            continue;
+        };
+        let mut body = Vec::new();
+        while let Some(next) = lines.peek() {
+            if next.trim().is_empty() {
+                break;
+            }
+            body.push(*next);
+            lines.next();
+        }
+        if body.is_empty() || cue_end <= start_ms || cue_start >= end_ms {
+            continue;
+        }
+        let shifted_start = cue_start.saturating_sub(start_ms);
+        let shifted_end = cue_end.min(end_ms).saturating_sub(start_ms);
+        if shifted_end <= shifted_start {
+            continue;
+        }
+        let _ = write!(
+            out,
+            "{} --> {}\n{}\n\n",
+            format_vtt_ms(shifted_start),
+            format_vtt_ms(shifted_end),
+            body.join("\n")
+        );
+    }
+    out
+}
+
+fn parse_vtt_ms(value: &str) -> Option<u64> {
+    let (clock, millis) = value.split_once('.')?;
+    let parts: Vec<&str> = clock.split(':').collect();
+    let (hours, minutes, seconds) = match parts.as_slice() {
+        [minutes, seconds] => (0_u64, minutes.parse::<u64>().ok()?, seconds.parse::<u64>().ok()?),
+        [hours, minutes, seconds] => (
+            hours.parse::<u64>().ok()?,
+            minutes.parse::<u64>().ok()?,
+            seconds.parse::<u64>().ok()?,
+        ),
+        _ => return None,
+    };
+    let ms_str = &millis[..millis.len().min(3)];
+    let mut ms = ms_str.parse::<u64>().ok()?;
+    for _ in ms_str.len()..3 {
+        ms *= 10;
+    }
+    Some(((hours * 3600 + minutes * 60 + seconds) * 1000) + ms)
+}
+
+fn format_vtt_ms(total_ms: u64) -> String {
+    let hours = total_ms / 3_600_000;
+    let minutes = (total_ms % 3_600_000) / 60_000;
+    let seconds = (total_ms % 60_000) / 1000;
+    let millis = total_ms % 1000;
+    format!("{hours:02}:{minutes:02}:{seconds:02}.{millis:03}")
 }
 
 /// Converts `WebVTT` cues to `SubRip`: numbered cues, comma decimal separators, no cue
@@ -192,9 +268,19 @@ fn strip_tags(line: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{SubtitleChoice, pick_track, srt_path, vtt_to_srt};
+    use super::{SubtitleChoice, pick_track, srt_path, trim_vtt, vtt_to_srt};
     use crate::models::video::CaptionTrack;
     use std::path::Path;
+
+    #[test]
+    fn trims_and_shifts_webvtt_cues_into_clip_window() {
+        let vtt = "WEBVTT\n\n00:00:05.000 --> 00:00:08.000\nBefore\n\n00:00:09.000 --> 00:00:12.500\nOverlap start\n\n00:00:15.000 --> 00:00:22.000\nOverlap end\n\n00:00:25.000 --> 00:00:28.000\nAfter\n\n";
+        let trimmed = trim_vtt(vtt, 10.0, 20.0);
+        assert_eq!(
+            trimmed,
+            "WEBVTT\n\n00:00:00.000 --> 00:00:02.500\nOverlap start\n\n00:00:05.000 --> 00:00:10.000\nOverlap end\n\n"
+        );
+    }
 
     fn track(code: &str, auto: bool, translation: bool) -> CaptionTrack {
         CaptionTrack {

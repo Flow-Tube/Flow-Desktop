@@ -111,6 +111,43 @@ pub fn sanitize_file_stem(title: &str) -> String {
     stem
 }
 
+/// Formats a timestamp in seconds as a compact filename-safe token (`0m15s`, `1m20s`, `1h02m05s`).
+pub fn format_clip_timestamp(seconds: f64) -> String {
+    let total = seconds.max(0.0).floor() as u64;
+    let hours = total / 3600;
+    let minutes = (total % 3600) / 60;
+    let secs = total % 60;
+    if hours > 0 {
+        format!("{hours}h{minutes:02}m{secs:02}s")
+    } else {
+        format!("{minutes}m{secs:02}s")
+    }
+}
+
+/// Appends a readable clip range suffix (` [1m20s-2m45s]`) to a sanitized stem
+/// while keeping the result within [`MAX_STEM_BYTES`].
+pub fn append_clip_suffix(stem: &str, start_seconds: f64, end_seconds: f64) -> String {
+    let suffix = format!(
+        " [{}-{}]",
+        format_clip_timestamp(start_seconds),
+        format_clip_timestamp(end_seconds)
+    );
+    let max_base = MAX_STEM_BYTES.saturating_sub(suffix.len());
+    let mut base = stem.to_string();
+    if base.len() > max_base {
+        let mut end = max_base;
+        while end > 0 && !base.is_char_boundary(end) {
+            end -= 1;
+        }
+        base.truncate(end);
+        base = base.trim_end_matches(['.', ' ']).to_string();
+    }
+    if base.is_empty() {
+        base = "Flow clip".to_string();
+    }
+    format!("{base}{suffix}")
+}
+
 pub fn available_file_path(
     directory: &Path,
     stem: &str,
@@ -132,8 +169,26 @@ pub fn available_file_path(
 
 #[cfg(test)]
 mod tests {
-    use super::{DownloadMediaKind, MAX_STEM_BYTES, download_file_stem, sanitize_file_stem};
+    use super::{
+        DownloadMediaKind, MAX_STEM_BYTES, append_clip_suffix, download_file_stem,
+        format_clip_timestamp, sanitize_file_stem,
+    };
     use crate::commands::downloads::tags::DownloadTags;
+
+    #[test]
+    fn formats_and_appends_clip_suffix_within_max_bytes() {
+        assert_eq!(format_clip_timestamp(15.0), "0m15s");
+        assert_eq!(format_clip_timestamp(80.9), "1m20s");
+        assert_eq!(format_clip_timestamp(3725.0), "1h02m05s");
+        assert_eq!(
+            append_clip_suffix("My Video", 80.0, 165.0),
+            "My Video [1m20s-2m45s]"
+        );
+        let long = "a".repeat(MAX_STEM_BYTES);
+        let clipped = append_clip_suffix(&long, 10.0, 45.0);
+        assert!(clipped.len() <= MAX_STEM_BYTES);
+        assert!(clipped.ends_with(" [0m10s-0m45s]"));
+    }
 
     #[test]
     fn sanitizes_cross_platform_file_names() {

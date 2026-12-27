@@ -536,6 +536,7 @@ static WAS_AWAY: AtomicBool = AtomicBool::new(false);
 extern "C-unwind" fn app_did_enter_background(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
     WAS_AWAY.store(true, Ordering::Release);
     crate::ios_player::keep_sound_in_background();
+    crate::ios_refresh::left();
     tell_pages("window.__flowAutoPipBackground && window.__flowAutoPipBackground()");
 }
 
@@ -545,6 +546,7 @@ extern "C-unwind" fn app_did_become_active(_observer: &AnyObject, _selector: Sel
     if WAS_AWAY.swap(false, Ordering::AcqRel) {
         crate::ios_player::return_from_pip();
         crate::ios_bonjour::resume();
+        crate::ios_refresh::returned();
         if let Some(app) = AUTO_PIP_APP.get() {
             crate::sync2::lan_peers::reach_now(app);
         }

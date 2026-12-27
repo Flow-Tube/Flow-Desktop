@@ -26,6 +26,7 @@ Rather than scattering ad-hoc edits across hundreds of shared Flow Desktop files
 - **CarPlay, Widgets & Siri (`ios_carplay.rs`, `FlowCarPlayBridge.m`, `FlowAppIntents.swift`, `widget/`):** `scripts/ios_carplay_xcode.py` injects `FlowWidgetExtension.appex` into the generated Xcode project and resolves the dynamic App Group from the provisioning profile (since AltStore and iLoader rewrite group identifiers).
 - **LAN Sync & Bonjour (`ios_bonjour.rs`, `FlowBonjour.m`, `ios_camera.rs`, `FlowCamera.m`):** Uses Apple `NWBrowser`/`NWListener` for `_flow._tcp` discovery (restarting on app resume), Apple Keychain for sync secrets, and native `AVCaptureSession` for QR pairing.
 - **Notifications (`ios_notifications.rs`, `FlowNotifications.m`, `iosNotifications.ts`):** New uploads are posted by Flow's own bridge. It also replaces the `UNUserNotificationCenter` delegate of `tauri-plugin-notification`, which crashes on notifications it did not post since launch. A tapped video id is kept in Rust until the page takes it, so a tap can also start the app.
+- **Background check (`ios_refresh.rs`, `FlowRefresh.m`):** A `BGAppRefreshTask` runs the shared subscription check. The handler is registered in `+load`, since iOS throws after the launch. Each group of channels is announced as soon as it is read, because iOS can stop the app after about 30 seconds.
 
 ## Build & Verification Boundaries
 

@@ -5,6 +5,11 @@
   <key>UIBackgroundModes</key>
   <array>
     <string>audio</string>
+    <string>fetch</string>
+  </array>
+  <key>BGTaskSchedulerPermittedIdentifiers</key>
+  <array>
+    <string>dev.redshark.flow.refresh</string>
   </array>
   <key>NSAppTransportSecurity</key>
   <dict>

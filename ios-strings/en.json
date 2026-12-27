@@ -326,6 +326,7 @@
   "ios_song_gap_summary": "Silence before the next song starts by itself",
   "ios_sponsorblock_starts_off": "Start with skipping off",
   "ios_sponsorblock_starts_off_summary": "The player's SponsorBlock button turns skipping on for one video",
+  "ios_check_footer": "While Flow is closed, iOS decides when it may check. That can be hours later than chosen here, and never happens with Background App Refresh turned off or after you swipe Flow away in the app switcher.",
   "ios_system_notifications": "System notification settings",
   "ios_system_notifications_summary": "Opens Flow's page in the iOS settings",
   "ios_tab_labels": "Tab labels",

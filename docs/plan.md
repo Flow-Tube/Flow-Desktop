@@ -25,7 +25,7 @@ Build **Flow for iOS** — a privacy-first, native-feeling YouTube and YouTube M
 - [ ] **Seamless cross-device control** — smooth, well-tested control and handoff across Flow iOS, Flow Desktop, and Flow for Android (Play On, remote transport, and sync reliability)
 - [ ] **Near-instant new-upload push notifications** — notify the user on iOS as soon as possible after a subscribed YouTube channel uploads a new video (#57)
   - [x] Working notifications: permission, thumbnail, a tap opens the video (#58)
-  - [ ] Check subscriptions in the background with `BGAppRefreshTask`, also with a free Apple ID (#59)
+  - [x] Check subscriptions in the background with `BGAppRefreshTask`, also with a free Apple ID (#59)
   - [ ] Receive Apple push, needs a paid Apple Developer account (#60)
   - [ ] Push server from YouTube WebSub to Apple push (#61)
 - [ ] **AltStore Classic source** *(later)* — set unique per-release iOS version/build numbers, generate and host `source.json` in the weekly release workflow, add the source URL + badge/QR to `README.md`, and verify on a real device (#41)

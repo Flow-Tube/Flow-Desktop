@@ -326,6 +326,7 @@
   "ios_song_gap_summary": "Stille, bevor der nächste Song von selbst anfängt",
   "ios_sponsorblock_starts_off": "Ohne Überspringen starten",
   "ios_sponsorblock_starts_off_summary": "Der SponsorBlock-Button im Player schaltet das Überspringen für ein Video ein",
+  "ios_check_footer": "Ist Flow nicht geöffnet, bestimmt iOS, wann geprüft wird. Das kann Stunden später sein als hier gewählt und passiert nie, wenn die Hintergrundaktualisierung ausgeschaltet ist oder du Flow im App-Umschalter wegwischst.",
   "ios_system_notifications": "Systemeinstellungen für Mitteilungen",
   "ios_system_notifications_summary": "Öffnet die Seite von Flow in den iOS-Einstellungen",
   "ios_tab_labels": "Tab-Beschriftung",

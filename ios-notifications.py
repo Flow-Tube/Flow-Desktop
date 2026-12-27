@@ -26,13 +26,22 @@ LIB = "src-tauri/src/lib.rs"
 replace(
     LIB,
     '#[cfg(target_os = "ios")]\nmod ios_device;\n',
-    '#[cfg(target_os = "ios")]\nmod ios_device;\n#[cfg(target_os = "ios")]\nmod ios_notifications;\n',
+    '#[cfg(target_os = "ios")]\nmod ios_device;\n#[cfg(target_os = "ios")]\nmod ios_notifications;\n'
+    '#[cfg(any(target_os = "ios", test))]\nmod ios_refresh;\n',
 )
 replace(
     LIB,
     "            ios_device::start(app.handle());\n",
     '            ios_device::start(app.handle());\n            #[cfg(target_os = "ios")]\n'
     "            ios_notifications::start(app.handle());\n",
+)
+# Its handler reads the settings, so it waits for the database.
+replace(
+    LIB,
+    "            services::notification_service::spawn_poll_loop(app.handle().clone(), pool.clone());\n",
+    "            services::notification_service::spawn_poll_loop(app.handle().clone(), pool.clone());\n"
+    '            #[cfg(target_os = "ios")]\n'
+    "            ios_refresh::start(app.handle());\n",
 )
 replace(
     LIB,
@@ -42,8 +51,9 @@ replace(
 replace(
     "src-tauri/build.rs",
     '            .file("ios/FlowDevice.m")\n',
-    '            .file("ios/FlowDevice.m")\n            .file("ios/FlowNotifications.m")\n',
+    '            .file("ios/FlowDevice.m")\n            .file("ios/FlowNotifications.m")\n            .file("ios/FlowRefresh.m")\n',
 )
+replace("src-tauri/build.rs", 'for framework in ["LocalAuthentication", ', 'for framework in ["BackgroundTasks", "LocalAuthentication", ')
 
 # 2. The subscription check asks for the permission and posts through the bridge.
 SERVICE = "src-tauri/src/services/notification_service.rs"
@@ -72,6 +82,31 @@ replace(
     "    if targets.is_empty() {\n        return Ok(0);\n    }\n"
     '    #[cfg(target_os = "ios")]\n'
     "    crate::ios_notifications::ask_permission();\n",
+)
+
+# 2b. The check in the background: one at a time, told channel by channel, as iOS can stop it any moment.
+replace(SERVICE, "async fn interval_minutes(", "pub(crate) async fn interval_minutes(")
+replace(
+    SERVICE,
+    "pub async fn poll_subscriptions(app: &AppHandle, pool: &sqlx::SqlitePool) -> AppResult<usize> {\n",
+    "static POLLING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());\n\n"
+    "pub async fn poll_subscriptions(app: &AppHandle, pool: &sqlx::SqlitePool) -> AppResult<usize> {\n"
+    "    let _one_at_a_time = POLLING.lock().await;\n"
+    '    #[cfg(target_os = "ios")]\n'
+    "    crate::ios_refresh::note_check();\n",
+)
+replace(
+    SERVICE,
+    "    let mut pending: Vec<PendingNotification> = Vec::new();\n    let mut seen = HashSet::new();\n",
+    "    let mut pending: Vec<PendingNotification> = Vec::new();\n    let mut delivered = 0;\n    let mut seen = HashSet::new();\n",
+)
+replace(
+    SERVICE,
+    '                Err(error) => tracing::warn!(%error, "Subscription channel check failed"),\n            }\n        }\n    }\n\n'
+    "    deliver(app, pool, &pending).await\n}\n",
+    '                Err(error) => tracing::warn!(%error, "Subscription channel check failed"),\n            }\n        }\n'
+    "        delivered += deliver(app, pool, &pending).await?;\n        pending.clear();\n    }\n\n"
+    "    Ok(delivered)\n}\n",
 )
 
 # 3. The page takes the tapped video, also the one that started the app.

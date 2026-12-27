@@ -693,7 +693,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         title: "ios_section_types",
         rows: ["settings_notifications_enabled", "settings_notif_shorts", "settings_download_notifications", "ios_screen_time_reminders"],
       },
-      { title: "ios_section_check", rows: ["settings_notification_interval"] },
+      { title: "ios_section_check", footer: "ios_check_footer", rows: ["settings_notification_interval"] },
       { title: "player_menu_more", rows: ["ios_system_notifications"] },
     ],
   },

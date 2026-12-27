@@ -26,6 +26,7 @@ Flow for iOS brings Flow Desktop's privacy-first YouTube and YouTube Music exper
 ## Settings, Privacy & Cross-Device Sync
 
 - **Flow Android-Style Settings:** Grouped Settings hierarchy with Spotify-style glass top bar, typo-tolerant search covering all settings and linked pages (including Sync devices), and app-level Back history.
+- **New-Upload Notifications:** Notifications with thumbnail, grouped by channel; a tap opens the video. While Flow is closed iOS decides when it may check the subscriptions, which can be hours after the chosen check frequency, and never after Flow was swiped away in the app switcher.
 - **Privacy & Wellbeing:** Biometric App Lock (Face ID / Touch ID), Daily Watch Limit, Deep Flow search toggle, video card feedback controls, and on-device FlowNeuro (`Focused` / `Balanced` / `Exploratory` discovery appetite) and MusicBrain recommendations.
 - **Appearance & Translation:** 18 selectable alternate App Icons, 4 loading animation styles (`Classic`, `Expressive`, `Pulse`, `Dots`), marquee scrolling text, and inline video title/comment translation (Google Translate, MyMemory, Lingva, SimplyTranslate, LibreTranslate).
 - **Downloads & Backups:** Saves downloads to `Documents/Flow/{Videos,Music,Thumbnails}` (visible in the iOS Files app and exportable to Photos/Share Sheet), supports Flow backup import via iOS file picker (`file://` URL handling), and download network policies.

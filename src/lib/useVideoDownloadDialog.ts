@@ -23,6 +23,7 @@ import {
   qualityRows,
   type CodecChoice,
 } from "./downloadOptions";
+import { estimateClipBytes, formatClipClock, validateClipRange } from "./downloadClip";
 import { IS_MACOS_RUNTIME } from "./platform";
 import { noteVideoSaved } from "./videoSaved";
 import { recapVideoAction } from "./recap/recapQueue";
@@ -69,6 +70,9 @@ export function useVideoDownloadDialog(video: VideoSummary | null) {
   const [subtitle, setSubtitle] = useState("");
   const [title, setTitle] = useState("");
   const [folder, setFolder] = useState<string | null>(null);
+  const [clipEnabled, setClipEnabled] = useState(false);
+  const [clipStart, setClipStart] = useState("0:00");
+  const [clipEnd, setClipEnd] = useState("0:00");
   const [loading, setLoading] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -86,6 +90,9 @@ export function useVideoDownloadDialog(video: VideoSummary | null) {
     setAudioKey(null);
     setTitle(video?.title ?? "");
     setFolder(null);
+    setClipEnabled(false);
+    setClipStart("0:00");
+    setClipEnd(video?.durationSeconds ? formatClipClock(video.durationSeconds) : "0:00");
     setError(null);
     if (!video) return;
     let cancelled = false;
@@ -133,18 +140,35 @@ export function useVideoDownloadDialog(video: VideoSummary | null) {
   const audioTrack = audioTracks.find((track) => track.key === audioKey) ?? null;
   const originalAudio = audioTracks.find((track) => track.isDefault) ?? audioTracks[0] ?? null;
   const audioSize = mode === "audio" ? originalAudio?.sizeBytes ?? null : null;
-  const totalSize = mode === "audio"
+  const fullTotalSize = mode === "audio"
     ? audioSize
     : selected?.estimatedSizeBytes ?? null;
+  const videoDuration = video?.durationSeconds ?? 0;
+  const canClip = videoDuration > 1 && mode !== "thumbnail";
+  const clipValidation = useMemo(
+    () => (clipEnabled && canClip ? validateClipRange(clipStart, clipEnd, videoDuration) : null),
+    [clipEnabled, canClip, clipStart, clipEnd, videoDuration],
+  );
+  const totalSize =
+    clipValidation?.ok
+      ? estimateClipBytes(fullTotalSize, clipValidation.endSeconds - clipValidation.startSeconds, videoDuration)
+      : fullTotalSize;
 
   const submit = async (): Promise<DownloadStarted | null> => {
     if (!video) return null;
+    if (clipEnabled && canClip && !clipValidation?.ok) return null;
     setStarting(true);
     setError(null);
     try {
       const overrides = {
         title,
         destinationDirectory: folder ?? undefined,
+        ...(clipValidation?.ok
+          ? {
+              clipStartSeconds: clipValidation.startSeconds,
+              clipEndSeconds: clipValidation.endSeconds,
+            }
+          : {}),
       };
       let started: DownloadStarted;
       if (mode === "audio") {
@@ -185,7 +209,12 @@ export function useVideoDownloadDialog(video: VideoSummary | null) {
     audioTrack,
     audioTracks,
     availableCodecs,
+    canClip,
     captions,
+    clipEnabled,
+    clipEnd,
+    clipStart,
+    clipValidation,
     codec,
     displayTitle: originalTitle || video?.title || "",
     error,
@@ -200,6 +229,9 @@ export function useVideoDownloadDialog(video: VideoSummary | null) {
     selected,
     selectedId,
     setAudioKey,
+    setClipEnabled,
+    setClipEnd,
+    setClipStart,
     setCodec,
     setFolder,
     setMode,

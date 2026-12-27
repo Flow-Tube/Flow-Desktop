@@ -21,7 +21,7 @@ Build **Flow for iOS** — a privacy-first, native-feeling YouTube and YouTube M
 
 - [ ] **First stable release** — stabilize playback, UI polish, and release pipeline to ship the first stable Flow for iOS release
 - [ ] **Apple CarPlay improvements** — expand, polish, and thoroughly test Apple CarPlay features (browsing, playback controls, and reliability in CarPlay)
-- [ ] **Partial / clip video downloads** — allow downloading only selected timestamp ranges/segments of a video instead of the entire video
+- [x] **Partial / clip video downloads** — allow downloading only selected timestamp ranges/segments of a video instead of the entire video (#70, #71, #72, #73)
 - [ ] **Seamless cross-device control** — smooth, well-tested control and handoff across Flow iOS, Flow Desktop, and Flow for Android (Play On, remote transport, and sync reliability)
 - [ ] **Near-instant new-upload push notifications** — notify the user on iOS as soon as possible after a subscribed YouTube channel uploads a new video (#57)
   - [x] Working notifications: permission, thumbnail, a tap opens the video (#58)

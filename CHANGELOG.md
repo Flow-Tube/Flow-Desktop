@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Add partial / clip video and audio downloads: trim MP4/M4A/MKV outputs, chapters, and WebVTT/SRT subtitles to a chosen start/end timestamp range directly from `VideoDownloadDialog` (#70, #71, #72, #73).
 - Remove the redundant `NativePipPlaceholder` overlay from iOS Picture-in-Picture after reviewing `Enumave/FlowiOS` commits through `08b66a2c` (#65).
 - Add missing German translations for the Notifications settings page and the remaining iOS Settings pages in `ios-strings/de-shared.json` (#63).
 - Screens loading the subscription feed at the same time share each channel's feed, and feeds pause for a minute when YouTube refuses them, so YouTube no longer answers every channel with 503 (#66).

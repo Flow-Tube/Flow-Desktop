@@ -8,6 +8,7 @@ import {
   AudioLines,
   Film,
   RotateCcw,
+  Scissors,
   Type,
 } from "lucide-react";
 
@@ -298,6 +299,69 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
           </div>
         ) : null}
 
+        {state.canClip && !state.loading && (audioMode || state.rows.length > 0) ? (
+          <div className="flex flex-col gap-2.5 rounded-xl surface-panel px-3 py-2.5">
+            <label className="flex cursor-pointer items-center justify-between gap-2 text-sm text-chrome-neutral-100">
+              <span className="inline-flex items-center gap-2 font-medium">
+                <Scissors size={15} className="text-chrome-neutral-300" />
+                {getString("download_clip_toggle")}
+              </span>
+              <input
+                type="checkbox"
+                checked={state.clipEnabled}
+                onChange={(event) => state.setClipEnabled(event.target.checked)}
+                className="h-4 w-4 accent-[var(--color-primary)]"
+              />
+            </label>
+            {state.clipEnabled ? (
+              <>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="grid min-w-0 gap-1">
+                    <SectionLabel>{getString("download_clip_start")}</SectionLabel>
+                    <input
+                      type="text"
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={state.clipStart}
+                      onChange={(event) => state.setClipStart(event.target.value)}
+                      placeholder="0:00"
+                      className="h-9 w-full min-w-0 rounded-lg border border-outline-soft bg-surface-container px-2.5 font-mono text-sm text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    />
+                  </label>
+                  <label className="grid min-w-0 gap-1">
+                    <SectionLabel>{getString("download_clip_end")}</SectionLabel>
+                    <input
+                      type="text"
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      value={state.clipEnd}
+                      onChange={(event) => state.setClipEnd(event.target.value)}
+                      placeholder={video.durationSeconds ? formatDuration(video.durationSeconds) : "0:00"}
+                      className="h-9 w-full min-w-0 rounded-lg border border-outline-soft bg-surface-container px-2.5 font-mono text-sm text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    />
+                  </label>
+                </div>
+                {state.clipValidation ? (
+                  state.clipValidation.ok ? (
+                    <p className="text-xs text-chrome-neutral-400">
+                      {getString(
+                        "download_clip_duration",
+                        formatDuration(Math.round(state.clipValidation.endSeconds - state.clipValidation.startSeconds)),
+                      )}
+                    </p>
+                  ) : (
+                    <p role="alert" className="text-xs text-chrome-red-300">
+                      {getString(state.clipValidation.errorKey)}
+                    </p>
+                  )
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        ) : null}
+
         {thumbnailMode ? null : <SavedInFile chapters={videoMode} />}
       </div>
       <DialogFooter
@@ -309,7 +373,11 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
         sizeLabel={formatBytes(thumbnailMode ? thumbnail.selected?.bytes : state.totalSize)}
         primaryLabel={thumbnailMode ? getString("save") : undefined}
         starting={thumbnailMode ? thumbnail.saving : state.starting}
-        disabled={thumbnailMode ? thumbnail.loading || !thumbnail.selected : state.loading || (videoMode && !state.selected)}
+        disabled={
+          thumbnailMode
+            ? thumbnail.loading || !thumbnail.selected
+            : state.loading || (videoMode && !state.selected) || (state.clipEnabled && state.canClip && !state.clipValidation?.ok)
+        }
         onCancel={onClose}
         onSubmit={() => void start()}
       />

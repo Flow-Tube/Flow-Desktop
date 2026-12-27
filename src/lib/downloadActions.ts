@@ -47,6 +47,8 @@ export interface DownloadOverrides {
   /** The file name the user typed, which also becomes the title tag. */
   title?: string;
   subtitle?: SubtitleChoice;
+  clipStartSeconds?: number;
+  clipEndSeconds?: number;
 }
 
 export function videoSelectionFor(format: DownloadableFormat): VideoSelection {
@@ -87,6 +89,8 @@ export function videoDownloadRequest(
     collectionDbId: overrides.collectionDbId,
     tags: videoDownloadTags(video),
     subtitle: overrides.subtitle,
+    clipStartSeconds: overrides.clipStartSeconds,
+    clipEndSeconds: overrides.clipEndSeconds,
   };
 }
 
@@ -133,6 +137,8 @@ export function musicDownloadRequest(
     durationSeconds: track.duration ?? undefined,
     collectionDbId: overrides.collectionDbId,
     tags: trackDownloadTags(track, overrides.position, overrides.albumArtist, overrides.releaseYear),
+    clipStartSeconds: overrides.clipStartSeconds,
+    clipEndSeconds: overrides.clipEndSeconds,
   };
 }
 

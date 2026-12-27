@@ -1,4 +1,4 @@
-//! Saves the video queue, so Continue watching can bring back the playlist a video was playing in.
+//! Saves the video queues, so Continue watching can bring back the playlist a video was playing in.
 
 use sqlx::SqlitePool;
 use tauri::State;
@@ -22,21 +22,36 @@ fn check_state(state: &str) -> Result<(), AppError> {
 }
 
 #[tauri::command]
-pub async fn save_video_queue_state(state: String, pool: State<'_, SqlitePool>) -> CmdResult<()> {
+pub async fn save_video_queue_state(
+    key: String,
+    video_id: String,
+    state: String,
+    pool: State<'_, SqlitePool>,
+) -> CmdResult<()> {
     check_state(&state).map_err(ErrorResponse::from)?;
-    video_queue::save(&pool, &state, unix_ms())
+    video_queue::save(&pool, &key, &video_id, &state, unix_ms())
         .await
         .map_err(ErrorResponse::from)
 }
 
 #[tauri::command]
-pub async fn load_video_queue_state(pool: State<'_, SqlitePool>) -> CmdResult<Option<String>> {
-    video_queue::load(&pool).await.map_err(ErrorResponse::from)
+pub async fn load_video_queue_state(
+    video_id: String,
+    pool: State<'_, SqlitePool>,
+) -> CmdResult<Option<String>> {
+    video_queue::load(&pool, &video_id)
+        .await
+        .map_err(ErrorResponse::from)
 }
 
 #[tauri::command]
-pub async fn clear_video_queue_state(pool: State<'_, SqlitePool>) -> CmdResult<()> {
-    video_queue::clear(&pool).await.map_err(ErrorResponse::from)
+pub async fn clear_video_queue_state(
+    video_id: String,
+    pool: State<'_, SqlitePool>,
+) -> CmdResult<()> {
+    video_queue::forget_video(&pool, &video_id)
+        .await
+        .map_err(ErrorResponse::from)
 }
 
 #[cfg(test)]

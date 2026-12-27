@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { VideoSummary } from "../types/video";
-import { parseVideoQueue, serializeVideoQueue, type VideoQueueSnapshot } from "./videoQueuePersistence";
+import { parseVideoQueue, serializeVideoQueue, videoQueueKey, type VideoQueueSnapshot } from "./videoQueuePersistence";
 
 const video = (id: string): VideoSummary => ({ id, title: id, channelName: "c" });
 const snapshot = (overrides: Partial<VideoQueueSnapshot> = {}): VideoQueueSnapshot => ({
@@ -30,8 +30,17 @@ describe("the saved video queue", () => {
     expect(ids(parseVideoQueue(serializeVideoQueue(shuffled, false), "b")!.unshuffledQueue)).toEqual(["a", "b", "c"]);
   });
 
-  it("is only for the video it was playing", () => {
-    expect(parseVideoQueue(serializeVideoQueue(snapshot(), false), "a")).toBeNull();
+  it("comes back on any video it holds, and for no other", () => {
+    const json = serializeVideoQueue(snapshot(), false);
+    expect(parseVideoQueue(json, "a")!.currentIndex).toBe(0);
+    expect(parseVideoQueue(json, "x")).toBeNull();
+  });
+
+  it("is named after its playlist, or its first video in the original order", () => {
+    expect(videoQueueKey(snapshot())).toBe("list:PL");
+    const byHand = snapshot({ playlistContext: null });
+    expect(videoQueueKey(byHand)).toBe("video:a");
+    expect(videoQueueKey({ ...byHand, queue: ["c", "a", "b"].map(video), unshuffledQueue: byHand.queue })).toBe("video:a");
   });
 
   it("is not saved for a video playing alone", () => {
@@ -56,7 +65,7 @@ describe("the saved video queue", () => {
   });
 
   it("restores nothing from a broken save", () => {
-    for (const json of [null, "not json", "null", "[]", '{"version":2}', '{"version":1,"currentVideoId":"b","queue":[{"id":"b"}]}']) {
+    for (const json of [null, "not json", "null", "[]", '{"version":2}', '{"version":1,"queue":[{"id":"b"}]}']) {
       expect(parseVideoQueue(json, "b")).toBeNull();
     }
   });

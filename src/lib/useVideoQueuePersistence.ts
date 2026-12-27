@@ -7,25 +7,28 @@ import { isDeepFlowCurrentlyActive } from "./deepFlow";
 import { isMissingLaterPages } from "./playlistQueue";
 import { onBeforeProfileSwitch } from "./profiles/beforeSwitch";
 import { SETTINGS } from "./settings/schema";
-import { serializeVideoQueue, type VideoQueueSnapshot } from "./videoQueuePersistence";
+import { serializeVideoQueue, videoQueueKey, type VideoQueueSnapshot } from "./videoQueuePersistence";
 
 /** Saves land this long after a change, so a playlist loading its pages writes rarely. */
 const SAVE_DELAY_MS = 5_000;
 
 const saves = () =>
-  getSettingValue(SETTINGS.MINI_PLAYER_CONTINUE_WATCHING_ENABLED) !== "false" && !isDeepFlowCurrentlyActive();
+  (getSettingValue(SETTINGS.MINI_PLAYER_CONTINUE_WATCHING_ENABLED) !== "false" ||
+    getSettingValue(SETTINGS.CONTINUE_WATCHING_ENABLED) !== "false") &&
+  !isDeepFlowCurrentlyActive();
 
 function write(state: VideoQueueSnapshot): Promise<void> | undefined {
-  if (!saves()) return undefined;
-  const { playlistContext } = state;
+  const { playlistContext, queue, currentIndex } = state;
+  const videoId = queue[currentIndex]?.id;
+  if (!videoId || !saves()) return undefined;
   const json = serializeVideoQueue(state, playlistContext !== null && isMissingLaterPages(playlistContext));
-  const request = json === null ? clearVideoQueueState() : saveVideoQueueState(json);
+  const request = json === null ? clearVideoQueueState(videoId) : saveVideoQueueState(videoQueueKey(state), videoId, json);
   return request.catch((error) => console.warn("Failed to save the video queue", error));
 }
 
 /**
- * Keeps the video queue saved for Continue watching. Closing the player leaves the saved queue as it
- * was, since the video can still be resumed; playing a video on its own drops it.
+ * Keeps the recent video queues saved for Continue watching. Closing the player leaves the saved
+ * queue as it was, since the video can still be resumed; playing a video on its own ends its link to one.
  */
 export function useVideoQueuePersistence() {
   useEffect(() => {

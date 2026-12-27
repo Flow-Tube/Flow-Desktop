@@ -7,6 +7,7 @@ import { usePlayerStore } from "../store/usePlayerStore";
 import { getString } from "../lib/i18n/index";
 import { SETTINGS } from "../lib/settings/schema";
 import { useHomeFeed } from "../lib/useHomeFeed";
+import { playContinueWatching } from "../lib/playContinueWatching";
 import { useContinueWatching } from "../lib/useContinueWatching";
 import { useFeedVisibilityFilter } from "../lib/useWatchedFilter";
 import { useGridStyle } from "../lib/useGridColumns";
@@ -79,6 +80,12 @@ export const Home: React.FC<HomeProps> = ({ onPlay, onAddToQueue }) => {
   const [returnsDownThePage] = useState(() => savedPlace(PAGE_SCROLL_SCOPE, location, navigationType).top > 0);
   const { snapshot, failed, refresh, retryMore, reportViewport } = useHomeFeed(homeFeedEnabled, returnsDownThePage);
   const continueWatching = useContinueWatching(continueWatchingEnabled);
+  const resume = useCallback(
+    async (video: VideoSummary) => {
+      if (await playContinueWatching(video)) navigate(`/watch/${video.id}`);
+    },
+    [navigate],
+  );
   const chips = useHomeChips(homeFeedEnabled);
   const chipOptions = useMemo(() => {
     const labels = new Map([
@@ -206,7 +213,7 @@ export const Home: React.FC<HomeProps> = ({ onPlay, onAddToQueue }) => {
             title={getString("continue_watching_shelf_title")}
             action={<ShelfActionButton label={getString("library_view_all")} onClick={() => navigate("/history")} />}
             videos={shelfVideos}
-            onPlay={onPlay}
+            onPlay={resume}
             onAddToQueue={onAddToQueue}
             onRemoveFromContinueWatching={continueWatching.hide}
             variant="continue"
@@ -215,7 +222,7 @@ export const Home: React.FC<HomeProps> = ({ onPlay, onAddToQueue }) => {
         <ShortsShelf title={getString("search_section_shorts")} shorts={homeShorts} onPlay={onPlay} />
       </>
     ),
-    [shelfVideos, homeShorts, onPlay, onAddToQueue, continueWatching.hide, navigate],
+    [shelfVideos, homeShorts, resume, onPlay, onAddToQueue, continueWatching.hide, navigate],
   );
 
   const pageRef = useRef<HTMLDivElement>(null);

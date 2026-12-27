@@ -4,6 +4,7 @@
   "version": "0.1.0-beta4",
   "identifier": "io.github.aedev.flow.desktop",
   "build": {
+    "removeUnusedCommands": true,
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "pnpm build",

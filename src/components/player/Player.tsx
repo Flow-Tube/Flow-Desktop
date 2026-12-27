@@ -1336,7 +1336,11 @@ export const Player: React.FC<PlayerProps> = ({
       }
     };
 
-    const interval = window.setInterval(evaluate, 1000);
+    const interval = window.setInterval(() => {
+      evaluate();
+      // Once a frame was decoded, `timeupdate` is enough to notice a later change.
+      if (video.videoWidth > 0) window.clearInterval(interval);
+    }, 1000);
     video.addEventListener("timeupdate", evaluate);
     return () => {
       window.clearInterval(interval);
@@ -1847,10 +1851,10 @@ export const Player: React.FC<PlayerProps> = ({
   ]);
 
   useEffect(() => {
-    if (!usesExternalAudio || isSourceSwitching) return;
+    if (!usesExternalAudio || isSourceSwitching || !isPlaying) return;
     const interval = window.setInterval(() => syncExternalAudio(false), 250);
     return () => window.clearInterval(interval);
-  }, [isSourceSwitching, syncExternalAudio, usesExternalAudio]);
+  }, [isPlaying, isSourceSwitching, syncExternalAudio, usesExternalAudio]);
 
   useEffect(() => {
     const video = videoRef.current;

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import type { ControlledDevice } from "../../lib/live/usePlayOn";
 import { positionOf } from "../../lib/live/position";
+import { pollWhileVisible } from "../../lib/linked/visiblePoll";
 
 /** The edge progress bar of a player bar showing another device, moving on while it plays. */
 export function RemoteProgress({ device }: { device: ControlledDevice }) {
@@ -9,8 +10,7 @@ export function RemoteProgress({ device }: { device: ControlledDevice }) {
   const playing = device.now.state === "playing";
   useEffect(() => {
     if (!playing) return;
-    const timer = setInterval(() => setNowMs(Date.now()), 1000);
-    return () => clearInterval(timer);
+    return pollWhileVisible(() => setNowMs(Date.now()), 1000);
   }, [playing]);
   const fraction = device.now.dur > 0 ? Math.min(1, positionOf(device, nowMs) / device.now.dur) : 0;
   return (

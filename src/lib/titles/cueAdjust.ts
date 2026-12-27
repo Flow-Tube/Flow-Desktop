@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { pollWhileVisible } from "../linked/visiblePoll";
 
 /** How far each cue was moved already, so moving again only adds the difference. */
 const shifted = new WeakMap<TextTrackCue, number>();
@@ -47,8 +48,6 @@ export function useCueAdjust(video: HTMLVideoElement | null, offsetSec: number, 
         placeCues(track.cues, bottomPercent);
       }
     };
-    apply();
-    const timer = window.setInterval(apply, 1_000);
-    return () => window.clearInterval(timer);
+    return pollWhileVisible(apply, 1_000);
   }, [video, offsetSec, bottomPercent, subtitleId]);
 }

@@ -7,6 +7,7 @@ import { activeOf, playOnDevices, type PlayOnDevice } from "./devices";
 import type { DeviceKind, Now } from "../api/live";
 import { nowOf } from "./now";
 import { playing } from "./players";
+import { pollWhileVisible } from "../linked/visiblePoll";
 
 /** Whether another device can be reached, so "Play on" has something to offer. */
 export function usePlayOnAvailable(): boolean {
@@ -34,8 +35,7 @@ export function usePlayOn(): { devices: PlayOnDevice[]; active: PlayOnDevice | n
 
   useEffect(() => {
     if (!available) return;
-    const timer = setInterval(() => setTick(Date.now()), 1000);
-    return () => clearInterval(timer);
+    return pollWhileVisible(() => setTick(Date.now()), 1000);
   }, [available]);
 
   const devices = useMemo(() => playOnDevices(status, linked, nowOf(playing()), tick), [status, linked, tick]);

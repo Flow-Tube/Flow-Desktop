@@ -1479,21 +1479,19 @@ print("patched src/App.css (filmstrip)")
 # 21. Picture in Picture the iOS way: the system's own floating window, handed the player's <video> by
 #     WebKit (src/lib/nativePip.ts), instead of this app's mini player or the OS pop-out window the
 #     desktop builds open. Android does the same with its system PiP. The toggle starts it from the tap
-#     that asked (WebKit allows nothing else), a button joins the touch controls, and while the video is
-#     away a placeholder covers the blank player and brings it back with a tap. The in-app mini player
-#     is still what swiping the player down gives; it is only no longer what the PiP button opens.
+#     that asked (WebKit allows nothing else), and a button joins the touch controls. The floating window
+#     has its own button to come back. The in-app mini player is still what swiping the player down gives;
+#     it is only no longer what the PiP button opens.
 replace(
     "src/components/player/Player.tsx",
     'import { openPopoutPlayer } from "../../lib/pipHandoff";\n',
     'import { openPopoutPlayer } from "../../lib/pipHandoff";\n'
     'import {\n'
-    '  exitNativePip,\n'
     '  nativePipActive,\n'
     '  nativePipPlatform,\n'
     '  toggleNativePip,\n'
     '  watchNativePipStart,\n'
-    '} from "../../lib/nativePip";\n'
-    'import { NativePipPlaceholder } from "./NativePipPlaceholder";\n',
+    '} from "../../lib/nativePip";\n',
 )
 replace(
     "src/components/player/Player.tsx",
@@ -1552,19 +1550,6 @@ replace(
     '      video.removeEventListener("leavepictureinpicture", onLeave);\n'
     '      video.removeEventListener("webkitpresentationmodechanged", onNativeMode);\n'
     "    };\n",
-)
-replace(
-    "src/components/player/Player.tsx",
-    "      <PlayerGestureOverlay\n        onTapToggleControls={toggleControlsOnTap}\n",
-    "      {IS_MOBILE_RUNTIME && isPip && (\n"
-    "        <NativePipPlaceholder\n"
-    "          onReturn={() => {\n"
-    "            const video = videoRef.current;\n"
-    "            if (video) exitNativePip(video);\n"
-    "          }}\n"
-    "        />\n"
-    "      )}\n"
-    "      <PlayerGestureOverlay\n        onTapToggleControls={toggleControlsOnTap}\n",
 )
 # the long-press menu names it for what it now does
 replace(

@@ -136,6 +136,7 @@ MUSIC
 - Revert in the equalizer also works on a Custom curve, in Graphic and Parametric, taking it back to flat. Undo brings the curve back (#1084).
 - Auto preamp now measures the top of narrow equalizer boosts, so imported presets with sharp filters get the headroom they need.
 - Show all on an artist's Popular songs also finds the full list when YouTube Music links it only from the section's title or button.
+- The progress ring around the Pill player's cover no longer redraws the window for a third of every second.
 
 RECAP
 - The recap story is restaged: each page stands on a stage that fits it, with new faces for figures and labels, title-card animations, rolling digits and quick cuts between pages. Nothing moves with reduced motion on.

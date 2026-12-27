@@ -525,6 +525,7 @@ pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_RUN_DELAY).await;
         let mut timer = tokio::time::interval(INTERVAL);
+        timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         timer.tick().await;
         if !is_syncing(&app) && last_sync(&app).is_none() && allows(&app, SyncTrigger::Open).await {
             log_failure(sync_now(&app).await);

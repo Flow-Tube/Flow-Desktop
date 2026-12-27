@@ -12,6 +12,7 @@ use futures_util::stream;
 use mdns_sd::{DaemonEvent, Receiver, ResolvedService, ServiceDaemon, ServiceEvent, ServiceInfo};
 use tauri::AppHandle;
 use tokio::task::JoinSet;
+use tokio::time::MissedTickBehavior;
 
 use super::actions::{Local, local, state_pool};
 use super::device::DEVICE_KEYS;
@@ -289,22 +290,29 @@ fn live_sink(app: &AppHandle) -> LiveSink {
     })
 }
 
-/// Runs for the app's lifetime in the Default profile, with the process's one mDNS daemon. A run
+/// Runs for the app's lifetime in the Default profile, with the process's one mDNS daemon, which
+/// exists only while this device is in a group: it looks at the network every few seconds. A run
 /// ends once this device's keys change for a new group, and starts again at once with them; one
 /// that fails, for example on a locked keychain, starts again a minute later, and so does one on
 /// a device in no group.
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
-        let daemon = ServiceDaemon::new().ok();
-        if daemon.is_none() {
-            tracing::warn!(target: "flow::sync2", "mDNS is unavailable; LAN members are met only at kept addresses");
-        }
+        let mut daemon: Option<ServiceDaemon> = None;
         loop {
             // Outside a group there is nobody to meet, and reading the keys would raise the
             // keychain for nothing, on every launch.
             if !matches!(load_group(&state_pool(&app)).await, Ok(Some(_))) {
+                if let Some(daemon) = daemon.take() {
+                    let _ = daemon.shutdown();
+                }
                 tokio::time::sleep(CHECK_EVERY).await;
                 continue;
+            }
+            if daemon.is_none() {
+                daemon = ServiceDaemon::new().ok();
+                if daemon.is_none() {
+                    tracing::warn!(target: "flow::sync2", "mDNS is unavailable; LAN members are met only at kept addresses");
+                }
             }
             if let Err(error) = run(&app, daemon.as_ref()).await {
                 tracing::warn!(target: "flow::sync2", kind = error.kind(), "LAN sync stopped");
@@ -457,6 +465,7 @@ async fn run(app: &AppHandle, daemon: Option<&ServiceDaemon>) -> Result<()> {
     let mut near = nearby(app);
     let (mut tried, mut network_changed_at) = (BTreeMap::new(), 0);
     let mut timer = tokio::time::interval(CHECK_EVERY);
+    timer.set_missed_tick_behavior(MissedTickBehavior::Delay);
     loop {
         let event = tokio::select! {
             // What it met shows on the page, and members it didn't reach may be due again.

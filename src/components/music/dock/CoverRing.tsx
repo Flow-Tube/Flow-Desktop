@@ -5,7 +5,10 @@ const STROKE = 2.5;
 const RADIUS = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-/** The song's progress as a ring around the Pill's cover, starting at the top and running clockwise. */
+/**
+ * The song's progress as a ring around the Pill's cover, starting at the top and running clockwise.
+ * It moves under a pixel a second, so it steps: easing each step repainted the window all song long.
+ */
 export function CoverRing() {
   const progress = useMusicPlayerStore((s) => s.progress);
   const duration = useMusicPlayerStore((s) => s.duration);
@@ -22,7 +25,7 @@ export function CoverRing() {
         strokeLinecap="round"
         strokeDasharray={CIRCUMFERENCE}
         strokeDashoffset={CIRCUMFERENCE * (1 - share)}
-        className="stroke-[var(--color-primary)] transition-[stroke-dashoffset] duration-300 ease-linear"
+        className="stroke-[var(--color-primary)]"
       />
     </svg>
   );

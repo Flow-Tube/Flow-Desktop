@@ -75,6 +75,7 @@ import { PlayerGestureOverlay } from "./gesture/overlay";
 import { StartPausedCover } from "./StartPausedCover";
 import { EndScreenOverlay } from "./EndScreenOverlay";
 import { PlayerSubtitles } from "./PlayerSubtitles";
+import { HLS_WORKER } from "../../lib/hlsWorker";
 import { webkitGtkBufferSettings } from "../../lib/dashSetup";
 import { dashErrorDetails } from "../../lib/dashErrorDetails";
 import { isLocalCaption } from "../../lib/captionText";
@@ -2143,7 +2144,7 @@ export const Player: React.FC<PlayerProps> = ({
     const audioLanguage = selectedAudioTrackRef.current?.languageCode;
     const hls = new Hls({
       audioPreference: audioLanguage ? { lang: audioLanguage } : undefined,
-      enableWorker: true,
+      ...HLS_WORKER,
       lowLatencyMode: false,
       maxBufferLength: bufferConfig.maxSeconds,
       maxMaxBufferLength: bufferConfig.maxSeconds,

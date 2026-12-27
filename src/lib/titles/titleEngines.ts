@@ -2,6 +2,7 @@ import Hls from "hls.js";
 import * as dashjs from "dashjs";
 
 import type { OpenedStream } from "../api/mediaExt";
+import { HLS_WORKER } from "../hlsWorker";
 import { hlsProxyPrefix, throughProxy } from "../hlsProxyLoader";
 import { knownBandwidth, rememberBandwidth, startLevelFor } from "./bandwidth";
 import { trackFor } from "./mediaLanguage";
@@ -91,7 +92,7 @@ const isForced = (lang: string | undefined, name: string | undefined, flag?: boo
 export function attachHls(video: HTMLVideoElement, stream: OpenedStream, { startAt, audioLang, maxHeight, fail, changed }: EngineOptions): Engine {
   const measured = knownBandwidth();
   const hls = new Hls({
-    enableWorker: true,
+    ...HLS_WORKER,
     startPosition: startAt > 0 ? startAt : -1,
     loader: titleHlsLoader(stream.url) as typeof Hls.DefaultConfig.loader,
     ...(measured ? { abrEwmaDefaultEstimate: measured } : {}),

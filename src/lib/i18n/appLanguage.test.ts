@@ -35,7 +35,7 @@ describe("app language", () => {
     expect(APP_LOCALE).toBe("de");
     expect(document.documentElement.lang).toBe("de");
     expect(document.documentElement.dir).toBe("ltr");
-    expect(getString("settings_app_language")).toBe("App language");
+    expect(getString("updater_download_rpm")).toBe("Download RPM");
     expect(getString("share")).not.toBe("Share");
   });
 

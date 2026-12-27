@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Add missing German translations for the Notifications settings page and the remaining iOS Settings pages in `ios-strings/de-shared.json` (#63).
 - Screens loading the subscription feed at the same time share each channel's feed, and feeds pause for a minute when YouTube refuses them, so YouTube no longer answers every channel with 503 (#66).
 - Ask for permission to show new-upload notifications, show them with the thumbnail and grouped by channel, open the video on a tap, and stop a tap on an older notification or the bedtime reminder from crashing the app (#58).
 - Add playlist card color setting (`Artwork` / `Soft` / `Theme`) and independent list/grid view toggles for video and music playlists, completing the Flow for Android feature parity milestone (#48, #52).

@@ -9,6 +9,7 @@ use webm_iterable::matroska_spec::{BlockLacing, Master, MatroskaSpec, SimpleBloc
 use crate::api::innertube::download::DownloadContainer;
 
 pub(crate) mod boxes;
+mod clip;
 mod ilst;
 pub mod matroska;
 mod mp4_demux;
@@ -17,6 +18,7 @@ pub mod retag;
 pub mod validate;
 mod vp9;
 
+pub use clip::ClipRange;
 pub use ilst::{EmbeddedChapter, EmbeddedMetadata, MAX_COVER_BYTES};
 
 use mp4_demux::{Codec, ProgressiveSample, ProgressiveTrack};
@@ -64,15 +66,36 @@ pub fn mux_adaptive_tracks(
     audio: TrackInput<'_>,
     output_path: &Path,
     metadata: Option<&EmbeddedMetadata>,
+    clip: Option<ClipRange>,
     cancelled: &AtomicBool,
 ) -> Result<(), String> {
     match output {
-        DownloadContainer::Mp4 => mux_mp4(video, audio, output_path, metadata, cancelled),
+        DownloadContainer::Mp4 => mux_mp4(video, audio, output_path, metadata, clip, cancelled),
         DownloadContainer::Mkv => {
             let (video_entry, video_packets) =
                 open_track_source(video.container, video.path, 1, TrackKind::Video)?;
             let (audio_entry, audio_packets) =
                 open_track_source(audio.container, audio.path, 2, TrackKind::Audio)?;
+            let (video_packets, audio_packets, metadata_cow) = if let Some(range) = clip {
+                let start_ns = (range.start_seconds * 1_000_000_000.0).round() as i128;
+                let end_ns = (range.end_seconds * 1_000_000_000.0).round() as i128;
+                let (video_packets, anchor_ns) =
+                    clip::trim_matroska_packets(video_packets, start_ns, end_ns, true)?;
+                let (audio_packets, _) =
+                    clip::trim_matroska_packets(audio_packets, anchor_ns, end_ns, false)?;
+                let actual_start = anchor_ns as f64 / 1_000_000_000.0;
+                (
+                    video_packets,
+                    audio_packets,
+                    clip::trim_metadata(metadata, actual_start, range.end_seconds),
+                )
+            } else {
+                (
+                    video_packets,
+                    audio_packets,
+                    metadata.map(std::borrow::Cow::Borrowed),
+                )
+            };
             matroska::write_matroska(
                 output_path,
                 vec![
@@ -87,7 +110,7 @@ pub fn mux_adaptive_tracks(
                         is_video: false,
                     },
                 ],
-                metadata,
+                metadata_cow.as_deref(),
                 cancelled,
             )
         }
@@ -101,6 +124,7 @@ fn mux_mp4(
     audio: TrackInput<'_>,
     output_path: &Path,
     metadata: Option<&EmbeddedMetadata>,
+    clip: Option<ClipRange>,
     cancelled: &AtomicBool,
 ) -> Result<(), String> {
     let (video_track, video_codec) = match video.container {
@@ -126,6 +150,24 @@ fn mux_mp4(
     }
     let audio_track = fragmented_writer_track(audio_track, TrackKind::Audio);
 
+    let (video_track, audio_track, metadata_cow) = if let Some(range) = clip {
+        let (video_track, actual_start) =
+            clip::trim_writer_track(video_track, range.start_seconds, range.end_seconds, true)?;
+        let (audio_track, _) =
+            clip::trim_writer_track(audio_track, actual_start, range.end_seconds, false)?;
+        (
+            video_track,
+            audio_track,
+            clip::trim_metadata(metadata, actual_start, range.end_seconds),
+        )
+    } else {
+        (
+            video_track,
+            audio_track,
+            metadata.map(std::borrow::Cow::Borrowed),
+        )
+    };
+
     let mut compatible_brands = vec![*b"isom", *b"iso2", *b"mp41"];
     match video_codec {
         Codec::H264 => compatible_brands.push(*b"avc1"),
@@ -135,7 +177,7 @@ fn mux_mp4(
     let options = Mp4Options {
         major_brand: *b"isom",
         compatible_brands,
-        udta: metadata.map(ilst::udta_box),
+        udta: metadata_cow.as_deref().map(ilst::udta_box),
         padding: RETAG_PADDING,
     };
     mp4_writer::write_mp4(
@@ -151,24 +193,31 @@ pub fn remux_audio_to_m4a(
     input: &Path,
     output: &Path,
     metadata: Option<&EmbeddedMetadata>,
+    clip: Option<ClipRange>,
     cancelled: &AtomicBool,
 ) -> Result<(), String> {
     let track = mp4_demux::open_progressive(input, TrackKind::Audio)?;
     if !matches!(track.codec, Codec::Aac) {
         return Err("Only AAC audio is saved as M4A".to_string());
     }
+    let audio_track = fragmented_writer_track(track, TrackKind::Audio);
+    let (audio_track, metadata_cow) = if let Some(range) = clip {
+        let (audio_track, actual_start) =
+            clip::trim_writer_track(audio_track, range.start_seconds, range.end_seconds, false)?;
+        (
+            audio_track,
+            clip::trim_metadata(metadata, actual_start, range.end_seconds),
+        )
+    } else {
+        (audio_track, metadata.map(std::borrow::Cow::Borrowed))
+    };
     let options = Mp4Options {
         major_brand: *b"M4A ",
         compatible_brands: vec![*b"M4A ", *b"isom", *b"iso2", *b"mp42"],
-        udta: metadata.map(ilst::udta_box),
+        udta: metadata_cow.as_deref().map(ilst::udta_box),
         padding: RETAG_PADDING,
     };
-    mp4_writer::write_mp4(
-        output,
-        vec![fragmented_writer_track(track, TrackKind::Audio)],
-        &options,
-        cancelled,
-    )
+    mp4_writer::write_mp4(output, vec![audio_track], &options, cancelled)
 }
 
 impl SampleSource for ProgressiveTrack {
@@ -233,11 +282,17 @@ struct WebmFrameSource {
 
 impl SampleSource for WebmFrameSource {
     fn read_sample(&mut self, index: usize, _sample: &WriterSample) -> Result<Vec<u8>, String> {
-        if index != self.next {
+        if index < self.next {
             return Err(format!(
                 "WebM frames must be read in order (wanted {index}, at {})",
                 self.next
             ));
+        }
+        while self.next < index {
+            self.track
+                .next_packet()?
+                .ok_or_else(|| "The WebM video track ended early".to_string())?;
+            self.next += 1;
         }
         self.next += 1;
         self.track
@@ -361,6 +416,7 @@ struct MatroskaPacket {
 enum PacketSource {
     Webm(Box<MatroskaTrack>),
     Mp4(mp4_demux::SampleReader),
+    Buffered(std::vec::IntoIter<MatroskaPacket>),
 }
 
 impl PacketSource {
@@ -368,6 +424,7 @@ impl PacketSource {
         match self {
             Self::Webm(track) => track.next_packet(),
             Self::Mp4(reader) => reader.next_packet(),
+            Self::Buffered(iter) => Ok(iter.next()),
         }
     }
 }

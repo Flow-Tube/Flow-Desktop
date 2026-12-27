@@ -328,6 +328,7 @@ async fn mux_pair(
             },
             &output_path,
             Some(&embedded),
+            None,
             &control.cancelled,
         )?;
         match output {
@@ -426,7 +427,7 @@ async fn package_song(
     let control = job.control.clone();
     let (source, staged) = (input.to_path_buf(), output.clone());
     let remuxed = tokio::task::spawn_blocking(move || {
-        muxer::remux_audio_to_m4a(&source, &staged, Some(&metadata), &control.cancelled)
+        muxer::remux_audio_to_m4a(&source, &staged, Some(&metadata), None, &control.cancelled)
     })
     .await
     .map_err(|error| format!("Audio packaging stopped unexpectedly: {error}"))?;

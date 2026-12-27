@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::IpAddr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use futures_util::StreamExt as _;
@@ -289,6 +289,17 @@ fn live_sink(app: &AppHandle) -> LiveSink {
     })
 }
 
+static WAKE_RUNTIME: OnceLock<tokio::sync::Notify> = OnceLock::new();
+
+fn runtime_wake() -> &'static tokio::sync::Notify {
+    WAKE_RUNTIME.get_or_init(tokio::sync::Notify::new)
+}
+
+/// Wakes [`spawn`] when a group is created or joined so the LAN listener starts immediately.
+pub fn wake() {
+    runtime_wake().notify_one();
+}
+
 /// Runs for the app's lifetime in the Default profile, with the process's one mDNS daemon. A run
 /// ends once this device's keys change for a new group, and starts again at once with them; one
 /// that fails, for example on a locked keychain, starts again a minute later, and so does one on
@@ -303,7 +314,10 @@ pub fn spawn(app: AppHandle) {
             // Outside a group there is nobody to meet, and reading the keys would raise the
             // keychain for nothing, on every launch.
             if !matches!(load_group(&state_pool(&app)).await, Ok(Some(_))) {
-                tokio::time::sleep(CHECK_EVERY).await;
+                tokio::select! {
+                    _ = tokio::time::sleep(CHECK_EVERY) => {}
+                    _ = runtime_wake().notified() => {}
+                }
                 continue;
             }
             if let Err(error) = run(&app, daemon.as_ref()).await {

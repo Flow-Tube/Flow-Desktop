@@ -120,6 +120,13 @@ pub fn remember(app: &AppHandle, did: &str, address: (String, u16)) {
     }
 }
 
+/// Marks `did` as recently seen on the LAN (for example right after pairing on the LAN).
+pub fn mark_seen(app: &AppHandle, did: &str) {
+    if let Ok(mut seen) = peers(app).seen.lock() {
+        seen.insert(did.to_owned(), now_ms());
+    }
+}
+
 /// A member that couldn't be reached is no longer counted as on the network.
 pub fn unreached(app: &AppHandle, did: &str) {
     if let Ok(mut seen) = peers(app).seen.lock() {

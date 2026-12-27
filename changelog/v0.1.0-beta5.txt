@@ -236,3 +236,4 @@ UNDER THE HOOD
 - Flow does less in the background: it looks for your devices on the network only once you are in a sync group, saves only after something changed, and pauses on-screen counters while the window is hidden.
 - On Windows, the content policy allows the faster channel between the window and the rest of Flow.
 - Tauri is updated to 2.13.1, which fixes memory leaks on macOS and a closed window staying in memory on Linux.
+- The app leaves out built-in window and file commands it never uses.

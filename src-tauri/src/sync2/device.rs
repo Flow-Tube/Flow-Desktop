@@ -186,12 +186,14 @@ impl DeviceKeys {
         }
     }
 
-    /// Forgets a refusal, so the next read asks the keychain again.
-    pub fn retry(&self) {
+    /// Forgets a refusal, so the next read asks the keychain again. Returns whether there was one.
+    pub fn retry(&self) -> bool {
         let mut slot = lock(&self.slot);
-        if matches!(*slot, Slot::Refused(_)) {
+        let refused = matches!(*slot, Slot::Refused(_));
+        if refused {
             *slot = Slot::Unread;
         }
+        refused
     }
 }
 
@@ -343,10 +345,12 @@ mod tests {
         assert_eq!(keys.problem(), Some(KeychainProblem::Locked));
 
         store.refuse.store(false, Ordering::SeqCst);
-        keys.retry();
+        assert!(keys.retry());
         assert!(keys.get(false).await.is_ok());
         assert_eq!(store.reads.load(Ordering::SeqCst), 2);
         assert_eq!(keys.problem(), None);
+        assert!(!keys.retry());
+        assert!(keys.loaded().is_some());
     }
 
     #[tokio::test]

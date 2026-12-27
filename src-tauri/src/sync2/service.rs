@@ -514,8 +514,14 @@ pub fn sync_after(app: &AppHandle, delay: Duration, trigger: SyncTrigger) {
 }
 
 fn log_failure<T>(result: Result<T>) {
-    if let Err(error) = result {
-        tracing::warn!(target: "flow::sync2", kind = error.kind(), "sync failed");
+    match result {
+        // The keychain's answer is logged once where the keys are read, not again on every run
+        // while it stands: an iPhone woken while locked would repeat it each time.
+        Err(EngineError::Keychain(error)) => {
+            tracing::debug!(target: "flow::sync2", problem = ?error.problem, "sync waits on the keychain");
+        }
+        Err(error) => tracing::warn!(target: "flow::sync2", kind = error.kind(), "sync failed"),
+        Ok(_) => {}
     }
 }
 

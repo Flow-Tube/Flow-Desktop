@@ -540,9 +540,31 @@ extern "C-unwind" fn app_did_enter_background(_observer: &AnyObject, _selector: 
     tell_pages("window.__flowAutoPipBackground && window.__flowAutoPipBackground()");
 }
 
+/// Reads the sync keys again if the keychain refused them. iOS keeps keychain items shut while the phone
+/// is locked, so a launch in the background (a refresh, a download) is refused until it is unlocked.
+fn read_sync_keys_again() {
+    use crate::{security::keychain::KeychainProblem, sync2::device::DEVICE_KEYS};
+    // Missing keys stay missing however often they are read; linking again is the way out.
+    if DEVICE_KEYS.problem() == Some(KeychainProblem::KeysMissing) {
+        return;
+    }
+    if DEVICE_KEYS.retry() {
+        if let Some(app) = AUTO_PIP_APP.get() {
+            crate::sync2::service::sync_soon(app);
+        }
+    }
+}
+
+/// The phone was unlocked: the keychain answers again.
+extern "C-unwind" fn protected_data_available(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
+    read_sync_keys_again();
+}
+
 /// The app is the active one again.
 extern "C-unwind" fn app_did_become_active(_observer: &AnyObject, _selector: Sel, _notification: *mut AnyObject) {
     crate::ios_player::bring_picture_back();
+    // Also on the first time after a launch in the background, which never left.
+    read_sync_keys_again();
     if WAS_AWAY.swap(false, Ordering::AcqRel) {
         crate::ios_player::return_from_pip();
         crate::ios_bonjour::resume();
@@ -576,6 +598,10 @@ fn register_lifecycle_observer() {
                 sel!(flowAppDidBecomeActive:),
                 app_did_become_active as extern "C-unwind" fn(_, _, _),
             );
+            builder.add_method(
+                sel!(flowProtectedDataAvailable:),
+                protected_data_available as extern "C-unwind" fn(_, _, _),
+            );
             let class = builder.register();
             let allocated: Allocated<AnyObject> = msg_send![class, alloc];
             let created: Option<Retained<AnyObject>> = msg_send![allocated, init];
@@ -588,6 +614,7 @@ fn register_lifecycle_observer() {
                 (c"UIApplicationWillResignActiveNotification", sel!(flowAppWillResignActive:)),
                 (c"UIApplicationDidEnterBackgroundNotification", sel!(flowAppDidEnterBackground:)),
                 (c"UIApplicationDidBecomeActiveNotification", sel!(flowAppDidBecomeActive:)),
+                (c"UIApplicationProtectedDataDidBecomeAvailable", sel!(flowProtectedDataAvailable:)),
             ] {
                 let name: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: name.as_ptr()];
                 let _: () = msg_send![

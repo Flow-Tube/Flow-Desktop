@@ -7,12 +7,14 @@ import { parseVideoQueue } from "./videoQueuePersistence";
 
 /**
  * Plays the video Continue watching offers inside the queue it was left in, or alone when it had
- * none. False when something else started playing first.
+ * none. One already playing carries on. False when something else started playing meanwhile.
  */
 export async function playContinueWatching(video: VideoSummary): Promise<boolean> {
-  const saved = parseVideoQueue(await loadVideoQueueState().catch(() => null), video.id);
+  const playingId = usePlayerStore.getState().currentVideo?.id;
+  if (playingId === video.id) return true;
+  const saved = parseVideoQueue(await loadVideoQueueState(video.id).catch(() => null), video.id);
   const player = usePlayerStore.getState();
-  if (player.currentVideo) return false;
+  if (player.currentVideo?.id !== playingId) return false;
   if (!saved) {
     player.setQueue([video], 0);
     return true;

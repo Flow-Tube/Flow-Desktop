@@ -5,25 +5,27 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { VideoSummary } from "../types/video";
 
-const saveVideoQueueState = vi.fn(async (_state: string) => {});
-const clearVideoQueueState = vi.fn(async () => {});
+const saveVideoQueueState = vi.fn(async (_key: string, _videoId: string, _state: string) => {});
+const clearVideoQueueState = vi.fn(async (_videoId: string) => {});
 let deepFlow = false;
 vi.mock("./streamResolution", () => ({ prefetchStreamInfo: vi.fn() }));
 vi.mock("./api/videoQueue", () => ({
-  saveVideoQueueState: (state: string) => saveVideoQueueState(state),
-  clearVideoQueueState: () => clearVideoQueueState(),
+  saveVideoQueueState: (...args: [string, string, string]) => saveVideoQueueState(...args),
+  clearVideoQueueState: (videoId: string) => clearVideoQueueState(videoId),
 }));
 vi.mock("./deepFlow", async (original) => ({ ...(await original<object>()), isDeepFlowCurrentlyActive: () => deepFlow }));
 
 const { usePlayerStore } = await import("../store/usePlayerStore");
 const { useVideoQueuePersistence } = await import("./useVideoQueuePersistence");
+const { useAppSettingsStore } = await import("../store/useAppSettingsStore");
+const { SETTINGS } = await import("./settings/schema");
 const { runBeforeProfileSwitch } = await import("./profiles/beforeSwitch");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const video = (id: string): VideoSummary => ({ id, title: id, channelName: "c" });
 const player = () => usePlayerStore.getState();
-const lastSaved = () => JSON.parse(saveVideoQueueState.mock.lastCall![0]) as { currentVideoId: string };
+const lastSaved = () => saveVideoQueueState.mock.lastCall!.slice(0, 2);
 
 let root: Root;
 beforeEach(async () => {
@@ -55,7 +57,7 @@ describe("useVideoQueuePersistence", () => {
     player().playNext();
     vi.advanceTimersByTime(5_000);
     expect(saveVideoQueueState).toHaveBeenCalledTimes(1);
-    expect(lastSaved().currentVideoId).toBe("b");
+    expect(lastSaved()).toEqual(["video:a", "b"]);
   });
 
   it("keeps the saved queue when the player closes, with a change that was still waiting", () => {
@@ -64,16 +66,41 @@ describe("useVideoQueuePersistence", () => {
     player().playNext();
     player().dismissVideoPlayer();
     vi.advanceTimersByTime(5_000);
-    expect(lastSaved().currentVideoId).toBe("b");
+    expect(lastSaved()).toEqual(["video:a", "b"]);
     expect(clearVideoQueueState).not.toHaveBeenCalled();
   });
 
-  it("drops it once a video plays on its own", () => {
+  it("saves each queue under its own name, with the video playing from it", () => {
+    const context = { id: "PL", title: "List", editable: false, reorderable: false };
+    player().setQueue(["a", "b"].map(video), 1, context);
+    vi.advanceTimersByTime(5_000);
+    expect(lastSaved()).toEqual(["list:PL", "b"]);
+    player().setQueue(["c", "d"].map(video), 0);
+    vi.advanceTimersByTime(5_000);
+    expect(lastSaved()).toEqual(["video:c", "c"]);
+  });
+
+  it("saves for Home's row alone, and nothing with both Continue watching settings off", () => {
+    const set = (key: string, value: string) =>
+      useAppSettingsStore.setState((s) => ({ values: { ...s.values, [key]: value } }));
+    set(SETTINGS.MINI_PLAYER_CONTINUE_WATCHING_ENABLED, "false");
+    player().setQueue(["a", "b"].map(video), 0);
+    vi.advanceTimersByTime(5_000);
+    expect(saveVideoQueueState).toHaveBeenCalledTimes(1);
+    set(SETTINGS.CONTINUE_WATCHING_ENABLED, "false");
+    player().playNext();
+    vi.advanceTimersByTime(5_000);
+    expect(saveVideoQueueState).toHaveBeenCalledTimes(1);
+    set(SETTINGS.MINI_PLAYER_CONTINUE_WATCHING_ENABLED, "true");
+    set(SETTINGS.CONTINUE_WATCHING_ENABLED, "true");
+  });
+
+  it("ends the link to a queue once a video plays on its own", () => {
     player().setQueue(["a", "b"].map(video), 0);
     vi.advanceTimersByTime(5_000);
     player().setQueue([video("x")], 0);
     vi.advanceTimersByTime(5_000);
-    expect(clearVideoQueueState).toHaveBeenCalledTimes(1);
+    expect(clearVideoQueueState.mock.calls).toEqual([["x"]]);
   });
 
   it("saves at once before a profile switch and when the window closes", async () => {
@@ -84,7 +111,7 @@ describe("useVideoQueuePersistence", () => {
     await switching;
     player().playNext();
     window.dispatchEvent(new Event("beforeunload"));
-    expect(lastSaved().currentVideoId).toBe("b");
+    expect(lastSaved()).toEqual(["video:a", "b"]);
   });
 
   it("saves nothing during Deep Flow", () => {

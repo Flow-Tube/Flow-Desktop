@@ -20,6 +20,9 @@ pub enum ResolvedEndpoint {
     Url(String),
 }
 
+/// Far more links than a session opens; past it the cache starts over.
+const CACHE_MAX: usize = 1000;
+
 fn cache() -> &'static Mutex<HashMap<String, ResolvedEndpoint>> {
     static CACHE: OnceLock<Mutex<HashMap<String, ResolvedEndpoint>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
@@ -66,10 +69,13 @@ impl InnertubeClient {
             .await?;
         let endpoint = endpoint_of(&answer)
             .ok_or_else(|| AppError::ContentNotAvailable(format!("Nothing to open at {url}")))?;
-        cache()
+        let mut cache = cache()
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(url.to_string(), endpoint.clone());
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if cache.len() >= CACHE_MAX {
+            cache.clear();
+        }
+        cache.insert(url.to_string(), endpoint.clone());
         Ok(endpoint)
     }
 }

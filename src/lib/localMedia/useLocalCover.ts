@@ -4,8 +4,9 @@ import { getLocalCover, getLocalStream, saveLocalFrame } from "../api/localMedia
 import { useNearViewport } from "../nearViewport";
 import { localPlaybackError } from "./playability";
 import { grabVideoFrame } from "./videoFrame";
+import { BoundedMap } from "../boundedMap";
 
-const known = new Map<string, Promise<string | null>>();
+const known = new BoundedMap<string, Promise<string | null>>(2000);
 
 /** A video with no picture of its own shows a frame from it, kept so it's only taken once. */
 async function frameCover(id: string): Promise<string | null> {

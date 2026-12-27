@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { useLocation, useNavigationType } from "react-router-dom";
 import type { CacheSnapshot, VListHandle } from "virtua";
 import { LIST_SCROLL_SCOPE, placeKey } from "./usePageScrollMemory";
+import { BoundedMap } from "../boundedMap";
 
 interface SavedList {
   /** What the list showed (its filters), so a different list never opens at an old offset. */
@@ -11,7 +12,7 @@ interface SavedList {
 }
 
 /** Kept out of any store: a scroll must never re-render. */
-const lists = new Map<string, SavedList>();
+const lists = new BoundedMap<string, SavedList>(50);
 
 /**
  * The place in a virtual list, by history entry, as `usePageScrollMemory` keeps a page's (#912).

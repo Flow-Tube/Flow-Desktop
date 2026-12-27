@@ -2,11 +2,12 @@ import { useCallback, useEffect, useSyncExternalStore, type RefObject } from 're
 import { useSubscriptionStore } from '../store/useSubscriptionStore';
 import { getChannelDetails } from './api/youtube';
 import { useNearViewport } from './nearViewport';
+import { BoundedMap } from './boundedMap';
 
 // ─── Shared singleton state ────────────────────────────────────
 
-/** Resolved avatars: channelId → URL | null. */
-const avatarCache = new Map<string, string | null>();
+/** Resolved avatars: channelId → URL | null. More than any one page shows at once. */
+const avatarCache = new BoundedMap<string, string | null>(3000);
 
 /** In-flight fetch promises keyed by channelId – deduplicates. */
 const pendingFetches = new Map<string, Promise<string | null>>();

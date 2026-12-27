@@ -147,9 +147,12 @@ export function useDiscordPresence(): void {
     reconcile();
   }, [reconcile, discordMode, currentVideo, videoPlaying, currentTrack, musicPlaying]);
 
-  // Backstop for seeks, which don't change any subscribed value.
+  // Backstop for seeks, which don't change any subscribed value. A paused item is sent without
+  // its position, so there is nothing to catch up on until it plays.
+  const watching = discordMode !== "off" && (videoPlaying || musicPlaying);
   useEffect(() => {
+    if (!watching) return;
     const id = window.setInterval(reconcile, RECONCILE_INTERVAL_MS);
     return () => window.clearInterval(id);
-  }, [reconcile]);
+  }, [reconcile, watching]);
 }

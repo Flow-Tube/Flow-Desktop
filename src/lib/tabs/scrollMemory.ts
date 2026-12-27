@@ -1,4 +1,5 @@
 import { SCROLL_ANCHOR_ATTRIBUTE, firstShowingIndex } from "../useScrollAnchor";
+import { BoundedMap } from "../boundedMap";
 
 /** A card that was on screen, and how far below the scroller's top edge it sat. */
 export interface ScrollMark {
@@ -24,7 +25,7 @@ const MARKS = 3;
 const RESTORE_WINDOW_MS = 8_000;
 
 /** Kept out of any store: a scroll must never re-render. */
-const saved = new Map<string, SavedScroll>();
+const saved = new BoundedMap<string, SavedScroll>(500);
 
 export function rememberScroll(key: string, scroll: SavedScroll): void {
   saved.set(key, scroll);

@@ -12,7 +12,7 @@ pub const THEME_FILE_CHANGED_EVENT: &str = "theme-file://changed";
 
 /// Polling a single file is cheaper than a watcher dependency, survives the
 /// rename-over saves template tools use, and runs only while the theme is chosen.
-const POLL_INTERVAL: Duration = Duration::from_millis(400);
+const POLL_INTERVAL: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 pub struct ThemeFileWatch {

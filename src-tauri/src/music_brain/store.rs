@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use sqlx::SqlitePool;
-use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
+use tokio::sync::{Notify, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use tracing::warn;
 
 use crate::db::settings;
@@ -22,6 +22,7 @@ use super::learn::{
 };
 use super::model::MusicBrain;
 
+/// How long changes gather before a save. Nothing runs while there is nothing to save.
 const FLUSH_INTERVAL: Duration = Duration::from_secs(3);
 const SETTINGS_KEY: &str = "user_music_brain";
 const LIVE_PROGRESS_MAX: usize = 256;
@@ -36,6 +37,8 @@ pub struct MusicBrainStore {
     pool: SqlitePool,
     brain: RwLock<MusicBrain>,
     dirty: AtomicBool,
+    /// Wakes the flush task once something is unsaved.
+    changed: Notify,
     /// Per-track max progress within the current listen (ephemeral; for dedup).
     live_progress: Mutex<HashMap<String, f32>>,
     /// Last counted (artist_key, timestamp) for session co-occurrence (ephemeral).
@@ -45,6 +48,7 @@ pub struct MusicBrainStore {
 pub struct MusicBrainWriteGuard<'a> {
     guard: RwLockWriteGuard<'a, MusicBrain>,
     dirty: &'a AtomicBool,
+    changed: &'a Notify,
 }
 
 impl std::ops::Deref for MusicBrainWriteGuard<'_> {
@@ -63,6 +67,7 @@ impl std::ops::DerefMut for MusicBrainWriteGuard<'_> {
 impl Drop for MusicBrainWriteGuard<'_> {
     fn drop(&mut self) {
         self.dirty.store(true, Ordering::Relaxed);
+        self.changed.notify_one();
     }
 }
 
@@ -79,6 +84,7 @@ impl MusicBrainStore {
             pool,
             brain: RwLock::new(brain),
             dirty: AtomicBool::new(false),
+            changed: Notify::new(),
             live_progress: Mutex::new(HashMap::new()),
             last_counted: Mutex::new(None),
         });
@@ -94,6 +100,7 @@ impl MusicBrainStore {
         MusicBrainWriteGuard {
             guard: self.brain.write().await,
             dirty: &self.dirty,
+            changed: &self.changed,
         }
     }
 
@@ -239,6 +246,7 @@ impl MusicBrainStore {
         let snapshot = self.brain.read().await.clone();
         if let Err(error) = save(&self.pool, &snapshot).await {
             self.dirty.store(true, Ordering::Relaxed);
+            self.changed.notify_one();
             return Err(error);
         }
         Ok(())
@@ -257,11 +265,13 @@ impl MusicBrainStore {
 
     fn spawn_flush_loop(self: Arc<Self>) {
         tauri::async_runtime::spawn(async move {
-            let mut ticker = tokio::time::interval(FLUSH_INTERVAL);
             loop {
-                ticker.tick().await;
-                if let Err(error) = self.flush().await {
-                    tracing::error!(%error, "[MusicBrain] failed to flush");
+                self.changed.notified().await;
+                while self.dirty.load(Ordering::Relaxed) {
+                    tokio::time::sleep(FLUSH_INTERVAL).await;
+                    if let Err(error) = self.flush().await {
+                        tracing::error!(%error, "[MusicBrain] failed to flush");
+                    }
                 }
             }
         });
@@ -288,4 +298,34 @@ pub async fn stored_brain(pool: &SqlitePool) -> AppResult<MusicBrain> {
 async fn save(pool: &SqlitePool, brain: &MusicBrain) -> AppResult<()> {
     let json = serde_json::to_string(brain).unwrap();
     settings::set_setting(pool, SETTINGS_KEY, &json).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The flush task sleeps until something changes, so a change has to wake it.
+    #[tokio::test]
+    async fn a_change_is_saved_without_anyone_asking() {
+        let pool = sqlx::sqlite::SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let store = MusicBrainStore::load(pool.clone()).await.unwrap();
+        store
+            .write()
+            .await
+            .blocked_artists
+            .insert("artist".to_owned());
+        tokio::time::sleep(FLUSH_INTERVAL + Duration::from_secs(1)).await;
+        assert!(
+            stored_brain(&pool)
+                .await
+                .unwrap()
+                .blocked_artists
+                .contains("artist")
+        );
+    }
 }

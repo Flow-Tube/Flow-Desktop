@@ -27,7 +27,8 @@ replace(
     LIB,
     '#[cfg(target_os = "ios")]\nmod ios_device;\n',
     '#[cfg(target_os = "ios")]\nmod ios_device;\n#[cfg(target_os = "ios")]\nmod ios_notifications;\n'
-    '#[cfg(any(target_os = "ios", test))]\nmod ios_refresh;\n',
+    '#[cfg(any(target_os = "ios", test))]\nmod ios_refresh;\n'
+    '#[cfg(any(target_os = "ios", test))]\nmod ios_updates;\n',
 )
 replace(
     LIB,
@@ -46,7 +47,11 @@ replace(
 replace(
     LIB,
     "            ios_device::ios_open_notification_settings,\n",
-    "            ios_device::ios_open_notification_settings,\n            ios_notifications::ios_take_notification_tap,\n",
+    "            ios_device::ios_open_notification_settings,\n"
+    "            ios_notifications::ios_take_notification_tap,\n"
+    "            ios_notifications::ios_take_update_notification_tap,\n"
+    "            ios_updates::ios_check_app_update,\n"
+    "            ios_updates::ios_notify_app_update,\n",
 )
 replace(
     "src-tauri/build.rs",

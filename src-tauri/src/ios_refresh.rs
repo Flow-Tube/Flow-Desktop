@@ -63,7 +63,7 @@ async fn plan(pool: &sqlx::SqlitePool) {
 
 #[cfg(target_os = "ios")]
 async fn check(app: &AppHandle, pool: &sqlx::SqlitePool) -> bool {
-    match in_background(poll_subscriptions(app, pool)).await {
+    let subs_ok = match in_background(poll_subscriptions(app, pool)).await {
         Ok(count) => {
             tracing::info!(count, "Checked the subscriptions on waking up");
             true
@@ -72,7 +72,9 @@ async fn check(app: &AppHandle, pool: &sqlx::SqlitePool) -> bool {
             tracing::warn!(%error, "The check on waking up failed");
             false
         }
-    }
+    };
+    crate::ios_updates::check_in_background(app, pool).await;
+    subs_ok
 }
 
 /// iOS granted time. When it runs out the app is suspended in the middle of the check, which goes on when

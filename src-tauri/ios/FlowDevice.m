@@ -69,6 +69,76 @@ char *flow_device_info(void) {
     return strdup(json.UTF8String);
 }
 
+static NSDictionary *FlowEmbeddedProfile(void) {
+    NSURL *url = [NSBundle.mainBundle URLForResource:@"embedded" withExtension:@"mobileprovision"];
+    if (!url) return nil;
+    NSData *data = [NSData dataWithContentsOfURL:url];
+    if (!data.length) return nil;
+    NSData *startTag = [@"<?xml" dataUsingEncoding:NSUTF8StringEncoding];
+    NSData *endTag = [@"</plist>" dataUsingEncoding:NSUTF8StringEncoding];
+    NSRange start = [data rangeOfData:startTag options:0 range:NSMakeRange(0, data.length)];
+    if (start.location == NSNotFound) return nil;
+    NSRange end = [data rangeOfData:endTag options:0 range:NSMakeRange(start.location, data.length - start.location)];
+    if (end.location == NSNotFound) return nil;
+    NSData *plistData = [data subdataWithRange:NSMakeRange(start.location, NSMaxRange(end) - start.location)];
+    id parsed = [NSPropertyListSerialization propertyListWithData:plistData options:NSPropertyListImmutable format:NULL error:nil];
+    return [parsed isKindOfClass:NSDictionary.class] ? parsed : nil;
+}
+
+char *flow_device_update_context(void) {
+    NSDictionary *bundleInfo = NSBundle.mainBundle.infoDictionary ?: @{};
+    NSString *buildTag = [bundleInfo[@"FlowBuildTag"] isKindOfClass:NSString.class] ? bundleInfo[@"FlowBuildTag"] : @"";
+    NSString *buildCommit = [bundleInfo[@"FlowBuildCommit"] isKindOfClass:NSString.class] ? bundleInfo[@"FlowBuildCommit"] : @"";
+    NSString *distribution = @"sideload";
+    BOOL hasDeveloperAccount = NO;
+
+#if TARGET_OS_SIMULATOR
+    distribution = @"simulator";
+#else
+    NSDictionary *profile = FlowEmbeddedProfile();
+    if (profile) {
+        NSDate *created = [profile[@"CreationDate"] isKindOfClass:NSDate.class] ? profile[@"CreationDate"] : nil;
+        NSDate *expires = [profile[@"ExpirationDate"] isKindOfClass:NSDate.class] ? profile[@"ExpirationDate"] : nil;
+        NSTimeInterval lifetime = (created && expires) ? [expires timeIntervalSinceDate:created] : 0;
+        BOOL provisionsAll = [profile[@"ProvisionsAllDevices"] respondsToSelector:@selector(boolValue)]
+            && [profile[@"ProvisionsAllDevices"] boolValue];
+        NSDictionary *entitlements = [profile[@"Entitlements"] isKindOfClass:NSDictionary.class] ? profile[@"Entitlements"] : @{};
+        BOOL betaActive = [entitlements[@"beta-reports-active"] respondsToSelector:@selector(boolValue)]
+            && [entitlements[@"beta-reports-active"] boolValue];
+        // Paid Apple Developer profiles live ~365 days; free Apple ID profiles expire after 7 days.
+        if (betaActive) {
+            distribution = @"testflight";
+            hasDeveloperAccount = YES;
+        } else if (provisionsAll || lifetime > 30.0 * 86400.0) {
+            distribution = provisionsAll ? @"enterprise" : @"developer";
+            hasDeveloperAccount = YES;
+        } else {
+            distribution = @"free";
+        }
+    } else {
+        NSURL *receiptURL = NSBundle.mainBundle.appStoreReceiptURL;
+        NSString *receiptName = receiptURL.lastPathComponent;
+        if ([receiptName isEqualToString:@"sandboxReceipt"]) {
+            distribution = @"testflight";
+            hasDeveloperAccount = YES;
+        } else if (receiptURL && [NSFileManager.defaultManager fileExistsAtPath:receiptURL.path]) {
+            distribution = @"appstore";
+            hasDeveloperAccount = YES;
+        }
+    }
+#endif
+
+    NSDictionary *payload = @{
+        @"buildTag" : buildTag,
+        @"buildCommit" : buildCommit,
+        @"distribution" : distribution,
+        @"hasDeveloperAccount" : @(hasDeveloperAccount),
+    };
+    NSData *data = [NSJSONSerialization dataWithJSONObject:payload options:0 error:nil];
+    NSString *json = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"{}";
+    return strdup(json.UTF8String);
+}
+
 static BOOL gHaptics = YES;
 
 void flow_device_set_haptics(BOOL enabled) {

@@ -27,6 +27,10 @@ def merge():
     if len(targets) != 1:
         sys.exit(f"ios_info_plist: expected one Info.plist in the Xcode project, found {targets}")
     merged = {**read(targets[0]), **read(SOURCE)}
+    for env_key, plist_key in (("FLOW_IOS_RELEASE_TAG", "FlowBuildTag"), ("FLOW_IOS_BUILD_SHA", "FlowBuildCommit")):
+        value = os.environ.get(env_key, "").strip()
+        if value:
+            merged[plist_key] = value
     with open(targets[0], "wb") as f:
         plistlib.dump(merged, f)
     print(f"merged {SOURCE} into {targets[0]}")

@@ -3,7 +3,9 @@
 #import <UserNotifications/UserNotifications.h>
 
 static NSString *const kVideoId = @"videoId";
+static NSString *const kUpdateTag = @"updateTag";
 static void (*gTapped)(const char *videoId);
+static void (*gUpdateTapped)(const char *tag);
 
 /// Stands in for the delegate of `tauri-plugin-notification`, which looks every notification up in what it
 /// posted since the app started and crashes on any other.
@@ -20,8 +22,15 @@ static void (*gTapped)(const char *videoId);
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
     didReceiveNotificationResponse:(UNNotificationResponse *)response
              withCompletionHandler:(void (^)(void))completionHandler {
-    NSString *videoId = response.notification.request.content.userInfo[kVideoId];
+    NSDictionary *info = response.notification.request.content.userInfo;
     BOOL opened = [response.actionIdentifier isEqualToString:UNNotificationDefaultActionIdentifier];
+    NSString *updateTag = info[kUpdateTag];
+    if (opened && [updateTag isKindOfClass:NSString.class] && updateTag.length && gUpdateTapped) {
+        gUpdateTapped(updateTag.UTF8String);
+        completionHandler();
+        return;
+    }
+    NSString *videoId = info[kVideoId];
     if (opened && [videoId isKindOfClass:NSString.class] && gTapped) gTapped(videoId.UTF8String);
     completionHandler();
 }
@@ -33,6 +42,10 @@ void flow_notifications_start(void (*tapped)(const char *videoId)) {
     gTapped = tapped;
     if (!delegate) delegate = [FlowNotifications new];
     UNUserNotificationCenter.currentNotificationCenter.delegate = delegate;
+}
+
+void flow_notifications_set_update_tap(void (*tapped)(const char *tag)) {
+    gUpdateTapped = tapped;
 }
 
 /// Runs `then` once the permission is settled. iOS drops what is posted while it still asks. In the
@@ -79,6 +92,27 @@ void flow_notifications_post(const char *json) {
           addNotificationRequest:request
            withCompletionHandler:^(NSError *error) {
              if (error) NSLog(@"Flow: a notification was not posted: %@", error.localizedDescription);
+           }];
+    });
+}
+
+void flow_notifications_post_update(const char *json) {
+    NSDictionary *spec = FlowParse(json);
+    NSString *tag = FlowText(spec, @"tag");
+    if (!tag.length) return;
+    UNMutableNotificationContent *content = [UNMutableNotificationContent new];
+    content.title = FlowText(spec, @"title") ?: @"Flow";
+    content.body = FlowText(spec, @"body") ?: @"";
+    content.sound = UNNotificationSound.defaultSound;
+    content.threadIdentifier = @"flow.updates";
+    content.userInfo = @{ kUpdateTag : tag };
+    NSString *identifier = [@"flow.update." stringByAppendingString:tag];
+    UNNotificationRequest *request = [UNNotificationRequest requestWithIdentifier:identifier content:content trigger:nil];
+    FlowAfterAsking(^{
+      [UNUserNotificationCenter.currentNotificationCenter
+          addNotificationRequest:request
+           withCompletionHandler:^(NSError *error) {
+             if (error) NSLog(@"Flow: update notification was not posted: %@", error.localizedDescription);
            }];
     });
 }

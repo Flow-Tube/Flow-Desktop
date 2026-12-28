@@ -10,3 +10,7 @@ void flow_notifications_ask(void);
 /// Posts one notification: `videoId`, `title`, `body`, `thread` to group by and `image`, the path of a
 /// picture that iOS moves away.
 void flow_notifications_post(const char *json);
+/// Registers the callback for taps on app-update notifications (`tag` is the release tag).
+void flow_notifications_set_update_tap(void (*tapped)(const char *tag));
+/// Posts a local "new version available" notification: `tag`, `title`, `body`.
+void flow_notifications_post_update(const char *json);

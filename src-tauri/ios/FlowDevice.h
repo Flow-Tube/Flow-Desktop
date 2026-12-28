@@ -12,6 +12,8 @@ void flow_device_watch_network(void);
 int flow_device_network(void);
 /// The model identifier ("iPhone14,4") and the system version, as JSON to be freed by the caller.
 char *flow_device_info(void);
+/// Build tag/commit and signing mode (free Apple ID vs paid Developer account / TestFlight), as JSON to be freed.
+char *flow_device_update_context(void);
 /// Starts the app lock with the choices kept from last time, before the page is there to ask for it.
 void flow_privacy_start(void);
 /// Takes the lock's choices from the page: `lock`, `graceSeconds`, `hideInSwitcher` and its texts.

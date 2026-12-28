@@ -28,6 +28,7 @@ fi
 pnpm install --frozen-lockfile > /dev/null
 rm -rf src-tauri/gen/apple
 CI=true pnpm tauri ios init --ci > init.log 2>&1 || { tail -20 init.log; exit 1; }
+export FLOW_IOS_BUILD_SHA="${FLOW_IOS_BUILD_SHA:-$(git rev-parse --short HEAD 2>/dev/null || true)}"
 python3 scripts/ios_info_plist.py merge
 python3 scripts/ios_app_icons.py
 python3 scripts/ios_carplay_xcode.py

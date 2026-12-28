@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Keep Previous and Next Track buttons (instead of 10-second skip buttons) on the iOS Lock Screen during music and music radio playback by omitting `seekforward`/`seekbackward` MediaSession handlers on iOS (#109).
 - Redesign the iOS video playlist page to match the YouTube app with a full-bleed ambient cover header, unified Play all / circular action bar, dismissible unavailable-videos banner, drag handles only on editable playlists, and spacious readable video rows (#104).
 - Prevent squished multi-column video feeds on narrow iOS windows by treating `grid_columns` as a responsive ceiling in `useAdaptiveGridVars` and disabling accidental pinch-to-resize grid mutations on adaptive mobile layouts (#103).
 - Check `redshark-dev/Flow-iOS` GitHub Releases automatically on startup, periodically, and during background refresh: show the latest version under **Settings → About Flow**, trigger signed OTA (`itms-services://`) or TestFlight updates when signed with a paid Apple Developer account, and post a deduplicated "New version available" notification on free Apple ID installs (#95, #96, #97).

@@ -1895,6 +1895,14 @@ pub fn native_player_pause() {
     run_on_main(pause_on_main);
 }
 
+/// Releases the native video player's Lock Screen / `MPRemoteCommandCenter` targets when WebKit
+/// music playback claims Now Playing, so lingering 10s video skip commands cannot override track
+/// skip buttons.
+#[tauri::command]
+pub fn native_player_yield_remote() {
+    run_on_main(yield_to_audio_only);
+}
+
 #[tauri::command]
 pub fn native_player_seek(seconds: f64) {
     run_on_main(move || seek_on_main(seconds));

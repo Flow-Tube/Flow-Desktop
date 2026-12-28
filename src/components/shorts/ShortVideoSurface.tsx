@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as dashjs from "dashjs";
-import { createProxiedDashPlayer } from "../../lib/dashSetup";
+import { createShortDashPlayer, selectShortDashTracks, type ShortDashTracks } from "../../lib/shortDash";
+import { IS_LINUX_RUNTIME } from "../../lib/platform";
 import {
   AudioLines,
   Bug,
@@ -195,7 +196,26 @@ export function ShortVideoSurface({
   const selectedQualityLabel =
     selectedQualityId === "auto" ? "Auto" : selectedVariant?.qualityLabel || selectedQualityId;
 
-  const useDirect = !!videoUrl;
+  // Lining up two media elements takes a seek on the sound, which WebKitGTK can leave hanging, so on
+  // Linux one player carries both tracks.
+  const [failedDashUrl, setFailedDashUrl] = useState<string | null>(null);
+  // The manifest names its tracks after the same ids, so both ways play the same quality and language.
+  const dashTracks: ShortDashTracks = {
+    video: qualities.find((quality) => quality.localUrl === videoUrl && quality.isVideoOnly) ?? null,
+    audio: audioTracks.find((track) => track.localUrl === audioUrl) ?? null,
+  };
+  const prefersDash = IS_LINUX_RUNTIME && !!dashTracks.video && failedDashUrl !== dashUrl;
+  const useDash = !!dashUrl && (!videoUrl || prefersDash);
+  const directUrl = useDash ? null : videoUrl;
+  const useDirect = !!directUrl;
+  const dashTracksRef = useRef(dashTracks);
+  const dashReadyRef = useRef(false);
+  const dashFallbackRef = useRef({ hasDirect: !!videoUrl, onError, resumeAt: 0 });
+  useEffect(() => {
+    dashTracksRef.current = dashTracks;
+    dashFallbackRef.current.hasDirect = !!videoUrl;
+    dashFallbackRef.current.onError = onError;
+  });
   const hasSeparateAudio = useDirect && !!audioUrl && audioUrl !== videoUrl;
   useVideoEq(videoRef, audioRef, hasSeparateAudio ? audioUrl : null, 1);
   const eqActive = useEqActive();
@@ -228,18 +248,18 @@ export function ShortVideoSurface({
 
   useEffect(() => {
     autoAdvanceFiredRef.current = false;
-  }, [active, audioUrl, autoScrollSeconds, dashUrl, playbackMode, videoUrl]);
+  }, [active, audioUrl, autoScrollSeconds, dashUrl, directUrl, playbackMode]);
 
   useEffect(() => {
     if (!settingsOpen) setSettingsPane("root");
   }, [settingsOpen]);
 
   useEffect(() => {
-    const mediaIdentity = videoUrl || dashUrl || "";
+    const mediaIdentity = directUrl || dashUrl || "";
     if (!active || !mediaIdentity || appliedInitialRateForRef.current === mediaIdentity) return;
     appliedInitialRateForRef.current = mediaIdentity;
     setPlaybackRate(defaultPlaybackRate);
-  }, [active, dashUrl, defaultPlaybackRate, setPlaybackRate, videoUrl]);
+  }, [active, dashUrl, defaultPlaybackRate, directUrl, setPlaybackRate]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -285,6 +305,7 @@ export function ShortVideoSurface({
         dashRef.current = null;
       }
       dashRef.current = null;
+      dashReadyRef.current = false;
       video.pause();
       video.removeAttribute("src");
       video.load();
@@ -303,11 +324,14 @@ export function ShortVideoSurface({
       return teardown;
     }
 
-    if (useDirect && videoUrl) {
+    if (directUrl) {
       setUserPaused(false);
       userPausedRef.current = false;
       teardown();
-      video.src = videoUrl;
+      video.src = directUrl;
+      const { resumeAt } = dashFallbackRef.current;
+      dashFallbackRef.current.resumeAt = 0;
+      if (resumeAt > 0) video.currentTime = resumeAt;
       video.loop = shouldLoop && !hasSeparateAudio;
       video.muted = hasSeparateAudio ? true : mutedRef.current;
       video.volume = volumeRef.current;
@@ -431,34 +455,52 @@ export function ShortVideoSurface({
       };
     }
 
-    if (dashUrl) {
+    if (useDash && dashUrl) {
       setUserPaused(false);
       userPausedRef.current = false;
       teardown();
-      video.loop = shouldLoop;
+      video.loop = false;
       video.muted = mutedRef.current;
       video.volume = volumeRef.current;
-      const player = createProxiedDashPlayer(dashUrl, { buffer: { bufferToKeep: 12, bufferTimeDefault: 3 } });
+      const player = createShortDashPlayer(dashUrl, dashTracksRef.current);
       const dashEvents = dashjs.MediaPlayer.events;
       const playDash = () => {
         if (!userPausedRef.current) void video.play().catch(() => {});
       };
       startPlaybackRef.current = playDash;
-      const handleDashError = () => onError?.();
+      const handleReady = () => {
+        dashReadyRef.current = true;
+        selectShortDashTracks(player, dashTracksRef.current);
+        playDash();
+      };
+      const handleDashError = () => {
+        const fallback = dashFallbackRef.current;
+        if (!fallback.hasDirect) {
+          fallback.onError?.();
+          return;
+        }
+        fallback.resumeAt = video.currentTime || 0;
+        setFailedDashUrl(dashUrl);
+      };
       const handleEnded = () => {
         noteShortEnded(videoId);
-        if (shouldLoop || autoAdvanceFiredRef.current) return;
+        if (shouldLoop) {
+          video.currentTime = 0;
+          playDash();
+          return;
+        }
+        if (autoAdvanceFiredRef.current) return;
         autoAdvanceFiredRef.current = true;
         onRequestAdvance?.();
       };
-      player.on(dashEvents.STREAM_INITIALIZED, playDash);
+      player.on(dashEvents.STREAM_INITIALIZED, handleReady);
       player.on(dashEvents.ERROR, handleDashError);
       video.addEventListener("ended", handleEnded);
       player.initialize(video, dashUrl, true);
       dashRef.current = player;
 
       return () => {
-        player.off(dashEvents.STREAM_INITIALIZED, playDash);
+        player.off(dashEvents.STREAM_INITIALIZED, handleReady);
         player.off(dashEvents.ERROR, handleDashError);
         video.removeEventListener("ended", handleEnded);
         teardown();
@@ -466,7 +508,12 @@ export function ShortVideoSurface({
     }
 
     return teardown;
-  }, [active, dashUrl, hasSeparateAudio, onRequestAdvance, playbackMode, shouldLoop, useDirect, videoId, videoUrl]);
+  }, [active, dashUrl, directUrl, hasSeparateAudio, onRequestAdvance, playbackMode, shouldLoop, useDash, videoId]);
+
+  // Another quality or audio language only changes the track: the position and a pause stay.
+  useEffect(() => {
+    if (dashRef.current && dashReadyRef.current) selectShortDashTracks(dashRef.current, dashTracksRef.current);
+  }, [dashTracks.audio?.id, dashTracks.video?.id]);
 
   // Another audio language is only another audio file: the picture, its position and a pause all stay.
   useEffect(() => {

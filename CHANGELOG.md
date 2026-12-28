@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Fix the cryptocurrency selector on Support Flow so **Monero** and all other coins wrap cleanly inside the card on narrow iPhone screens without overflowing, and add `min-w-0` / `max-w-full` guards to `SegmentedControl` (#84).
 - Portal `ProfileEditorDialog` to `document.body` with safe-area padding so tapping **Add profile** from the iOS native profile menu displays the dialog instead of hiding native chrome and leaving the app unresponsive (#83).
 - Resuming a video from Continue Watching restores the playlist or queue it was playing in, at the same position and with any shuffled order, instead of playing the video alone (#78).
 - Harden iOS background playback and HLS startup after reviewing `Enumave/FlowiOS` commits through `8d69019b`: fall back to detached background audio when automatic Picture-in-Picture fails, use stream `index_range_end` hints with strict HTTP `206` and timeout guards when building local HLS playlists, and pin all GitHub Actions in `.github/workflows/ios.yml` (#77).

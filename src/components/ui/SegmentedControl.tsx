@@ -30,7 +30,7 @@ export function SegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={`${stretch ? "flex w-full" : "inline-flex"} gap-0.5 rounded-full border border-chrome-neutral-800 bg-surface-container-low p-[3px]`}
+      className={`${stretch ? "flex w-full" : "inline-flex"} max-w-full gap-0.5 rounded-full border border-chrome-neutral-800 bg-surface-container-low p-[3px]`}
     >
       {options.map((option) => {
         const selected = option.value === value;
@@ -42,7 +42,7 @@ export function SegmentedControl<T extends string>({
             aria-checked={selected}
             onClick={() => onChange(option.value)}
             title={iconOnly ? option.label : undefined}
-            className={`${stretch ? "flex-1 justify-center px-2" : iconOnly ? "w-8 justify-center" : "inline-flex px-3.5"} inline-flex h-8 items-center gap-1.5 rounded-full text-sm font-medium transition-colors duration-200 ease-out ${
+            className={`${stretch ? "min-w-0 flex-1 justify-center px-2" : iconOnly ? "w-8 justify-center" : "inline-flex min-w-0 px-3.5"} inline-flex h-8 items-center gap-1.5 rounded-full text-sm font-medium transition-colors duration-200 ease-out ${
               selected
                 ? "bg-surface text-chrome-neutral-100 ring-1 ring-chrome-neutral-800"
                 : "text-chrome-neutral-400 hover:text-chrome-neutral-200"

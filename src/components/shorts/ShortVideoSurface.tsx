@@ -82,6 +82,11 @@ const DOUBLE_CLICK_WAIT_MS = 220;
 const LIKE_BURST_MS = 700;
 /** How long a picture that is ready waits for its sound before it starts without it. */
 const MAX_SOUND_WAIT_MS = 5000;
+/** How long a sound that was told to play may take to get going before the picture starts anyway. */
+const MAX_SOUND_LEAD_IN_MS = 600;
+const SOUND_LEAD_IN_CHECK_MS = 20;
+/** A clock that has moved by less than this has not really started: WebKit reports a trace of time at once. */
+const SOUND_STARTED_SECONDS = 0.01;
 type ContextMenuState = { x: number; y: number };
 
 const DEFAULT_SPEED_OPTIONS: PlaybackRate[] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -290,11 +295,14 @@ export function ShortVideoSurface({
 
     let syncTimer: number | null = null;
     let soundWaitTimer: number | undefined;
+    let leadInTimer: number | undefined;
 
     const teardown = () => {
       startPlaybackRef.current = () => {};
       window.clearTimeout(soundWaitTimer);
       soundWaitTimer = undefined;
+      window.clearTimeout(leadInTimer);
+      leadInTimer = undefined;
       if (syncTimer != null) {
         window.clearInterval(syncTimer);
         syncTimer = null;
@@ -358,22 +366,43 @@ export function ShortVideoSurface({
         }
       };
 
+      const playPicture = () => {
+        leadInTimer = undefined;
+        if (!userPausedRef.current) void video.play().catch(() => {});
+      };
+
+      // A media element needs a moment after play() before its clock moves, about 0.3 s for the
+      // sound in WKWebView. The picture waits for that, or the sound stays that far behind it.
+      const playPictureWithSound = (from: number, until: number) => {
+        if (!sound || Math.abs(sound.currentTime - from) > SOUND_STARTED_SECONDS || performance.now() >= until) playPicture();
+        else leadInTimer = window.setTimeout(() => playPictureWithSound(from, until), SOUND_LEAD_IN_CHECK_MS);
+      };
+
       const startTogether = (withoutSound = false) => {
-        if (userPausedRef.current || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
+        if (leadInTimer !== undefined || userPausedRef.current || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
         if (sound) {
           const soundReady = sound.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
           if (video.paused && !soundReady && !sound.error && !withoutSound && !mutedRef.current) {
             soundWaitTimer ??= window.setTimeout(() => startTogether(true), MAX_SOUND_WAIT_MS);
             return;
           }
-          if (soundReady && sound.paused && !soundHeld) {
-            if (Math.abs(sound.currentTime - video.currentTime) > AUDIO_HOLD_RELEASE_DRIFT_SECONDS) moveSoundToPicture();
-            void sound.play().catch(() => {});
+          if (soundReady && !soundHeld) {
+            if (sound.paused && Math.abs(sound.currentTime - video.currentTime) > AUDIO_HOLD_RELEASE_DRIFT_SECONDS) {
+              moveSoundToPicture();
+            }
+            const from = sound.currentTime;
+            if (sound.paused) void sound.play().catch(() => {});
+            if (video.paused) {
+              window.clearTimeout(soundWaitTimer);
+              soundWaitTimer = undefined;
+              playPictureWithSound(from, performance.now() + MAX_SOUND_LEAD_IN_MS);
+              return;
+            }
           }
         }
         window.clearTimeout(soundWaitTimer);
         soundWaitTimer = undefined;
-        void video.play().catch(() => {});
+        playPicture();
       };
       const start = () => startTogether();
       startPlaybackRef.current = start;

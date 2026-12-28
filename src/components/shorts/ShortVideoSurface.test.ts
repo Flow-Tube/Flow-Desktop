@@ -41,6 +41,7 @@ let root: Root;
 let paused: WeakMap<HTMLMediaElement, boolean>;
 /** What each element has loaded; everything unless a test says otherwise. */
 let readyState: { video: number; audio: number };
+let soundMoves: boolean;
 const load = vi.fn();
 const play = vi.fn();
 
@@ -52,12 +53,15 @@ const audio = () => host.querySelector("audio")!;
 beforeEach(() => {
   paused = new WeakMap();
   readyState = { video: 4, audio: 4 };
+  soundMoves = true;
   vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockImplementation(function (this: HTMLMediaElement) {
     return this instanceof HTMLVideoElement ? readyState.video : readyState.audio;
   });
   load.mockReset();
   play.mockReset().mockImplementation(function (this: HTMLMediaElement) {
     paused.set(this, false);
+    // The clock of a sound starts to move, or only by the trace WebKit reports at once.
+    if (this instanceof HTMLAudioElement) this.currentTime += soundMoves ? 0.011 : 0.0002;
     return Promise.resolve();
   });
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(load);
@@ -91,7 +95,7 @@ describe("changing the audio language of a Short", () => {
     expect(audio().getAttribute("src")).toBe("http://127.0.0.1/spanish");
     expect(video().getAttribute("src")).toBe(props.videoUrl);
     expect(video().currentTime).toBe(7);
-    expect(audio().currentTime).toBe(7);
+    expect(audio().currentTime).toBeCloseTo(7, 1);
     expect(load.mock.contexts).not.toContain(video());
     expect(play.mock.contexts).toContain(audio());
   });
@@ -102,7 +106,7 @@ describe("changing the audio language of a Short", () => {
     expect(video().paused).toBe(true);
     play.mockClear();
     await render({ audioUrl: "http://127.0.0.1/spanish" });
-    expect(audio().currentTime).toBe(7);
+    expect(audio().currentTime).toBeCloseTo(7, 1);
     expect(play.mock.contexts).not.toContain(audio());
   });
 
@@ -133,7 +137,7 @@ describe("starting a Short", () => {
     expect(play).not.toHaveBeenCalled();
     await ready(video());
     expect(play.mock.contexts).toEqual([audio(), video()]);
-    expect(audio().currentTime).toBe(0);
+    expect(audio().currentTime).toBeCloseTo(0, 1);
   });
 
   it("holds the picture until the sound is ready", async () => {
@@ -142,6 +146,27 @@ describe("starting a Short", () => {
     expect(play).not.toHaveBeenCalled();
     await ready(audio());
     expect(play.mock.contexts).toEqual([audio(), video()]);
+  });
+
+  it("shows the first frame until the sound gets going, for 0.6 s at most", async () => {
+    vi.useFakeTimers();
+    soundMoves = false;
+    await render({});
+    await ready(audio());
+    await ready(video());
+    await act(async () => void vi.advanceTimersByTime(300));
+    expect(play.mock.contexts).toEqual([audio()]);
+    audio().currentTime = 0.02;
+    await act(async () => void vi.advanceTimersByTime(20));
+    expect(play.mock.contexts).toEqual([audio(), video()]);
+
+    play.mockClear();
+    await render({ videoUrl: "http://127.0.0.1/other", audioUrl: "http://127.0.0.1/other-audio" });
+    await ready(video());
+    await act(async () => void vi.advanceTimersByTime(580));
+    expect(play.mock.contexts).not.toContain(video());
+    await act(async () => void vi.advanceTimersByTime(40));
+    expect(play.mock.contexts).toContain(video());
   });
 
   it("does not wait for the sound of a muted Short", async () => {
@@ -158,7 +183,7 @@ describe("starting a Short", () => {
     expect(play.mock.contexts).toEqual([video()]);
     video().currentTime = 3;
     await ready(audio());
-    expect(audio().currentTime).toBe(3);
+    expect(audio().currentTime).toBeCloseTo(3, 1);
     expect(audio().paused).toBe(false);
   });
 
@@ -182,7 +207,7 @@ describe("starting a Short", () => {
     readyState.video = 4;
     await act(async () => void video().dispatchEvent(new Event("playing")));
     expect(audio().paused).toBe(false);
-    expect(audio().currentTime).toBe(5.05);
+    expect(audio().currentTime).toBeCloseTo(5.05, 1);
   });
 });
 

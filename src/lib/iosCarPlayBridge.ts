@@ -23,6 +23,7 @@ import {
   subscribeActiveShortSession,
 } from "./iosShortsSession";
 import { getDailyMixes, getHeavyRotation, getMusicQueue } from "./api/music";
+import { localDayKey, orderSongsForDay } from "./musicMixes";
 import type { DownloadRecord } from "./api/downloads";
 import { seekToTime } from "./playerSeek";
 import { watchResumeRewind } from "./resumeRewind";
@@ -386,6 +387,7 @@ async function startMusic(songs: SongItem[], label: string): Promise<void> {
 }
 
 async function startDailyMix(): Promise<void> {
+  const today = localDayKey();
   try {
     const mixes = await getDailyMixes(1);
     const firstMix = mixes[0];
@@ -393,7 +395,7 @@ async function startDailyMix(): Promise<void> {
     if (firstMix && seedIds.length > 0) {
       const page = await getMusicQueue(seedIds.slice(0, 25));
       if (page.items.length > 0) {
-        await startMusic(page.items, firstMix.label || "Daily Mix");
+        await startMusic(orderSongsForDay(page.items, today), firstMix.label || "Daily Mix");
         return;
       }
     }
@@ -401,7 +403,7 @@ async function startDailyMix(): Promise<void> {
     console.warn("[carplay] daily mix expansion failed, falling back to heavy rotation", error);
   }
 
-  await startMusic(await getHeavyRotation(20), "Daily Mix");
+  await startMusic(orderSongsForDay(await getHeavyRotation(20), today), "Daily Mix");
 }
 
 async function startLikedSongs(): Promise<void> {

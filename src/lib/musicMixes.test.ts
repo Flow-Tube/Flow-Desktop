@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { dailyMixId, dailyMixRoute, mixFromRoute } from './musicMixes';
+import type { SongItem } from '../types/music';
+import { dailyMixId, dailyMixRoute, localDayKey, mixFromRoute, orderSongsForDay } from './musicMixes';
+
+function song(id: string): SongItem {
+  return {
+    id,
+    videoId: id,
+    title: `Song ${id}`,
+    artists: [{ name: 'Artist', id: null }],
+    album: null,
+    duration: 180,
+    musicVideoType: null,
+    thumbnail: '',
+    explicit: false,
+    playlistId: null,
+    params: null,
+  };
+}
 
 describe('dailyMixId', () => {
   it('keeps a local mix route stable when seed order changes', () => {
@@ -24,5 +41,23 @@ describe('daily mix routes', () => {
 
   it('rejects routes without seeds', () => {
     expect(mixFromRoute(new URLSearchParams('label=Only'))).toBeNull();
+  });
+});
+
+describe('daily mix rotation', () => {
+  it('formats local calendar dates as YYYY-MM-DD', () => {
+    expect(localDayKey(new Date(2026, 0, 5))).toBe('2026-01-05');
+    expect(localDayKey(new Date(2026, 11, 28))).toBe('2026-12-28');
+  });
+
+  it('stays deterministic within the same day and rotates across days', () => {
+    const songs = Array.from({ length: 10 }, (_, idx) => song(`s${idx}`));
+    const day1a = orderSongsForDay(songs, '2026-12-28').map((s) => s.id);
+    const day1b = orderSongsForDay(songs, '2026-12-28').map((s) => s.id);
+    const day2 = orderSongsForDay(songs, '2026-12-29').map((s) => s.id);
+
+    expect(day1a).toEqual(day1b);
+    expect(day1a).not.toEqual(day2);
+    expect([...day2].sort()).toEqual([...day1a].sort());
   });
 });

@@ -10,7 +10,7 @@ import {
 } from './api/music';
 import { getString } from './i18n/index';
 import { buildQuickPicks } from './musicQuickPicksBuilder';
-import { dailyMixId, dailyMixRoute, expandDailyMix } from './musicMixes';
+import { dailyMixId, dailyMixRoute, expandDailyMix, localDayKey } from './musicMixes';
 import { pickForSession } from './musicFeedComposer';
 import {
   MIN_SHELF_ITEMS,
@@ -475,12 +475,30 @@ export function useMusicPersonalization(): MusicPersonalization {
   const [loading, setLoading] = useState(true);
   const [maturity, setMaturity] = useState<MusicTasteProfile['maturity']>('cold_start');
   const [dataVersion, setDataVersion] = useState(0);
+  const [dayKey, setDayKey] = useState(() => localDayKey());
 
   const historyRef = useRef<WatchHistoryRecord[]>([]);
   const profileRef = useRef<MusicTasteProfile | null>(null);
   const sectionIdsRef = useRef<Set<string>>(new Set());
   const sectionsReqRef = useRef(0);
   const quickReqRef = useRef(0);
+
+  // Refresh Daily Mixes automatically if the app stays open across midnight.
+  useEffect(() => {
+    const syncDay = () => {
+      const today = localDayKey();
+      setDayKey((prev) => (prev === today ? prev : today));
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncDay();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', syncDay);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', syncDay);
+    };
+  }, []);
 
   useEffect(() => {
     const req = ++sectionsReqRef.current;
@@ -532,7 +550,7 @@ export function useMusicPersonalization(): MusicPersonalization {
     })().catch(() => {
       if (sectionsReqRef.current === req) setLoading(false);
     });
-  }, []);
+  }, [dayKey]);
 
   // Quick picks are built when Home opens, seeded by whatever is playing then.
   // Rebuilding on every track change fired a dozen YouTube Music requests at the

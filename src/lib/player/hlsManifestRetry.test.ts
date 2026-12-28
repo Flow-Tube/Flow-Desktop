@@ -20,6 +20,7 @@ describe("manifestReloadDelay", () => {
 
   it("moves on when the server could not be reached in time", () => {
     expect(manifestReloadDelay({ reloads: 0, elapsedMs: 21_000, status: 502 })).toBeNull();
+    expect(manifestReloadDelay({ reloads: 0, elapsedMs: 9_100, status: 502 })).toBeNull();
   });
 
   it("moves on from a refused link, but not from a busy server", () => {

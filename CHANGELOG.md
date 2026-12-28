@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Prevent squished multi-column video feeds on narrow iOS windows by treating `grid_columns` as a responsive ceiling in `useAdaptiveGridVars` and disabling accidental pinch-to-resize grid mutations on adaptive mobile layouts (#103).
 - Check `redshark-dev/Flow-iOS` GitHub Releases automatically on startup, periodically, and during background refresh: show the latest version under **Settings → About Flow**, trigger signed OTA (`itms-services://`) or TestFlight updates when signed with a paid Apple Developer account, and post a deduplicated "New version available" notification on free Apple ID installs (#95, #96, #97).
 - Keep the iOS Settings search bar and floating video PiP aligned directly above the music mini-player by emitting updated mini-player metrics when the native tab bar hides/shows and dynamically syncing `--ios-page-bar-height` (#86).
 - Fix the cryptocurrency selector on Support Flow so **Monero** and all other coins wrap cleanly inside the card on narrow iPhone screens without overflowing, and add `min-w-0` / `max-w-full` guards to `SegmentedControl` (#84).

@@ -55,4 +55,11 @@ describe("PinchGridHost", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(setSettingValue).not.toHaveBeenCalled();
   });
+
+  it("ignores pinch gestures on adaptive mobile layouts without changing grid_columns", () => {
+    act(() => root.render(createElement(PinchGridHost, { adaptive: true })));
+    pinch(-5, 8);
+    pinch(5, 8);
+    expect(setSettingValue).not.toHaveBeenCalled();
+  });
 });

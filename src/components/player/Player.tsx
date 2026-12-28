@@ -57,6 +57,7 @@ import { useCodecHealthStore } from "../../store/useCodecHealthStore";
 import { sponsorBlockCategoryLabel } from "../../lib/sponsorBlockCategories";
 import { usePersistedPlayerVolume } from "../../lib/usePersistedPlayerVolume";
 import { recordPlayerEvent } from "../../lib/playerDiagnostics";
+import { isManifestFailure, manifestReloadDelay } from "../../lib/player/hlsManifestRetry";
 import { isUnaskedStart } from "../../lib/player/unaskedStart";
 import { shouldPublishPlaybackTime } from "../../lib/playerProgress";
 import { SponsorBlockTracker } from "../../lib/sponsorBlockPolicy";
@@ -2163,6 +2164,15 @@ export const Player: React.FC<PlayerProps> = ({
     liveSeekedBackRef.current = false;
     let fatalRecoveryAttempts = 0;
     let destroyedAfterFatal = false;
+    let manifestReloads = 0;
+    let manifestRequestedAt = performance.now();
+    let manifestReloadTimer: number | undefined;
+    const giveUp = (details: string) => {
+      destroyedAfterFatal = true;
+      if (hlsPlayerRef.current === hls) hlsPlayerRef.current = null;
+      hls.destroy();
+      fireRetrySourceRef.current(`hls:fatal:${details}`);
+    };
 
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       fatalRecoveryAttempts = 0;
@@ -2186,6 +2196,9 @@ export const Player: React.FC<PlayerProps> = ({
         type: data.type,
         details: data.details,
         fatal: data.fatal,
+        status: data.response?.code,
+        // The status line; Flow's proxy names there why it could not connect.
+        reason: data.response?.text,
       });
       if (!data.fatal) {
         if (isLive && data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
@@ -2202,6 +2215,21 @@ export const Player: React.FC<PlayerProps> = ({
         }
         return;
       }
+      if (isManifestFailure(data.details)) {
+        const elapsedMs = Math.round(performance.now() - manifestRequestedAt);
+        const delay = manifestReloadDelay({ reloads: manifestReloads, elapsedMs, status: data.response?.code });
+        logPlayerEventRef.current("hls-manifest-failed", { reloads: manifestReloads, elapsedMs, retryInMs: delay ?? undefined });
+        if (delay === null) {
+          giveUp(data.details);
+          return;
+        }
+        manifestReloads += 1;
+        manifestReloadTimer = window.setTimeout(() => {
+          manifestRequestedAt = performance.now();
+          hls.loadSource(hlsManifestUrl);
+        }, delay);
+        return;
+      }
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR || data.type === Hls.ErrorTypes.MEDIA_ERROR) {
         fatalRecoveryAttempts += 1;
         if (fatalRecoveryAttempts > MAX_HLS_FATAL_RECOVERY_ATTEMPTS) {
@@ -2211,10 +2239,7 @@ export const Player: React.FC<PlayerProps> = ({
             details: data.details,
             attempts: fatalRecoveryAttempts,
           });
-          destroyedAfterFatal = true;
-          if (hlsPlayerRef.current === hls) hlsPlayerRef.current = null;
-          hls.destroy();
-          fireRetrySourceRef.current(`hls:fatal:${data.details}`);
+          giveUp(data.details);
           return;
         }
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
@@ -2231,6 +2256,7 @@ export const Player: React.FC<PlayerProps> = ({
     hls.attachMedia(video);
 
     return () => {
+      window.clearTimeout(manifestReloadTimer);
       if (!destroyedAfterFatal) hls.destroy();
       if (hlsPlayerRef.current === hls) hlsPlayerRef.current = null;
       clearLiveTiming(video);

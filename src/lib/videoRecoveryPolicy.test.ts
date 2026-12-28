@@ -14,8 +14,18 @@ describe("shouldAutoReResolve", () => {
     expect(shouldAutoReResolve(null, attempt)).toBe(true);
   });
 
-  it("never re-resolves a live stream", () => {
+  it("leaves a live stream that played alone", () => {
     expect(shouldAutoReResolve(null, { ...attempt, isLive: true })).toBe(false);
+    expect(shouldAutoReResolve(null, { ...attempt, isLive: true, hasNextSource: false })).toBe(false);
+  });
+
+  it("gets fresh links once for a live stream that never started, after its other sources", () => {
+    const live = { ...attempt, position: 0, isLive: true, sourcePlayed: false };
+    expect(shouldAutoReResolve(null, live)).toBe(false);
+    expect(shouldAutoReResolve(null, { ...live, hasNextSource: false })).toBe(true);
+    const history = recordAutoReResolve(null, "v", 0);
+    expect(shouldAutoReResolve(history, { ...live, hasNextSource: false })).toBe(false);
+    expect(shouldAutoReResolve(history, { ...live, videoId: "w", hasNextSource: false })).toBe(true);
   });
 
   it("tries the next source mode for a video that never started", () => {

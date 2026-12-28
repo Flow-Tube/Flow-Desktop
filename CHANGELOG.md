@@ -7,6 +7,10 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+---
+
+## [0.1.0-beta4-ios.20261228.2] — 2026-12-28
+
 - Allow banning Shorts globally while whitelisting individual channels for Shorts via **Settings → Feeds & content → Shorts** (`ShortsAllowlistPanel`), the channel header button, or the Subscribe menu, keeping Shorts visible only for allowed channels across channel pages, Subscriptions, and Search (#123).
 - Harden and clarify the **Hide navigation bar on scroll** setting under **Settings → Appearance → Navigation bar**: turning it off immediately reveals and pins the bottom navigation bar while scrolling, with clear English/German descriptions and expanded search keywords (#120).
 - Redesign iOS album and music collection track rows (`AlbumTrackRow`, `MusicCollectionTrackList`) so duration, Like, and the three-dot menu sit cleanly side-by-side without overlapping, track numbers are not obscured by hover Play icons on touch screens, and the desktop column header is hidden on mobile (#119).
@@ -18,7 +22,15 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 - Redesign the iOS video playlist page to match the YouTube app with a full-bleed ambient cover header, unified Play all / circular action bar, dismissible unavailable-videos banner, drag handles only on editable playlists, and spacious readable video rows (#104).
 - Prevent squished multi-column video feeds on narrow iOS windows by treating `grid_columns` as a responsive ceiling in `useAdaptiveGridVars` and disabling accidental pinch-to-resize grid mutations on adaptive mobile layouts (#103).
 - Check `redshark-dev/Flow-iOS` GitHub Releases automatically on startup, periodically, and during background refresh: show the latest version under **Settings → About Flow**, trigger signed OTA (`itms-services://`) or TestFlight updates when signed with a paid Apple Developer account, and post a deduplicated "New version available" notification on free Apple ID installs (#95, #96, #97).
+
+---
+
+## [0.1.0-beta4-ios.20261228] — 2026-12-28
+
+- Redesign the iOS download dialog (`DownloadDialogShell`, `VideoDownloadDialog`, `ThumbnailRows`) to match the iOS Settings visual language with a translucent glass header, grouped rounded cards, non-clipping mode selector, `ToggleSwitch` clip toggle, and bottom primary action bar (#88).
+- Redesign **Your taste** (`/feed`) and **Extensions** (`/sponsorblock`) on iOS to match the iOS Settings page layout with a translucent glass top bar, grouped rounded cards, and non-overlapping stat cards (#87).
 - Keep the iOS Settings search bar and floating video PiP aligned directly above the music mini-player by emitting updated mini-player metrics when the native tab bar hides/shows and dynamically syncing `--ios-page-bar-height` (#86).
+- Return from Audio-Only mode to the normal Watch video view (`/watch/:videoId`) at the current timestamp and playback speed instead of opening floating Picture-in-Picture (#85).
 - Fix the cryptocurrency selector on Support Flow so **Monero** and all other coins wrap cleanly inside the card on narrow iPhone screens without overflowing, and add `min-w-0` / `max-w-full` guards to `SegmentedControl` (#84).
 - Portal `ProfileEditorDialog` to `document.body` with safe-area padding so tapping **Add profile** from the iOS native profile menu displays the dialog instead of hiding native chrome and leaving the app unresponsive (#83).
 - Resuming a video from Continue Watching restores the playlist or queue it was playing in, at the same position and with any shuffled order, instead of playing the video alone (#78).
@@ -43,12 +55,6 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 - Replace inherited desktop `README.md`, `AGENTS.md`, `CLAUDE.md`, `IOS.md`, and GitHub issue/PR templates with Flow for iOS Hard Fork versions (#32, #35).
 - Add project documentation in `docs/plan.md`, `docs/architecture.md`, `docs/features.md`, and `docs/design.md` (#33).
 - Add this complete chronological `CHANGELOG.md` from the initial fork to the present (#34).
-
-- Return from Audio-Only mode to the normal Watch video view (`/watch/:videoId`) at the current timestamp and playback speed instead of opening floating Picture-in-Picture (#85).
-
-- Redesign **Your taste** (`/feed`) and **Extensions** (`/sponsorblock`) on iOS to match the iOS Settings page layout with a translucent glass top bar, grouped rounded cards, and non-overlapping stat cards (#87).
-
-- Redesign the iOS download dialog (`DownloadDialogShell`, `VideoDownloadDialog`, `ThumbnailRows`) to match the iOS Settings visual language with a translucent glass header, grouped rounded cards, non-clipping mode selector, `ToggleSwitch` clip toggle, and bottom primary action bar (#88).
 
 ---
 

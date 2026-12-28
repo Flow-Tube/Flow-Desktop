@@ -47,6 +47,8 @@ import { audioOnlyQueueFor } from "./iosAudioOnlyQueue";
 import { opensAsSound, setCarPlayConnected } from "./iosCarPlayListening";
 import { loadSubscriptionVideos, loadWatchLaterVideos } from "./iosListenSources";
 import { getDailyMixes, getHeavyRotation, getMusicQueue } from "./api/music";
+import { clearCachedDailyMix, localDayKey, writeCachedDailyMix } from "./musicMixes";
+import { musicAudioEngine } from "./audio/musicAudioEngine";
 import {
   buildWidgetSnapshot,
   downloadRecordToSongItem,
@@ -81,6 +83,7 @@ const sampleSong: SongItem = {
 
 describe("iosCarPlayBridge", () => {
   beforeEach(() => {
+    clearCachedDailyMix();
     invokeMock.mockReset();
     invokeMock.mockResolvedValue(undefined);
     vi.mocked(getRelatedVideos).mockResolvedValue({ items: [] });
@@ -249,6 +252,49 @@ describe("iosCarPlayBridge", () => {
 
     expect(playQueueSpy).toHaveBeenCalledWith([sampleSong], 0, "Synthwave Mix");
     expect(getHeavyRotation).not.toHaveBeenCalled();
+  });
+
+  it("uses today's cached Daily Mix immediately on cold start without network round-trips", async () => {
+    const playQueueSpy = vi.fn().mockResolvedValue(undefined);
+    useMusicPlayerStore.setState({ playQueue: playQueueSpy });
+    vi.mocked(getDailyMixes).mockClear();
+    vi.mocked(getMusicQueue).mockClear();
+    writeCachedDailyMix("Cached Mix", [sampleSong], localDayKey());
+
+    await executeCarPlayCommand({ id: "cmd-cached", type: "playDailyMix" });
+
+    expect(playQueueSpy).toHaveBeenCalledWith([sampleSong], 0, "Cached Mix");
+    expect(getDailyMixes).not.toHaveBeenCalled();
+    expect(getMusicQueue).not.toHaveBeenCalled();
+  });
+
+  it("falls back to native audio-only playback when WebKit rejects autoplay on cold start", async () => {
+    const origPlayQueueAudioOnly = useAudioOnlyVideoStore.getState().playQueueAudioOnly;
+    const playQueueAudioOnlySpy = vi.fn().mockResolvedValue(undefined);
+    const playQueueSpy = vi.fn().mockResolvedValue(undefined);
+    useAudioOnlyVideoStore.setState({ playQueueAudioOnly: playQueueAudioOnlySpy });
+    useMusicPlayerStore.setState({ playQueue: playQueueSpy });
+    writeCachedDailyMix("Cold Mix", [sampleSong], localDayKey());
+
+    const blockedSpy = vi.spyOn(musicAudioEngine, "wasLastPlayBlocked").mockReturnValue(true);
+    try {
+      await executeCarPlayCommand({ id: "cmd-cold-fallback", type: "playDailyMix" });
+    } finally {
+      blockedSpy.mockRestore();
+      useAudioOnlyVideoStore.setState({ playQueueAudioOnly: origPlayQueueAudioOnly });
+    }
+
+    expect(playQueueSpy).toHaveBeenCalledWith([sampleSong], 0, "Cold Mix");
+    expect(playQueueAudioOnlySpy).toHaveBeenCalledWith(
+      [
+        expect.objectContaining({
+          videoId: "song-1",
+          title: "Midnight City",
+          channelName: "M83",
+        }),
+      ],
+      0,
+    );
   });
 
   it("converts downloaded audio records to SongItem and plays offline queue", async () => {

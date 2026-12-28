@@ -108,6 +108,8 @@ class MusicAudioEngine {
   /** Bumped by every load, so a fade-in waiting for one song never starts on a later one. */
   private loadToken = 0;
   private preloadAfterFade: (() => void) | null = null;
+  private attachWaiters: Array<() => void> = [];
+  private lastPlayBlocked = false;
 
   private get active(): Slot {
     return this.slots[this.activeIndex];
@@ -140,6 +142,27 @@ class MusicAudioEngine {
     this.applySpeed();
     this.engageWhilePlaying();
     this.applyGain();
+    if (this.attachWaiters.length > 0) {
+      const waiters = this.attachWaiters.splice(0);
+      for (const resolve of waiters) resolve();
+    }
+  }
+
+  /** Resolves true once `<audio>` elements are attached, or false if `timeoutMs` elapses first. */
+  whenAttached(timeoutMs = 3_000): Promise<boolean> {
+    if (this.active.el) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        const index = this.attachWaiters.indexOf(onAttach);
+        if (index >= 0) this.attachWaiters.splice(index, 1);
+        resolve(false);
+      }, timeoutMs);
+      const onAttach = () => {
+        clearTimeout(timer);
+        resolve(true);
+      };
+      this.attachWaiters.push(onAttach);
+    });
   }
 
   /** The element currently playing — the one whose events the player follows. */
@@ -522,14 +545,24 @@ class MusicAudioEngine {
     }, { once: true });
   }
 
+  /** Whether the most recent `play()` call was rejected by the WebView (e.g. background autoplay). */
+  wasLastPlayBlocked(): boolean {
+    return this.lastPlayBlocked;
+  }
+
   async play(): Promise<void> {
     const el = this.active.el;
-    if (!el) return;
+    if (!el) {
+      this.lastPlayBlocked = false;
+      return;
+    }
     if (this.needsGraph()) this.ensureGraph();
     if (this.ctx) await resumeWithin(this.ctx);
     try {
       await el.play();
+      this.lastPlayBlocked = false;
     } catch (err) {
+      this.lastPlayBlocked = true;
       console.warn("[musicAudioEngine] play() rejected", err);
     }
   }
@@ -540,6 +573,7 @@ class MusicAudioEngine {
   }
 
   pause(): void {
+    this.lastPlayBlocked = false;
     this.finishFade();
     this.dropHeld();
     this.quickFadeIn = false;

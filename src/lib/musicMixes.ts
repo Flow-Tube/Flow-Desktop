@@ -1,8 +1,57 @@
 import { getMusicRelatedTyped } from './api/music';
 import { audioMusicOnly, ranked } from './musicRecall';
+import { profileStorage } from './storage/profileStorage';
 import type { DailyMixSeed, SongItem } from '../types/music';
 
 const MIX_SEEDS = 3;
+const DAILY_MIX_CACHE_KEY = 'flow_daily_mix_cache_v1';
+const DAILY_MIX_CACHE_MAX_SONGS = 25;
+
+export interface CachedDailyMix {
+  day: string;
+  label: string;
+  songs: SongItem[];
+}
+
+export function readCachedDailyMix(dayKey = localDayKey()): CachedDailyMix | null {
+  try {
+    const raw = profileStorage.getItem(DAILY_MIX_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedDailyMix>;
+    if (parsed.day !== dayKey || !Array.isArray(parsed.songs) || parsed.songs.length === 0) return null;
+    const songs = parsed.songs.filter((s): s is SongItem => Boolean(s && (s.videoId || s.id) && s.title));
+    if (songs.length === 0) return null;
+    return {
+      day: dayKey,
+      label: typeof parsed.label === 'string' && parsed.label.trim() ? parsed.label : 'Daily Mix',
+      songs,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function writeCachedDailyMix(label: string, songs: SongItem[], dayKey = localDayKey()): void {
+  if (songs.length === 0) return;
+  try {
+    const payload: CachedDailyMix = {
+      day: dayKey,
+      label: label.trim() || 'Daily Mix',
+      songs: songs.slice(0, DAILY_MIX_CACHE_MAX_SONGS),
+    };
+    profileStorage.setItem(DAILY_MIX_CACHE_KEY, JSON.stringify(payload));
+  } catch {
+    // Storage quota or unavailable storage should never interrupt playback.
+  }
+}
+
+export function clearCachedDailyMix(): void {
+  try {
+    profileStorage.removeItem(DAILY_MIX_CACHE_KEY);
+  } catch {
+    // ignore
+  }
+}
 
 /** Local calendar date key (`YYYY-MM-DD`) so Daily Mixes rotate every new day in the user's timezone. */
 export function localDayKey(now = new Date()): string {

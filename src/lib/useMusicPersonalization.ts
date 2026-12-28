@@ -10,7 +10,7 @@ import {
 } from './api/music';
 import { getString } from './i18n/index';
 import { buildQuickPicks } from './musicQuickPicksBuilder';
-import { dailyMixId, dailyMixRoute, expandDailyMix, localDayKey } from './musicMixes';
+import { dailyMixId, dailyMixRoute, expandDailyMix, localDayKey, writeCachedDailyMix } from './musicMixes';
 import { pickForSession } from './musicFeedComposer';
 import {
   MIN_SHELF_ITEMS,
@@ -379,6 +379,9 @@ async function buildDailyMixes(used: Set<string>): Promise<PersonalSection[]> {
   const sections: PersonalSection[] = [];
   for (const mix of mixes) {
     const pool = await expandDailyMix(mix);
+    if (sections.length === 0 && pool.length > 0) {
+      writeCachedDailyMix(mix.label || getString('music_daily_mix'), pool);
+    }
     const items = takeUnused(pool, 14, used).map(toYTSong);
     if (items.length >= MIN_SHELF_ITEMS) {
       const cover = items[0]?.type === 'song' ? items[0].thumbnail : '';

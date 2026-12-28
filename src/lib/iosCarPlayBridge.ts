@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { setReturnToWatchHandler, toVideoTarget, useAudioOnlyVideoStore, type ResolvedVideoTarget } from "../store/useAudioOnlyVideoStore";
 import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
 import { useLikesStore } from "../store/useLikesStore";
-import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
+import { useMusicPlayerStore, warmMusicStream } from "../store/useMusicPlayerStore";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useSubscriptionStore } from "../store/useSubscriptionStore";
 import { useSleepTimerStore } from "../store/useSleepTimerStore";
@@ -23,7 +23,7 @@ import {
   subscribeActiveShortSession,
 } from "./iosShortsSession";
 import { getDailyMixes, getHeavyRotation, getMusicQueue } from "./api/music";
-import { localDayKey, orderSongsForDay } from "./musicMixes";
+import { localDayKey, orderSongsForDay, readCachedDailyMix, writeCachedDailyMix } from "./musicMixes";
 import type { DownloadRecord } from "./api/downloads";
 import { seekToTime } from "./playerSeek";
 import { watchResumeRewind } from "./resumeRewind";
@@ -377,25 +377,67 @@ async function startVideos(videos: VideoSummary[]): Promise<void> {
   await useAudioOnlyVideoStore.getState().playQueueAudioOnly(videos.map(toVideoTarget), 0);
 }
 
+function songToAudioOnlyTarget(song: SongItem): ResolvedVideoTarget {
+  const videoId = song.videoId ?? song.id;
+  const artist = song.artists.map((a) => a.name).filter(Boolean).join(", ");
+  return {
+    videoId,
+    title: song.title,
+    channelName: artist || "Flow Music",
+    channelId: song.artists[0]?.id ?? null,
+    thumbnailUrl: upgradeMusicImageUrl(song.thumbnail, 512) || song.thumbnail || youtubeThumbnailUrl(videoId),
+    durationSeconds: song.duration ?? null,
+  };
+}
+
 /** What is listened to goes on until there is music to replace it. */
 async function startMusic(songs: SongItem[], label: string): Promise<void> {
   if (songs.length === 0) throw new NothingToPlayError();
   useAudioOnlyVideoStore.getState().stop();
   const video = usePlayerStore.getState();
   if (video.isPlaying) video.setIsPlaying(false);
+
+  const ios = isIosRuntime();
+  if (ios && typeof document !== "undefined" && document.querySelector("audio")) {
+    // On cold start, wait briefly for GlobalMusicAudio to attach its <audio> elements before loading.
+    await musicAudioEngine.whenAttached(1_500);
+  }
   await useMusicPlayerStore.getState().playQueue(songs, 0, label);
+
+  // On an iOS cold background start from a Widget/Siri intent, WKWebView can reject HTMLAudioElement.play()
+  // due to missing user gesture. Fall back immediately to native AVPlayer so audio begins right away
+  // instead of leaving the player paused/spinning until the user opens the app.
+  if (ios && musicAudioEngine.wasLastPlayBlocked()) {
+    await useAudioOnlyVideoStore.getState().playQueueAudioOnly(songs.map(songToAudioOnlyTarget), 0);
+  }
 }
 
 async function startDailyMix(): Promise<void> {
   const today = localDayKey();
+  const cached = readCachedDailyMix(today);
+  if (cached && cached.songs.length > 0) {
+    await startMusic(cached.songs, cached.label);
+    return;
+  }
+
   try {
     const mixes = await getDailyMixes(1);
     const firstMix = mixes[0];
     const seedIds = firstMix?.seedTrackIds ?? [];
     if (firstMix && seedIds.length > 0) {
+      // Warm the first seed stream concurrently with queue metadata resolution for faster cold start.
+      try {
+        const firstSeed = seedIds[0];
+        if (firstSeed) warmMusicStream(firstSeed);
+      } catch {
+        // Best-effort warmup; stream resolution still runs in playQueue.
+      }
       const page = await getMusicQueue(seedIds.slice(0, 25));
       if (page.items.length > 0) {
-        await startMusic(orderSongsForDay(page.items, today), firstMix.label || "Daily Mix");
+        const ordered = orderSongsForDay(page.items, today);
+        const label = firstMix.label || "Daily Mix";
+        writeCachedDailyMix(label, ordered, today);
+        await startMusic(ordered, label);
         return;
       }
     }
@@ -403,7 +445,9 @@ async function startDailyMix(): Promise<void> {
     console.warn("[carplay] daily mix expansion failed, falling back to heavy rotation", error);
   }
 
-  await startMusic(orderSongsForDay(await getHeavyRotation(20), today), "Daily Mix");
+  const fallback = orderSongsForDay((await getHeavyRotation(20)) ?? [], today);
+  if (fallback.length > 0) writeCachedDailyMix("Daily Mix", fallback, today);
+  await startMusic(fallback, "Daily Mix");
 }
 
 async function startLikedSongs(): Promise<void> {

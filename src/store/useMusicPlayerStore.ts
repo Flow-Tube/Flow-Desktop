@@ -490,7 +490,14 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
     cancelNetworkWait();
     if (autoplay) userPaused = false;
     const start = async () => {
-      if (autoplay) await musicAudioEngine.play();
+      if (!autoplay) return;
+      await musicAudioEngine.play();
+      if (musicAudioEngine.wasLastPlayBlocked?.() && get().currentTrack === track) {
+        const el = musicAudioEngine.getActiveElement();
+        if (!el || el.paused) {
+          set({ isPlaying: false, isBuffering: false });
+        }
+      }
     };
 
     set({

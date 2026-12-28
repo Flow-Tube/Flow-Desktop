@@ -183,6 +183,10 @@ export interface PlayerState {
     playlistContext?: PlaylistContext | null,
     unshuffledQueue?: VideoSummary[] | null,
   ) => void;
+  /** Starts a saved queue on the video it was left on, which resumes where it stopped. */
+  restoreQueue: (
+    saved: Pick<PlayerState, "queue" | "currentIndex" | "playlistContext" | "unshuffledQueue" | "manualQueueIds">,
+  ) => void;
   /** Replaces the queue around the video playing, which carries on; it goes first when `videos` leaves it out. */
   replaceQueue: (videos: VideoSummary[]) => void;
   /** Adds a playlist's later pages to its queue; does nothing once another queue has replaced it. */
@@ -464,6 +468,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     // stream from this one place lets resolution overlap with the route change
     // and the watch page's own mount instead of following them.
     if (nextVideo) prefetchStreamInfo(nextVideo.id);
+  },
+
+  restoreQueue: ({ queue, currentIndex, playlistContext, unshuffledQueue, manualQueueIds }) => {
+    // Without the shuffled order: with it, setQueue takes the video for one shuffle picked and starts it over.
+    get().setQueue(queue, currentIndex, playlistContext);
+    if (remoteControl()) return;
+    set({ isShuffle: unshuffledQueue !== null, unshuffledQueue, manualQueueIds });
   },
 
   extendPlaylistQueue: (context, videos) => {

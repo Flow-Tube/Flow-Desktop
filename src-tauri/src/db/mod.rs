@@ -34,6 +34,7 @@ pub mod title_posters;
 pub mod titles;
 pub mod unplayable_videos;
 pub mod video_kind_checks;
+pub mod video_queue;
 pub mod watch_history;
 
 use sqlx::{

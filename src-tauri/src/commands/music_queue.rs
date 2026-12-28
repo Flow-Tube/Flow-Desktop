@@ -12,7 +12,7 @@ type CmdResult<T> = Result<T, ErrorResponse>;
 /// A saved queue is a few hundred songs at most; anything far larger is not one.
 const MAX_QUEUE_STATE_BYTES: usize = 4 * 1024 * 1024;
 
-fn unix_ms() -> i64 {
+pub(crate) fn unix_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |elapsed| {

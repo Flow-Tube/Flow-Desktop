@@ -45,5 +45,6 @@ pub mod title_local_matches;
 pub mod title_tracker;
 pub mod titles;
 pub mod tray;
+pub mod video_queue;
 pub mod window;
 pub mod youtube;

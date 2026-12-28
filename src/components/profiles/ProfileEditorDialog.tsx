@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ImagePlus, Loader2 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Checkbox } from "../ui/Checkbox";
@@ -120,9 +121,9 @@ export function ProfileEditorDialog({ profile, onClose }: ProfileEditorDialogPro
 
   const previewName = name.trim() || (isDefault ? getString("profiles_default_name") : "");
 
-  return (
+  const dialog = (
     <div
-      className="fixed inset-0 z-[80] flex items-center justify-center bg-chrome-black/70 p-4"
+      className="fixed inset-0 z-[130] flex items-center justify-center bg-chrome-black/70 px-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))]"
       onClick={() => {
         if (!busy) onClose();
       }}
@@ -133,7 +134,7 @@ export function ProfileEditorDialog({ profile, onClose }: ProfileEditorDialogPro
         aria-modal="true"
         aria-labelledby="profile-editor-title"
         onClick={(event) => event.stopPropagation()}
-        className="animate-fade-in flex max-h-[90vh] w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-2xl border border-outline-soft bg-surface-container p-6"
+        className="animate-fade-in flex max-h-full w-full max-w-lg flex-col gap-5 overflow-y-auto rounded-3xl border border-outline-soft bg-surface-container p-5 sm:p-6"
       >
         <div className="flex items-center gap-4">
           <ProfileAvatar
@@ -253,4 +254,6 @@ export function ProfileEditorDialog({ profile, onClose }: ProfileEditorDialogPro
       </div>
     </div>
   );
+
+  return typeof document === "undefined" ? dialog : createPortal(dialog, document.body);
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { getVideoCategory } from "./api/youtube";
+import { BoundedMap } from "./boundedMap";
 
-const requests = new Map<string, Promise<string | null>>();
+const requests = new BoundedMap<string, Promise<string | null>>(200);
 
 /**
  * The video's category for the recommendation engine: `known` when its details carried one,

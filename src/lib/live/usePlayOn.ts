@@ -7,6 +7,7 @@ import { activeOf, playOnDevices, type PlayOnDevice } from "./devices";
 import type { DeviceKind, Now } from "../api/live";
 import { nowOf } from "./now";
 import { playing } from "./players";
+import { pollWhileVisible } from "../linked/visiblePoll";
 
 /** Grace window before hiding the PlayOn button on transient reconnects (e.g. iOS foreground resume). */
 export const PLAY_ON_DROP_GRACE_MS = 4_000;
@@ -49,8 +50,7 @@ export function usePlayOn(): { devices: PlayOnDevice[]; active: PlayOnDevice | n
 
   useEffect(() => {
     if (!available) return;
-    const timer = setInterval(() => setTick(Date.now()), 1000);
-    return () => clearInterval(timer);
+    return pollWhileVisible(() => setTick(Date.now()), 1000);
   }, [available]);
 
   const devices = useMemo(() => playOnDevices(status, linked, nowOf(playing()), tick), [status, linked, tick]);

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
+use tokio::sync::Notify;
 
 use crate::db;
 use crate::errors::{AppError, AppResult};
@@ -13,7 +14,11 @@ use crate::services::notification_service::{PendingNotification, deliver};
 
 const KEY_REMINDERS: &str = "upcoming_video_reminders";
 const KIND_UPCOMING: &str = "UPCOMING_LIVE";
+/// While a reminder waits. Short, because a sleeping computer stops the timer but not the clock.
 const CHECK_EVERY: Duration = Duration::from_secs(30);
+/// While none does. [`set`] ends the wait; this only catches rows another path wrote.
+const CHECK_EMPTY_EVERY: Duration = Duration::from_mins(15);
+static REMINDER_SET: Notify = Notify::const_new();
 const STARTUP_DELAY: Duration = Duration::from_secs(20);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,7 +68,9 @@ async fn save(pool: &sqlx::SqlitePool, reminders: &[UpcomingReminder]) -> AppRes
 }
 
 pub async fn set(pool: &sqlx::SqlitePool, reminder: UpcomingReminder) -> AppResult<()> {
-    save(pool, &with_reminder(load(pool).await?, reminder)).await
+    save(pool, &with_reminder(load(pool).await?, reminder)).await?;
+    REMINDER_SET.notify_one();
+    Ok(())
 }
 
 pub async fn cancel(pool: &sqlx::SqlitePool, video_id: &str) -> AppResult<()> {
@@ -72,11 +79,12 @@ pub async fn cancel(pool: &sqlx::SqlitePool, video_id: &str) -> AppResult<()> {
     save(pool, &reminders).await
 }
 
-async fn deliver_due(app: &AppHandle, pool: &sqlx::SqlitePool) -> AppResult<()> {
+/// Shows what is due and returns whether other reminders still wait.
+async fn deliver_due(app: &AppHandle, pool: &sqlx::SqlitePool) -> AppResult<bool> {
     let now_ms = chrono::Utc::now().timestamp_millis();
     let (due, waiting) = split_due(load(pool).await?, now_ms);
     if due.is_empty() {
-        return Ok(());
+        return Ok(!waiting.is_empty());
     }
     // Saved first: a reminder is never shown twice, even if the inbox write fails.
     save(pool, &waiting).await?;
@@ -92,7 +100,8 @@ async fn deliver_due(app: &AppHandle, pool: &sqlx::SqlitePool) -> AppResult<()> 
             kind: KIND_UPCOMING,
         })
         .collect();
-    deliver(app, pool, &pending).await.map(|_| ())
+    deliver(app, pool, &pending).await?;
+    Ok(!waiting.is_empty())
 }
 
 /// Reminders fall due at their own time, far more often than the subscription poll runs.
@@ -100,10 +109,15 @@ pub fn spawn_loop(app: AppHandle, pool: sqlx::SqlitePool) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(STARTUP_DELAY).await;
         loop {
-            if let Err(error) = deliver_due(&app, &pool).await {
+            let waiting = deliver_due(&app, &pool).await.unwrap_or_else(|error| {
                 tracing::warn!(%error, "Upcoming reminder pass failed");
+                true
+            });
+            if waiting {
+                tokio::time::sleep(CHECK_EVERY).await;
+            } else {
+                let _ = tokio::time::timeout(CHECK_EMPTY_EVERY, REMINDER_SET.notified()).await;
             }
-            tokio::time::sleep(CHECK_EVERY).await;
         }
     });
 }

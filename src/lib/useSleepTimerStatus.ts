@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useSleepTimerStore, type SleepTimerMode } from "../store/useSleepTimerStore";
 import { getString } from "./i18n/index";
 import { formatRemaining } from "./sleepTimer";
+import { pollWhileVisible } from "./linked/visiblePoll";
 
 export interface SleepTimerStatus {
   mode: SleepTimerMode;
@@ -21,9 +22,7 @@ export function useSleepTimerStatus(): SleepTimerStatus {
 
   useEffect(() => {
     if (mode !== "timer") return;
-    setNow(Date.now());
-    const interval = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(interval);
+    return pollWhileVisible(() => setNow(Date.now()), 1_000);
   }, [mode]);
 
   if (mode === "timer" && endsAt !== null) {

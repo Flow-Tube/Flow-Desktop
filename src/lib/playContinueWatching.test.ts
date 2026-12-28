@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { VideoSummary } from "../types/video";
 
-const loadVideoQueueState = vi.fn<() => Promise<string | null>>();
+const loadVideoQueueState = vi.fn<(videoId: string) => Promise<string | null>>();
 const getPlaylistDetails = vi.fn();
 vi.mock("./streamResolution", () => ({ prefetchStreamInfo: vi.fn() }));
-vi.mock("./api/videoQueue", () => ({ loadVideoQueueState: () => loadVideoQueueState() }));
+vi.mock("./api/videoQueue", () => ({ loadVideoQueueState: (videoId: string) => loadVideoQueueState(videoId) }));
 vi.mock("./api/youtube", async (original) => ({
   ...(await original<object>()),
   getPlaylistDetails: (...args: unknown[]) => getPlaylistDetails(...args),
@@ -45,7 +45,20 @@ describe("playContinueWatching", () => {
     expect(state.currentVideo?.id).toBe("b");
     expect(state.currentIndex).toBe(1);
     expect(state.playlistContext?.title).toBe("List");
+    expect(loadVideoQueueState).toHaveBeenCalledWith("b");
     expect(getPlaylistDetails).not.toHaveBeenCalled();
+  });
+
+  it("takes over from another video, and leaves the same one playing with its queue", async () => {
+    usePlayerStore.getState().setQueue([video("x")], 0);
+    loadVideoQueueState.mockResolvedValue(saved());
+    expect(await playContinueWatching(video("a"))).toBe(true);
+    expect(ids()).toEqual(["a", "b", "c"]);
+    expect(usePlayerStore.getState().currentIndex).toBe(0);
+    loadVideoQueueState.mockClear();
+    expect(await playContinueWatching(video("a"))).toBe(true);
+    expect(ids()).toEqual(["a", "b", "c"]);
+    expect(loadVideoQueueState).not.toHaveBeenCalled();
   });
 
   it("resumes a shuffled queue on its video instead of starting it over", async () => {
@@ -58,11 +71,13 @@ describe("playContinueWatching", () => {
     expect(ids()).toEqual(["c", "b", "a"]);
   });
 
-  it("plays the video alone when the saved queue is another's, or can't be read", async () => {
-    loadVideoQueueState.mockResolvedValue(saved());
-    await playContinueWatching(video("x"));
-    expect(ids()).toEqual(["x"]);
-    usePlayerStore.getState().clearQueue();
+  it("plays the video alone when it has no saved queue, the queue no longer holds it, or it can't be read", async () => {
+    for (const state of [null, saved()]) {
+      loadVideoQueueState.mockResolvedValue(state);
+      await playContinueWatching(video("x"));
+      expect(ids()).toEqual(["x"]);
+      usePlayerStore.getState().clearQueue();
+    }
     loadVideoQueueState.mockRejectedValue(new Error("locked"));
     await playContinueWatching(video("b"));
     expect(ids()).toEqual(["b"]);

@@ -6,11 +6,10 @@ export type VideoQueueSnapshot = Pick<
   "queue" | "currentIndex" | "playlistContext" | "unshuffledQueue" | "manualQueueIds"
 >;
 
-/** The video queue as it is saved between launches. */
+/** A video queue as it is saved between launches. */
 interface SavedVideoQueue {
   version: 1;
   queue: VideoSummary[];
-  currentVideoId: string;
   playlistContext: PlaylistContext | null;
   /** The ids in the order turning shuffle off restores; null while shuffle is off. */
   unshuffledIds: string[] | null;
@@ -26,6 +25,11 @@ export interface RestoredVideoQueue extends VideoQueueSnapshot {
 const MAX_SAVED_VIDEOS = 500;
 const SAVED_BEFORE_CURRENT = 50;
 
+/** Names the queue between saves: its playlist, or its first video for one put together by hand. */
+export function videoQueueKey({ queue, playlistContext, unshuffledQueue }: VideoQueueSnapshot): string {
+  return playlistContext ? `list:${playlistContext.id}` : `video:${(unshuffledQueue ?? queue)[0]?.id ?? ""}`;
+}
+
 /** The queue as JSON, a long one cut to the videos around the one playing; null when there is no queue worth saving. */
 export function serializeVideoQueue(snapshot: VideoQueueSnapshot, missingLaterPages: boolean): string | null {
   const { queue, currentIndex, playlistContext, unshuffledQueue, manualQueueIds } = snapshot;
@@ -37,7 +41,6 @@ export function serializeVideoQueue(snapshot: VideoQueueSnapshot, missingLaterPa
   const saved: SavedVideoQueue = {
     version: 1,
     queue: kept,
-    currentVideoId: current.id,
     playlistContext,
     unshuffledIds: unshuffledQueue?.map((video) => video.id).filter((id) => keptIds.has(id)) ?? null,
     manualQueueIds: [...manualQueueIds].filter((id) => keptIds.has(id)),
@@ -64,7 +67,7 @@ function readContext(value: unknown): PlaylistContext | null {
   return { id, title, editable: editable === true, reorderable: reorderable === true };
 }
 
-/** Reads saved JSON back; null unless it is the queue that was playing `videoId`. */
+/** Reads saved JSON back, set to play `videoId`; null when the queue no longer holds it. */
 export function parseVideoQueue(json: string | null, videoId: string): RestoredVideoQueue | null {
   if (!json) return null;
   let saved: Partial<SavedVideoQueue> | null;
@@ -73,7 +76,7 @@ export function parseVideoQueue(json: string | null, videoId: string): RestoredV
   } catch {
     return null;
   }
-  if (saved?.version !== 1 || saved.currentVideoId !== videoId || !Array.isArray(saved.queue)) return null;
+  if (saved?.version !== 1 || !Array.isArray(saved.queue)) return null;
   const queue = saved.queue.filter(isVideo);
   const currentIndex = queue.findIndex((video) => video.id === videoId);
   if (currentIndex < 0) return null;

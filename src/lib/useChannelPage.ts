@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getChannelAbout, getChannelPage } from './api/youtube';
 import type { ChannelAbout, ChannelPage } from '../types/video';
+import { BoundedMap } from './boundedMap';
 
 /** A channel's header, tabs and Home, from one request; `retry` asks again after a failure. */
 export function useChannelPage(channelId: string | undefined) {
@@ -34,7 +35,7 @@ export function useChannelPage(channelId: string | undefined) {
   return { page, loading, failed, retry };
 }
 
-const aboutCache = new Map<string, ChannelAbout>();
+const aboutCache = new BoundedMap<string, ChannelAbout>(50);
 
 /** The About panel, fetched the first time it is opened. */
 export function useChannelAbout(token: string | null | undefined, open: boolean) {

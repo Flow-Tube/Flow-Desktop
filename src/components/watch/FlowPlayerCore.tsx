@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { useUiStore } from "../../store/useUiStore";
-import Player from "../player/Player";
 import {
   useVideoStream,
   saveLocalWatchProgress,
@@ -41,6 +40,10 @@ import { UpNextCard } from "../player/UpNextCard";
 import { isLocalMediaId } from "../../lib/localMediaId";
 import { isTitleTrailer, teachesYoutube } from "../../lib/titles/trailerOrigin";
 import { useLocalMediaStore } from "../../store/useLocalMediaStore";
+
+// The player brings dash.js and hls.js, so it loads with the first video. The stream is looked up
+// at the same time, and that takes far longer than reading the file.
+const Player = lazy(() => import("../player/Player"));
 
 /** How close to the end the next video is resolved. Long enough to cover a slow
  * client ladder, short enough that a video abandoned early never triggers it. */
@@ -361,55 +364,57 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
   }, [watchUrl]);
 
   return (
-    <Player
-      src={stream.streamUrl}
-      title={title}
-      poster={poster}
-      isLoading={stream.loadingStream}
-      error={stream.streamError}
-      errorInfo={errorInfo}
-      onCopyLogs={handleCopyLogs}
-      onOpenInBrowser={handleOpenInBrowser}
-      qualities={stream.streamVariants}
-      captions={captions}
-      audioTracks={stream.audioTracks}
-      dashManifestUrl={stream.dashManifestUrl}
-      hlsManifestUrl={stream.hlsManifestUrl}
-      isLive={stream.isLive}
-      selectedQualityId={stream.selectedQualityId}
-      resumeTime={stream.resumeTime}
-      sourceMode={stream.sourceMode}
-      sourceVideoId={stream.streamVideoId}
-      chapters={videoDetails?.chapters}
-      heatmap={videoDetails?.heatmap}
-      storyboard={stream.storyboard}
-      projection={stream.projection}
-      loudnessDb={stream.loudnessDb}
-      category={category}
-      onRetrySource={stream.onRetrySource}
-      onSelectQuality={stream.onSelectQuality}
-      onTimeUpdate={handleTimeUpdate}
-      onEnded={handleEnded}
-      onRetry={stream.onHardRetry}
-      endScreen={endScreen}
-      badge={
-        paidPromotion && (
-          <span className="pointer-events-none absolute left-3 top-3 z-30 rounded-full bg-chrome-black/70 px-3 py-1.5 text-xs font-medium text-chrome-white">
-            {paidPromotion.text || getString("player_paid_promotion")}
-          </span>
-        )
-      }
-      overlay={
-        countdown && (
-          <UpNextCard
-            video={countdown.next}
-            secondsLeft={countdown.secondsLeft}
-            onCancel={cancelCountdown}
-            onRestart={replayFromCountdown}
-            onPlayNow={playNextFromCountdown}
-          />
-        )
-      }
-    />
+    <Suspense fallback={null}>
+      <Player
+        src={stream.streamUrl}
+        title={title}
+        poster={poster}
+        isLoading={stream.loadingStream}
+        error={stream.streamError}
+        errorInfo={errorInfo}
+        onCopyLogs={handleCopyLogs}
+        onOpenInBrowser={handleOpenInBrowser}
+        qualities={stream.streamVariants}
+        captions={captions}
+        audioTracks={stream.audioTracks}
+        dashManifestUrl={stream.dashManifestUrl}
+        hlsManifestUrl={stream.hlsManifestUrl}
+        isLive={stream.isLive}
+        selectedQualityId={stream.selectedQualityId}
+        resumeTime={stream.resumeTime}
+        sourceMode={stream.sourceMode}
+        sourceVideoId={stream.streamVideoId}
+        chapters={videoDetails?.chapters}
+        heatmap={videoDetails?.heatmap}
+        storyboard={stream.storyboard}
+        projection={stream.projection}
+        loudnessDb={stream.loudnessDb}
+        category={category}
+        onRetrySource={stream.onRetrySource}
+        onSelectQuality={stream.onSelectQuality}
+        onTimeUpdate={handleTimeUpdate}
+        onEnded={handleEnded}
+        onRetry={stream.onHardRetry}
+        endScreen={endScreen}
+        badge={
+          paidPromotion && (
+            <span className="pointer-events-none absolute left-3 top-3 z-30 rounded-full bg-chrome-black/70 px-3 py-1.5 text-xs font-medium text-chrome-white">
+              {paidPromotion.text || getString("player_paid_promotion")}
+            </span>
+          )
+        }
+        overlay={
+          countdown && (
+            <UpNextCard
+              video={countdown.next}
+              secondsLeft={countdown.secondsLeft}
+              onCancel={cancelCountdown}
+              onRestart={replayFromCountdown}
+              onPlayNow={playNextFromCountdown}
+            />
+          )
+        }
+      />
+    </Suspense>
   );
 }

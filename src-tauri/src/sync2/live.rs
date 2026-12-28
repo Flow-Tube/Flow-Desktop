@@ -126,6 +126,7 @@ async fn relay(
     outgoing: &mut tokio::sync::broadcast::Receiver<Vec<u8>>,
 ) -> Result<()> {
     let mut ping = tokio::time::interval(PING_EVERY);
+    ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             message = socket.next() => match message {

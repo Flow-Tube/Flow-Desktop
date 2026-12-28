@@ -100,7 +100,7 @@ replace(
 )
 
 APP = "src/App.tsx"
-after(APP, 'import Notes from "./pages/Notes";\n', 'import SavedComments from "./pages/SavedComments";\n')
+after(APP, 'const Notes = lazy(() => import("./pages/Notes"));\n', 'const SavedComments = lazy(() => import("./pages/SavedComments"));\n')
 replace(
     APP,
     '          <Route path="notes" element={\n',

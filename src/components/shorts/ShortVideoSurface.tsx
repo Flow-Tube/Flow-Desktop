@@ -420,14 +420,23 @@ export function ShortVideoSurface({
       const start = () => startTogether();
       startPlaybackRef.current = start;
       // WebKit can stop loading a paused video before it is ready, and only play() starts it again.
-      playNowRef.current = () => {
+      // The sound joins once the picture runs: it is stopped for a moment so both start together.
+      let playingAhead = false;
+      const playNow = () => {
+        if (userPausedRef.current) return;
         if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
           start();
           return;
         }
+        playingAhead = !!sound;
         soundHeld = !!sound;
-        moveSoundToPicture();
         void video.play().catch(() => {});
+      };
+      playNowRef.current = playNow;
+
+      const handlePlaying = () => {
+        if (playingAhead && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) video.pause();
+        else syncSound();
       };
 
       const holdSound = () => {
@@ -459,6 +468,11 @@ export function ShortVideoSurface({
       const pauseSound = () => {
         if (!video.paused) return;
         soundHeld = false;
+        if (playingAhead) {
+          playingAhead = false;
+          start();
+          return;
+        }
         sound?.pause();
       };
 
@@ -486,6 +500,7 @@ export function ShortVideoSurface({
 
       const resume = (event: Event) => {
         (event.currentTarget as HTMLMediaElement).currentTime = resumeAt;
+        if (event.currentTarget === video) playNow();
       };
       if (resumeAt > 0) {
         video.addEventListener("loadedmetadata", resume, { once: true });
@@ -493,7 +508,7 @@ export function ShortVideoSurface({
       }
       video.addEventListener("canplay", start);
       video.addEventListener("waiting", holdSound);
-      video.addEventListener("playing", syncSound);
+      video.addEventListener("playing", handlePlaying);
       video.addEventListener("pause", pauseSound);
       video.addEventListener("ended", handleEnded);
       sound?.addEventListener("canplay", start);
@@ -508,7 +523,7 @@ export function ShortVideoSurface({
         sound?.removeEventListener("loadedmetadata", resume);
         video.removeEventListener("canplay", start);
         video.removeEventListener("waiting", holdSound);
-        video.removeEventListener("playing", syncSound);
+        video.removeEventListener("playing", handlePlaying);
         video.removeEventListener("pause", pauseSound);
         video.removeEventListener("ended", handleEnded);
         sound?.removeEventListener("canplay", start);

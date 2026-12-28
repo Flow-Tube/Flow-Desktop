@@ -140,7 +140,11 @@ describe("changing the quality of a Short", () => {
     await loaded();
     readyState = { video: 4, audio: 4 };
     expect([video().currentTime, audio().currentTime]).toEqual([7, 7]);
-    await act(async () => void video().dispatchEvent(new Event("canplay")));
+    // Asked to play at once, or WebKit may never load up to there.
+    expect(play.mock.contexts).toEqual([video()]);
+    play.mockClear();
+    await act(async () => void video().dispatchEvent(new Event("playing")));
+    await act(async () => void video().dispatchEvent(new Event("pause")));
     expect(play.mock.contexts).toEqual([audio(), video()]);
   });
 
@@ -175,9 +179,10 @@ describe("changing the quality of a Short", () => {
     await pressK();
     expect(play.mock.contexts).toEqual([video()]);
     readyState = { video: 4, audio: 4 };
-    video().currentTime = 7.05;
+    play.mockClear();
     await act(async () => void video().dispatchEvent(new Event("playing")));
-    expect(play.mock.contexts).toContain(audio());
+    await act(async () => void video().dispatchEvent(new Event("pause")));
+    expect(play.mock.contexts).toEqual([audio(), video()]);
   });
 });
 

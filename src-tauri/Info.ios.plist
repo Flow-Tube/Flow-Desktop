@@ -34,5 +34,7 @@
   <true/>
   <key>FlowAppGroup</key>
   <string>group.dev.redshark.flow</string>
+  <key>NSSupportsLiveActivities</key>
+  <true/>
 </dict>
 </plist>

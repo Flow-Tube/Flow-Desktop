@@ -10,6 +10,7 @@ struct FlowWidgetBundle: WidgetBundle {
         PlaybackWidget()
         QuickStartWidget()
         VideosWidget()
+        FlowDownloadLiveActivity()
     }
 }
 

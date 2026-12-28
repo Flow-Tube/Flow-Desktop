@@ -32,7 +32,7 @@ WIDGET = "FlowWidgetExtension"
 WIDGET_DEPLOYMENT_TARGET = "17.0"
 
 # In both targets: the data the app shares with its widgets, and the buttons' intents.
-SHARED_FILES = ["FlowCarPlayShared.swift", "FlowAppIntents.swift"]
+SHARED_FILES = ["FlowCarPlayShared.swift", "FlowAppIntents.swift", "FlowDownloadActivityAttributes.swift"]
 WIDGET_FILES = sorted(os.path.basename(path) for path in glob.glob(os.path.join(IOS_SRC, "widget", "*.swift")))
 
 
@@ -104,7 +104,7 @@ def link_weakly(text: str) -> str:
             return block
         if "OTHER_LDFLAGS" in block:
             fail("the app target already sets OTHER_LDFLAGS")
-        flags = "".join(f'\t\t\t\t\t"-weak_framework",\n\t\t\t\t\t{name},\n' for name in ("AppIntents", "WidgetKit"))
+        flags = "".join(f'\t\t\t\t\t"-weak_framework",\n\t\t\t\t\t{name},\n' for name in ("ActivityKit", "AppIntents", "WidgetKit"))
         return block.replace(
             "buildSettings = {\n",
             f'buildSettings = {{\n\t\t\t\tOTHER_LDFLAGS = (\n\t\t\t\t\t"$(inherited)",\n{flags}\t\t\t\t);\n',

@@ -791,7 +791,7 @@ function VideoCardComponent({
     return (
       <div
         ref={cardRef}
-        className={`group ${COLOR_WASH_HOST} flex w-full flex-row gap-4 rounded-xl px-1 py-2 ${isSearchRow ? 'items-start' : 'items-center'}`}
+        className={`group ${COLOR_WASH_HOST} flex w-full flex-row rounded-xl px-1 ${isSearchRow ? 'items-start gap-4 py-2' : 'items-start gap-2.5 py-1.5 sm:items-center sm:gap-4 sm:py-2'}`}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
         onContextMenu={handleContextMenu}
@@ -802,7 +802,7 @@ function VideoCardComponent({
             type="button"
             aria-label={getString('reorder_item', video.title)}
             className={[
-              'shrink-0 rounded-md p-1 text-chrome-neutral-500 transition-colors duration-200 ease-out',
+              '-ms-1 shrink-0 self-center rounded-md p-0.5 text-chrome-neutral-500 transition-colors duration-200 ease-out sm:ms-0 sm:p-1',
               'hover:text-chrome-neutral-300',
               isDragActive ? 'cursor-grabbing' : 'cursor-grab',
               dragHandleClassName,
@@ -811,14 +811,14 @@ function VideoCardComponent({
             onClick={(e) => e.stopPropagation()}
             {...dragHandleRest}
           >
-            <GripHorizontal size={20} strokeWidth={2.5} />
+            <GripHorizontal size={16} strokeWidth={2.5} className="sm:h-5 sm:w-5" />
           </button>
         ) : (
-          <div className="w-7 shrink-0" aria-hidden="true" />
+          <div className="hidden w-7 shrink-0 sm:block" aria-hidden="true" />
         )}
 
         <div
-          className={`relative aspect-video shrink-0 cursor-pointer overflow-hidden rounded-xl bg-chrome-zinc-900 ${isSearchRow ? 'w-56 md:w-72 xl:w-[360px]' : 'w-40 sm:w-48'}`}
+          className={`relative aspect-video shrink-0 cursor-pointer overflow-hidden rounded-lg bg-chrome-zinc-900 sm:rounded-xl ${isSearchRow ? 'w-56 md:w-72 xl:w-[360px]' : 'w-[136px] sm:w-48'}`}
           onClick={play}
           {...tabClickProps}
         >
@@ -843,7 +843,7 @@ function VideoCardComponent({
           ) : video.isUpcoming ? (
             <UpcomingBadge className="absolute bottom-1 end-1" />
           ) : video.durationSeconds ? (
-            <div className={`absolute end-1 z-10 rounded bg-chrome-black/80 px-1 py-px text-[12px] font-medium leading-tight tracking-wide text-chrome-white ${showsProgressBar ? 'bottom-2' : 'bottom-1'}`}>
+            <div className={`absolute end-1 z-10 rounded bg-chrome-black/80 px-1 py-px text-[11px] font-medium leading-tight tracking-wide text-chrome-white sm:text-[12px] ${showsProgressBar ? 'bottom-2' : 'bottom-1'}`}>
               {formatDuration(video.durationSeconds)}
             </div>
           ) : null}
@@ -887,43 +887,48 @@ function VideoCardComponent({
             <CardPills video={video} />
           </div>
         ) : (
-          <div className="flex min-w-0 flex-1 flex-col">
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-0.5 sm:pt-0">
             <h3
               onClick={play}
             {...tabClickProps}
               style={titleClampStyle}
               dir="auto"
               title={displayTitle}
-              className="cursor-pointer text-sm font-medium leading-snug text-chrome-neutral-100 transition-colors hover:text-[var(--color-primary)]"
+              className="line-clamp-2 cursor-pointer text-[14px] font-medium leading-[1.3] text-chrome-neutral-100 transition-colors hover:text-[var(--color-primary)]"
             >
               {displayTitle}
             </h3>
             <button
               type="button"
               onClick={(e) => { void handleChannelNavigate(e); }}
-              className="mt-0.5 truncate text-start text-[13px] text-chrome-neutral-400 transition-colors hover:text-chrome-neutral-300"
+              className="mt-0.5 truncate text-start text-xs text-chrome-neutral-400 transition-colors hover:text-chrome-neutral-300 sm:text-[13px]"
             >
               <ChannelLabel name={byline} verified={video.isVerified} />
             </button>
             {showAddedDate && video.addedAtInPlaylist ? (
-              <div className="mt-0.5 text-[13px] text-chrome-neutral-500">
+              <div className="truncate text-xs text-chrome-neutral-400 sm:mt-0.5 sm:text-[13px] sm:text-chrome-neutral-500">
                 <span>
                   {getString("playlist_video_added_template", formatYouTubeRelativeTime(video.addedAtInPlaylist))}
                 </span>
               </div>
-            ) : (
-              <CardByline views={video.viewCountText} published={publishedText} className="mt-0.5 text-[13px] text-chrome-neutral-500" />
-            )}
-            {reasonLine && <p className="truncate text-[13px] text-chrome-neutral-500">{reasonLine}</p>}
+            ) : (video.viewCountText || publishedText) ? (
+              <div className="truncate text-xs text-chrome-neutral-400 sm:mt-0.5 sm:text-[13px] sm:text-chrome-neutral-500">
+                {video.viewCountText && <bdi>{video.viewCountText}</bdi>}
+                {video.viewCountText && publishedText && <span className="mx-1">•</span>}
+                {publishedText && <bdi>{publishedText}</bdi>}
+              </div>
+            ) : null}
+            {reasonLine && <p className="truncate text-xs text-chrome-neutral-500 sm:text-[13px]">{reasonLine}</p>}
             <CardPills video={video} />
           </div>
         )}
 
-        <div className="relative shrink-0">
+        <div className="relative shrink-0 self-start sm:self-center">
           <button
             type="button"
+            aria-label={getString('more_options')}
             onClick={openMenuFromDots}
-            className="mt-0.5 rounded-full p-1 text-chrome-neutral-500 opacity-0 transition duration-150 ease-out hover:bg-chrome-neutral-800 hover:text-chrome-neutral-200 group-hover:opacity-100"
+            className="-me-1 rounded-full p-1.5 text-chrome-neutral-300 transition duration-150 ease-out hover:bg-chrome-neutral-800 hover:text-chrome-neutral-100 sm:me-0 sm:mt-0.5 sm:p-1 sm:text-chrome-neutral-500 sm:opacity-0 sm:hover:text-chrome-neutral-200 sm:group-hover:opacity-100"
           >
             <MoreVertical size={18} />
           </button>

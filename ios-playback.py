@@ -302,11 +302,23 @@ replace(
     "            if reconnect_now {\n"
     "                continue;\n"
     "            }\n"
+    "            set_server_online(&app, None);\n"
     "            tokio::select! {\n"
     "                _ = tokio::time::sleep(RECONNECT_AFTER) => {}\n"
     "                () = resumed() => {}\n"
     "            }\n"
     "        }\n",
+)
+replace(
+    LIVE,
+    "    let ended = relay(app, &mut socket, &mut outgoing).await;\n"
+    "    set_server_online(app, None);\n"
+    "    ended\n",
+    "    let ended = relay(app, &mut socket, &mut outgoing).await;\n"
+    "    if !matches!(ended, Ok(true)) {\n"
+    "        set_server_online(app, None);\n"
+    "    }\n"
+    "    ended\n",
 )
 replace(
     LIVE,

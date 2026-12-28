@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Prevent the PlayOn devices button in the music player toolbar from disappearing and jumping back in when returning from the background by preserving `server_online` across intentional foreground live-socket reconnects and adding a brief disconnect grace window in `usePlayOnAvailable` (#113).
 - Keep the iOS Lock Screen Play/Pause button synchronized with active music playback after external device pause and resume by re-committing `navigator.mediaSession.playbackState` on `playing` events and repairing state drift during position updates (#111).
 - Keep Previous and Next Track buttons (instead of 10-second skip buttons) on the iOS Lock Screen during music and music radio playback by omitting `seekforward`/`seekbackward` MediaSession handlers on iOS (#109).
 - Redesign the iOS video playlist page to match the YouTube app with a full-bleed ambient cover header, unified Play all / circular action bar, dismissible unavailable-videos banner, drag handles only on editable playlists, and spacious readable video rows (#104).

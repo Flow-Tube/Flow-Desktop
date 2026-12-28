@@ -8,9 +8,24 @@ import type { DeviceKind, Now } from "../api/live";
 import { nowOf } from "./now";
 import { playing } from "./players";
 
+/** Grace window before hiding the PlayOn button on transient reconnects (e.g. iOS foreground resume). */
+export const PLAY_ON_DROP_GRACE_MS = 4_000;
+
 /** Whether another device can be reached, so "Play on" has something to offer. */
 export function usePlayOnAvailable(): boolean {
-  return usePlayOnStore((state) => Boolean(state.status?.available));
+  const raw = usePlayOnStore((state) => Boolean(state.status?.available));
+  const [shown, setShown] = useState(raw);
+
+  useEffect(() => {
+    if (raw) {
+      setShown(true);
+      return;
+    }
+    const timer = setTimeout(() => setShown(false), PLAY_ON_DROP_GRACE_MS);
+    return () => clearTimeout(timer);
+  }, [raw]);
+
+  return raw || shown;
 }
 
 /** The device the user chose to control, while nothing plays here; the remote dock drives it. */

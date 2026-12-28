@@ -16,6 +16,7 @@ LINUX
 - Smoother on Linux: cards change at once under the pointer, pages switch without a fade, and seeking or changing speed no longer stutters or turns the video black for a moment (#696, #889). If seeking flickers on your graphics card, Settings > Player > Keep the picture during seeks turns that part off.
 - Your own WebKitGTK renderer variables are now respected.
 - The AppImage registers itself for flow:// links again, so videos sent from the browser extension open in Flow (#770).
+- The Arch packages depend on libgcc instead of gcc-libs, which Arch is removing (#1145).
 - The RPMs are now signed. On Fedora and other systems that only install signed packages, the update dialog offers the new RPM and a command that trusts Flow's key and installs it, instead of asking for your password twice and failing; later updates install in the app (#942).
 - Flow Beta and Flow Nightly have their own signed dnf repository, so dnf and GNOME Software keep them up to date with the rest of the system (#963). docs/LINUX.md has the command to add it, and Flow's own updater then steps aside.
 

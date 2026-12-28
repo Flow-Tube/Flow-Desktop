@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Loader2, Music2, Pencil } from "lucide-react";
 
 import { getString } from "../../../lib/i18n/index";
+import { IS_ADAPTIVE_LAYOUT } from "../../../lib/adaptive/runtime";
 import { pickFolder } from "../../../lib/dialogs";
 import { formatBytes, formatDuration } from "../../../lib/downloadOptions";
 import { SETTINGS } from "../../../lib/settings/schema";
@@ -29,11 +30,17 @@ function QualityCard({
       role="radio"
       aria-checked={selected}
       onClick={onSelect}
-      className={`grid gap-0.5 rounded-xl border px-3 py-2.5 text-start text-sm transition-colors duration-200 ease-out ${
-        selected
-          ? "border-chrome-neutral-500 bg-surface-container"
-          : "border-chrome-neutral-800 hover:bg-surface-container-low"
-      }`}
+      className={
+        IS_ADAPTIVE_LAYOUT
+          ? `grid gap-0.5 rounded-3xl px-4 py-3 text-start text-sm transition-colors duration-200 ${
+              selected ? "bg-surface-row-hover ring-1 ring-primary/60" : "bg-surface-row"
+            }`
+          : `grid gap-0.5 rounded-xl border px-3 py-2.5 text-start text-sm transition-colors duration-200 ease-out ${
+              selected
+                ? "border-chrome-neutral-500 bg-surface-container"
+                : "border-chrome-neutral-800 hover:bg-surface-container-low"
+            }`
+      }
     >
       <span dir="auto" className="font-medium text-chrome-neutral-100">{title}</span>
       <span className="font-mono text-xs text-chrome-neutral-400">{detail}</span>
@@ -135,7 +142,7 @@ export function MusicDownloadDialog({ track, onClose }: { track: SongItem; onClo
         meta={credit || null}
         onClose={onClose}
       />
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-4">
+      <div className={IS_ADAPTIVE_LAYOUT ? "flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-3.5 py-3.5" : "flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-4"}>
         <div role="radiogroup" aria-label={getString("download_quality")} className="grid gap-2 sm:grid-cols-2">
           <QualityCard
             selected={state.quality === "High"}
@@ -154,7 +161,7 @@ export function MusicDownloadDialog({ track, onClose }: { track: SongItem; onClo
           <SectionLabel>{getString("download_saved_in_file")}</SectionLabel>
           <span className="text-xs text-chrome-neutral-500">{getString("download_tags_hint")}</span>
         </div>
-        <dl className="grid grid-cols-[96px_minmax(0,1fr)] overflow-hidden rounded-xl border border-outline-soft">
+        <dl className={IS_ADAPTIVE_LAYOUT ? "grid grid-cols-[92px_minmax(0,1fr)] overflow-hidden rounded-3xl bg-surface-row" : "grid grid-cols-[96px_minmax(0,1fr)] overflow-hidden rounded-xl border border-outline-soft"}>
           <TagRow label={getString("download_tag_title")} value={state.tags.title} onChange={setTag("title")} />
           <TagRow label={getString("download_tag_artist")} value={state.tags.artist} onChange={setTag("artist")} />
           <TagRow label={getString("download_tag_album")} value={state.tags.album} onChange={setTag("album")} />

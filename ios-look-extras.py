@@ -90,7 +90,6 @@ replace(
 # 4. The page's own bars go down with the tab bar while someone scrolls (src/lib/adaptive/dockedBars.ts).
 BOTTOM = "bottom-[max(1.5rem,calc(var(--ios-mini-player-height,var(--ios-tabbar-height,0px))+0.75rem))]"
 for path, opening in (
-    ("src/components/downloads/DownloadActivity.tsx", '<div className="fixed '),
     ("src/components/player/ContinueWatchingMini.tsx", '<div className="fixed '),
     ("src/components/playon/PlayingElsewhereBar.tsx", '<div ref={barRef} className="fixed '),
     ("src/components/playon/RemoteDock.tsx", '<div ref={barRef} className="fixed '),

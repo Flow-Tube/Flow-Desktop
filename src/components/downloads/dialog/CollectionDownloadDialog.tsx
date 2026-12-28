@@ -1,6 +1,7 @@
 import { CheckCircle2, Disc3, ListVideo, Loader2 } from "lucide-react";
 
 import { getString } from "../../../lib/i18n/index";
+import { IS_ADAPTIVE_LAYOUT } from "../../../lib/adaptive/runtime";
 import { pickFolder } from "../../../lib/dialogs";
 import { formatBytes, formatDuration } from "../../../lib/downloadOptions";
 import { SETTINGS } from "../../../lib/settings/schema";
@@ -53,7 +54,7 @@ export function CollectionDownloadDialog({ request, onClose }: { request: Collec
         meta={state.loading ? null : summary}
         onClose={onClose}
       />
-      <div className="flex flex-col gap-3 px-5 pb-4">
+      <div className={IS_ADAPTIVE_LAYOUT ? "flex flex-col gap-3 px-3.5 py-3.5" : "flex flex-col gap-3 px-5 pb-4"}>
         {state.loading ? (
           <div className="flex items-center gap-2 text-sm text-chrome-neutral-400">
             <Loader2 size={15} className="animate-spin" />
@@ -69,11 +70,17 @@ export function CollectionDownloadDialog({ request, onClose }: { request: Collec
                 role="radio"
                 aria-checked={state.quality === quality}
                 onClick={() => state.setQuality(quality)}
-                className={`grid gap-0.5 rounded-xl border px-3 py-2.5 text-start text-sm transition-colors duration-200 ease-out ${
-                  state.quality === quality
-                    ? "border-chrome-neutral-500 bg-surface-container"
-                    : "border-chrome-neutral-800 hover:bg-surface-container-low"
-                }`}
+                className={
+                  IS_ADAPTIVE_LAYOUT
+                    ? `grid gap-0.5 rounded-3xl px-4 py-3 text-start text-sm transition-colors duration-200 ${
+                        state.quality === quality ? "bg-surface-row-hover ring-1 ring-primary/60" : "bg-surface-row"
+                      }`
+                    : `grid gap-0.5 rounded-xl border px-3 py-2.5 text-start text-sm transition-colors duration-200 ease-out ${
+                        state.quality === quality
+                          ? "border-chrome-neutral-500 bg-surface-container"
+                          : "border-chrome-neutral-800 hover:bg-surface-container-low"
+                      }`
+                }
               >
                 <span className="font-medium text-chrome-neutral-100">
                   {getString(quality === "High" ? "download_quality_high" : "download_quality_data_saver")}

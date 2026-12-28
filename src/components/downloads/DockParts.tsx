@@ -3,12 +3,13 @@ import { motion, type Transition } from "framer-motion";
 import { AlertCircle, CheckCircle2, Film, Pause, Play, X } from "lucide-react";
 
 import { getString } from "../../lib/i18n/index";
+import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";
 import { DOWNLOAD_SURFACE_SPRING } from "./surface";
 
 /** A finished card slides away after this long, unless the pointer is on it. */
 const AUTO_DISMISS_MS = 6000;
 /** Rows a batch card lists before summing up the rest. */
-const GROUP_ROWS = 4;
+const GROUP_ROWS = IS_ADAPTIVE_LAYOUT ? 2 : 4;
 
 export const DOCK_EXIT = { opacity: 0, x: -48 };
 export const DOCK_EXIT_TRANSITION: Transition = { duration: 0.3, ease: "easeIn" };
@@ -173,7 +174,11 @@ export function GroupDockCard({
       }
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
-      className={`relative overflow-hidden rounded-2xl bg-surface-container-high ${
+      className={`relative overflow-hidden rounded-2xl ${
+        IS_ADAPTIVE_LAYOUT
+          ? "border border-chrome-white/12 bg-surface-container-high/92 shadow-lg backdrop-blur-xl"
+          : "bg-surface-container-high"
+      } ${
         onOpen ? "cursor-pointer transition-colors duration-200 ease-out hover:bg-surface-container-highest focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" : ""
       }`}
     >

@@ -22,6 +22,7 @@ export function DownloadDialog() {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
             onMouseDown={close}
+            onClick={close}
             className="fixed inset-0 z-[115] bg-chrome-black/70"
           />
         ) : null}

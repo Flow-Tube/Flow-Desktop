@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useLocation } from "react-router-dom";
 import {
   AlertCircle,
   Check,
@@ -23,14 +24,21 @@ import {
   type DownloadProgress,
   type DownloadStatus,
 } from "../../lib/api/downloads";
+import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";
 import { formatBytes, formatSpeed, formatTimeLeft } from "../../lib/downloadOptions";
 import { getString } from "../../lib/i18n/index";
+import { isDownloadDockHidden } from "../../lib/iosDownloadVisibility";
+import { useModalDialogOpen, useNativeSearchActive } from "../../lib/nativeGlass";
 import { useDownloadConcurrency } from "../../lib/useDownloadConcurrency";
 import { useDownloadEvents } from "../../lib/useDownloadEvents";
 import { useDownloadItemActions, useDownloadItemArtwork } from "../../lib/useDownloadItem";
+import { useMusicPlayerCovers } from "../../lib/useMusicPlayerCovers";
 import { useProxiedImageUrl } from "../../lib/useProxiedImageUrl";
 import { useCollectionDownloadStore, type CollectionRun } from "../../store/useCollectionDownloadStore";
 import { useDownloadStore } from "../../store/useDownloadStore";
+import { usePlayerStore } from "../../store/usePlayerStore";
+import { useUiStore } from "../../store/useUiStore";
+import { useWatchSheetStore } from "../../store/useWatchSheetStore";
 import { DOWNLOAD_SURFACE_SPRING, downloadSurfaceLayoutId } from "./surface";
 import {
   DOCK_EXIT,
@@ -73,14 +81,16 @@ function statusBadge(status: DownloadStatus): ReactNode {
 }
 
 /** The item's thumbnail or cover, with a small badge for states without a percent. */
-function DockArtwork({ item, size }: { item: DownloadProgress; size: "card" | "row" }) {
+function DockArtwork({ item, size }: { item: DownloadProgress; size: "card" | "row" | "pill" }) {
   const artwork = useProxiedImageUrl(useDownloadItemArtwork(item));
   const [broken, setBroken] = useState(false);
   const square = item.mediaKind === "music";
   const frame =
-    size === "card"
-      ? square ? "w-[54px] aspect-square rounded-lg" : "w-24 aspect-video rounded-lg"
-      : square ? "w-8 aspect-square rounded-md" : "w-14 aspect-video rounded-md";
+    size === "pill"
+      ? square ? "w-9 aspect-square rounded-lg" : "w-12 aspect-video rounded-lg"
+      : size === "card"
+        ? square ? "w-[54px] aspect-square rounded-lg" : "w-24 aspect-video rounded-lg"
+        : square ? "w-8 aspect-square rounded-md" : "w-14 aspect-video rounded-md";
   const badge = size === "card" ? statusBadge(item.status) : null;
   return (
     <div className={`relative shrink-0 overflow-hidden bg-surface-container-highest ${frame}`}>
@@ -157,6 +167,48 @@ function DockCard({
   const done = item.status === "completed" || item.status === "cancelled";
   useAutoDismiss(done, hovered, onDismiss);
   const detail = transferText(item);
+
+  if (IS_ADAPTIVE_LAYOUT) {
+    const compactDetail = detail ?? stageText(item);
+    return (
+      <motion.div
+        layoutId={downloadSurfaceLayoutId(item.id)}
+        layout
+        layoutDependency={`${item.status}:${detail ? 1 : 0}`}
+        initial={false}
+        exit={{ ...DOCK_EXIT, transition: DOCK_EXIT_TRANSITION }}
+        transition={DOWNLOAD_SURFACE_SPRING}
+        role="button"
+        tabIndex={0}
+        onClick={onOpen}
+        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") onOpen(); }}
+        onPointerEnter={() => setHovered(true)}
+        onPointerLeave={() => setHovered(false)}
+        className="relative grid cursor-pointer grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 overflow-hidden rounded-2xl border border-chrome-white/12 bg-surface-container-high/92 px-2.5 py-2 shadow-lg backdrop-blur-xl transition-colors duration-200 active:bg-surface-container-highest"
+      >
+        <DockArtwork item={item} size="pill" />
+        <div className="min-w-0">
+          <div dir="auto" className="truncate text-[13px] font-semibold leading-tight text-chrome-neutral-100">{item.title}</div>
+          <div className={`mt-0.5 truncate text-[11px] leading-tight ${failed ? "text-chrome-red-300" : detail ? "font-mono text-chrome-neutral-400" : "text-chrome-neutral-400"}`}>{compactDetail}</div>
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {item.status === "completed" ? (
+            <TextAction primary onClick={() => actions.play(item)}><Play size={12} />{getString("download_play")}</TextAction>
+          ) : failed ? (
+            <TextAction primary onClick={() => void retryDownload(item.id)}><RotateCcw size={12} />{getString("download_retry")}</TextAction>
+          ) : running && item.status !== "muxing" ? (
+            <IconButton label={paused ? getString("download_resume") : getString("download_pause")} onClick={() => void (paused ? resumeDownload(item.id) : pauseDownload(item.id))}>
+              {paused ? <Play size={15} /> : <Pause size={15} />}
+            </IconButton>
+          ) : null}
+          <IconButton label={running ? getString("download_cancel") : failed ? getString("download_discard") : getString("close")} onClick={() => { if (running) void cancelDownload(item.id); else { if (failed) void discardDownload(item.id); onDismiss(); } }}>
+            <X size={15} />
+          </IconButton>
+        </div>
+        {running ? <ProgressEdge fraction={item.status === "muxing" ? 1 : progressFraction(item)} muted={item.status !== "downloading"} /> : null}
+      </motion.div>
+    );
+  }
 
   return (
     <motion.div
@@ -272,16 +324,39 @@ function groupSpeed(items: DownloadProgress[]): string | null {
 
 /** `extra` adds other download rows (Movies & TV) under YouTube's, in the same dock. */
 export function DownloadActivity({ extra = null }: { extra?: ReactNode } = {}) {
+  const location = useLocation();
   const active = useDownloadStore((state) => state.active);
   const dialog = useDownloadStore((state) => state.dialog);
   const dismissProgress = useDownloadStore((state) => state.dismissProgress);
   const openActivity = useDownloadStore((state) => state.openActivity);
   const runs = useCollectionDownloadStore((state) => state.runs);
   const dismissRun = useCollectionDownloadStore((state) => state.dismissRun);
+  const musicFullOpen = useMusicPlayerCovers();
+  const videoFullscreen = usePlayerStore((state) => state.isVideoFullscreen);
+  const watchSheetOpen = useWatchSheetStore((state) => state.activeSheet !== "none");
+  const drawerOpen = useUiStore((state) => state.isWatchSidebarOpen);
+  const hasToast = useUiStore((state) => state.toast !== null);
+  const searchActive = useNativeSearchActive();
+  const modalOpen = useModalDialogOpen(IS_ADAPTIVE_LAYOUT);
   useDownloadEvents();
   useDownloadConcurrency();
 
-  if (dialog) return null;
+  if (
+    isDownloadDockHidden({
+      adaptive: IS_ADAPTIVE_LAYOUT,
+      dialogOpen: dialog !== null,
+      musicFullOpen,
+      videoFullscreen,
+      pathname: location.pathname,
+      watchSheetOpen,
+      drawerOpen,
+      searchActive,
+      modalOpen,
+      hasToast,
+    })
+  ) {
+    return null;
+  }
 
   const all = Object.values(active);
   const solo = all.filter((item) => item.collectionDbId == null).reverse();
@@ -329,8 +404,12 @@ export function DownloadActivity({ extra = null }: { extra?: ReactNode } = {}) {
     }
   };
 
+  const containerClass = IS_ADAPTIVE_LAYOUT
+    ? "fixed bottom-[max(1.5rem,calc(var(--ios-mini-player-height,var(--ios-tabbar-height,0px))+0.75rem))] inset-x-3 z-40 mx-auto flex max-h-[45vh] w-auto max-w-[390px] flex-col gap-2 overflow-y-auto overflow-x-hidden"
+    : "fixed bottom-6 start-6 z-[120] flex max-h-[70vh] w-[380px] max-w-[calc(100vw-3rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden";
+
   return (
-    <div className="fixed bottom-6 start-6 z-[120] flex max-h-[70vh] w-[380px] max-w-[calc(100vw-3rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden">
+    <div data-docked-bar={IS_ADAPTIVE_LAYOUT ? "" : undefined} className={containerClass}>
       <AnimatePresence initial={false}>
         {runCards.map(({ run, items, fraction, state, detail }) => (
           <GroupDockCard

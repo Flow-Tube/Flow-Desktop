@@ -546,12 +546,6 @@ replace_optional(
     "SplitTransport shrink to fit between Shuffle and Repeat on narrow phones",
 )
 replace_optional(
-    "src/components/downloads/DownloadActivity.tsx",
-    '    <div className="fixed bottom-6 start-6 z-[120] flex max-h-[70vh] w-[380px] max-w-[calc(100vw-3rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden">',
-    '    <div className="fixed bottom-[max(1.5rem,calc(var(--ios-mini-player-height,var(--ios-tabbar-height,0px))+0.75rem))] start-4 z-[120] flex max-h-[65vh] w-[380px] max-w-[calc(100vw-2rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden">',
-    "DownloadActivity dock above native tab bar and music mini-player",
-)
-replace_optional(
     "src/components/downloads/dialog/DownloadDialogShell.tsx",
     '    <div className="pointer-events-none fixed inset-0 z-[120] grid place-items-center p-5">\n'
     "      <motion.div\n"

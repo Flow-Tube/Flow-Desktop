@@ -18,6 +18,7 @@ EDITS = [
         'import { miniPlayerWidthPx } from "./miniPlayerSize";\n'
         'import { usePlayerStore } from "../store/usePlayerStore";\n'
         'import { IS_ADAPTIVE_LAYOUT } from "./adaptive/runtime";\n'
+        'import { cancelMiniFrameSlide, slideMiniFrame } from "./adaptive/dockedBars";\n'
         "import {\n"
         "  adaptiveMiniBounds,\n"
         "  cornerOfRatios,\n"
@@ -48,14 +49,45 @@ EDITS = [
     ),
     # finger tracking
     (
+        "    let resizeRaf: number | null = null;\n"
+        "    const onResize = () => {\n"
+        "      if (resizeRaf !== null) return;\n"
+        "      resizeRaf = window.requestAnimationFrame(() => {\n"
+        "        resizeRaf = null;\n"
+        "        updateFromRatios();\n"
+        "      });\n"
+        "    };\n"
+        "\n"
         "    window.addEventListener(\"resize\", onResize);\n"
         "    return () => {\n"
         "      window.removeEventListener(\"resize\", onResize);\n"
         "      if (resizeRaf !== null) window.cancelAnimationFrame(resizeRaf);\n"
         "    };\n",
+        "    let resizeRaf: number | null = null;\n"
+        "    let lastViewport = { w: window.innerWidth, h: window.innerHeight };\n"
+        "    const onResize = () => {\n"
+        "      if (resizeRaf !== null) return;\n"
+        "      resizeRaf = window.requestAnimationFrame(() => {\n"
+        "        resizeRaf = null;\n"
+        "        const sameViewport = window.innerWidth === lastViewport.w && window.innerHeight === lastViewport.h;\n"
+        "        lastViewport = { w: window.innerWidth, h: window.innerHeight };\n"
+        "        const frame = frameRef.current;\n"
+        "        if (IS_ADAPTIVE_LAYOUT && sameViewport && !isDraggingActiveRef.current && currentPosRef.current && frame && !frame.style.transition) {\n"
+        "          const dims = getPlayerDimensions();\n"
+        "          const bounds = computeMiniPlayerBounds(window.innerWidth, window.innerHeight, dims.width, dims.height);\n"
+        "          const pos = positionFromRatios(ratiosRef.current, bounds);\n"
+        "          slideMiniFrame(frame, currentPosRef.current, pos, syncPositionToDom);\n"
+        "          return;\n"
+        "        }\n"
+        "        cancelMiniFrameSlide();\n"
+        "        updateFromRatios();\n"
+        "      });\n"
+        "    };\n"
+        "\n"
         "    let kbTimer: number | null = null;\n"
         "    const onKeyboard = (ev: Event) => {\n"
         "      if (!IS_ADAPTIVE_LAYOUT || isDraggingActiveRef.current) return;\n"
+        "      cancelMiniFrameSlide();\n"
         "      const detail = (ev as CustomEvent<{ duration?: number }>).detail;\n"
         "      const ms = Math.max(120, Math.min(450, Math.round(((detail?.duration ?? 0.25) || 0.25) * 1000)));\n"
         "      const frame = frameRef.current;\n"
@@ -76,6 +108,7 @@ EDITS = [
         "      window.removeEventListener(\"resize\", onResize);\n"
         "      window.removeEventListener(\"flow-ios-keyboard\", onKeyboard);\n"
         "      window.visualViewport?.removeEventListener(\"resize\", onResize);\n"
+        "      cancelMiniFrameSlide();\n"
         "      if (resizeRaf !== null) window.cancelAnimationFrame(resizeRaf);\n"
         "      if (kbTimer !== null) window.clearTimeout(kbTimer);\n"
         "    };\n",
@@ -89,6 +122,7 @@ EDITS = [
         "      if (target?.closest(\"[data-drag-ignore='true']\")) return;\n"
         "      // Grabbing it mid-settle takes it where it is going, and the drag starts from there.\n"
         "      if (IS_ADAPTIVE_LAYOUT) {\n"
+        "        cancelMiniFrameSlide();\n"
         "        frameRef.current?.getAnimations?.().forEach((animation) => animation.cancel());\n"
         "        if (frameRef.current) frameRef.current.style.transition = \"\";\n"
         "      }\n",

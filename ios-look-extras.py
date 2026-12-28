@@ -88,8 +88,9 @@ replace(
 )
 
 # 4. The page's own bars go down with the tab bar while someone scrolls (src/lib/adaptive/dockedBars.ts).
-BOTTOM = "bottom-[max(1.5rem,calc(max(var(--ios-tabbar-height,0px),var(--ios-mini-player-height,0px))+0.75rem))]"
+BOTTOM = "bottom-[max(1.5rem,calc(var(--ios-mini-player-height,var(--ios-tabbar-height,0px))+0.75rem))]"
 for path, opening in (
+    ("src/components/downloads/DownloadActivity.tsx", '<div className="fixed '),
     ("src/components/player/ContinueWatchingMini.tsx", '<div className="fixed '),
     ("src/components/playon/PlayingElsewhereBar.tsx", '<div ref={barRef} className="fixed '),
     ("src/components/playon/RemoteDock.tsx", '<div ref={barRef} className="fixed '),
@@ -102,7 +103,7 @@ with open("src/App.css", "a", encoding="utf-8", newline="\n") as f:
    on the main thread in dockedBars.ts so the native AVPlayer view stays locked to it. */
 [data-docked-bar]:not([data-flow-player-frame]) {
   --bars-drop: max(0px, calc(var(--ios-tabbar-height, 0px) - env(safe-area-inset-bottom, 0px)));
-  transition: transform 320ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  transition: transform 320ms cubic-bezier(0.2, 0.9, 0.3, 1), bottom 300ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 html[data-bars-down] [data-docked-bar]:not([data-flow-player-frame]) {
   transform: translateY(var(--bars-drop));

@@ -25,9 +25,56 @@ function easeBarSlide(t: number): number {
 
 let frameAnim = 0;
 let frameOffset = 0;
+let miniSlideAnim = 0;
 
 function reducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function cancelMiniFrameSlide(): void {
+  if (miniSlideAnim && typeof window !== "undefined") {
+    window.cancelAnimationFrame(miniSlideAnim);
+    miniSlideAnim = 0;
+  }
+}
+
+/**
+ * Smoothly slides the floating video mini-player between two transforms when bottom chrome
+ * (such as the native Music Mini-Player) moves on scroll, keeping the native AVPlayer view
+ * behind it frame-locked on every animation frame.
+ */
+export function slideMiniFrame(
+  frame: HTMLElement,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  onStep: (x: number, y: number) => void,
+): void {
+  cancelMiniFrameSlide();
+  if (
+    (Math.abs(to.x - from.x) < 0.5 && Math.abs(to.y - from.y) < 0.5) ||
+    reducedMotion() ||
+    typeof window === "undefined" ||
+    typeof window.requestAnimationFrame !== "function"
+  ) {
+    onStep(to.x, to.y);
+    syncNativePlayerFrameNow();
+    return;
+  }
+  const started = performance.now();
+  const step = (now: number) => {
+    if (!frame.isConnected) {
+      miniSlideAnim = 0;
+      return;
+    }
+    const progress = Math.min(1, (now - started) / SLIDE_MS);
+    const t = easeBarSlide(progress);
+    const x = progress >= 1 ? to.x : from.x + (to.x - from.x) * t;
+    const y = progress >= 1 ? to.y : from.y + (to.y - from.y) * t;
+    onStep(x, y);
+    window.requestAnimationFrame(() => syncNativePlayerFrameNow());
+    miniSlideAnim = progress < 1 ? window.requestAnimationFrame(step) : 0;
+  };
+  miniSlideAnim = window.requestAnimationFrame(step);
 }
 
 function setFrameOffset(frame: HTMLElement, y: number): void {
@@ -85,8 +132,8 @@ export function moveDockedBars(down: boolean): void {
     }
     return;
   }
-  // Without a tab bar nothing makes room, and above the native music player the bars follow its height.
-  if (tabBar <= 0 || cssPx("--ios-mini-player-height") > tabBar) return;
+  // Without a tab bar nothing makes room, and when the native music player is active it owns the bottom offset.
+  if (tabBar <= 0 || cssPx("--ios-mini-player-height") > 0) return;
   if (frame) {
     const box = frame.getBoundingClientRect();
     // Measure resting bottom without any in-flight downward slide.
@@ -100,4 +147,8 @@ export function moveDockedBars(down: boolean): void {
     }
   }
   root.setAttribute(ATTRIBUTE, "");
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("flow-ios-mini-player-active", () => moveDockedBars(false));
 }

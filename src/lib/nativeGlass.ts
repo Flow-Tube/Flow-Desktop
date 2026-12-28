@@ -92,6 +92,7 @@ interface MiniPlayerActionPayload {
 
 interface MiniPlayerMetricsPayload {
   reservedHeight: number;
+  seq?: number;
 }
 
 export interface TabDescriptor {
@@ -298,6 +299,26 @@ export function applyNativeTopBarMetrics(metrics: NativeTopBarMetrics | null, ac
   }
 }
 
+let lastMiniPlayerMetricsSeq = 0;
+
+export function resetNativeMiniPlayerMetricsSeq(): void {
+  lastMiniPlayerMetricsSeq = 0;
+}
+
+/**
+ * Applies native Music Mini-Player bottom space only when its monotonic `seq` is not older than
+ * the latest applied update, preventing an earlier `ios_glass_update_music_mini_player` invoke
+ * from clobbering a newer `sync_with_tab_bar` metrics event while scrolling.
+ */
+export function applyNativeMiniPlayerMetrics(reservedHeight: number, seq?: number): boolean {
+  if (typeof seq === "number" && Number.isFinite(seq)) {
+    if (seq < lastMiniPlayerMetricsSeq) return false;
+    lastMiniPlayerMetricsSeq = seq;
+  }
+  applyNativeMiniPlayerSpace(reservedHeight);
+  return true;
+}
+
 export function applyNativeMiniPlayerSpace(reservedHeight: number): void {
   if (typeof document === "undefined") return;
   const height = reservedHeight > 0 ? Math.round(reservedHeight) : 0;
@@ -306,6 +327,10 @@ export function applyNativeMiniPlayerSpace(reservedHeight: number): void {
   if (height > 0) {
     document.documentElement.style.setProperty(NATIVE_MINI_PLAYER_BOTTOM_VAR, next);
     reserveBottomSpace(NATIVE_MINI_PLAYER_KEY, height);
+    document.documentElement.removeAttribute("data-bars-down");
+    if (!prev && typeof window !== "undefined") {
+      window.dispatchEvent(new Event("flow-ios-mini-player-active"));
+    }
   } else {
     document.documentElement.style.removeProperty(NATIVE_MINI_PLAYER_BOTTOM_VAR);
     releaseBottomSpace(NATIVE_MINI_PLAYER_KEY);
@@ -781,7 +806,7 @@ export function useNativeGlassMusicMiniPlayer({
     void listen<MiniPlayerMetricsPayload>(MINI_PLAYER_METRICS_EVENT, (ev) => {
       if (disposed) return;
       const reserved = visibleRef.current ? (ev.payload?.reservedHeight ?? 0) : 0;
-      applyNativeMiniPlayerSpace(reserved);
+      applyNativeMiniPlayerMetrics(reserved, ev.payload?.seq);
     })
       .then((fn) => {
         if (disposed) fn();
@@ -800,7 +825,7 @@ export function useNativeGlassMusicMiniPlayer({
     let cancelled = false;
     const { dark, accentHex } = readDomThemeAppearance();
 
-    void invoke<number>("ios_glass_update_music_mini_player", {
+    void invoke<MiniPlayerMetricsPayload | number>("ios_glass_update_music_mini_player", {
       state: {
         visible,
         title,
@@ -814,9 +839,11 @@ export function useNativeGlassMusicMiniPlayer({
         accentHex,
       },
     })
-      .then((reserved) => {
+      .then((metrics) => {
         if (cancelled) return;
-        applyNativeMiniPlayerSpace(visible ? reserved : 0);
+        const reservedHeight = typeof metrics === "number" ? metrics : (metrics?.reservedHeight ?? 0);
+        const seq = typeof metrics === "number" ? undefined : metrics?.seq;
+        applyNativeMiniPlayerMetrics(visible ? reservedHeight : 0, seq);
       })
       .catch(() => {});
 

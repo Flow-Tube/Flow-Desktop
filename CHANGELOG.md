@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Keep the floating video PiP player and bottom docked bars (including the download indicator) moving smoothly in sync with the native Music Mini-Player when the bottom tab bar hides and returns on scroll, fixing out-of-order mini-player metrics overwrites (#129).
 - Sync upstream `Flow-Tube/Flow-Desktop` commits through `847d12d9`: restore per-video Continue Watching playlists (`0065_recent_video_queues.sql`), lazy-load non-initial routes and video/HLS player chunks on startup, reduce idle background work and memory caches, update Tauri to `2.13.1`, and enable `removeUnusedCommands` (#108).
 - Immediately publish the target seek timestamp to iOS `MPNowPlayingInfoCenter` during native `AVPlayer` seeks so the Lock Screen scrubber does not briefly snap back while seeking, after reviewing `Enumave/FlowiOS` commits through `b5880ee6` (#107).
 

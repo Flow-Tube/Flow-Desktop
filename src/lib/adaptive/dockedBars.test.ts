@@ -40,7 +40,7 @@ describe("the page's own bars above the tab bar", () => {
   });
 
   it("stay where the native music player or no tab bar places them", () => {
-    root.style.setProperty("--ios-mini-player-height", "150px");
+    root.style.setProperty("--ios-mini-player-height", "66px");
     moveDockedBars(true);
     expect(root.hasAttribute("data-bars-down")).toBe(false);
     root.removeAttribute("style");

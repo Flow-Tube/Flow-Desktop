@@ -49,8 +49,9 @@ struct MiniPlayerActionPayload {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct MiniPlayerMetricsPayload {
-    reserved_height: f64,
+pub struct MiniPlayerMetricsPayload {
+    pub reserved_height: f64,
+    pub seq: u64,
 }
 
 struct MiniPlayerViews {
@@ -70,6 +71,7 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 static VIEWS: AtomicPtr<MiniPlayerViews> = AtomicPtr::new(std::ptr::null_mut());
 static LAST_VISIBLE: AtomicBool = AtomicBool::new(false);
 static LAST_REQUESTED_OFFSET_BITS: AtomicU64 = AtomicU64::new(0);
+static METRICS_SEQ: AtomicU64 = AtomicU64::new(0);
 static VISIBILITY_GEN: AtomicU64 = AtomicU64::new(0);
 static ARTWORK_GEN: AtomicU64 = AtomicU64::new(0);
 static LAST_ARTWORK_URL: OnceLock<Mutex<Option<String>>> = OnceLock::new();
@@ -84,11 +86,18 @@ fn emit_action(action: &'static str) {
     }
 }
 
-fn emit_metrics(reserved_height: f64) {
+fn next_metrics_seq() -> u64 {
+    METRICS_SEQ.fetch_add(1, Ordering::AcqRel) + 1
+}
+
+fn emit_metrics(reserved_height: f64, seq: u64) {
     if let Some(app) = APP.get() {
         let _ = app.emit(
             MINI_PLAYER_METRICS_EVENT,
-            MiniPlayerMetricsPayload { reserved_height },
+            MiniPlayerMetricsPayload {
+                reserved_height,
+                seq,
+            },
         );
     }
 }
@@ -428,7 +437,7 @@ fn load_artwork_async(url: Option<String>) {
 pub async fn ios_glass_update_music_mini_player(
     app: AppHandle,
     state: MusicMiniPlayerState,
-) -> Result<f64, String> {
+) -> Result<MiniPlayerMetricsPayload, String> {
     let _ = APP.set(app.clone());
     let art_url = if state.visible {
         state.artwork_url.clone()
@@ -436,9 +445,12 @@ pub async fn ios_glass_update_music_mini_player(
         None
     };
 
-    let reserved = on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
+    let metrics = on_main_thread(MAIN_THREAD_TIMEOUT, move || unsafe {
         let Some((views, root_view)) = ensure_mini_player() else {
-            return 0.0;
+            return MiniPlayerMetricsPayload {
+                reserved_height: 0.0,
+                seq: next_metrics_seq(),
+            };
         };
         let _ = views.target;
         let _ = views.close_button;
@@ -542,17 +554,21 @@ pub async fn ios_glass_update_music_mini_player(
             let _: () = msg_send![root_view, layoutIfNeeded];
         }
 
-        if state.visible {
+        let reserved_height = if state.visible {
             (base_bottom + MINI_GAP_ABOVE_BAR_PT + MINI_PLAYER_HEIGHT_PT).round()
         } else {
             0.0
+        };
+        MiniPlayerMetricsPayload {
+            reserved_height,
+            seq: next_metrics_seq(),
         }
     })?;
 
     if state.visible {
         load_artwork_async(art_url);
     }
-    Ok(reserved)
+    Ok(metrics)
 }
 
 /// Keeps a visible music mini-player docked above the native tab bar whenever the tab bar's own
@@ -578,12 +594,13 @@ pub(crate) unsafe fn sync_with_tab_bar(root_view: *mut AnyObject, animated: bool
         let target_constant = -(base_bottom + MINI_GAP_ABOVE_BAR_PT);
         let reserved = (base_bottom + MINI_GAP_ABOVE_BAR_PT + MINI_PLAYER_HEIGHT_PT).round();
         let prev_constant: f64 = msg_send![views.bottom_constraint, constant];
+        let seq = next_metrics_seq();
         if (prev_constant - target_constant).abs() <= 0.5 {
-            emit_metrics(reserved);
+            emit_metrics(reserved, seq);
             return;
         }
         let _: () = msg_send![views.bottom_constraint, setConstant: target_constant];
-        emit_metrics(reserved);
+        emit_metrics(reserved, seq);
         if animated {
             let root_addr = root_view as usize;
             let animations = RcBlock::new(move || {

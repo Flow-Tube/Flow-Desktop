@@ -213,9 +213,9 @@ export function adaptiveMiniBounds(viewportWidth: number, viewportHeight: number
         ) || 0
       : 0;
   const nativeTopBarPx = cssPx("--ios-topbar-height");
+  const miniPlayerPx = cssPx("--ios-mini-player-height");
   const nativeBottomChromePx = Math.max(
-    cssPx("--ios-tabbar-height"),
-    cssPx("--ios-mini-player-height"),
+    miniPlayerPx > 0 ? miniPlayerPx : cssPx("--ios-tabbar-height"),
     cssPx(PAGE_BAR_HEIGHT_VAR),
   );
   const keyboardPx = cssPx("--ios-keyboard-height");

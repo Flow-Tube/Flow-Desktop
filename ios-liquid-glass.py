@@ -548,7 +548,7 @@ replace_optional(
 replace_optional(
     "src/components/downloads/DownloadActivity.tsx",
     '    <div className="fixed bottom-6 start-6 z-[120] flex max-h-[70vh] w-[380px] max-w-[calc(100vw-3rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden">',
-    '    <div className="fixed bottom-[max(1.5rem,calc(max(var(--ios-tabbar-height,0px),var(--ios-mini-player-height,0px))+0.75rem))] start-4 z-[120] flex max-h-[65vh] w-[380px] max-w-[calc(100vw-2rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden">',
+    '    <div className="fixed bottom-[max(1.5rem,calc(var(--ios-mini-player-height,var(--ios-tabbar-height,0px))+0.75rem))] start-4 z-[120] flex max-h-[65vh] w-[380px] max-w-[calc(100vw-2rem)] flex-col gap-2 overflow-y-auto overflow-x-hidden">',
     "DownloadActivity dock above native tab bar and music mini-player",
 )
 replace_optional(
@@ -643,7 +643,7 @@ replace_optional(
 replace_optional(
     "src/components/player/ContinueWatchingMini.tsx",
     'className="fixed bottom-6 end-6 z-40 flex w-[min(360px,calc(100vw-32px))] items-center gap-3 rounded-xl border border-outline-soft bg-surface-container p-2"',
-    'className="fixed bottom-[max(1.5rem,calc(max(var(--ios-tabbar-height,0px),var(--ios-mini-player-height,0px))+0.75rem))] end-4 z-40 flex w-[min(360px,calc(100vw-32px))] items-center gap-3 rounded-xl border border-outline-soft bg-surface-container/95 p-2 shadow-lg backdrop-blur-md"',
+    'className="fixed bottom-[max(1.5rem,calc(var(--ios-mini-player-height,var(--ios-tabbar-height,0px))+0.75rem))] end-4 z-40 flex w-[min(360px,calc(100vw-32px))] items-center gap-3 rounded-xl border border-outline-soft bg-surface-container/95 p-2 shadow-lg backdrop-blur-md"',
     "ContinueWatchingMini above native tab bar",
 )
 
@@ -677,7 +677,7 @@ replace_optional(
 replace_optional(
     "src/components/playon/PlayingElsewhereBar.tsx",
     '    <div ref={barRef} className="fixed bottom-6 left-1/2 z-50 h-[72px] w-[90%] max-w-5xl -translate-x-1/2">\n',
-    '    <div ref={barRef} className="fixed bottom-[max(1.5rem,calc(max(var(--ios-tabbar-height,0px),var(--ios-mini-player-height,0px))+0.75rem))] left-1/2 z-40 h-[72px] w-[min(94%,calc(100vw-24px))] max-w-5xl -translate-x-1/2">\n',
+    '    <div ref={barRef} className="fixed bottom-[max(1.5rem,calc(var(--ios-mini-player-height,var(--ios-tabbar-height,0px))+0.75rem))] left-1/2 z-40 h-[72px] w-[min(94%,calc(100vw-24px))] max-w-5xl -translate-x-1/2">\n',
     "PlayingElsewhereBar above native tab bar",
 )
 

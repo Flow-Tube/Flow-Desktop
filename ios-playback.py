@@ -1052,7 +1052,7 @@ DOCK = "src/components/playon/RemoteDock.tsx"
 replace(
     DOCK,
     'className="fixed bottom-6 left-1/2 z-50 h-[72px] w-[90%] max-w-5xl -translate-x-1/2"',
-    'className="fixed bottom-[max(1.5rem,calc(max(var(--ios-tabbar-height,0px),var(--ios-mini-player-height,0px))+0.75rem))] left-1/2 z-50 h-[72px] w-[min(94%,calc(100vw-24px))] max-w-5xl -translate-x-1/2"',
+    'className="fixed bottom-[max(1.5rem,calc(var(--ios-mini-player-height,var(--ios-tabbar-height,0px))+0.75rem))] left-1/2 z-50 h-[72px] w-[min(94%,calc(100vw-24px))] max-w-5xl -translate-x-1/2"',
 )
 replace(DOCK, '<div className="flex w-1/3 min-w-0 items-center gap-3">', '<div className="flex min-w-0 flex-1 items-center gap-3 sm:w-1/3 sm:flex-none">')
 replace(DOCK, 'className="aspect-video h-12 shrink-0 rounded-xl object-cover"', 'className="hidden aspect-video h-12 shrink-0 rounded-xl object-cover sm:block"')

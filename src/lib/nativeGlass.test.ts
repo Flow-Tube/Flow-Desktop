@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { BOTTOM_INSET_VAR } from "./bottomChrome";
 import { adaptiveMiniBounds } from "./adaptive/miniPlayerCorner";
 import {
+  applyNativeMiniPlayerMetrics,
   applyNativeMiniPlayerSpace,
   applyNativeTabBarMetrics,
   applyNativeTopBarMetrics,
@@ -14,11 +15,13 @@ import {
   NATIVE_TOP_BAR_HEIGHT_VAR,
   readCssPxVar,
   readDomThemeAppearance,
+  resetNativeMiniPlayerMetricsSeq,
   resolveTopBarTitle,
 } from "./nativeGlass";
 
 describe("nativeGlass", () => {
   afterEach(() => {
+    resetNativeMiniPlayerMetricsSeq();
     applyNativeTabBarMetrics(null, false);
     applyNativeTopBarMetrics(null, false);
     applyNativeMiniPlayerSpace(0);
@@ -122,6 +125,22 @@ describe("nativeGlass", () => {
     expect(document.documentElement.style.getPropertyValue(NATIVE_MINI_PLAYER_BOTTOM_VAR)).toBe("100px");
     expect(document.documentElement.style.getPropertyValue(BOTTOM_INSET_VAR)).toBe("116px");
     expect(adaptiveMiniBounds(390, 844, 212, 119).maxY).toBe(844 - 119 - 100 - 8);
+  });
+
+  it("ignores stale out-of-order mini-player metrics and lets mini-player height override retained tab bar height", () => {
+    applyNativeTabBarMetrics({ height: 96, safeBottom: 0, liquidGlass: true }, true);
+
+    // Tab bar scrolled away: sync_with_tab_bar emits lowered height with seq 2 before an earlier
+    // update_music_mini_player invoke resolves with stale pre-hide height (seq 1).
+    expect(applyNativeMiniPlayerMetrics(66, 2)).toBe(true);
+    expect(applyNativeMiniPlayerMetrics(162, 1)).toBe(false);
+    expect(document.documentElement.style.getPropertyValue(NATIVE_MINI_PLAYER_BOTTOM_VAR)).toBe("66px");
+    // Even though --ios-tabbar-height stays 96px while scrolled away, PiP uses the active mini-player's 66px.
+    expect(adaptiveMiniBounds(390, 844, 212, 119).maxY).toBe(844 - 119 - 66 - 8);
+
+    // Newer seq when the tab bar returns restores the taller offset cleanly.
+    expect(applyNativeMiniPlayerMetrics(162, 3)).toBe(true);
+    expect(document.documentElement.style.getPropertyValue(NATIVE_MINI_PLAYER_BOTTOM_VAR)).toBe("162px");
   });
 
   it("distinguishes root tab routes from detail routes and resolves concise titles", () => {

@@ -198,9 +198,36 @@ export function refreshMediaSession(name: MediaSessionOwner): void {
   if (owner === name) apply(clients.get(name) ?? null);
 }
 
+/**
+ * Re-synchronizes `playbackState` and position when the underlying media element transitions
+ * (e.g. `playing` after resuming from an external Bluetooth/PlayOn controller). When
+ * `forceRecommit` is true and the session already reports `"playing"`, briefly toggling through
+ * `"paused"` forces WebKit on iOS to flush `MPNowPlayingPlaybackStatePlaying` to the Lock Screen.
+ */
+export function syncMediaPlaybackState(name: MediaSessionOwner, forceRecommit = false): void {
+  const session = mediaSession();
+  const client = clients.get(name) ?? null;
+  if (!session || !client) return;
+  if (owner !== name) {
+    if (client.isPlaying()) claimMediaSession(name);
+    return;
+  }
+  const desired: MediaSessionPlaybackState = client.isPlaying() ? "playing" : "paused";
+  if (forceRecommit && desired === "playing" && session.playbackState === "playing") {
+    session.playbackState = "paused";
+  }
+  session.playbackState = desired;
+  writePosition(session, client);
+}
+
 /** Feeds the OS scrubber from the player's own clock, at most once a second. */
 export function reportMediaPosition(name: MediaSessionOwner): void {
   const session = mediaSession();
   if (!session || owner !== name || Date.now() - positionWrittenAt < POSITION_INTERVAL_MS) return;
-  writePosition(session, clients.get(name) ?? null);
+  const client = clients.get(name) ?? null;
+  if (client) {
+    const desired: MediaSessionPlaybackState = client.isPlaying() ? "playing" : "paused";
+    if (session.playbackState !== desired) session.playbackState = desired;
+  }
+  writePosition(session, client);
 }

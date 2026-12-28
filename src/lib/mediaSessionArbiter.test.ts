@@ -8,6 +8,7 @@ import {
   reportMediaPosition,
   runMediaCommand,
   setMediaSessionClaimListener,
+  syncMediaPlaybackState,
   type MediaSessionClient,
 } from "./mediaSessionArbiter";
 import { getDiagnosticEvents } from "./diagnostics";
@@ -125,6 +126,39 @@ describe("media session arbiter", () => {
     expect(session.setPositionState).toHaveBeenLastCalledWith({ duration: 200, position: 30, playbackRate: 1 });
     reportMediaPosition("video");
     expect(session.setPositionState).toHaveBeenCalledTimes(1);
+  });
+
+  it("repairs drifted playbackState during position updates and force-recommits on playing", () => {
+    vi.useFakeTimers();
+    const music = client("Song", true);
+    register("music", music.c);
+
+    // Simulate OS/WebKit leaving playbackState stuck at paused after external pause/resume.
+    session.playbackState = "paused";
+    vi.advanceTimersByTime(1_500);
+    reportMediaPosition("music");
+    expect(session.playbackState).toBe("playing");
+
+    // Force-recommit bounces through paused -> playing so WebKit flushes Now Playing state.
+    const transitions: MediaSessionPlaybackState[] = [];
+    let current: MediaSessionPlaybackState = "playing";
+    Object.defineProperty(session, "playbackState", {
+      configurable: true,
+      get: () => current,
+      set: (next: MediaSessionPlaybackState) => {
+        current = next;
+        transitions.push(next);
+      },
+    });
+    syncMediaPlaybackState("music", true);
+    expect(transitions).toEqual(["paused", "playing"]);
+
+    // Restore plain property for subsequent tests.
+    Object.defineProperty(session, "playbackState", {
+      configurable: true,
+      writable: true,
+      value: current,
+    });
   });
 
   it("clears the controls when the last player goes away", () => {

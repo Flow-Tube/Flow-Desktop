@@ -5,7 +5,7 @@ import { musicAudioEngine } from "../../lib/audio/musicAudioEngine";
 import { bindMusicAudioSettings, crossfadeTick } from "../../lib/audio/musicAudioSettings";
 import { PRELOAD_LEAD_SECONDS } from "../../lib/musicPreload";
 import { useMusicMediaSession } from "../../lib/useMusicMediaSession";
-import { reportMediaPosition } from "../../lib/mediaSessionArbiter";
+import { reportMediaPosition, syncMediaPlaybackState } from "../../lib/mediaSessionArbiter";
 import { musicListens, useMusicListenHistory } from "../../lib/useMusicListenHistory";
 import { useMusicQueuePersistence } from "../../lib/useMusicQueuePersistence";
 import { useStopMusicWhenHidden } from "../../lib/useStopMusicWhenHidden";
@@ -58,16 +58,23 @@ export function GlobalMusicAudio() {
   const audioProps = {
     hidden: true,
     preload: "auto",
-    onPlay: fromActive(() => store()._reflectPlaying(true)),
+    onPlay: fromActive(() => {
+      store()._reflectPlaying(true);
+      syncMediaPlaybackState("music");
+    }),
     onPause: fromActive(() => {
       musicListens.pause();
       store()._reflectPlaying(false);
+      syncMediaPlaybackState("music");
     }),
     onWaiting: fromActive(() => {
       musicListens.hold();
       store()._setBuffering(true);
     }),
-    onPlaying: fromActive(() => store()._setBuffering(false)),
+    onPlaying: fromActive(() => {
+      store()._setBuffering(false);
+      syncMediaPlaybackState("music", true);
+    }),
     onDurationChange: fromActive(syncTime),
     onSeeked: fromActive(syncTime),
     // Near the end, buffer the next track on the standby element so the change

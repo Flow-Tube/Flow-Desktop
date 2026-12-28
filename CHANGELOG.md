@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Keep the iOS Lock Screen Play/Pause button synchronized with active music playback after external device pause and resume by re-committing `navigator.mediaSession.playbackState` on `playing` events and repairing state drift during position updates (#111).
 - Keep Previous and Next Track buttons (instead of 10-second skip buttons) on the iOS Lock Screen during music and music radio playback by omitting `seekforward`/`seekbackward` MediaSession handlers on iOS (#109).
 - Redesign the iOS video playlist page to match the YouTube app with a full-bleed ambient cover header, unified Play all / circular action bar, dismissible unavailable-videos banner, drag handles only on editable playlists, and spacious readable video rows (#104).
 - Prevent squished multi-column video feeds on narrow iOS windows by treating `grid_columns` as a responsive ceiling in `useAdaptiveGridVars` and disabling accidental pinch-to-resize grid mutations on adaptive mobile layouts (#103).

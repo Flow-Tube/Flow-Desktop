@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Immediately publish the target seek timestamp to iOS `MPNowPlayingInfoCenter` during native `AVPlayer` seeks so the Lock Screen scrubber does not briefly snap back while seeking, after reviewing `Enumave/FlowiOS` commits through `b5880ee6` (#107).
+
 ---
 
 ## [0.1.0-beta4-ios.20261228.2] — 2026-12-28

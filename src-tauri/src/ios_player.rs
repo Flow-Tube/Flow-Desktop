@@ -379,6 +379,10 @@ unsafe fn ns_string(text: &str) -> *mut AnyObject {
 /// so the iOS Lock Screen and Control Center keep showing the video even after `AVPlayer` is
 /// detached from `AVPlayerViewController` for background audio. Main thread.
 unsafe fn publish_now_playing_on_main(force: bool) {
+    unsafe { publish_now_playing_at_on_main(force, None) };
+}
+
+unsafe fn publish_now_playing_at_on_main(force: bool, elapsed_override: Option<f64>) {
     let player = PLAYER.load(Ordering::Acquire);
     if player.is_null() || YIELDED.load(Ordering::Acquire) {
         return;
@@ -388,8 +392,10 @@ unsafe fn publish_now_playing_on_main(force: bool) {
             return;
         };
         unsafe {
-            let time: CMTime = msg_send![player, currentTime];
-            let elapsed = cm_seconds(time);
+            let elapsed = elapsed_override.unwrap_or_else(|| {
+                let time: CMTime = msg_send![player, currentTime];
+                cm_seconds(time)
+            });
             let control: isize = msg_send![player, timeControlStatus];
             let playing = control == 2;
             let rate: f32 = msg_send![player, rate];
@@ -1782,7 +1788,7 @@ fn seek_on_main(seconds: f64) {
         // SAFETY: live while stored; main thread.
         unsafe {
             let _: () = msg_send![player, seekToTime: cm_time(seconds), toleranceBefore: zero, toleranceAfter: zero];
-            publish_now_playing_on_main(true);
+            publish_now_playing_at_on_main(true, Some(seconds.max(0.0)));
         }
     }
 }

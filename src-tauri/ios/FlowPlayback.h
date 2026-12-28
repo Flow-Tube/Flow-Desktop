@@ -6,6 +6,9 @@
 /// Follows `controller` and its player until `flow_playback_detach`.
 void flow_playback_attach(AVPlayerViewController *controller);
 void flow_playback_detach(void);
+/// Sets optional callbacks fired on the main thread when Picture in Picture is about to start
+/// or fails to start.
+void flow_playback_set_pip_callbacks(void (*will_start)(void), void (*failed)(void));
 /// Loops the current item natively (including in Picture in Picture and behind a locked screen).
 void flow_playback_set_loop(BOOL enabled, float rate);
 

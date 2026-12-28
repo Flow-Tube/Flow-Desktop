@@ -5,6 +5,7 @@
 
 use std::fmt::Write;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use mp4_atom::{Decode, FourCC, Header, Sidx};
 
@@ -13,8 +14,12 @@ use mp4_atom::{Decode, FourCC, Header, Sidx};
 /// Chromium reads a fragmented file as it arrives.
 pub const SERVE_AAC_AS_HLS: bool = cfg!(target_os = "macos");
 
-/// Enough of the file to hold `ftyp`, `moov` and `sidx`, which come first.
-const HEAD_BYTES: usize = 32 * 1024;
+/// Enough of the file to hold `ftyp`, `moov` and `sidx` when the stream does not report `index_range_end`.
+const HEAD_BYTES: u64 = 32 * 1024;
+/// Upper bound on an index-range fetch so a malformed `index_range_end` never buffers a whole file.
+const MAX_HEAD_BYTES: u64 = 2 * 1024 * 1024;
+/// Give up on a stalled index fetch rather than hanging stream resolution.
+const HEAD_FETCH_TIMEOUT: Duration = Duration::from_secs(5);
 
 struct Segment {
     offset: u64,
@@ -38,7 +43,10 @@ fn fragments(head: &[u8]) -> Option<(u64, Vec<Segment>)> {
         if header.kind == FourCC::new(b"sidx") {
             let sidx = Sidx::decode(&mut rest).ok()?;
             // A reference to another index (a hierarchical sidx) isn't a fragment.
-            if sidx.timescale == 0 || sidx.references.iter().any(|r| r.reference_type) {
+            if sidx.timescale == 0
+                || sidx.references.is_empty()
+                || sidx.references.iter().any(|r| r.reference_type)
+            {
                 return None;
             }
             let mut offset = end + sidx.first_offset;
@@ -85,20 +93,43 @@ fn playlist(head: &[u8], media: &str) -> Option<String> {
     Some(text)
 }
 
-/// The playlist for the audio served at `media` on this proxy, from the start of the file.
-pub async fn aac_playlist(port: u16, media: &str) -> Option<String> {
+/// Inclusive last byte to request when reading a stream's `ftyp`/`moov`/`sidx` header.
+fn head_range_end(index_range_end: Option<u64>) -> u64 {
+    index_range_end
+        .filter(|&end| end > 0)
+        .unwrap_or(HEAD_BYTES - 1)
+        .min(MAX_HEAD_BYTES - 1)
+}
+
+/// The playlist for the stream served at `media` on this proxy, reading only up to `index_range_end`
+/// (or `HEAD_BYTES` when unknown). Refuses non-`206 Partial Content` replies so a server that
+/// ignores `Range` never forces the whole file into memory.
+pub async fn aac_playlist_for_range(
+    port: u16,
+    media: &str,
+    index_range_end: Option<u64>,
+) -> Option<String> {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    let head = CLIENT
+    let last = head_range_end(index_range_end);
+    let response = CLIENT
         .get_or_init(reqwest::Client::new)
         .get(format!("http://127.0.0.1:{port}{media}"))
-        .header("Range", format!("bytes=0-{}", HEAD_BYTES - 1))
+        .header("Range", format!("bytes=0-{last}"))
+        .timeout(HEAD_FETCH_TIMEOUT)
         .send()
         .await
-        .ok()?
-        .bytes()
-        .await
         .ok()?;
+    // Anything other than 206 Partial Content would stream the whole file: refuse it.
+    if response.status().as_u16() != 206 {
+        return None;
+    }
+    let head = response.bytes().await.ok()?;
     playlist(&head, media)
+}
+
+/// The playlist for the audio served at `media` on this proxy, from the start of the file.
+pub async fn aac_playlist(port: u16, media: &str) -> Option<String> {
+    aac_playlist_for_range(port, media, None).await
 }
 
 #[cfg(test)]
@@ -154,5 +185,67 @@ mod tests {
     fn a_file_without_an_index_stays_a_plain_file() {
         let head = head();
         assert!(playlist(&head[..24], "/stream/song").is_none());
+    }
+
+    #[test]
+    fn head_range_end_uses_index_hint_and_bounds_extremes() {
+        assert_eq!(head_range_end(None), HEAD_BYTES - 1);
+        assert_eq!(head_range_end(Some(0)), HEAD_BYTES - 1);
+        assert_eq!(head_range_end(Some(1455)), 1455);
+        assert_eq!(head_range_end(Some(80_000)), 80_000);
+        assert_eq!(head_range_end(Some(u64::MAX)), MAX_HEAD_BYTES - 1);
+    }
+
+    async fn serve_once(status: &'static str, body: Vec<u8>) -> (u16, tokio::task::JoinHandle<String>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let task = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut req = Vec::new();
+            let mut buf = [0u8; 512];
+            while !req.windows(4).any(|w| w == b"\r\n\r\n") && req.len() < 4096 {
+                let n = socket.read(&mut buf).await.unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                req.extend_from_slice(&buf[..n]);
+            }
+            let header = format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = socket.write_all(header.as_bytes()).await;
+            let _ = socket.write_all(&body).await;
+            String::from_utf8_lossy(&req).into_owned()
+        });
+        (port, task)
+    }
+
+    #[tokio::test]
+    async fn aac_playlist_for_range_requests_index_hint_and_accepts_206() {
+        let (port, req_task) = serve_once("206 Partial Content", head()).await;
+        let text = aac_playlist_for_range(port, "/stream/video", Some(99))
+            .await
+            .expect("206 response should produce a playlist");
+        let req = req_task.await.unwrap();
+        assert!(
+            req.to_ascii_lowercase().contains("range: bytes=0-99\r\n"),
+            "unexpected request: {req}"
+        );
+        assert!(text.contains("#EXT-X-MAP:URI=\"/stream/video\",BYTERANGE=\"24@0\""));
+    }
+
+    #[tokio::test]
+    async fn aac_playlist_for_range_rejects_full_file_200_response() {
+        let (port, req_task) = serve_once("200 OK", head()).await;
+        assert!(
+            aac_playlist_for_range(port, "/stream/video", Some(99))
+                .await
+                .is_none()
+        );
+        let _ = req_task.await;
     }
 }

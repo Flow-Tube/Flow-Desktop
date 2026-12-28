@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Harden iOS background playback and HLS startup after reviewing `Enumave/FlowiOS` commits through `8d69019b`: fall back to detached background audio when automatic Picture-in-Picture fails, use stream `index_range_end` hints with strict HTTP `206` and timeout guards when building local HLS playlists, and pin all GitHub Actions in `.github/workflows/ios.yml` (#77).
 - Sync reads its keys again once the iPhone is unlocked or Flow comes to the front, instead of staying off until a restart after iOS launched Flow in the background while locked (#79).
 - Add partial / clip video and audio downloads: trim MP4/M4A/MKV outputs, chapters, and WebVTT/SRT subtitles to a chosen start/end timestamp range directly from `VideoDownloadDialog` (#70, #71, #72, #73).
 - Remove the redundant `NativePipPlaceholder` overlay from iOS Picture-in-Picture after reviewing `Enumave/FlowiOS` commits through `08b66a2c` (#65).

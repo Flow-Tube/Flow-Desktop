@@ -117,14 +117,19 @@ async fn video_playlist(manager: &StreamingManager, video: &StreamVariant) -> Op
             }
         };
     }
-    let url = media_playlist(manager, &video.local_url).await?;
+    let url = media_playlist(manager, &video.local_url, video.index_range_end).await?;
     Some((url, codecs(mime).unwrap_or_default().to_string()))
 }
 
 /// The media playlist for the stream at `local_url`, served, or none when its file has no index.
-async fn media_playlist(manager: &StreamingManager, local_url: &str) -> Option<String> {
+async fn media_playlist(
+    manager: &StreamingManager,
+    local_url: &str,
+    index_range_end: Option<u64>,
+) -> Option<String> {
     let port = manager.get_port();
-    let playlist = hls::aac_playlist(port, proxy_path(local_url, port)?).await?;
+    let playlist =
+        hls::aac_playlist_for_range(port, proxy_path(local_url, port)?, index_range_end).await?;
     Some(serve(manager, playlist))
 }
 
@@ -213,7 +218,11 @@ async fn serve_master(
         codecs(primary_audio.mime_type.as_deref().unwrap_or_default()).unwrap_or("mp4a.40.2");
     let audio_bitrate = primary_audio.bitrate.unwrap_or(128_000);
     let (audio_urls, video_urls) = futures_util::join!(
-        join_all(audios.iter().map(|a| media_playlist(manager, &a.local_url))),
+        join_all(
+            audios
+                .iter()
+                .map(|a| media_playlist(manager, &a.local_url, a.index_range_end))
+        ),
         join_all(videos.iter().map(|v| video_playlist(manager, v)))
     );
 

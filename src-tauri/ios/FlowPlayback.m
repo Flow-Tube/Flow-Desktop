@@ -42,6 +42,9 @@ static float gRateAfterFloat;
 /// Loop the current item natively when it reaches its end (Shorts in PiP / background).
 static BOOL gLooping;
 static float gLoopRate = 1.0f;
+/// Optional callbacks invoked when Picture in Picture is about to start or fails to start.
+static void (*gOnPipWillStart)(void);
+static void (*gOnPipFailed)(void);
 
 static void FlowForgetFloat(void) {
     gFloats = NO;
@@ -77,6 +80,8 @@ static void FlowForgetFloat(void) {
 }
 
 - (void)playerViewControllerWillStartPictureInPicture:(AVPlayerViewController *)controller {
+    // A floating window that opens late needs the player back on its view controller.
+    if (gOnPipWillStart) gOnPipWillStart();
     gFloats = YES;
     NSLog(@"[native-player] Picture in Picture will start");
 }
@@ -85,6 +90,7 @@ static void FlowForgetFloat(void) {
     FlowForgetFloat();
     NSLog(@"[native-player] Picture in Picture did not start: %@", error);
     FlowEmit(@{@"type" : @"pipFailed"});
+    if (gOnPipFailed) gOnPipFailed();
 }
 
 - (void)playerViewControllerWillStopPictureInPicture:(AVPlayerViewController *)controller {
@@ -140,6 +146,11 @@ void flow_playback_set_loop(BOOL enabled, float rate) {
     gLoopRate = rate > 0.0f ? rate : 1.0f;
 }
 
+void flow_playback_set_pip_callbacks(void (*will_start)(void), void (*failed)(void)) {
+    gOnPipWillStart = will_start;
+    gOnPipFailed = failed;
+}
+
 void flow_playback_detach(void) {
     if (gWatcher) [NSNotificationCenter.defaultCenter removeObserver:gWatcher];
     if (gController.delegate == gWatcher) gController.delegate = nil;
@@ -149,6 +160,8 @@ void flow_playback_detach(void) {
     gFailure = nil;
     gLooping = NO;
     gLoopRate = 1.0f;
+    gOnPipWillStart = NULL;
+    gOnPipFailed = NULL;
     FlowForgetFloat();
 }
 

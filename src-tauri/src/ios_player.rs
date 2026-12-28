@@ -27,6 +27,7 @@ use crate::ios_chrome::{on_main_thread, root_view_controller, run_on_main};
 unsafe extern "C" {
     fn flow_playback_attach(controller: *mut AnyObject);
     fn flow_playback_detach();
+    fn flow_playback_set_pip_callbacks(will_start: extern "C" fn(), failed: extern "C" fn());
     fn flow_playback_set_loop(enabled: Bool, rate: f32);
     fn flow_playback_problem(item: *mut AnyObject, reason: *mut c_char, size: usize) -> c_int;
     fn flow_playback_floats() -> Bool;
@@ -1458,6 +1459,7 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         let _: () = msg_send![parent, insertSubview: view, belowSubview: web_view];
         let _: () = msg_send![controller, didMoveToParentViewController: root];
         flow_playback_attach(controller);
+        flow_playback_set_pip_callbacks(on_pip_will_start, on_pip_failed);
 
         let item: *mut AnyObject = msg_send![player, currentItem];
         prepare_item(item, &settings.title, &settings.artist, settings.max_size);
@@ -1704,6 +1706,29 @@ pub(crate) fn bring_picture_back() {
     // SAFETY: both live while stored; main thread.
     unsafe {
         let _: () = msg_send![controller, setPlayer: player];
+    }
+}
+
+/// A Picture in Picture window opening late needs the player back on its view controller.
+extern "C" fn on_pip_will_start() {
+    bring_picture_back();
+}
+
+/// Picture in Picture failed to start while the app was in the background: fall back to detaching
+/// the player for background audio if iOS pauses (or has already paused) it.
+extern "C" fn on_pip_failed() {
+    if !WANTED.load(Ordering::Acquire) || !PLAYING_AS_LEFT.load(Ordering::Acquire) {
+        return;
+    }
+    // SAFETY: UIKit call on the main thread.
+    let state: isize = unsafe {
+        let application: *mut AnyObject = msg_send![class!(UIApplication), sharedApplication];
+        msg_send![application, applicationState]
+    };
+    // 2 is UIApplicationStateBackground. A foreground PiP button failure keeps the picture attached.
+    if state == 2 {
+        // SAFETY: on the main thread; the step lives as long as the program.
+        unsafe { flow_playback_while_leaving(BACKGROUND_WATCH_SECONDS, play_on_without_picture) };
     }
 }
 

@@ -45,7 +45,7 @@ let soundMoves: boolean;
 const load = vi.fn();
 const play = vi.fn();
 
-const render = (extra: Partial<Record<"videoUrl" | "audioUrl", string>>) =>
+const render = (extra: Partial<Record<"videoId" | "videoUrl" | "audioUrl", string>>) =>
   act(async () => root.render(createElement(ShortVideoSurface, { ...props, ...extra })));
 const video = () => host.querySelector("video")!;
 const audio = () => host.querySelector("audio")!;
@@ -88,6 +88,14 @@ async function startPlayingAt(seconds: number) {
   play.mockClear();
 }
 
+/** The new files report their length, at the start as in a browser. */
+async function loaded() {
+  for (const element of [video(), audio()]) {
+    element.currentTime = 0;
+    await act(async () => void element.dispatchEvent(new Event("loadedmetadata")));
+  }
+}
+
 describe("changing the audio language of a Short", () => {
   it("swaps only the audio and keeps the position", async () => {
     await startPlayingAt(7);
@@ -112,10 +120,64 @@ describe("changing the audio language of a Short", () => {
 
   it("still loads both from the start when the video changes", async () => {
     await startPlayingAt(7);
-    await render({ videoUrl: "http://127.0.0.1/other", audioUrl: "http://127.0.0.1/spanish" });
+    await render({ videoId: "t", videoUrl: "http://127.0.0.1/other", audioUrl: "http://127.0.0.1/spanish" });
     expect(video().getAttribute("src")).toBe("http://127.0.0.1/other");
     expect(audio().getAttribute("src")).toBe("http://127.0.0.1/spanish");
     expect(load.mock.contexts).toContain(video());
+    await loaded();
+    expect([video().currentTime, audio().currentTime]).toEqual([0, 0]);
+  });
+});
+
+describe("changing the quality of a Short", () => {
+  const other = { videoUrl: "http://127.0.0.1/480p" };
+
+  it("carries on from the same place, sound included", async () => {
+    await startPlayingAt(7);
+    readyState = { video: 1, audio: 1 };
+    await render(other);
+    expect(video().getAttribute("src")).toBe(other.videoUrl);
+    await loaded();
+    readyState = { video: 4, audio: 4 };
+    expect([video().currentTime, audio().currentTime]).toEqual([7, 7]);
+    await act(async () => void video().dispatchEvent(new Event("canplay")));
+    expect(play.mock.contexts).toEqual([audio(), video()]);
+  });
+
+  it("keeps the place when the quality changes again before the first one has loaded", async () => {
+    await startPlayingAt(7);
+    await render(other);
+    readyState = { video: 0, audio: 0 };
+    await render({ videoUrl: "http://127.0.0.1/360p" });
+    await loaded();
+    expect(video().currentTime).toBe(7);
+  });
+
+  it("keeps a pause", async () => {
+    await startPlayingAt(7);
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "k" })));
+    play.mockClear();
+    await render(other);
+    await loaded();
+    await act(async () => void video().dispatchEvent(new Event("canplay")));
+    expect(video().currentTime).toBe(7);
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("plays a paused picture that is not ready yet, and lets the sound in once it moves", async () => {
+    await startPlayingAt(7);
+    const pressK = () => act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "k" })));
+    await pressK();
+    await render(other);
+    await loaded();
+    play.mockClear();
+    readyState = { video: 1, audio: 4 };
+    await pressK();
+    expect(play.mock.contexts).toEqual([video()]);
+    readyState = { video: 4, audio: 4 };
+    video().currentTime = 7.05;
+    await act(async () => void video().dispatchEvent(new Event("playing")));
+    expect(play.mock.contexts).toContain(audio());
   });
 });
 

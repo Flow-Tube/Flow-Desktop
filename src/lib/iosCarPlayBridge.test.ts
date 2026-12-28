@@ -55,7 +55,7 @@ import {
   needsNewSnapshot,
   noteLastPlayed,
 } from "./iosCarPlayBridge";
-import { useAudioOnlyVideoStore } from "../store/useAudioOnlyVideoStore";
+import { setReturnToWatchHandler, useAudioOnlyVideoStore } from "../store/useAudioOnlyVideoStore";
 import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
 import { useLikesStore } from "../store/useLikesStore";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
@@ -361,22 +361,30 @@ describe("iosCarPlayBridge", () => {
     expect(invokeMock).toHaveBeenCalledWith("ios_carplay_audio_only_seek", { seconds: 0 });
   });
 
-  it("closes the floating video when it goes on as audio, and brings it back at the same second", async () => {
+  it("closes the floating video when it goes on as audio, and opens the normal watch view when returning to video", async () => {
     invokeMock.mockResolvedValue({ durationSeconds: 600 });
-    const [first, second] = listenTo("a", "b");
-    usePlayerStore.setState({
-      currentVideo: second, queue: [first!, second!], currentIndex: 1, currentTime: 42, isPlaying: true, videoPlayerMode: "pip",
-    });
-    await executeCarPlayCommand({ id: "1", type: "switchCurrentToAudioOnly" });
-    expect(usePlayerStore.getState().currentVideo).toBeNull();
-    expect(useAudioOnlyVideoStore.getState()).toMatchObject({ queueIndex: 1, time: 42 });
+    const nav = vi.fn();
+    setReturnToWatchHandler(nav);
+    try {
+      const [first, second] = listenTo("a", "b");
+      usePlayerStore.setState({
+        currentVideo: second, queue: [first!, second!], currentIndex: 1, currentTime: 42, isPlaying: true, videoPlayerMode: "pip",
+      });
+      await executeCarPlayCommand({ id: "1", type: "switchCurrentToAudioOnly" });
+      expect(usePlayerStore.getState().currentVideo).toBeNull();
+      expect(useAudioOnlyVideoStore.getState()).toMatchObject({ queueIndex: 1, time: 42 });
 
-    useAudioOnlyVideoStore.setState({ time: 77 });
-    useAudioOnlyVideoStore.getState().returnToVideo();
-    expect(useAudioOnlyVideoStore.getState().video).toBeNull();
-    expect(usePlayerStore.getState()).toMatchObject({
-      currentIndex: 1, videoPlayerMode: "pip", pipHandoff: { videoId: "b", positionSeconds: 77, playing: true },
-    });
+      useAudioOnlyVideoStore.setState({ time: 77, rate: 1.5 });
+      useAudioOnlyVideoStore.getState().returnToVideo();
+      expect(useAudioOnlyVideoStore.getState().video).toBeNull();
+      expect(usePlayerStore.getState()).toMatchObject({
+        currentIndex: 1, videoPlayerMode: "watch", pipHandoff: { videoId: "b", positionSeconds: 77, playing: true },
+        carriedPlaybackRate: { videoId: "b", rate: 1.5 },
+      });
+      expect(nav).toHaveBeenCalledWith("b");
+    } finally {
+      setReturnToWatchHandler(null);
+    }
   });
 
   it("keeps a pause when the player's older answer arrives after it", async () => {

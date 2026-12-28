@@ -237,6 +237,13 @@ let reopenedAt = 0;
 /** Counts opens and closes: what comes back for an older one is dropped. */
 let request = 0;
 
+let returnToWatchHandler: ((videoId: string) => void) | null = null;
+
+/** Registered by `IosCarPlayController` so `returnToVideo()` opens `/watch/:id` instead of PiP. */
+export function setReturnToWatchHandler(handler: ((videoId: string) => void) | null): void {
+  returnToWatchHandler = handler;
+}
+
 /**
  * Headless Audio-Only Video playback store for iOS (CarPlay, Siri, background listening).
  * Uses the native `AVPlayer` in `FlowCarPlayBridge.m` and intentionally stays separate from
@@ -482,16 +489,16 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
         return;
       }
       const player = usePlayerStore.getState();
-      // Its page is still open with the player on it.
-      if (player.currentVideo?.id === video.videoId) {
+      // Its Watch page is still open with the player on it.
+      if (player.currentVideo?.id === video.videoId && player.videoPlayerMode === "watch") {
         if (time > 0) seekToTime(time);
         player.setIsPlaying(true);
         return;
       }
-      const pageOpen = player.currentVideo !== null && player.videoPlayerMode === "watch";
       player.setQueue(queue.map(toVideoSummary), queueIndex);
       player.setPipHandoff(video.videoId, time, true, rate);
-      if (!pageOpen) player.enterVideoPip("manual");
+      player.expandVideoPlayer();
+      returnToWatchHandler?.(video.videoId);
     },
 
     refresh: async () => {

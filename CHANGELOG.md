@@ -32,6 +32,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 - Add project documentation in `docs/plan.md`, `docs/architecture.md`, `docs/features.md`, and `docs/design.md` (#33).
 - Add this complete chronological `CHANGELOG.md` from the initial fork to the present (#34).
 
+- Return from Audio-Only mode to the normal Watch video view (`/watch/:videoId`) at the current timestamp and playback speed instead of opening floating Picture-in-Picture (#85).
+
 ---
 
 ## [0.1.0-beta4-ios.20261224] — 2026-12-24

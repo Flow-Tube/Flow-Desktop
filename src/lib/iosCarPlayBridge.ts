@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
 import { useNavigate } from "react-router-dom";
 
-import { toVideoTarget, useAudioOnlyVideoStore, type ResolvedVideoTarget } from "../store/useAudioOnlyVideoStore";
+import { setReturnToWatchHandler, toVideoTarget, useAudioOnlyVideoStore, type ResolvedVideoTarget } from "../store/useAudioOnlyVideoStore";
 import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
 import { useLikesStore } from "../store/useLikesStore";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
@@ -785,6 +785,7 @@ export function IosCarPlayController() {
     };
 
     setReturnToShortHandler((videoId) => navigate(`/shorts/${videoId}`));
+    setReturnToWatchHandler((videoId) => navigate(`/watch/${videoId}`));
 
     void invoke("ios_carplay_init")
       .then(() => {
@@ -927,6 +928,7 @@ export function IosCarPlayController() {
       unsubShort();
       unsubVideo();
       setReturnToShortHandler(null);
+      setReturnToWatchHandler(null);
       unsubSleep();
       stopRewind();
       unsubLikes();

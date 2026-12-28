@@ -66,6 +66,7 @@ export const IOS_SETTINGS: SettingEntry[] = [
   { title: "ios_app_lock_after", summary: "ios_app_lock_after_summary", keywords: ["face id"], category: "privacy" },
   { title: "ios_app_lock_hide", summary: "ios_app_lock_hide_summary", keywords: ["privacy", "recent apps"], category: "privacy" },
   { title: "ios_device_info", keywords: ["model", "ios version", "codec"], category: "about" },
+  { title: "ios_auto_update_check", summary: "ios_auto_update_check_summary", keywords: ["update", "release", "latest version", "notify"], category: "about" },
 ];
 
 /** Extra keywords for iOS Settings pages and navigation links (Sync devices, Backup, etc.). */
@@ -154,7 +155,7 @@ const IN_SECTIONS: Partial<Record<IosPageId, RegExp>> = {
   profiles: /^profiles_/,
   localmedia: /^settings_local_media_/,
   cache: /^settings_(cache_|lyrics_cache$)/,
-  about: /^(settings_version|about_changelog|about_notices|ios_device_info)$/,
+  about: /^(settings_version|about_changelog|about_notices|ios_device_info|ios_auto_update_check|ios_update_latest_version)$/,
 };
 
 export const isLink = (row: StringKey | LinkRow): row is LinkRow => typeof row !== "string";

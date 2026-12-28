@@ -215,7 +215,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         rows: [
           page("about", "ios_page_about", "ios_page_about_summary", Info),
           { link: { path: "/settings/diagnostics" }, title: "ios_page_diagnostics", summary: "ios_page_diagnostics_summary", icon: Bug },
-          { link: { url: RELEASES_URL }, title: "settings_check_for_updates", summary: "ios_updates_summary", icon: RefreshCw },
+          page("about", "settings_check_for_updates", "ios_updates_summary", RefreshCw),
           { link: { path: "/support" }, title: "ios_page_support", summary: "ios_page_support_summary", icon: HandHeart },
         ],
       },

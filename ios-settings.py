@@ -143,6 +143,7 @@ SETTINGS = [
     ("THUMBNAIL_SIZE", "thumbnail_size", "appearance", "medium", ["compact", "medium", "large"], "device"),
     ("TRANSLATION_PROVIDER", "translation_provider", "content", "off", ["off", "google", "mymemory", "lingva", "simplytranslate", "libretranslate"], "device"),
     ("TRANSLATION_TARGET_LANGUAGE", "translation_target_language", "content", "app", "*", "device"),
+    ("IOS_AUTO_UPDATE_CHECK", "ios_auto_update_check", "data", True, None, "device"),
 ]
 
 
@@ -724,4 +725,24 @@ replace(
     CARD_META,
     '      <span dir="auto" className="truncate">{name}</span>\n',
     '      <MarqueeText>{name}</MarqueeText>\n',
+)
+
+# 14. About Flow on iOS: show latest Flow-iOS release, automatic update status, and Developer-account OTA / TestFlight actions.
+ABOUT = "src/components/settings/tabs/AboutTab.tsx"
+after(
+    ABOUT,
+    "import { PortableGroup } from '../about/PortableGroup';\n",
+    "import { IS_ADAPTIVE_LAYOUT } from '../../../lib/adaptive/runtime';\n"
+    "import { IosUpdatesCard } from '../../iosSettings/IosUpdatesCard';\n",
+)
+replace(
+    ABOUT,
+    "      <SettingsGroup title={getString('settings_group_updates')}>\n",
+    "      {IS_ADAPTIVE_LAYOUT ? <IosUpdatesCard /> : (\n"
+    "      <SettingsGroup title={getString('settings_group_updates')}>\n",
+)
+replace(
+    ABOUT,
+    "      </SettingsGroup>\n\n      <PortableGroup />\n",
+    "      </SettingsGroup>\n      )}\n\n      <PortableGroup />\n",
 )

@@ -27,6 +27,7 @@ Flow for iOS brings Flow Desktop's privacy-first YouTube and YouTube Music exper
 ## Settings, Privacy & Cross-Device Sync
 
 - **Flow Android-Style Settings:** Grouped Settings hierarchy with Spotify-style glass top bar, typo-tolerant search covering all settings and linked pages (including Sync devices), and app-level Back history.
+- **App Updates:** Displays both the installed build and the latest `redshark-dev/Flow-iOS` GitHub Release in **Settings → About Flow**. Builds signed with a paid Apple Developer account support automatic TestFlight updates or direct signed OTA (`itms-services://`) installation; free Apple ID installs receive a deduplicated "New version available" notification with a direct download link.
 - **New-Upload Notifications:** Notifications with thumbnail, grouped by channel; a tap opens the video. While Flow is closed iOS decides when it may check the subscriptions, which can be hours after the chosen check frequency, and never after Flow was swiped away in the app switcher.
 - **Privacy & Wellbeing:** Biometric App Lock (Face ID / Touch ID), Daily Watch Limit, Deep Flow search toggle, video card feedback controls, and on-device FlowNeuro (`Focused` / `Balanced` / `Exploratory` discovery appetite) and MusicBrain recommendations.
 - **Appearance & Translation:** 18 selectable alternate App Icons, 4 loading animation styles (`Classic`, `Expressive`, `Pulse`, `Dots`), marquee scrolling text, and inline video title/comment translation (Google Translate, MyMemory, Lingva, SimplyTranslate, LibreTranslate).

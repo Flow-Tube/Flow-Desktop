@@ -1,8 +1,10 @@
 import { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { watchDownloadNetwork } from "../../lib/downloadPolicy";
 import { getString } from "../../lib/i18n/index";
 import { configurePrivacy, hapticTick, scheduleBedtime, setHapticsEnabled } from "../../lib/iosDevice";
+import { onUpdateNotificationTapped, useIosUpdateStore } from "../../lib/iosUpdates";
 import { SETTINGS } from "../../lib/settings/schema";
 import { useBoolPref, useNumberPref, usePreference } from "../../lib/usePreference";
 import { watchDailyLimit } from "../../lib/wellbeing/dailyLimit";
@@ -13,10 +15,14 @@ import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 const ROW_THUMBNAIL: Record<string, string> = { compact: "7.5rem", large: "12.5rem" };
 
 const TICKING_CONTROLS = '[role="switch"], [role="option"], [role="radio"]';
+const STARTUP_UPDATE_DELAY_MS = 5000;
+const PERIODIC_UPDATE_MS = 12 * 60 * 60 * 1000;
 
 /** Keeps the phone in step with the settings that act outside the page. Mounted once, in the main window. */
 export function IosDeviceController() {
+  const navigate = useNavigate();
   const loaded = useAppSettingsStore((state) => state.loaded);
+  const [autoUpdateCheck] = useBoolPref(SETTINGS.IOS_AUTO_UPDATE_CHECK);
   const [locked] = useBoolPref(SETTINGS.APP_LOCK);
   const [graceSeconds] = useNumberPref(SETTINGS.APP_LOCK_GRACE_SECONDS);
   const [hideInSwitcher] = useBoolPref(SETTINGS.HIDE_IN_APP_SWITCHER);
@@ -89,6 +95,35 @@ export function IosDeviceController() {
     }, 2000);
     return () => window.clearTimeout(timer);
   }, []);
+
+  // Check for new Flow for iOS releases on startup and every 12h: auto-install with a paid Developer
+  // account (when signed OTA is published), otherwise post a deduplicated "new version available" alert.
+  useEffect(() => {
+    if (!loaded || !autoUpdateCheck) return;
+    const run = () => void useIosUpdateStore.getState().check({ notify: true, autoInstall: true });
+    const startup = window.setTimeout(run, STARTUP_UPDATE_DELAY_MS);
+    const periodic = window.setInterval(run, PERIODIC_UPDATE_MS);
+    return () => {
+      window.clearTimeout(startup);
+      window.clearInterval(periodic);
+    };
+  }, [loaded, autoUpdateCheck]);
+
+  // Tapping an update notification opens Settings → About Flow.
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void onUpdateNotificationTapped(() => {
+      if (active) navigate("/settings", { state: { page: "about" } });
+    }).then((stop) => {
+      if (active) unlisten = stop;
+      else stop();
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [navigate]);
 
   return null;
 }

@@ -1,9 +1,33 @@
+import { useEffect } from "react";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
+import { useChannelShortsStore } from "../store/useChannelShortsStore";
 import { SETTINGS } from "./settings/schema";
 
-/** Whether Shorts show at all: every Shorts surface answers to this one switch. */
+const cleanChannelId = (id?: string | null) => (id ?? "").replace("channel:", "").trim();
+
+/** Whether Shorts show globally: every Shorts surface answers to this switch unless a channel is whitelisted. */
 export function useShortsEnabled(): boolean {
   return useAppSettingsStore((state) => state.values[SETTINGS.SHORTS_CONTENT_ENABLED] !== "false");
+}
+
+/** Channels explicitly whitelisted for Shorts while Shorts are globally banned. */
+export function useShortsAllowedChannels(): ReadonlySet<string> {
+  const allowed = useChannelShortsStore((state) => state.allowed);
+  const loaded = useChannelShortsStore((state) => state.loaded);
+  useEffect(() => {
+    if (!loaded) void useChannelShortsStore.getState().load();
+  }, [loaded]);
+  return allowed;
+}
+
+export function isShortChannelAllowed(
+  channelId: string | null | undefined,
+  shortsEnabled: boolean,
+  allowedChannels?: ReadonlySet<string>,
+): boolean {
+  if (shortsEnabled) return true;
+  const id = cleanChannelId(channelId);
+  return Boolean(id && allowedChannels?.has(id));
 }
 
 type SettingValues = Partial<Record<string, string>>;
@@ -21,14 +45,25 @@ export function shortsPlayerDisabledNow(): boolean {
   return playsInNormalPlayer(useAppSettingsStore.getState().values);
 }
 
-/** A list as it shows with the Show Shorts switch where it is. */
-export function videosWithShorts<T extends { isShort?: boolean }>(videos: T[], shortsEnabled: boolean): T[] {
-  return shortsEnabled ? videos : videos.filter((video) => !video.isShort);
+/** A list as it shows with the Show Shorts switch and optional per-channel allowlist. */
+export function videosWithShorts<T extends { isShort?: boolean; channelId?: string | null }>(
+  videos: T[],
+  shortsEnabled: boolean,
+  allowedChannels?: ReadonlySet<string>,
+): T[] {
+  return shortsEnabled
+    ? videos
+    : videos.filter((video) => !video.isShort || isShortChannelAllowed(video.channelId, false, allowedChannels));
 }
 
-/** A channel's tabs without its Shorts tab, unless Shorts show or the viewer kept that tab. */
-export function channelTabsFor<T extends { kind: string }>(tabs: T[], shortsEnabled: boolean, keepTab: boolean): T[] {
-  return shortsEnabled || keepTab ? tabs : tabs.filter((tab) => tab.kind !== "shorts");
+/** A channel's tabs without its Shorts tab, unless Shorts show, the tab is kept, or the channel is allowed. */
+export function channelTabsFor<T extends { kind: string }>(
+  tabs: T[],
+  shortsEnabled: boolean,
+  keepTab: boolean,
+  channelAllowed = false,
+): T[] {
+  return shortsEnabled || keepTab || channelAllowed ? tabs : tabs.filter((tab) => tab.kind !== "shorts");
 }
 
 export function useChannelShortsTabKept(): boolean {

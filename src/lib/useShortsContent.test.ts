@@ -10,18 +10,27 @@ describe("channelTabsFor", () => {
     expect(channelTabsFor(tabs, true, false)).toEqual(tabs);
   });
 
-  it("drops it when Shorts are hidden, unless the viewer kept it", () => {
+  it("drops it when Shorts are hidden, unless the viewer kept it or allowed the channel", () => {
     expect(channelTabsFor(tabs, false, false)).toEqual([{ kind: "videos" }]);
     expect(channelTabsFor(tabs, false, true)).toEqual(tabs);
+    expect(channelTabsFor(tabs, false, false, true)).toEqual(tabs);
   });
 });
 
 describe("videosWithShorts", () => {
-  const videos = [{ id: "s", isShort: true }, { id: "v" }];
+  const videos = [
+    { id: "s1", isShort: true, channelId: "UC1" },
+    { id: "s2", isShort: true, channelId: "UC2" },
+    { id: "v", channelId: "UC1" },
+  ];
 
-  it("takes Shorts out only when they are hidden", () => {
+  it("takes Shorts out when hidden, while preserving Shorts from allowed channels", () => {
     expect(videosWithShorts(videos, true)).toBe(videos);
-    expect(videosWithShorts(videos, false)).toEqual([{ id: "v" }]);
+    expect(videosWithShorts(videos, false)).toEqual([{ id: "v", channelId: "UC1" }]);
+    expect(videosWithShorts(videos, false, new Set(["UC2"]))).toEqual([
+      { id: "s2", isShort: true, channelId: "UC2" },
+      { id: "v", channelId: "UC1" },
+    ]);
   });
 });
 

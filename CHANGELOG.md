@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Allow banning Shorts globally while whitelisting individual channels for Shorts via **Settings → Feeds & content → Shorts** (`ShortsAllowlistPanel`), the channel header button, or the Subscribe menu, keeping Shorts visible only for allowed channels across channel pages, Subscriptions, and Search (#123).
 - Harden and clarify the **Hide navigation bar on scroll** setting under **Settings → Appearance → Navigation bar**: turning it off immediately reveals and pins the bottom navigation bar while scrolling, with clear English/German descriptions and expanded search keywords (#120).
 - Redesign iOS album and music collection track rows (`AlbumTrackRow`, `MusicCollectionTrackList`) so duration, Like, and the three-dot menu sit cleanly side-by-side without overlapping, track numbers are not obscured by hover Play icons on touch screens, and the desktop column header is hidden on mobile (#119).
 - Start Daily Mix playback immediately from the iOS widget including on cold starts by caching today's Daily Mix locally, warming the first stream in parallel, awaiting audio-engine attachment, clearing rejected autoplay buffering states, and falling back to native `AVPlayer` when background `WKWebView` rejects autoplay (#117).

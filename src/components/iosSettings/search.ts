@@ -72,6 +72,12 @@ export const IOS_SETTINGS: SettingEntry[] = [
   { title: "ios_app_lock_hide", summary: "ios_app_lock_hide_summary", keywords: ["privacy", "recent apps"], category: "privacy" },
   { title: "ios_device_info", keywords: ["model", "ios version", "codec"], category: "about" },
   { title: "ios_auto_update_check", summary: "ios_auto_update_check_summary", keywords: ["update", "release", "latest version", "notify"], category: "about" },
+  {
+    title: "ios_shorts_allowed_channels",
+    summary: "ios_shorts_allowed_channels_summary",
+    keywords: ["shorts", "ban", "block", "whitelist", "allow", "channels", "bannen", "freischalten", "kanäle"],
+    category: "content",
+  },
 ];
 
 /** Extra keywords for iOS Settings pages and navigation links (Sync devices, Backup, etc.). */
@@ -206,6 +212,7 @@ for (const id of PAGE_IDS) {
 for (const shelf of MUSIC_HOME_SHELVES) PAGE_OF.set(shelf.title, "musichome");
 PAGE_OF.set("ios_section_video_codec", "quality");
 PAGE_OF.set("settings_app_icon", "appicon");
+PAGE_OF.set("ios_shorts_allowed_channels", "content");
 
 /** The page that shows the row titled `title`, or null when iOS has none. */
 export function pageOfRow(title: StringKey): IosPageId | null {

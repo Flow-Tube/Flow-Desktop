@@ -5,6 +5,8 @@ export interface SubscriptionFeedSections {
   showLive: boolean;
   showVideos: boolean;
   excludedShortChannels: ReadonlySet<string>;
+  /** Channels allowed to keep Shorts in Subscriptions even when Shorts are globally banned. */
+  allowedShortChannels?: ReadonlySet<string>;
   finishedShorts: ReadonlySet<string>;
 }
 
@@ -42,13 +44,17 @@ function streamsFirst(videos: VideoSummary[]): VideoSummary[] {
 /** The Subscriptions feed as its Shorts shelf and its grid, each holding only what will really show. */
 export function splitSubscriptionFeed(
   videos: VideoSummary[],
-  { showShorts, showLive, showVideos, excludedShortChannels, finishedShorts }: SubscriptionFeedSections,
+  { showShorts, showLive, showVideos, excludedShortChannels, allowedShortChannels, finishedShorts }: SubscriptionFeedSections,
 ): { shortsForShelf: ShortVideoSummary[]; regularVideos: VideoSummary[] } {
   const shortsForShelf: ShortVideoSummary[] = [];
   const regularVideos: VideoSummary[] = [];
   for (const video of videos) {
     if (video.isShort) {
-      if (showShorts && !excludedShortChannels.has(video.channelId ?? "") && !finishedShorts.has(video.id)) {
+      const channelId = (video.channelId ?? "").replace("channel:", "");
+      const permitted = showShorts
+        ? !excludedShortChannels.has(channelId)
+        : Boolean(channelId && allowedShortChannels?.has(channelId));
+      if (permitted && !finishedShorts.has(video.id)) {
         shortsForShelf.push(asShort(video));
       }
     } else if (isLiveVideo(video) ? showLive : showVideos) {

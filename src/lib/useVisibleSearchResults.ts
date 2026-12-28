@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { pairCreator, withWatchState, withoutAiMusic, withoutHidden, withoutShorts } from './searchResults';
 import { VIDEO_FILTER_CATEGORIES } from './searchFilterState';
-import { useShortsEnabled } from './useShortsContent';
+import { useShortsAllowedChannels, useShortsEnabled } from './useShortsContent';
 import { useWatchedVideoIds } from './useWatchedFilter';
 import { useAiHidesChannel, useAiListMatcher } from './aiList/useAiList';
 import { useFeedActionsStore } from '../store/useFeedActionsStore';
@@ -16,6 +16,7 @@ export function useVisibleSearchResults(search: UseCombinedSearchReturn) {
   const dismissedVideoIds = useFeedActionsStore((s) => s.dismissedVideoIds);
   const blockedChannelIds = useFeedActionsStore((s) => s.blockedChannelIds);
   const shortsEnabled = useShortsEnabled();
+  const allowedShortChannels = useShortsAllowedChannels();
   const watchFilterApplies = VIDEO_FILTER_CATEGORIES.has(search.filterType);
   const watchState = watchFilterApplies ? search.filters.watchState : 'any';
   const watchedIds = useWatchedVideoIds(watchState !== 'any');
@@ -28,10 +29,10 @@ export function useVisibleSearchResults(search: UseCombinedSearchReturn) {
       withoutHidden(search.results, { videoIds: dismissedVideoIds, channelIds: blockedChannelIds, hidesAsAi }),
       ai,
     );
-    const allowed = shortsEnabled ? visible : withoutShorts(visible);
+    const allowed = shortsEnabled ? visible : withoutShorts(visible, allowedShortChannels);
     const { creator, results } = pairCreator(withWatchState(allowed, watchState, watchedIds));
     return { creator, results: { ...results, songs: results.songs.filter((song) => !isHiddenSong(song)) } };
-  }, [search.results, dismissedVideoIds, blockedChannelIds, hidesAsAi, ai, shortsEnabled, watchState, watchedIds, isHiddenSong]);
+  }, [search.results, dismissedVideoIds, blockedChannelIds, hidesAsAi, ai, shortsEnabled, allowedShortChannels, watchState, watchedIds, isHiddenSong]);
 }
 
 export type VisibleSearchResults = ReturnType<typeof useVisibleSearchResults>;

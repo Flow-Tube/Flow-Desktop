@@ -96,6 +96,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
   const showSubscriptionVideos = useAppSettingsStore((state) => state.values[SETTINGS.SUBSCRIPTION_SHOW_VIDEOS] !== "false");
   const shortsEnabled = useShortsEnabled();
   const shortsExcludedChannels = useChannelShortsStore((state) => state.excluded);
+  const shortsAllowedChannels = useChannelShortsStore((state) => state.allowed);
   const loadShortsExcluded = useChannelShortsStore((state) => state.load);
   const showSubscriptionShorts =
     useAppSettingsStore(
@@ -337,9 +338,10 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
         showLive: showSubscriptionLive,
         showVideos: showSubscriptionVideos,
         excludedShortChannels: shortsExcludedChannels,
+        allowedShortChannels: shortsEnabled ? undefined : shortsAllowedChannels,
         finishedShorts,
       }),
-    [filteredVideos, finishedShorts, shortsExcludedChannels, showSubscriptionLive, showSubscriptionShorts, showSubscriptionVideos],
+    [filteredVideos, finishedShorts, shortsAllowedChannels, shortsEnabled, shortsExcludedChannels, showSubscriptionLive, showSubscriptionShorts, showSubscriptionVideos],
   );
 
   // The feed can hold 1500 uploads. Mounting them all at once froze the page for as long as
@@ -506,6 +508,7 @@ export const Subscriptions: React.FC<SubscriptionsProps> = ({ onPlay, onAddToQue
                           title={getString("shorts")}
                           shorts={shortsForShelf}
                           onPlay={onPlay}
+                          allowWhenDisabled={!shortsEnabled && shortsAllowedChannels.size > 0}
                         />
                       )}
                       <VideoGrid

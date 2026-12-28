@@ -70,6 +70,7 @@ export function SubscribeButton({
   const cleanId = cleanChannelId(channelId);
   const shortsEnabled = useShortsEnabled();
   const shortsExcluded = useChannelShortsStore((state) => state.excluded.has(cleanId));
+  const shortsAllowed = useChannelShortsStore((state) => state.allowed.has(cleanId));
   const [groupsOpen, setGroupsOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const tagsShown = showsTags(useOrganizeMode());
@@ -214,12 +215,25 @@ export function SubscribeButton({
 
           <div className="my-1.5 h-px bg-chrome-neutral-800" />
 
-          {shortsEnabled && (
+          {shortsEnabled ? (
             <MenuRow
               icon={shortsExcluded ? <Eye size={16} /> : <EyeOff size={16} />}
               label={getString(shortsExcluded ? "show_channel_shorts" : "hide_channel_shorts")}
               onSelect={() => {
                 void useChannelShortsStore.getState().toggle(cleanId);
+                closeMenu();
+              }}
+            />
+          ) : (
+            <MenuRow
+              icon={shortsAllowed ? <EyeOff size={16} /> : <Eye size={16} />}
+              label={getString(shortsAllowed ? "ios_shorts_block_channel" : "ios_shorts_allow_channel")}
+              selected={shortsAllowed}
+              onSelect={() => {
+                void useChannelShortsStore.getState().toggleAllowed(cleanId, {
+                  name: channelName,
+                  avatarUrl,
+                });
                 closeMenu();
               }}
             />

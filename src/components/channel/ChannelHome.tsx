@@ -25,6 +25,7 @@ interface ChannelHomeProps {
   onSeeAll: (section: ChannelSection) => void;
   onPlay: (video: VideoSummary) => void;
   onAddToQueue: (video: VideoSummary) => void;
+  allowShorts?: boolean;
 }
 
 function SectionView({
@@ -32,11 +33,13 @@ function SectionView({
   action,
   onPlay,
   onAddToQueue,
+  allowShorts,
 }: {
   section: ChannelSection;
   action?: React.ReactNode;
   onPlay: (video: VideoSummary) => void;
   onAddToQueue: (video: VideoSummary) => void;
+  allowShorts?: boolean;
 }) {
   const title = section.isTrailer ? getString("channel_trailer") : section.title;
   switch (sectionLayout(section)) {
@@ -47,6 +50,7 @@ function SectionView({
           action={action}
           shorts={itemsOfLayout<ShortVideoSummary>(section.items, "shorts")}
           onPlay={onPlay}
+          allowWhenDisabled={allowShorts}
         />
       );
     case "playlists":
@@ -88,6 +92,7 @@ export const ChannelHome: React.FC<ChannelHomeProps> = ({
   onSeeAll,
   onPlay,
   onAddToQueue,
+  allowShorts = false,
 }) => {
   if (sections.length === 0 && watched.length === 0) {
     return (
@@ -117,6 +122,7 @@ export const ChannelHome: React.FC<ChannelHomeProps> = ({
             section={section}
             onPlay={onPlay}
             onAddToQueue={onAddToQueue}
+            allowShorts={allowShorts}
             action={
               canSeeAll(section) ? (
                 <ShelfActionButton label={getString("explore_see_all")} onClick={() => onSeeAll(section)} />

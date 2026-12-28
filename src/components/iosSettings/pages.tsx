@@ -79,6 +79,7 @@ import {
 import { DeviceInfoCard } from "./DeviceInfoCard";
 import { LyricsProvidersBlock } from "./LyricsProvidersBlock";
 import { SponsorBlockDetails } from "./SponsorBlockDetails";
+import { ShortsAllowlistPanel } from "./ShortsAllowlistPanel";
 import { TastePage, TopicsPage } from "./TastePages";
 import { ThemePalettes } from "./ThemePalettes";
 import { WatchButtonOrder } from "./WatchButtonOrder";
@@ -569,6 +570,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
       {
         title: "shorts",
         rows: ["settings_show_shorts_content", "settings_shorts_shelf", "settings_channel_shorts_tab", "settings_hide_watched_shorts"],
+        content: ShortsAllowlistPanel,
       },
       { title: "watch_later", rows: ["settings_remove_watched_watch_later"] },
       { title: "settings_group_watched_videos", rows: ["settings_hide_seen", "settings_watched_threshold"] },

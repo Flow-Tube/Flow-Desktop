@@ -35,6 +35,9 @@ describe("splitSubscriptionFeed", () => {
     expect(
       ids(splitSubscriptionFeed(feed, { ...sections, excludedShortChannels: new Set(["c"]) })).shorts,
     ).toEqual([]);
+    expect(
+      ids(splitSubscriptionFeed(feed, { ...sections, showShorts: false, allowedShortChannels: new Set(["c"]) })).shorts,
+    ).toEqual(["s"]);
   });
 
   it("leaves nothing to show when every Short is finished, so the page shows its empty state", () => {

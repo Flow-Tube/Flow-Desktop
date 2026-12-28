@@ -160,13 +160,21 @@ export function withWatchState(
   };
 }
 
-/** Results with no Shorts, under the viewer's Show Shorts switch. */
-export function withoutShorts(results: CombinedSearchResults): CombinedSearchResults {
-  const longForm = <T extends { isShort?: boolean }>(videos: T[]) => videos.filter((video) => !video.isShort);
+/** Results with no Shorts, under the viewer's Show Shorts switch (preserving explicitly allowed channels). */
+export function withoutShorts(
+  results: CombinedSearchResults,
+  allowedChannels?: ReadonlySet<string>,
+): CombinedSearchResults {
+  const keepsShort = (channelId?: string | null) =>
+    Boolean(allowedChannels && allowedChannels.size > 0 && allowedChannels.has(cleanChannelId(channelId)));
+  const longForm = <T extends { isShort?: boolean; channelId?: string | null }>(videos: T[]) =>
+    videos.filter((video) => !video.isShort || keepsShort(video.channelId));
   return {
     ...results,
-    shorts: [],
-    shortsShelves: [],
+    shorts: results.shorts.filter((short) => keepsShort(short.channelId)),
+    shortsShelves: results.shortsShelves
+      .map((shelf) => ({ ...shelf, shorts: shelf.shorts.filter((short) => keepsShort(short.channelId)) }))
+      .filter((shelf) => shelf.shorts.length > 0),
     videos: longForm(results.videos),
     live: longForm(results.live),
     shelves: results.shelves

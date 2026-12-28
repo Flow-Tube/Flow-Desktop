@@ -2,13 +2,16 @@ import React, { useState } from "react";
 import { Check, Share2 } from "lucide-react";
 import { Button } from "../ui/Button";
 import { SubscribeButton } from "../ui/SubscribeButton";
+import { ShortsIcon } from "../ui/ShortsIcon";
 import { ChannelNote, ChannelNoteButton } from "../note/ChannelNote";
 import type { ChannelDetails } from "../../types/video";
 import { getString } from "../../lib/i18n/index";
 import { upgradeAvatarUrl, upgradeChannelBannerUrl } from "../../lib/thumbnails";
 import { shareLink } from "../../lib/clipboard";
 import { useProxiedImageUrl } from "../../lib/useProxiedImageUrl";
+import { useShortsAllowedChannels, useShortsEnabled } from "../../lib/useShortsContent";
 import { youtubeChannelUrl } from "../../lib/youtubeUrl";
+import { useChannelShortsStore } from "../../store/useChannelShortsStore";
 import { useUiStore } from "../../store/useUiStore";
 import { joinIsolated } from "../../lib/direction";
 
@@ -27,6 +30,10 @@ async function shareChannel(channel: ChannelDetails) {
 
 export const ChannelHero: React.FC<ChannelHeroProps> = ({ channelInfo, onOpenAbout }) => {
   const [descExpanded, setDescExpanded] = useState(false);
+  const shortsEnabled = useShortsEnabled();
+  const allowedShorts = useShortsAllowedChannels();
+  const cleanId = channelInfo.id.replace("channel:", "");
+  const channelShortsAllowed = allowedShorts.has(cleanId);
   const bannerUrl = useProxiedImageUrl(upgradeChannelBannerUrl(channelInfo.bannerUrl));
   const avatarUrl = useProxiedImageUrl(upgradeAvatarUrl(channelInfo.avatarUrl));
   const facts = [channelInfo.handle, channelInfo.subscriberCountText, channelInfo.videoCountText].filter(
@@ -65,13 +72,27 @@ export const ChannelHero: React.FC<ChannelHeroProps> = ({ channelInfo, onOpenAbo
             </div>
           </div>
 
-          <div className="mt-4 flex w-full shrink-0 items-center justify-center gap-3 pb-2 md:mt-0 md:w-auto md:justify-end">
+          <div className="mt-4 flex w-full shrink-0 flex-wrap items-center justify-center gap-3 pb-2 md:mt-0 md:w-auto md:justify-end">
             <SubscribeButton
               channelId={channelInfo.id}
               channelName={channelInfo.name}
               avatarUrl={avatarUrl || undefined}
               size="md"
             />
+            {!shortsEnabled && (
+              <Button
+                variant={channelShortsAllowed ? "secondary" : "tonal"}
+                onClick={() =>
+                  void useChannelShortsStore.getState().toggleAllowed(cleanId, {
+                    name: channelInfo.name,
+                    avatarUrl: avatarUrl || undefined,
+                  })
+                }
+              >
+                <ShortsIcon className="h-4 w-4" />
+                {getString(channelShortsAllowed ? "ios_shorts_allowed_badge" : "ios_shorts_allow_channel")}
+              </Button>
+            )}
             <ChannelNoteButton channelInfo={channelInfo} />
             <Button variant="tonal" onClick={() => void shareChannel(channelInfo)}>
               <Share2 size={16} />

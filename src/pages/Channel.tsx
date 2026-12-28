@@ -24,7 +24,7 @@ import { useChannelPage } from "../lib/useChannelPage";
 import { useChannelWatched } from "../lib/useChannelWatched";
 import { useInfiniteScroll } from "../lib/useInfiniteScroll";
 import { usePublishTitle } from "../lib/usePublishTitle";
-import { channelTabsFor, useChannelShortsTabKept, useShortsEnabled } from "../lib/useShortsContent";
+import { channelTabsFor, useChannelShortsTabKept, useShortsAllowedChannels, useShortsEnabled } from "../lib/useShortsContent";
 import type {
   ChannelFilterOption,
   ChannelItem,
@@ -133,9 +133,12 @@ export const Channel: React.FC<ChannelProps> = ({ onPlay, onAddToQueue }) => {
 
   const shortsEnabled = useShortsEnabled();
   const keepShortsTab = useChannelShortsTabKept();
+  const allowedShortChannels = useShortsAllowedChannels();
+  const cleanChannelId = (details?.id ?? channelId ?? "").replace("channel:", "");
+  const channelShortsAllowed = Boolean(cleanChannelId && allowedShortChannels.has(cleanChannelId));
   const tabs = useMemo(
-    () => channelTabsFor(visibleTabs(details?.tabs ?? []), shortsEnabled, keepShortsTab),
-    [details, shortsEnabled, keepShortsTab],
+    () => channelTabsFor(visibleTabs(details?.tabs ?? []), shortsEnabled, keepShortsTab, channelShortsAllowed),
+    [details, shortsEnabled, keepShortsTab, channelShortsAllowed],
   );
   const request: ChannelFeedRequest | null = activeSearch
     ? { key: `q:${activeSearch}`, query: activeSearch }
@@ -268,6 +271,7 @@ export const Channel: React.FC<ChannelProps> = ({ onPlay, onAddToQueue }) => {
             onSeeAll={openSeeAll}
             onPlay={onPlay}
             onAddToQueue={onAddToQueue}
+            allowShorts={channelShortsAllowed}
           />
         ) : items.length === 0 ? (
           <EmptyState>

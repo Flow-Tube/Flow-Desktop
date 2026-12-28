@@ -13,17 +13,20 @@ interface ShortsShelfProps {
   action?: React.ReactNode;
   shorts: ShortVideoSummary[];
   onPlay: (video: VideoSummary) => void;
+  /** Render even while Shorts are globally banned (e.g. for an explicitly whitelisted channel). */
+  allowWhenDisabled?: boolean;
 }
 
 export const ShortsShelf: React.FC<ShortsShelfProps> = ({
   title,
   action,
   shorts,
+  allowWhenDisabled = false,
 }) => {
   const shortsShelfEnabled = useAppSettingsStore((state) => state.values[SETTINGS.SHORTS_SHELF_ENABLED] !== "false");
   const shortsEnabled = useShortsEnabled();
   const { count, onNearEnd } = useShelfWindow(shorts?.length ?? 0);
-  if (!shortsShelfEnabled || !shortsEnabled || !shorts?.length) return null;
+  if ((!shortsShelfEnabled && !allowWhenDisabled) || (!shortsEnabled && !allowWhenDisabled) || !shorts?.length) return null;
 
   return (
     <div className="relative flex flex-col gap-4 py-4 border-b border-chrome-zinc-900 last:border-0">

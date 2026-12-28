@@ -148,6 +148,39 @@ describe("changing the quality of a Short", () => {
     expect(play.mock.contexts).toEqual([audio(), video()]);
   });
 
+  it("waits for a picture that is still seeking to that place", async () => {
+    await startPlayingAt(7);
+    readyState = { video: 1, audio: 4 };
+    await render(other);
+    await loaded();
+    const seeking = vi.spyOn(video(), "seeking", "get").mockReturnValue(true);
+    readyState = { video: 4, audio: 4 };
+    await act(async () => void video().dispatchEvent(new Event("playing")));
+    expect(video().paused).toBe(false);
+    seeking.mockReturnValue(false);
+    play.mockClear();
+    await act(async () => void video().dispatchEvent(new Event("seeked")));
+    expect(video().paused).toBe(true);
+    await act(async () => void video().dispatchEvent(new Event("pause")));
+    expect(play.mock.contexts).toEqual([audio(), video()]);
+  });
+
+  it("waits for a sound that is still seeking to that place", async () => {
+    await startPlayingAt(7);
+    readyState = { video: 1, audio: 4 };
+    await render(other);
+    await loaded();
+    const seeking = vi.spyOn(audio(), "seeking", "get").mockReturnValue(true);
+    play.mockClear();
+    readyState = { video: 4, audio: 4 };
+    await act(async () => void video().dispatchEvent(new Event("playing")));
+    await act(async () => void video().dispatchEvent(new Event("pause")));
+    expect(play).not.toHaveBeenCalled();
+    seeking.mockReturnValue(false);
+    await act(async () => void audio().dispatchEvent(new Event("seeked")));
+    expect(play.mock.contexts).toEqual([audio(), video()]);
+  });
+
   it("keeps the place when the quality changes again before the first one has loaded", async () => {
     await startPlayingAt(7);
     await render(other);

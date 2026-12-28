@@ -52,6 +52,10 @@ import { useEqStore } from "../../store/useEqStore";
 import { QualityTierMark } from "../ui/QualityTierMark";
 import { qualityTier, variantHeight } from "../../lib/qualityTier";
 
+/** While it seeks, WebKit still reports an element as ready for where it was. */
+const canPlayOn = (element: HTMLMediaElement): boolean =>
+  !element.seeking && element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
+
 interface ShortVideoSurfaceProps {
   videoId: string;
   dashUrl: string | null;
@@ -392,11 +396,18 @@ export function ShortVideoSurface({
       };
 
       const startTogether = (withoutSound = false) => {
-        if (leadInTimer !== undefined || userPausedRef.current || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
+        if (leadInTimer !== undefined || userPausedRef.current) return;
+        if (!canPlayOn(video)) {
+          if (withoutSound) playPicture();
+          return;
+        }
         if (sound) {
-          const soundReady = sound.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
+          const soundReady = canPlayOn(sound);
           if (video.paused && !soundReady && !sound.error && !withoutSound && !mutedRef.current) {
-            soundWaitTimer ??= window.setTimeout(() => startTogether(true), MAX_SOUND_WAIT_MS);
+            soundWaitTimer ??= window.setTimeout(() => {
+              soundWaitTimer = undefined;
+              startTogether(true);
+            }, MAX_SOUND_WAIT_MS);
             return;
           }
           if (soundReady && !soundHeld) {
@@ -424,7 +435,7 @@ export function ShortVideoSurface({
       let playingAhead = false;
       const playNow = () => {
         if (userPausedRef.current) return;
-        if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+        if (canPlayOn(video)) {
           start();
           return;
         }
@@ -435,8 +446,13 @@ export function ShortVideoSurface({
       playNowRef.current = playNow;
 
       const handlePlaying = () => {
-        if (playingAhead && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) video.pause();
-        else syncSound();
+        if (!playingAhead) syncSound();
+        else if (canPlayOn(video)) video.pause();
+      };
+
+      const handlePictureReady = () => {
+        if (playingAhead) handlePlaying();
+        else start();
       };
 
       const holdSound = () => {
@@ -506,12 +522,14 @@ export function ShortVideoSurface({
         video.addEventListener("loadedmetadata", resume, { once: true });
         sound?.addEventListener("loadedmetadata", resume, { once: true });
       }
-      video.addEventListener("canplay", start);
+      video.addEventListener("canplay", handlePictureReady);
+      video.addEventListener("seeked", handlePictureReady);
       video.addEventListener("waiting", holdSound);
       video.addEventListener("playing", handlePlaying);
       video.addEventListener("pause", pauseSound);
       video.addEventListener("ended", handleEnded);
       sound?.addEventListener("canplay", start);
+      sound?.addEventListener("seeked", start);
       sound?.addEventListener("error", start);
       if (sound) syncTimer = window.setInterval(syncSound, 1_000);
 
@@ -521,12 +539,14 @@ export function ShortVideoSurface({
         rememberPosition();
         video.removeEventListener("loadedmetadata", resume);
         sound?.removeEventListener("loadedmetadata", resume);
-        video.removeEventListener("canplay", start);
+        video.removeEventListener("canplay", handlePictureReady);
+        video.removeEventListener("seeked", handlePictureReady);
         video.removeEventListener("waiting", holdSound);
         video.removeEventListener("playing", handlePlaying);
         video.removeEventListener("pause", pauseSound);
         video.removeEventListener("ended", handleEnded);
         sound?.removeEventListener("canplay", start);
+        sound?.removeEventListener("seeked", start);
         sound?.removeEventListener("error", start);
         teardown();
       };

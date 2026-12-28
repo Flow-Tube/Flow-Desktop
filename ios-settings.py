@@ -568,7 +568,7 @@ CARD = "src/components/video/VideoCard.tsx"
 after(CARD, "import { VideoHoverPreview } from './VideoHoverPreview';\n", "import { CardFeedback } from './CardFeedback';\n")
 before(CARD, "        {/* Three-dot menu button */}\n", "        {adaptiveCard.active && <CardFeedback video={video} />}\n\n")
 replace(CARD, 'className="relative aspect-video w-48 shrink-0', 'className="relative aspect-video w-[var(--flow-row-thumb,12rem)] shrink-0')
-replace(CARD, "'w-40 sm:w-48'", "'w-[var(--flow-row-thumb,10rem)] sm:w-48'")
+replace(CARD, "'w-[136px] sm:w-48'", "'w-[var(--flow-row-thumb,8.5rem)] sm:w-48'")
 
 # 8. Diagnostics: hand the report to the share sheet.
 DIAGNOSTICS = "src/pages/Diagnostics.tsx"

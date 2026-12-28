@@ -1,4 +1,5 @@
 import {
+  Bookmark,
   Check,
   Download,
   Link2,
@@ -12,6 +13,7 @@ import {
   Save,
   Shuffle,
   Trash2,
+  X,
 } from "lucide-react";
 import { useCallback, useState, type MouseEvent, type ReactNode } from "react";
 import { Button } from "../ui/Button";
@@ -108,6 +110,7 @@ export function PlaylistAmbientHeader({
   const ownerLabel = isUnknownOwner(meta.channelName) ? null : meta.channelName;
 
   const [menuAnchor, setMenuAnchor] = useState<MenuAnchor | null>(null);
+  const [dismissedUnavailable, setDismissedUnavailable] = useState(false);
 
   const toggleMenu = useCallback((event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
@@ -129,29 +132,31 @@ export function PlaylistAmbientHeader({
   const canEdit = isOwned && Boolean(onEdit);
   const canAddAll = canPlay && Boolean(onAddAll);
   const canExport = canPlay && Boolean(onExport);
-  const showMenuDivider = (canEdit || canAddToQueue || canAddAll || canExport || canCopyLink) && (canSave || canRemove);
-  const hasMenuItems = canEdit || canAddToQueue || canAddAll || canExport || canCopyLink || canSave || canRemove;
+  const canDownloadFromMenu = canSave && Boolean(onDownload);
+  const showMenuDivider = (canEdit || canAddToQueue || canAddAll || canExport || canCopyLink || canDownloadFromMenu) && (canSave || canRemove);
+  const hasMenuItems = canEdit || canAddToQueue || canAddAll || canExport || canCopyLink || canDownloadFromMenu || canSave || canRemove;
 
   const statsParts = [
+    getString("download_playlist_label"),
     meta.videoCountText,
     meta.viewCountText,
     meta.updatedLabel,
   ].filter((part): part is string => Boolean(part?.trim()));
 
   return (
-    <aside className="flex h-full min-h-0 flex-col">
-      <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-3xl p-6">
+    <aside className="flex h-auto shrink-0 min-h-0 flex-col lg:h-full">
+      <div className="relative flex h-auto min-h-0 w-full flex-col overflow-hidden px-4 pt-3 pb-4 lg:h-full lg:rounded-3xl lg:p-6">
         {ambientSrc ? (
           <>
             <SoftBackdrop
               src={ambientSrc}
               detail={12}
-              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-60"
+              className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-55"
               onError={onThumbnailError}
             />
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent to-[var(--color-surface)]"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-chrome-black/15 via-[var(--color-surface)]/55 to-[var(--color-surface)]"
             />
           </>
         ) : (
@@ -161,8 +166,8 @@ export function PlaylistAmbientHeader({
           />
         )}
 
-        <div className="relative z-10 flex h-full min-h-0 flex-col gap-6">
-          <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-2xl bg-chrome-neutral-950">
+        <div className="relative z-10 flex h-auto min-h-0 flex-col gap-4 lg:h-full lg:gap-6">
+          <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-2xl bg-chrome-neutral-950 shadow-lg shadow-chrome-black/40">
             {ambientSrc ? (
               <img
                 src={ambientSrc}
@@ -173,22 +178,22 @@ export function PlaylistAmbientHeader({
               />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-chrome-neutral-500">
-                Playlist
+                {getString("download_playlist_label")}
               </div>
             )}
           </div>
 
-          <div className="min-h-0 flex-1">
-            <h1 dir="auto" className="text-3xl font-bold tracking-tight text-chrome-neutral-100">
+          <div className="min-h-0 lg:flex-1">
+            <h1 dir="auto" className="text-[22px] font-bold leading-tight tracking-tight text-chrome-neutral-100 sm:text-2xl lg:text-3xl">
               {meta.title}
             </h1>
             {ownerLabel ? (
-              <p className="mt-2 text-sm font-medium text-chrome-neutral-200">
+              <p className="mt-1.5 text-sm font-medium text-chrome-neutral-100/90">
                 {ownerLabel}
               </p>
             ) : null}
             {statsParts.length > 0 ? (
-              <p className="mt-1 text-sm text-chrome-neutral-300">
+              <p className="mt-1 text-xs text-chrome-neutral-300/90 sm:text-sm">
                 {joinIsolated(statsParts)}
               </p>
             ) : null}
@@ -197,14 +202,88 @@ export function PlaylistAmbientHeader({
                 {meta.description}
               </p>
             ) : null}
-            {hidesUnavailable ? (
-              <p className="mt-2 text-xs text-chrome-neutral-400">
-                {getString("playlist_unavailable_hidden")}
-              </p>
-            ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2.5 lg:hidden">
+            <button
+              type="button"
+              disabled={!canPlay}
+              onClick={onPlayAll}
+              className="flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-chrome-neutral-100 px-5 text-sm font-semibold text-chrome-neutral-950 transition hover:opacity-90 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-45"
+            >
+              <Play size={18} fill="currentColor" className="shrink-0" />
+              <span className="truncate">{getString("music_play_all")}</span>
+            </button>
+            <button
+              type="button"
+              disabled={!canPlay}
+              onClick={onShuffle}
+              aria-label={getString("shuffle")}
+              title={getString("shuffle")}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-chrome-white/[0.14] text-chrome-neutral-100 backdrop-blur-md transition hover:bg-chrome-white/20 active:scale-95 disabled:pointer-events-none disabled:opacity-45"
+            >
+              <Shuffle size={18} />
+            </button>
+            {canSave ? (
+              <button
+                type="button"
+                onClick={onSaveToLibrary}
+                aria-label={getString("shorts_menu_save_to_library")}
+                title={getString("shorts_menu_save_to_library")}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-chrome-white/[0.14] text-chrome-neutral-100 backdrop-blur-md transition hover:bg-chrome-white/20 active:scale-95"
+              >
+                <Bookmark size={18} />
+              </button>
+            ) : onDownload ? (
+              <button
+                type="button"
+                onClick={onDownload}
+                disabled={downloadActive}
+                aria-label={getString("downloads_download_playlist")}
+                title={getString(
+                  downloadComplete
+                    ? "downloaded"
+                    : downloadActive
+                      ? "downloads_downloading"
+                      : "downloads_download_playlist",
+                )}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-chrome-white/[0.14] text-chrome-neutral-100 backdrop-blur-md transition hover:bg-chrome-white/20 active:scale-95 disabled:pointer-events-none disabled:opacity-45"
+              >
+                {downloadActive ? (
+                  <Loader2 size={18} className="animate-spin" />
+                ) : downloadComplete ? (
+                  <Check size={18} className="text-[var(--color-primary)]" />
+                ) : (
+                  <Download size={18} />
+                )}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              aria-label={getString('playlist_playlist_menu')}
+              onClick={toggleMenu}
+              disabled={!hasMenuItems}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-chrome-white/[0.14] text-chrome-neutral-100 backdrop-blur-md transition hover:bg-chrome-white/20 active:scale-95 disabled:pointer-events-none disabled:opacity-45"
+            >
+              <MoreVertical size={18} />
+            </button>
+          </div>
+
+          {hidesUnavailable && !dismissedUnavailable ? (
+            <div className="flex items-center justify-between gap-3 rounded-xl bg-chrome-white/[0.08] px-3.5 py-2.5 text-xs text-chrome-neutral-200">
+              <span>{getString("playlist_unavailable_hidden")}</span>
+              <button
+                type="button"
+                onClick={() => setDismissedUnavailable(true)}
+                aria-label={getString("close")}
+                className="shrink-0 rounded-full p-1 text-chrome-neutral-300 transition hover:bg-chrome-white/10"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          ) : null}
+
+          <div className="hidden shrink-0 items-center gap-2 lg:flex">
             <IconButton
               aria-label={getString("downloads_download_playlist")}
               title={getString(
@@ -254,6 +333,13 @@ export function PlaylistAmbientHeader({
                   onClick={() => runAction(onAddToQueue)}
                 />
               )}
+              {canDownloadFromMenu && (
+                <PlaylistMenuItem
+                  icon={<Download size={16} />}
+                  label={getString("downloads_download_playlist")}
+                  onClick={() => runAction(onDownload)}
+                />
+              )}
               {canAddAll && (
                 <PlaylistMenuItem
                   icon={<ListMusic size={16} />}
@@ -296,7 +382,7 @@ export function PlaylistAmbientHeader({
             </AnchoredPortalMenu>
           )}
 
-          <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <div className="hidden shrink-0 flex-wrap items-center gap-3 lg:flex">
             <Button
               size="lg"
               disabled={!canPlay}
@@ -304,7 +390,7 @@ export function PlaylistAmbientHeader({
               className="!bg-chrome-neutral-100 !text-chrome-neutral-950 hover:!opacity-90"
             >
               <Play size={18} fill="currentColor" />
-              Play All
+              {getString("music_play_all")}
             </Button>
             <Button
               variant="tonal"
@@ -313,7 +399,7 @@ export function PlaylistAmbientHeader({
               onClick={onShuffle}
             >
               <Shuffle size={18} />
-              Shuffle
+              {getString("shuffle")}
             </Button>
           </div>
         </div>

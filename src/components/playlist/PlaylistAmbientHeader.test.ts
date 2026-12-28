@@ -74,10 +74,25 @@ describe("PlaylistAmbientHeader", () => {
     expect(host.textContent).not.toContain("My notes");
   });
 
-  it("notes hidden videos only when told to", () => {
+  it("notes hidden videos only when told to and lets the user dismiss the notice", () => {
     render({});
     expect(host.textContent).not.toContain("Unavailable videos are hidden");
     render({ hidesUnavailable: true });
     expect(host.textContent).toContain("Unavailable videos are hidden");
+    act(() => {
+      (host.querySelector('[aria-label="Close"]') as HTMLButtonElement).click();
+    });
+    expect(host.textContent).not.toContain("Unavailable videos are hidden");
+  });
+
+  it("renders localized Play all and Shuffle actions", () => {
+    const onPlayAll = vi.fn();
+    const onShuffle = vi.fn();
+    render({ onPlayAll, onShuffle });
+    expect(host.textContent).toContain("Play all");
+    act(() => {
+      (host.querySelector('[aria-label="Shuffle"]') as HTMLButtonElement).click();
+    });
+    expect(onShuffle).toHaveBeenCalledOnce();
   });
 });

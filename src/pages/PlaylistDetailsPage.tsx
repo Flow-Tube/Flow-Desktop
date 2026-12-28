@@ -340,7 +340,7 @@ export function PlaylistDetailsPage({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="mx-auto grid h-full min-h-0 w-full max-w-[1600px] grid-cols-1 gap-8 p-6 lg:grid-cols-[360px_1fr]">
+      <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-col gap-3 overflow-y-auto pb-app-chrome lg:grid lg:grid-cols-[360px_1fr] lg:gap-8 lg:overflow-hidden lg:p-6">
           <PlaylistAmbientHeader
             meta={meta}
             heroVideoId={leadVideo?.id}
@@ -367,6 +367,7 @@ export function PlaylistDetailsPage({
         <PlaylistSortableList
           videos={videos}
           displayVideos={shownVideos}
+          reorderable={editable}
           sortOrder={sortOrder}
           sortOptions={availablePlaylistSortOrders(isLocalPlaylist)}
           onSortChange={handleSortChange}

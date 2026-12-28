@@ -719,55 +719,7 @@ replace_optional(
 )
 
 # 7e. Video playlist page (`PlaylistDetailsPage.tsx`, `PlaylistAmbientHeader.tsx`,
-#     `PlaylistSortableList.tsx`): on narrow phones let the page scroll as one vertical column
-#     instead of crushing the ambient header into a 50%-height grid row, and keep the sort dropdown
-#     from pushing Search/Select icons off the right edge.
-replace_optional(
-    "src/pages/PlaylistDetailsPage.tsx",
-    '      <div className="mx-auto grid h-full min-h-0 w-full max-w-[1600px] grid-cols-1 gap-8 p-6 lg:grid-cols-[360px_1fr]">',
-    '      <div className="mx-auto flex h-full min-h-0 w-full max-w-[1600px] flex-col gap-5 overflow-y-auto p-4 pb-app-chrome lg:grid lg:grid-cols-[360px_1fr] lg:gap-8 lg:overflow-hidden lg:p-6">',
-    "PlaylistDetailsPage single-scroller phone layout",
-)
-replace_optional(
-    "src/components/playlist/PlaylistSortableList.tsx",
-    '    <section className="flex h-full min-h-0 min-w-0 flex-col">',
-    '    <section className="flex min-h-0 min-w-0 flex-col lg:h-full">',
-    "PlaylistSortableList phone height",
-)
-replace_optional(
-    "src/components/playlist/PlaylistSortableList.tsx",
-    '            className="w-full max-w-xs"\n',
-    '            className="min-w-0 flex-1 max-w-xs"\n',
-    "PlaylistSortableList prevent sort bar right overflow",
-)
-replace_optional(
-    "src/components/playlist/PlaylistSortableList.tsx",
-    '      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pt-4 pb-app-chrome">',
-    '      <div ref={scrollRef} className="min-h-0 pt-4 lg:flex-1 lg:overflow-y-auto lg:pb-app-chrome">',
-    "PlaylistSortableList unified scroll on phone",
-)
-replace_optional(
-    "src/components/playlist/PlaylistAmbientHeader.tsx",
-    '    <aside className="flex h-full min-h-0 flex-col">\n'
-    '      <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-3xl p-6">',
-    '    <aside className="flex h-auto shrink-0 min-h-0 flex-col lg:h-full">\n'
-    '      <div className="relative flex h-auto min-h-0 w-full flex-col overflow-hidden rounded-3xl p-4 sm:p-6 lg:h-full">',
-    "PlaylistAmbientHeader responsive height",
-)
-replace_optional(
-    "src/components/playlist/PlaylistAmbientHeader.tsx",
-    '        <div className="relative z-10 flex h-full min-h-0 flex-col gap-6">',
-    '        <div className="relative z-10 flex h-auto min-h-0 flex-col gap-4 sm:gap-6 lg:h-full">',
-    "PlaylistAmbientHeader responsive inner spacing",
-)
-replace_optional(
-    "src/components/playlist/PlaylistAmbientHeader.tsx",
-    '          <div className="min-h-0 flex-1">\n'
-    '            <h1 dir="auto" className="text-3xl font-bold tracking-tight text-chrome-neutral-100">',
-    '          <div className="min-h-0 lg:flex-1">\n'
-    '            <h1 dir="auto" className="text-2xl sm:text-3xl font-bold tracking-tight text-chrome-neutral-100">',
-    "PlaylistAmbientHeader prevent title/button collision",
-)
+#     `PlaylistSortableList.tsx`) now ships the responsive mobile layout directly in source.
 
 # 7f. Flow Android-style Watch Description (`...more` under title + bottom sheet below video)
 #     and Flow Android-style Player Settings / Sleep Timer / Play On bottom sheet with mutual

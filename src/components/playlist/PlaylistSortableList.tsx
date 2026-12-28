@@ -25,6 +25,8 @@ import type { VideoSummary } from "../../types/video";
 interface PlaylistSortableListProps {
   videos: VideoSummary[];
   displayVideos: VideoSummary[];
+  /** Whether the user can drag rows to reorder this playlist. */
+  reorderable?: boolean;
   sortOrder: PlaylistSortOrder;
   sortOptions: PlaylistSortOrder[];
   onSortChange: (order: PlaylistSortOrder) => void;
@@ -135,7 +137,7 @@ function PlaylistVideoRows({
 
   if (sortEnabled) {
     return (
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5 sm:gap-2.5">
         {displayVideos.map((video) => (
           <SortablePlaylistRow
             key={video.id}
@@ -151,7 +153,7 @@ function PlaylistVideoRows({
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-1.5 sm:gap-2.5">
       {displayVideos.map((video) => (
         <SelectableRow
           key={video.id}
@@ -177,6 +179,7 @@ function PlaylistVideoRows({
 export function PlaylistSortableList({
   videos,
   displayVideos,
+  reorderable = true,
   sortOrder,
   sortOptions,
   onSortChange,
@@ -196,7 +199,7 @@ export function PlaylistSortableList({
   const [searchOpen, setSearchOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   usePageScrollMemory(scrollRef, LIST_SCROLL_SCOPE);
-  const sortEnabled = sortOrder === "manual" && !searchOpen && !selecting;
+  const sortEnabled = reorderable && sortOrder === "manual" && !searchOpen && !selecting;
 
   const closeSearch = () => {
     setSearchOpen(false);
@@ -237,15 +240,15 @@ export function PlaylistSortableList({
   );
 
   return (
-    <section className="flex h-full min-h-0 min-w-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-outline-soft bg-background pb-4">
+    <section className="flex min-h-0 min-w-0 flex-col lg:h-full">
+      <div className="flex shrink-0 items-center gap-2 px-4 pb-2.5 pt-0.5 lg:border-b lg:border-outline-soft lg:bg-background lg:px-0 lg:pb-4 lg:pt-0">
         {selecting ? selectionBar : (
           <>
           <Select
             value={sortOrder}
             onChange={(val) => onSortChange(val as PlaylistSortOrder)}
             options={sortOptions.map((order) => ({ value: order, label: playlistSortLabel(order) }))}
-            className="w-full max-w-xs"
+            className="min-w-0 flex-1 max-w-xs"
           />
           {searchOpen ? (
             <>
@@ -281,7 +284,7 @@ export function PlaylistSortableList({
         )}
       </div>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pt-4 pb-app-chrome">
+      <div ref={scrollRef} className="min-h-0 px-3 pt-1 lg:flex-1 lg:overflow-y-auto lg:px-0 lg:pt-4 lg:pb-app-chrome">
         {sortEnabled ? (
           <DndContext
             sensors={sensors}

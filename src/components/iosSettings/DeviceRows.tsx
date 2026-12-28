@@ -233,7 +233,7 @@ export function AppearanceRows() {
         ]}
       />
       <SwitchRow setting={SETTINGS.TAB_LABELS} title="ios_tab_labels" summary="ios_tab_labels_summary" />
-      <SwitchRow setting={SETTINGS.HIDE_NAV_ON_SCROLL} title="ios_hide_nav_on_scroll" />
+      <SwitchRow setting={SETTINGS.HIDE_NAV_ON_SCROLL} title="ios_hide_nav_on_scroll" summary="ios_hide_nav_on_scroll_summary" />
     </>
   );
 }

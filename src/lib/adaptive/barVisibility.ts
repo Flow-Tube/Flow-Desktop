@@ -27,11 +27,19 @@ let scrolledByHand = false;
 const listeners = new Set<() => void>();
 
 function setHidden(next: boolean) {
-  if (hidden === next) return;
-  hidden = next;
-  moveDockedBars(next);
+  const effective = next && !staysPut();
+  if (hidden === effective) return;
+  hidden = effective;
+  moveDockedBars(effective);
   listeners.forEach((listener) => listener());
 }
+
+// Turning "Hide navigation bar on scroll" off immediately brings back and pins the bar.
+useAppSettingsStore.subscribe((state) => {
+  if (state.values[SETTINGS.HIDE_NAV_ON_SCROLL] === "false") {
+    setHidden(false);
+  }
+});
 
 /** Pure rule: given the scroll position and how far it has travelled one way, should the bar hide? */
 export function nextBarHidden(

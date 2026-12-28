@@ -2,6 +2,8 @@
 import { act, createElement, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useAppSettingsStore } from "../../store/useAppSettingsStore";
+import { SETTINGS } from "../settings/schema";
 import { HIDE_AFTER_PX, nextBarHidden, revealBar, STOPPED_AFTER_MS, useBarHidden, useReportBarVisibility } from "./barVisibility";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,6 +45,7 @@ describe("the bar over a scrolling page", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    useAppSettingsStore.setState({ values: { [SETTINGS.HIDE_NAV_ON_SCROLL]: "true" } });
     const host = document.createElement("div");
     root = createRoot(host);
     act(() => root.render(createElement(Page)));
@@ -88,5 +91,22 @@ describe("the bar over a scrolling page", () => {
     touch();
     for (let i = 0; i < 6; i += 1) scrollBy(100);
     expect(hidden).toBe(true);
+  });
+
+  it("stays fixed on scroll when hide_nav_on_scroll is off, and reveals immediately when toggled off", () => {
+    useAppSettingsStore.setState({ values: { [SETTINGS.HIDE_NAV_ON_SCROLL]: "false" } });
+    touch();
+    for (let i = 0; i < 10; i += 1) scrollBy(150);
+    expect(hidden).toBe(false);
+
+    // Re-enable hiding, scroll to hide, then turn hiding off and verify immediate reveal.
+    useAppSettingsStore.setState({ values: { [SETTINGS.HIDE_NAV_ON_SCROLL]: "true" } });
+    for (let i = 0; i < 6; i += 1) scrollBy(100);
+    expect(hidden).toBe(true);
+
+    act(() => {
+      useAppSettingsStore.setState({ values: { [SETTINGS.HIDE_NAV_ON_SCROLL]: "false" } });
+    });
+    expect(hidden).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LayoutGrid } from "lucide-react";
 
+import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";
 import { listenForZoomInput } from "../../lib/gestures/pinch";
 import { pinchColumns } from "../../lib/gestures/pinchGrid";
 import { useTrackpadGesturesEnabled } from "../../lib/gestures/trackpadGestures";
@@ -19,16 +20,17 @@ const gridColumns = () => {
 /**
  * A pinch over a feed changes how many thumbnails share a row, as in Photos. Anywhere else a pinch or
  * Ctrl and the wheel does nothing, rather than zooming the whole page as WebView2 would. The player
- * takes its own pinches first.
+ * takes its own pinches first. On touch/adaptive mobile layouts, accidental two-finger pinches cancel
+ * page zoom without rewriting `grid_columns`.
  */
-export function PinchGridHost() {
+export function PinchGridHost({ adaptive = IS_ADAPTIVE_LAYOUT }: { adaptive?: boolean }) {
   const enabled = useTrackpadGesturesEnabled();
   const [hint, setHint] = useState<{ id: number; columns: number } | null>(null);
 
   useEffect(() => {
     let scale = 1;
     return listenForZoomInput(window, ({ factor, clientX, clientY }) => {
-      if (!enabled) return true;
+      if (!enabled || adaptive) return true;
       const over = Number.isFinite(clientX) && Number.isFinite(clientY) ? document.elementFromPoint(clientX, clientY) : null;
       if (!over?.closest(".flow-grid") || over.closest("#flow-player-root")) {
         scale = 1;
@@ -43,7 +45,7 @@ export function PinchGridHost() {
       }
       return true;
     });
-  }, [enabled]);
+  }, [enabled, adaptive]);
 
   useEffect(() => {
     if (!hint) return;

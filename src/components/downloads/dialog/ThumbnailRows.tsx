@@ -1,4 +1,5 @@
 import type { ThumbnailOption, ThumbnailSize } from "../../../lib/api/downloads";
+import { IS_ADAPTIVE_LAYOUT } from "../../../lib/adaptive/runtime";
 import { formatBytes } from "../../../lib/downloadOptions";
 import { getString } from "../../../lib/i18n/index";
 import type { StringKey } from "../../../lib/i18n/index";
@@ -29,7 +30,11 @@ export function ThumbnailRows({
     <div
       role="radiogroup"
       aria-label={getString("download_thumbnail_sizes")}
-      className="overflow-hidden rounded-xl border border-outline-soft"
+      className={
+        IS_ADAPTIVE_LAYOUT
+          ? "flex flex-col gap-[2px] overflow-hidden rounded-3xl"
+          : "overflow-hidden rounded-xl border border-outline-soft"
+      }
       onKeyDown={(event) => {
         if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
         event.preventDefault();
@@ -52,9 +57,15 @@ export function ThumbnailRows({
             tabIndex={selected ? 0 : -1}
             onClick={() => onSelect(key)}
             onDoubleClick={onConfirm}
-            className={`grid w-full grid-cols-[18px_96px_minmax(0,1fr)_auto] items-center gap-3 border-t border-outline-soft px-3 py-2.5 text-start text-sm transition-colors duration-200 ease-out first:border-t-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
-              selected ? "bg-surface-container" : "hover:bg-surface-container-low"
-            }`}
+            className={
+              IS_ADAPTIVE_LAYOUT
+                ? `grid w-full grid-cols-[18px_96px_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 text-start text-sm transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                    selected ? "bg-surface-row-hover" : "bg-surface-row"
+                  }`
+                : `grid w-full grid-cols-[18px_96px_minmax(0,1fr)_auto] items-center gap-3 border-t border-outline-soft px-3 py-2.5 text-start text-sm transition-colors duration-200 ease-out first:border-t-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
+                    selected ? "bg-surface-container" : "hover:bg-surface-container-low"
+                  }`
+            }
           >
             <span
               aria-hidden

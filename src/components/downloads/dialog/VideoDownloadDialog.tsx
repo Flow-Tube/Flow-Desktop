@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { getString } from "../../../lib/i18n/index";
+import { IS_ADAPTIVE_LAYOUT } from "../../../lib/adaptive/runtime";
 import { pickFolder } from "../../../lib/dialogs";
 import { CODEC_CHOICES, displayHeight, formatBytes, formatDuration, type CodecChoice } from "../../../lib/downloadOptions";
 import { qualityTier } from "../../../lib/qualityTier";
@@ -29,6 +30,7 @@ import { Button } from "../../ui/Button";
 import { PlayerErrorState } from "../../ui/PlayerErrorState";
 import { SegmentedControl } from "../../ui/SegmentedControl";
 import { Select } from "../../ui/Select";
+import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { DialogFooter, DialogFrame, DialogHeader, SectionLabel, SkeletonRows } from "./DownloadDialogShell";
 import { ThumbnailRows } from "./ThumbnailRows";
 
@@ -48,6 +50,24 @@ function SavedInFile({ chapters }: { chapters: boolean }) {
     { icon: <AlignLeft size={14} />, label: getString("download_saved_description") },
     ...(chapters ? [{ icon: <ListVideo size={14} />, label: getString("download_saved_chapters") }] : []),
   ];
+  if (IS_ADAPTIVE_LAYOUT) {
+    return (
+      <section className="space-y-2">
+        <SectionLabel>{getString("download_saved_in_file")}</SectionLabel>
+        <div className="flex flex-wrap gap-1.5 rounded-3xl bg-surface-row px-4 py-3 text-xs text-chrome-neutral-300">
+          {items.map((item) => (
+            <span
+              key={item.label}
+              className="inline-flex items-center gap-1.5 rounded-full bg-surface-container-high px-2.5 py-1"
+            >
+              {item.icon}
+              {item.label}
+            </span>
+          ))}
+        </div>
+      </section>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-chrome-neutral-400">
       <SectionLabel>{getString("download_saved_in_file")}</SectionLabel>
@@ -129,18 +149,52 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
         badge={video.durationSeconds ? formatDuration(video.durationSeconds) : null}
         onClose={onClose}
       />
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-1">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <SegmentedControl<VideoDownloadMode>
-            label={getString("download_mode")}
-            value={state.mode}
-            onChange={state.setMode}
-            options={[
-              { value: "video", label: getString("download_mode_video"), icon: <Film size={15} /> },
-              { value: "audio", label: getString("download_mode_audio"), icon: <AudioLines size={15} /> },
-              { value: "thumbnail", label: getString("download_mode_thumbnail"), icon: <ImageIcon size={15} /> },
-            ]}
-          />
+      <div className={IS_ADAPTIVE_LAYOUT ? "min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3.5 py-3.5" : "flex min-h-0 flex-col gap-4 overflow-y-auto px-5 pb-1"}>
+        <div className={IS_ADAPTIVE_LAYOUT ? "space-y-4" : "contents"}>
+        <div className={IS_ADAPTIVE_LAYOUT ? "flex flex-col gap-3" : "flex flex-wrap items-center justify-between gap-3"}>
+          {IS_ADAPTIVE_LAYOUT ? (
+            <div
+              role="radiogroup"
+              aria-label={getString("download_mode")}
+              className="grid w-full grid-cols-3 gap-1 rounded-full bg-surface-row p-1"
+            >
+              {(
+                [
+                  { value: "video", label: getString("download_mode_video"), icon: <Film size={14} /> },
+                  { value: "audio", label: getString("download_mode_audio"), icon: <AudioLines size={14} /> },
+                  { value: "thumbnail", label: getString("download_mode_thumbnail"), icon: <ImageIcon size={14} /> },
+                ] as const
+              ).map((option) => {
+                const active = state.mode === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => state.setMode(option.value)}
+                    className={`inline-flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-semibold transition-colors duration-200 ${
+                      active ? "bg-surface-container-highest text-chrome-neutral-100" : "text-chrome-neutral-400"
+                    }`}
+                  >
+                    <span className="shrink-0">{option.icon}</span>
+                    <span className="truncate">{option.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <SegmentedControl<VideoDownloadMode>
+              label={getString("download_mode")}
+              value={state.mode}
+              onChange={state.setMode}
+              options={[
+                { value: "video", label: getString("download_mode_video"), icon: <Film size={15} /> },
+                { value: "audio", label: getString("download_mode_audio"), icon: <AudioLines size={15} /> },
+                { value: "thumbnail", label: getString("download_mode_thumbnail"), icon: <ImageIcon size={15} /> },
+              ]}
+            />
+          )}
           {thumbnailMode ? (
             <div role="radiogroup" aria-label={getString("download_thumbnail_format")} className="flex flex-wrap gap-1.5">
               {thumbnail.formats.map((format) => (
@@ -201,14 +255,14 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
         ) : failure ? (
           <PlayerErrorState error={failure} variant="compact" onRetry={state.retry} />
         ) : audioMode ? (
-          <div className="flex items-center gap-3 rounded-xl surface-panel px-3 py-3 text-sm">
-            <span className="h-4 w-4 rounded-full border-[5px] border-[var(--color-primary)]" aria-hidden />
+          <div className={`flex items-center gap-3 px-4 py-3.5 text-sm ${IS_ADAPTIVE_LAYOUT ? "rounded-3xl bg-surface-row" : "rounded-xl surface-panel"}`}>
+            <span className="h-4 w-4 shrink-0 rounded-full border-[5px] border-[var(--color-primary)]" aria-hidden />
             <span className="font-mono font-medium text-chrome-neutral-100">AAC</span>
             <span className="min-w-0 flex-1 truncate text-chrome-neutral-400">
               {state.originalAudio?.bitrate ? `${Math.round(state.originalAudio.bitrate / 1000)} kbps · ` : ""}
               {getString("download_audio_only_note")}
             </span>
-            <span className="font-mono text-xs text-chrome-neutral-400">{formatBytes(state.totalSize) ?? ""}</span>
+            <span className="shrink-0 font-mono text-xs text-chrome-neutral-400">{formatBytes(state.totalSize) ?? ""}</span>
           </div>
         ) : state.rows.length === 0 ? (
           <p className="text-sm text-chrome-neutral-400">{getString("download_no_adaptive_formats")}</p>
@@ -216,7 +270,11 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
           <div
             role="radiogroup"
             aria-label={getString("download_resolution")}
-            className="overflow-hidden rounded-xl border border-outline-soft"
+            className={
+              IS_ADAPTIVE_LAYOUT
+                ? "flex flex-col gap-[2px] overflow-hidden rounded-3xl"
+                : "overflow-hidden rounded-xl border border-outline-soft"
+            }
             onKeyDown={(event) => {
               if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
               event.preventDefault();
@@ -229,6 +287,53 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
               const selected = row.formatId === state.selectedId;
               const height = displayHeight(row);
               const badge = qualityTier(height);
+              if (IS_ADAPTIVE_LAYOUT) {
+                return (
+                  <button
+                    key={row.formatId}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => state.setSelectedId(row.formatId)}
+                    onDoubleClick={() => void start()}
+                    className={`flex w-full items-center gap-3 px-4 py-3 text-start transition-colors duration-200 ${
+                      selected ? "bg-surface-row-hover" : "bg-surface-row"
+                    }`}
+                  >
+                    <span
+                      aria-hidden
+                      className={`h-4 w-4 shrink-0 rounded-full ${
+                        selected ? "border-[5px] border-[var(--color-primary)]" : "border-[1.5px] border-chrome-neutral-500"
+                      }`}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="font-mono text-sm font-semibold text-chrome-neutral-100">
+                          {height ? `${height}p` : row.resolution}
+                        </span>
+                        {badge ? (
+                          <span className="rounded-md bg-surface-container-highest px-1.5 py-0.5 font-mono text-[10px] font-semibold text-chrome-neutral-100">
+                            {badge}
+                          </span>
+                        ) : null}
+                        {row.container === "mkv" ? (
+                          <span className="rounded-md bg-surface-container-highest px-1.5 py-0.5 font-mono text-[10px] text-chrome-neutral-300">
+                            MKV
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-chrome-neutral-400">
+                        {row.videoCodec}
+                        {row.fps ? ` · ${row.fps} fps` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono text-xs tabular-nums text-chrome-neutral-300">
+                      {formatBytes(row.estimatedSizeBytes) ? `≈ ${formatBytes(row.estimatedSizeBytes)}` : ""}
+                    </span>
+                  </button>
+                );
+              }
               return (
                 <button
                   key={row.formatId}
@@ -277,42 +382,75 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
         )}
 
         {videoMode && !state.loading && state.rows.length > 0 ? (
-          <div className="grid gap-2.5 sm:grid-cols-2">
-            <label className="grid gap-1.5">
-              <SectionLabel>{getString("download_audio_label")}</SectionLabel>
-              <Select
-                value={state.audioKey ?? ""}
-                onChange={state.setAudioKey}
-                disabled={audioOptions.length < 2}
-                options={audioOptions.length > 0 ? audioOptions : [{ value: "", label: "AAC" }]}
-              />
-            </label>
-            <label className="grid gap-1.5">
-              <SectionLabel>{getString("download_subtitles_label")}</SectionLabel>
-              <Select
-                value={state.subtitle}
-                onChange={state.setSubtitle}
-                disabled={state.captions.length === 0}
-                options={subtitleOptions}
-              />
-            </label>
-          </div>
+          IS_ADAPTIVE_LAYOUT ? (
+            <div className="flex flex-col gap-[2px] overflow-hidden rounded-3xl">
+              <label className="flex flex-wrap items-center justify-between gap-2 bg-surface-row px-4 py-3">
+                <span className="text-sm font-medium text-chrome-neutral-200">{getString("download_audio_label")}</span>
+                <Select
+                  value={state.audioKey ?? ""}
+                  onChange={state.setAudioKey}
+                  disabled={audioOptions.length < 2}
+                  options={audioOptions.length > 0 ? audioOptions : [{ value: "", label: "AAC" }]}
+                />
+              </label>
+              <label className="flex flex-wrap items-center justify-between gap-2 bg-surface-row px-4 py-3">
+                <span className="text-sm font-medium text-chrome-neutral-200">{getString("download_subtitles_label")}</span>
+                <Select
+                  value={state.subtitle}
+                  onChange={state.setSubtitle}
+                  disabled={state.captions.length === 0}
+                  options={subtitleOptions}
+                />
+              </label>
+            </div>
+          ) : (
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <label className="grid gap-1.5">
+                <SectionLabel>{getString("download_audio_label")}</SectionLabel>
+                <Select
+                  value={state.audioKey ?? ""}
+                  onChange={state.setAudioKey}
+                  disabled={audioOptions.length < 2}
+                  options={audioOptions.length > 0 ? audioOptions : [{ value: "", label: "AAC" }]}
+                />
+              </label>
+              <label className="grid gap-1.5">
+                <SectionLabel>{getString("download_subtitles_label")}</SectionLabel>
+                <Select
+                  value={state.subtitle}
+                  onChange={state.setSubtitle}
+                  disabled={state.captions.length === 0}
+                  options={subtitleOptions}
+                />
+              </label>
+            </div>
+          )
         ) : null}
 
         {state.canClip && !state.loading && (audioMode || state.rows.length > 0) ? (
-          <div className="flex flex-col gap-2.5 rounded-xl surface-panel px-3 py-2.5">
-            <label className="flex cursor-pointer items-center justify-between gap-2 text-sm text-chrome-neutral-100">
-              <span className="inline-flex items-center gap-2 font-medium">
-                <Scissors size={15} className="text-chrome-neutral-300" />
-                {getString("download_clip_toggle")}
-              </span>
-              <input
-                type="checkbox"
-                checked={state.clipEnabled}
-                onChange={(event) => state.setClipEnabled(event.target.checked)}
-                className="h-4 w-4 accent-[var(--color-primary)]"
-              />
-            </label>
+          <div className={IS_ADAPTIVE_LAYOUT ? "flex flex-col gap-3 rounded-3xl bg-surface-row px-4 py-3.5" : "flex flex-col gap-2.5 rounded-xl surface-panel px-3 py-2.5"}>
+            {IS_ADAPTIVE_LAYOUT ? (
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-sm font-medium text-chrome-neutral-100">
+                  <Scissors size={16} className="text-chrome-neutral-300" />
+                  {getString("download_clip_toggle")}
+                </span>
+                <ToggleSwitch checked={state.clipEnabled} onChange={state.setClipEnabled} />
+              </div>
+            ) : (
+              <label className="flex cursor-pointer items-center justify-between gap-2 text-sm text-chrome-neutral-100">
+                <span className="inline-flex items-center gap-2 font-medium">
+                  <Scissors size={15} className="text-chrome-neutral-300" />
+                  {getString("download_clip_toggle")}
+                </span>
+                <input
+                  type="checkbox"
+                  checked={state.clipEnabled}
+                  onChange={(event) => state.setClipEnabled(event.target.checked)}
+                  className="h-4 w-4 accent-[var(--color-primary)]"
+                />
+              </label>
+            )}
             {state.clipEnabled ? (
               <>
                 <div className="grid grid-cols-2 gap-2.5">
@@ -363,6 +501,7 @@ export function VideoDownloadDialog({ video, onClose }: { video: VideoSummary; o
         ) : null}
 
         {thumbnailMode ? null : <SavedInFile chapters={videoMode} />}
+        </div>
       </div>
       <DialogFooter
         fileName={state.title}

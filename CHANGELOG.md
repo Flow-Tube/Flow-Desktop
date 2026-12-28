@@ -37,6 +37,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 - Redesign **Your taste** (`/feed`) and **Extensions** (`/sponsorblock`) on iOS to match the iOS Settings page layout with a translucent glass top bar, grouped rounded cards, and non-overlapping stat cards (#87).
 
+- Redesign the iOS download dialog (`DownloadDialogShell`, `VideoDownloadDialog`, `ThumbnailRows`) to match the iOS Settings visual language with a translucent glass header, grouped rounded cards, non-clipping mode selector, `ToggleSwitch` clip toggle, and bottom primary action bar (#88).
+
 ---
 
 ## [0.1.0-beta4-ios.20261224] — 2026-12-24

@@ -3,10 +3,14 @@ import { motion } from "framer-motion";
 import { Download, Folder, Loader2, X } from "lucide-react";
 
 import { getString } from "../../../lib/i18n/index";
+import { IS_ADAPTIVE_LAYOUT } from "../../../lib/adaptive/runtime";
 import { useProxiedImageUrl } from "../../../lib/useProxiedImageUrl";
 import { Button } from "../../ui/Button";
 import { TextInput } from "../../ui/TextInput";
 import { DOWNLOAD_SURFACE_SPRING } from "../surface";
+
+const IOS_GLASS_BUTTON =
+  "border border-chrome-white/15 bg-chrome-white/12 shadow-[inset_0_1px_0_rgb(255_255_255/0.16)] backdrop-blur-xl";
 
 export function DialogFrame({
   children,
@@ -25,6 +29,24 @@ export function DialogFrame({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onClose]);
+
+  if (IS_ADAPTIVE_LAYOUT) {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-[120] grid place-items-end sm:place-items-center px-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] pt-[max(0.75rem,env(safe-area-inset-top,0px))]">
+        <motion.div
+          role="dialog"
+          aria-modal="true"
+          initial={{ opacity: 0, scale: 0.98, y: 16 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.98, y: 12 }}
+          transition={DOWNLOAD_SURFACE_SPRING}
+          className={`pointer-events-auto flex max-h-full w-full ${width} flex-col overflow-hidden rounded-3xl border border-chrome-white/12 bg-background shadow-2xl`}
+        >
+          {children}
+        </motion.div>
+      </div>
+    );
+  }
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[120] grid place-items-center p-5">
@@ -66,6 +88,49 @@ export function DialogHeader({
   const src = useProxiedImageUrl(artwork);
   const [broken, setBroken] = useState(false);
   const frame = shape === "landscape" ? "aspect-video w-32" : "aspect-square w-[88px]";
+
+  if (IS_ADAPTIVE_LAYOUT) {
+    const mobileFrame = shape === "landscape" ? "aspect-video w-28" : "aspect-square w-16";
+    return (
+      <>
+        <header className="relative grid h-14 shrink-0 place-items-center border-b border-chrome-white/12 bg-surface-container-low/75 px-14 backdrop-blur-xl">
+          <h2 className="max-w-full truncate text-[17px] font-bold text-chrome-neutral-100">
+            {getString("download")}
+          </h2>
+          <button
+            type="button"
+            aria-label={getString("close")}
+            onClick={onClose}
+            className={`absolute end-3 top-2 grid h-10 w-10 place-items-center rounded-full text-chrome-neutral-100 active:scale-95 ${IOS_GLASS_BUTTON}`}
+          >
+            <X size={18} />
+          </button>
+        </header>
+        <div className="shrink-0 px-3.5 pt-3.5">
+          <div className="flex items-center gap-3.5 rounded-3xl bg-surface-row p-3">
+            <div className={`relative shrink-0 overflow-hidden rounded-2xl bg-surface-container-high ${mobileFrame}`}>
+              {src && !broken ? (
+                <img src={src} alt="" className="h-full w-full object-cover" onError={() => setBroken(true)} />
+              ) : (
+                <div className="grid h-full w-full place-items-center text-chrome-neutral-500">{fallbackIcon}</div>
+              )}
+              {badge ? (
+                <span className="absolute bottom-1 end-1 rounded-md bg-chrome-black/75 px-1.5 py-0.5 font-mono text-[10px] text-chrome-white">
+                  {badge}
+                </span>
+              ) : null}
+            </div>
+            <div className="min-w-0 flex-1">
+              <p dir="auto" className="line-clamp-2 text-[15px] font-semibold leading-snug text-chrome-neutral-100">{title}</p>
+              {subtitle ? <p dir="auto" className="mt-0.5 truncate text-xs text-chrome-neutral-400">{subtitle}</p> : null}
+              {meta ? <p className="mt-0.5 truncate font-mono text-[11px] text-chrome-neutral-500">{meta}</p> : null}
+            </div>
+          </div>
+        </div>
+      </>
+    );
+  }
+
   return (
     <div className="flex items-start gap-4 px-5 pb-4 pt-5">
       <div className={`relative shrink-0 overflow-hidden rounded-xl bg-surface-container-high ${frame}`}>
@@ -98,6 +163,9 @@ export function DialogHeader({
 }
 
 export function SectionLabel({ children }: { children: ReactNode }) {
+  if (IS_ADAPTIVE_LAYOUT) {
+    return <span className="block px-3 text-[13px] font-semibold text-primary">{children}</span>;
+  }
   return (
     <span className="text-[11px] font-semibold uppercase tracking-widest text-chrome-neutral-500">{children}</span>
   );
@@ -136,6 +204,65 @@ export function DialogFooter({
   onSubmit: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+
+  if (IS_ADAPTIVE_LAYOUT) {
+    return (
+      <div className="shrink-0 space-y-3 border-t border-chrome-white/10 bg-surface-container-low/80 px-3.5 py-3 backdrop-blur-xl">
+        <div className="flex flex-col gap-[2px] overflow-hidden rounded-3xl">
+          <div className="bg-surface-row px-4 py-2.5">
+            {editing && onRename ? (
+              <TextInput
+                value={fileName}
+                onChange={onRename}
+                autoFocus
+                onBlur={() => setEditing(false)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") setEditing(false);
+                }}
+                className="h-8 w-full"
+                aria-label={getString("download_file_name")}
+              />
+            ) : (
+              <button
+                type="button"
+                disabled={!onRename}
+                onClick={() => setEditing(true)}
+                title={onRename ? getString("download_rename") : undefined}
+                className="block w-full truncate text-start text-sm font-medium text-chrome-neutral-100"
+              >
+                {fileName}
+                {extension ? <span className="text-chrome-neutral-500">.{extension}</span> : null}
+              </button>
+            )}
+          </div>
+          <div className="flex items-center justify-between gap-2 bg-surface-row px-4 py-2 text-xs text-chrome-neutral-400">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Folder size={13} className="shrink-0 text-chrome-neutral-400" />
+              <span className="truncate" title={folder}>{folderName(folder)}</span>
+            </span>
+            <button
+              type="button"
+              onClick={onChangeFolder}
+              className="shrink-0 rounded-full bg-surface-container-high px-2.5 py-1 text-xs font-medium text-chrome-neutral-100 active:scale-95"
+            >
+              {getString("download_folder_change")}
+            </button>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="secondary" onClick={onCancel} className="h-11 rounded-full px-4">
+            {getString("cancel")}
+          </Button>
+          <Button onClick={onSubmit} disabled={disabled || starting} className="h-11 flex-1 rounded-full">
+            {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download size={16} />}
+            {primaryLabel ?? getString("download")}
+            {sizeLabel ? <span className="font-mono text-xs opacity-85">{sizeLabel}</span> : null}
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-wrap items-center gap-3 border-t border-outline-soft bg-surface-container-low px-5 py-3">
       <div className="min-w-0 flex-1">
@@ -190,6 +317,20 @@ export function DialogFooter({
 
 /** Rows standing in for a list that is still loading. */
 export function SkeletonRows({ count = 5 }: { count?: number }) {
+  if (IS_ADAPTIVE_LAYOUT) {
+    return (
+      <div className="flex flex-col gap-[2px] overflow-hidden rounded-3xl">
+        {Array.from({ length: count }, (_, index) => (
+          <div key={index} className="flex items-center gap-3 bg-surface-row px-4 py-3.5">
+            <div className="h-4 w-4 rounded-full bg-surface-container-high" />
+            <div className="h-3 w-14 rounded bg-surface-container-high" />
+            <div className="h-3 flex-1 rounded bg-surface-container" />
+            <div className="h-3 w-16 rounded bg-surface-container-high" />
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="overflow-hidden rounded-xl border border-outline-soft">
       {Array.from({ length: count }, (_, index) => (

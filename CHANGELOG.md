@@ -7,6 +7,10 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+---
+
+## [0.1.0-beta4-ios.20261228.3] — 2026-12-28
+
 - Show live download progress on iOS via an ActivityKit Live Activity (Lock Screen and Dynamic Island) with an automatic silent local notification fallback when Live Activities are unavailable, plus background completion/failure alerts that open Downloads on tap (#131).
 - Redesign the iOS floating download indicator (`DownloadActivity`) as a compact translucent capsule at `z-40` that hides over the full-screen Music Player, fullscreen video, Shorts, watch sheets, Settings, search, modals, toasts, and `/downloads`, and redesign `DownloadActivityDialog` (plus `MusicDownloadDialog` / `CollectionDownloadDialog`) as an `aria-modal="true"` iOS Settings-style sheet with non-overlapping progress and action controls (#130).
 - Keep the floating video PiP player and bottom docked bars (including the download indicator) moving smoothly in sync with the native Music Mini-Player when the bottom tab bar hides and returns on scroll, fixing out-of-order mini-player metrics overwrites (#129).

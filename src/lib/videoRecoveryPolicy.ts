@@ -30,9 +30,10 @@ export interface ReResolveAttempt {
 }
 
 export function shouldAutoReResolve(history: ReResolveHistory | null, attempt: ReResolveAttempt): boolean {
-  if (attempt.isLive) return false;
   // A source that never started is more likely the mode's fault than the links'.
   if (!attempt.sourcePlayed && attempt.hasNextSource) return false;
+  // A live stream has no position to space tries by: one, and only when it never started.
+  if (attempt.isLive) return !attempt.sourcePlayed && history?.videoId !== attempt.videoId;
   if (!history || history.videoId !== attempt.videoId) return true;
   return history.count < MAX_AUTO_RERESOLVES && attempt.position >= history.position + RERESOLVE_SPACING_SECONDS;
 }

@@ -14,3 +14,10 @@ void flow_notifications_post(const char *json);
 void flow_notifications_set_update_tap(void (*tapped)(const char *tag));
 /// Posts a local "new version available" notification: `tag`, `title`, `body`.
 void flow_notifications_post_update(const char *json);
+/// Registers the callback for taps on download notifications (`downloadId`).
+void flow_notifications_set_download_tap(void (*tapped)(const char *downloadId));
+/// Updates a download Live Activity (iOS 16.2+) or falls back to a silent local progress
+/// notification, and posts completion/failure alerts or clears cancelled downloads.
+void flow_notifications_update_download(const char *json);
+/// Posts a simple local notification (`title`, `body`) through Flow's own delegate.
+void flow_notifications_post_simple(const char *title, const char *body);

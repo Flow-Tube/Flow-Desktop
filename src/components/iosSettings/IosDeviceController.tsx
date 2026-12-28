@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { watchDownloadNetwork } from "../../lib/downloadPolicy";
 import { getString } from "../../lib/i18n/index";
 import { configurePrivacy, hapticTick, scheduleBedtime, setHapticsEnabled } from "../../lib/iosDevice";
+import { onDownloadNotificationTapped, syncDownloadNotificationConfig } from "../../lib/iosNotifications";
 import { onUpdateNotificationTapped, useIosUpdateStore } from "../../lib/iosUpdates";
 import { SETTINGS } from "../../lib/settings/schema";
 import { useBoolPref, useNumberPref, usePreference } from "../../lib/usePreference";
@@ -34,6 +35,8 @@ export function IosDeviceController() {
   const [limitMinutes] = useNumberPref(SETTINGS.DAILY_LIMIT_MINUTES);
   const [thumbnailSize] = usePreference(SETTINGS.THUMBNAIL_SIZE);
   const [loadingAnimation] = usePreference(SETTINGS.LOADING_ANIMATION);
+  const [downloadNotifications] = useBoolPref(SETTINGS.DOWNLOAD_NOTIFICATIONS, true);
+  const [appLanguage] = usePreference(SETTINGS.APP_LANGUAGE);
 
   useEffect(() => {
     // Before the settings are read they all look off, which would open a locked app.
@@ -115,6 +118,27 @@ export function IosDeviceController() {
     let unlisten: (() => void) | undefined;
     void onUpdateNotificationTapped(() => {
       if (active) navigate("/settings", { state: { page: "about" } });
+    }).then((stop) => {
+      if (active) unlisten = stop;
+      else stop();
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [navigate]);
+
+  // Keep iOS download progress notifications in sync with settings and open Downloads on tap.
+  useEffect(() => {
+    if (!loaded) return;
+    syncDownloadNotificationConfig(downloadNotifications, appLanguage || "en");
+  }, [loaded, downloadNotifications, appLanguage]);
+
+  useEffect(() => {
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    void onDownloadNotificationTapped(() => {
+      if (active) navigate("/downloads");
     }).then((stop) => {
       if (active) unlisten = stop;
       else stop();

@@ -26,7 +26,7 @@ LIB = "src-tauri/src/lib.rs"
 replace(
     LIB,
     '#[cfg(target_os = "ios")]\nmod ios_device;\n',
-    '#[cfg(target_os = "ios")]\nmod ios_device;\n#[cfg(target_os = "ios")]\nmod ios_notifications;\n'
+    '#[cfg(target_os = "ios")]\nmod ios_device;\n#[cfg(any(target_os = "ios", test))]\nmod ios_notifications;\n'
     '#[cfg(any(target_os = "ios", test))]\nmod ios_refresh;\n'
     '#[cfg(any(target_os = "ios", test))]\nmod ios_updates;\n',
 )
@@ -50,6 +50,8 @@ replace(
     "            ios_device::ios_open_notification_settings,\n"
     "            ios_notifications::ios_take_notification_tap,\n"
     "            ios_notifications::ios_take_update_notification_tap,\n"
+    "            ios_notifications::ios_take_download_notification_tap,\n"
+    "            ios_notifications::ios_set_download_notifications_config,\n"
     "            ios_updates::ios_check_app_update,\n"
     "            ios_updates::ios_notify_app_update,\n",
 )
@@ -127,4 +129,85 @@ replace(
     "    if (event.payload) callback(event.payload);\n"
     "  });\n",
     "  return onNotificationTapped((onTap) => listen(ACTIVATE_NOTIFICATION_EVENT, onTap), callback);\n",
+)
+
+# 4. Route iOS download notifications and live download progress through Flow's own bridge.
+DOWNLOADS = "src-tauri/src/commands/downloads.rs"
+replace(
+    DOWNLOADS,
+    "pub fn show_download_notification(title: String, body: String, app: AppHandle) {\n"
+    "    use tauri_plugin_notification::NotificationExt;\n"
+    "    let title: String = title.chars().take(120).collect();\n"
+    "    let body: String = body.chars().take(240).collect();\n"
+    "    if let Err(error) = app.notification().builder().title(title).body(body).show() {\n"
+    '        tracing::warn!(%error, "Failed to post a download notification");\n'
+    "    }\n"
+    "}\n",
+    "pub fn show_download_notification(title: String, body: String, app: AppHandle) {\n"
+    "    let title: String = title.chars().take(120).collect();\n"
+    "    let body: String = body.chars().take(240).collect();\n"
+    '    #[cfg(target_os = "ios")]\n'
+    "    {\n"
+    "        let _ = app;\n"
+    "        crate::ios_notifications::post_simple(&title, &body);\n"
+    "    }\n"
+    '    #[cfg(not(target_os = "ios"))]\n'
+    "    {\n"
+    "        use tauri_plugin_notification::NotificationExt;\n"
+    "        if let Err(error) = app.notification().builder().title(title).body(body).show() {\n"
+    '            tracing::warn!(%error, "Failed to post a download notification");\n'
+    "        }\n"
+    "    }\n"
+    "}\n",
+)
+replace(
+    DOWNLOADS,
+    "    fn snapshots(&self) -> Vec<DownloadProgress> {\n",
+    "    pub(crate) fn active_count(&self) -> usize {\n"
+    "        self.registry.lock().map(|r| r.controls.len()).unwrap_or(0)\n"
+    "    }\n\n"
+    "    fn snapshots(&self) -> Vec<DownloadProgress> {\n",
+)
+
+PROGRESS = "src-tauri/src/commands/downloads/progress.rs"
+replace(
+    PROGRESS,
+    "        self.manager.remember(progress.clone());\n"
+    "        let _ = self.app.emit(DOWNLOAD_EVENT, progress);\n",
+    "        self.manager.remember(progress.clone());\n"
+    '        #[cfg(target_os = "ios")]\n'
+    "        {\n"
+    "            let status_name = match progress.status {\n"
+    '                DownloadStatus::Queued => "queued",\n'
+    '                DownloadStatus::Downloading => "downloading",\n'
+    '                DownloadStatus::Paused => "paused",\n'
+    '                DownloadStatus::WaitingForNetwork => "waitingForNetwork",\n'
+    '                DownloadStatus::Muxing => "muxing",\n'
+    '                DownloadStatus::Completed => "completed",\n'
+    '                DownloadStatus::Failed => "failed",\n'
+    '                DownloadStatus::Cancelled => "cancelled",\n'
+    "            };\n"
+    "            crate::ios_notifications::update_download_progress(\n"
+    "                &crate::ios_notifications::DownloadNoticeInput {\n"
+    "                    id: &progress.id,\n"
+    "                    title: &progress.title,\n"
+    "                    subtitle: &progress.quality_label,\n"
+    "                    status: status_name,\n"
+    "                    downloaded_bytes: progress.downloaded_bytes,\n"
+    "                    total_bytes: progress.total_bytes,\n"
+    "                    bytes_per_second: progress.bytes_per_second,\n"
+    "                    active_count: self.manager.active_count(),\n"
+    "                },\n"
+    "            );\n"
+    "        }\n"
+    "        let _ = self.app.emit(DOWNLOAD_EVENT, progress);\n",
+)
+
+# 5. Update English download notification label for iOS progress + completion notifications.
+replace(
+    "src/lib/i18n/strings.json",
+    '  "settings_download_notifications": "Notify when a download finishes",\n'
+    '  "settings_download_notifications_desc": "Shows a system notification when Flow is in the background",\n',
+    '  "settings_download_notifications": "Download notifications",\n'
+    '  "settings_download_notifications_desc": "Show download progress in Live Activities and notifications, plus alerts when downloads finish",\n',
 )

@@ -9,6 +9,9 @@ const HIGHLIGHT_BUTTON_WINDOW_SECONDS = 10;
 /** A segment this close to the content before it still counts as following straight on. */
 const OPENING_SKIP_GAP_SECONDS = 1;
 
+/** What is left of a video after such a segment is not worth seeking to. */
+const END_MARGIN_SECONDS = 1;
+
 type Actions = Partial<Record<SponsorBlockCategory, SponsorBlockAction>>;
 
 export const isPointSegment = (segment: SponsorBlockSegment) => segment.category === HIGHLIGHT_CATEGORY;
@@ -31,6 +34,10 @@ export function showsSkipButton(action: SponsorBlockAction, alreadySkippedOnce: 
   if (action === "skip_once") return alreadySkippedOnce;
   return action === "skip_button" || action === "notify" || action === "mute";
 }
+
+/** Whether skipping to `segmentEnd` leaves nothing of the video to play. */
+export const skipReachesEnd = (segmentEnd: number, duration: number): boolean =>
+  duration > 0 && segmentEnd >= duration - END_MARGIN_SECONDS;
 
 /** The segments the seek bar shows; a disabled category is left out. */
 export function seekBarSegments(segments: SponsorBlockSegment[], actions: Actions): SponsorBlockSegment[] {

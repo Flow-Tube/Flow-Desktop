@@ -46,7 +46,8 @@ function fakePlayer() {
   return {
     on: (event: string, handler: () => void) => handlers.set(event, handler),
     off: vi.fn(),
-    initialize: vi.fn(),
+    // dash.js listens for the end of the video too, and pauses it.
+    initialize: vi.fn((element: HTMLVideoElement) => element.addEventListener("ended", () => element.pause())),
     destroy: vi.fn(),
     updateSettings: vi.fn(),
     setCustomInitialTrackSelectionFunction: (select: typeof selectInitial) => {
@@ -162,9 +163,15 @@ describe("a Short on Linux", () => {
     await render({ onRequestAdvance });
     video().currentTime = 20;
     play.mockClear();
-    await act(async () => void video().dispatchEvent(new Event("ended")));
+    const pause = vi.mocked(HTMLMediaElement.prototype.pause);
+    pause.mockClear();
+    await act(async () => {
+      video().dispatchEvent(new Event("ended"));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
     expect(video().currentTime).toBe(0);
-    expect(play).toHaveBeenCalled();
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(play.mock.invocationCallOrder[0]).toBeGreaterThan(Math.max(...pause.mock.invocationCallOrder));
     expect(onRequestAdvance).not.toHaveBeenCalled();
     await render({ onRequestAdvance, playbackMode: "auto_next" });
     await act(async () => void video().dispatchEvent(new Event("ended")));

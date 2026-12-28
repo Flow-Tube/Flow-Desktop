@@ -296,6 +296,7 @@ export function ShortVideoSurface({
     let syncTimer: number | null = null;
     let soundWaitTimer: number | undefined;
     let leadInTimer: number | undefined;
+    let loopTimer: number | undefined;
 
     const teardown = () => {
       startPlaybackRef.current = () => {};
@@ -303,6 +304,7 @@ export function ShortVideoSurface({
       soundWaitTimer = undefined;
       window.clearTimeout(leadInTimer);
       leadInTimer = undefined;
+      window.clearTimeout(loopTimer);
       if (syncTimer != null) {
         window.clearInterval(syncTimer);
         syncTimer = null;
@@ -514,8 +516,11 @@ export function ShortVideoSurface({
       const handleEnded = () => {
         noteShortEnded(videoId);
         if (shouldLoop) {
-          video.currentTime = 0;
-          playDash();
+          // dash.js pauses the video in its own "ended" listener, so start over once it has.
+          loopTimer = window.setTimeout(() => {
+            video.currentTime = 0;
+            playDash();
+          });
           return;
         }
         if (autoAdvanceFiredRef.current) return;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, Disc3, Heart, ListPlus, MoreVertical, Music2, Play, Share2, Trash2, Volume2 } from 'lucide-react';
 
 import { getString } from '../../lib/i18n/index';
+import { IS_ADAPTIVE_LAYOUT } from '../../lib/adaptive/runtime';
 import { artistsText, formatTime } from '../../lib/musicFormat';
 import { upgradeMusicImageUrl } from '../../lib/thumbnails';
 import { extractDominantColorFromImage, useDominantColor } from '../../lib/useDominantColor';
@@ -234,12 +235,15 @@ export function AlbumTrackRow({
           else onPlay(track);
         }
       }}
-      className={`group flex cursor-pointer items-center rounded-lg px-4 py-2 transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-        isCurrent || selection?.selected ? 'bg-surface-container-low' : ''
-      } ${COLOR_WASH_HOST}`}
+      className={cx(
+        'group flex cursor-pointer items-center rounded-xl transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+        IS_ADAPTIVE_LAYOUT ? 'gap-2.5 px-2.5 py-2.5' : 'rounded-lg px-4 py-2',
+        isCurrent || selection?.selected ? 'bg-surface-container-low' : '',
+        COLOR_WASH_HOST,
+      )}
     >
-      <ColorWash active={isHighlighted} color={activeColor} radius="rounded-lg" spread="row" />
-      <div className="relative grid w-12 shrink-0 place-items-center">
+      <ColorWash active={isHighlighted} color={activeColor} radius={IS_ADAPTIVE_LAYOUT ? 'rounded-xl' : 'rounded-lg'} spread="row" />
+      <div className={cx('relative grid shrink-0 place-items-center', IS_ADAPTIVE_LAYOUT ? 'w-7' : 'w-12')}>
         {selection ? (
           <span
             className={cx(
@@ -253,6 +257,10 @@ export function AlbumTrackRow({
           <PlayingWave className="text-[var(--color-primary)]" />
         ) : isCurrent ? (
           <Volume2 className="h-4 w-4 text-[var(--color-primary)]" />
+        ) : IS_ADAPTIVE_LAYOUT ? (
+          <span className="font-mono text-sm tabular-nums text-chrome-neutral-400">
+            {index + 1}
+          </span>
         ) : (
           <>
             <span className="font-mono text-sm text-chrome-neutral-500 transition-opacity duration-200 ease-out group-hover:opacity-0">
@@ -267,7 +275,7 @@ export function AlbumTrackRow({
       </div>
 
       {showArtwork ? (
-        <div className="me-3 shrink-0">
+        <div className={IS_ADAPTIVE_LAYOUT ? 'shrink-0' : 'me-3 shrink-0'}>
           <TrackArtwork
             track={track}
             imageRef={artworkRef}
@@ -279,7 +287,14 @@ export function AlbumTrackRow({
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <span dir="auto" className={`line-clamp-1 font-medium ${isCurrent ? 'text-[var(--color-primary)]' : 'text-chrome-neutral-100'}`}>
+        <span
+          dir="auto"
+          className={cx(
+            'line-clamp-1 font-medium',
+            IS_ADAPTIVE_LAYOUT ? 'text-[15px] leading-snug' : null,
+            isCurrent ? 'text-[var(--color-primary)]' : 'text-chrome-neutral-100',
+          )}
+        >
           {track.title}
         </span>
         {((showArtist && artistLabel) || track.explicit || suspectedAi) && (
@@ -299,49 +314,87 @@ export function AlbumTrackRow({
         </span>
       ) : null}
 
-      <div className="relative ms-4 h-8 w-20 shrink-0">
-        <span
-          className={cx(
-            'absolute end-0 top-1/2 -translate-y-1/2 font-mono text-sm tabular-nums text-chrome-neutral-400 transition-opacity duration-200 ease-out',
-            selection ? null : compactActions ? 'xl:group-hover:opacity-0' : 'group-hover:opacity-0',
+      {IS_ADAPTIVE_LAYOUT ? (
+        <div className="flex shrink-0 items-center gap-0.5" data-album-row-trailing="adaptive">
+          {duration ? (
+            <span className="me-1 font-mono text-xs tabular-nums text-chrome-neutral-400">
+              {duration}
+            </span>
+          ) : null}
+          {selection ? null : (
+            <>
+              <button
+                type="button"
+                aria-label={getString('music_like_track')}
+                aria-pressed={songLike.liked}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void songLike.toggle();
+                  onLike?.(track);
+                }}
+                className={cx(
+                  'grid h-9 w-9 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out active:bg-surface-container-high',
+                  songLike.liked ? 'text-[var(--color-primary)]' : null,
+                )}
+              >
+                <Heart className="h-4 w-4" fill={songLike.liked ? 'currentColor' : 'none'} />
+              </button>
+              <button
+                type="button"
+                aria-label={getString('music_more_options')}
+                onClick={menu.openMenuFromDots}
+                className="grid h-9 w-9 place-items-center rounded-full text-chrome-neutral-300 transition-colors duration-200 ease-out active:bg-surface-container-high"
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+            </>
           )}
-        >
-          {duration}
-        </span>
-        {selection ? null : <div
-          className={cx(
-            'absolute end-0 top-0 flex items-center gap-1 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100',
-            compactActions ? 'hidden xl:flex' : null,
-          )}
-        >
-          <button
-            type="button"
-            aria-label={getString('music_like_track')}
-            aria-pressed={songLike.liked}
-            onClick={(event) => {
-              event.stopPropagation();
-              void songLike.toggle();
-              onLike?.(track);
-            }}
+        </div>
+      ) : (
+        <div className="relative ms-4 h-8 w-20 shrink-0">
+          <span
             className={cx(
-              'grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100',
-              songLike.liked ? 'text-[var(--color-primary)]' : null,
+              'absolute end-0 top-1/2 -translate-y-1/2 font-mono text-sm tabular-nums text-chrome-neutral-400 transition-opacity duration-200 ease-out',
+              selection ? null : compactActions ? 'xl:group-hover:opacity-0' : 'group-hover:opacity-0',
             )}
           >
-            <Heart className="h-4 w-4" fill={songLike.liked ? 'currentColor' : 'none'} />
-          </button>
-          <div className="relative">
+            {duration}
+          </span>
+          {selection ? null : <div
+            className={cx(
+              'absolute end-0 top-0 flex items-center gap-1 opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100',
+              compactActions ? 'hidden xl:flex' : null,
+            )}
+          >
             <button
               type="button"
-              aria-label={getString('music_more_options')}
-              onClick={menu.openMenuFromDots}
-              className="grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100"
+              aria-label={getString('music_like_track')}
+              aria-pressed={songLike.liked}
+              onClick={(event) => {
+                event.stopPropagation();
+                void songLike.toggle();
+                onLike?.(track);
+              }}
+              className={cx(
+                'grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100',
+                songLike.liked ? 'text-[var(--color-primary)]' : null,
+              )}
             >
-              <MoreVertical className="h-4 w-4" />
+              <Heart className="h-4 w-4" fill={songLike.liked ? 'currentColor' : 'none'} />
             </button>
-          </div>
-        </div>}
-      </div>
+            <div className="relative">
+              <button
+                type="button"
+                aria-label={getString('music_more_options')}
+                onClick={menu.openMenuFromDots}
+                className="grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100"
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+            </div>
+          </div>}
+        </div>
+      )}
       <MusicCardMenu
         actions={menuActions}
         anchor={menu.anchor}

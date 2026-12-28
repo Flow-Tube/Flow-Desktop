@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Redesign iOS album and music collection track rows (`AlbumTrackRow`, `MusicCollectionTrackList`) so duration, Like, and the three-dot menu sit cleanly side-by-side without overlapping, track numbers are not obscured by hover Play icons on touch screens, and the desktop column header is hidden on mobile (#119).
 - Start Daily Mix playback immediately from the iOS widget including on cold starts by caching today's Daily Mix locally, warming the first stream in parallel, awaiting audio-engine attachment, clearing rejected autoplay buffering states, and falling back to native `AVPlayer` when background `WKWebView` rejects autoplay (#117).
 - Rotate Daily Mixes every calendar day by seeding `music_brain::mixes::daily_mixes` and `expandDailyMix` with the current date (stable within the day, fresh each new day) and refreshing Music home automatically across midnight (#115).
 - Prevent the PlayOn devices button in the music player toolbar from disappearing and jumping back in when returning from the background by preserving `server_online` across intentional foreground live-socket reconnects and adding a brief disconnect grace window in `usePlayOnAvailable` (#113).

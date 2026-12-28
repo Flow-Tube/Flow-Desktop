@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { getDownloadLogs, type DownloadStatus } from "./api/downloads";
+import { pollWhileVisible } from "./linked/visiblePoll";
 
 const RUNNING_REFRESH_MS = 2000;
 
@@ -19,11 +20,11 @@ export function useDownloadLogs(id: string, status: DownloadStatus | undefined):
         })
         .catch(() => {});
     };
-    load();
-    const timer = running ? window.setInterval(load, RUNNING_REFRESH_MS) : undefined;
+    const stop = running ? pollWhileVisible(load, RUNNING_REFRESH_MS) : undefined;
+    if (!running) load();
     return () => {
       cancelled = true;
-      if (timer !== undefined) window.clearInterval(timer);
+      stop?.();
     };
   }, [id, running, status]);
 

@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use sqlx::SqlitePool;
-use tokio::sync::{RwLock, RwLockReadGuard, RwLockWriteGuard};
+use tokio::sync::{Notify, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use crate::db::watch_history;
 use crate::errors::AppResult;
@@ -12,6 +12,7 @@ use crate::flow_neuro::maintenance::migrate;
 use crate::flow_neuro::scoring::UserBrain;
 use crate::flow_neuro::signals::{SPELLING_TITLES, get_or_create_brain, save_brain, settle_brain};
 
+/// How long changes gather before a save. Nothing runs while there is nothing to save.
 const FLUSH_INTERVAL: Duration = Duration::from_secs(3);
 /// How long bookkeeping may wait for a save. What was shown on a feed is noted every second
 /// or two while scrolling, and saving the whole brain that often rewrote several hundred
@@ -26,6 +27,8 @@ pub struct BrainStore {
     dirty: AtomicBool,
     /// Changed, but only by bookkeeping that can wait [`BOOKKEEPING_FLUSH_INTERVAL`].
     dirty_later: AtomicBool,
+    /// Wakes the flush task once something is unsaved.
+    changed: Notify,
     last_flush: std::sync::Mutex<Instant>,
     /// Set while a sync merge writes the stored brain: a flush then would write the resident
     /// brain over the merged one before the reload picks it up.
@@ -36,6 +39,7 @@ pub struct BrainStore {
 pub struct BrainWriteGuard<'a> {
     guard: RwLockWriteGuard<'a, UserBrain>,
     dirty: &'a AtomicBool,
+    changed: &'a Notify,
 }
 
 impl std::ops::Deref for BrainWriteGuard<'_> {
@@ -54,6 +58,7 @@ impl std::ops::DerefMut for BrainWriteGuard<'_> {
 impl Drop for BrainWriteGuard<'_> {
     fn drop(&mut self) {
         self.dirty.store(true, Ordering::Relaxed);
+        self.changed.notify_one();
     }
 }
 
@@ -65,6 +70,7 @@ impl BrainStore {
             brain: RwLock::new(brain),
             dirty: AtomicBool::new(false),
             dirty_later: AtomicBool::new(false),
+            changed: Notify::new(),
             last_flush: std::sync::Mutex::new(Instant::now()),
             held: AtomicBool::new(false),
         });
@@ -80,6 +86,7 @@ impl BrainStore {
         BrainWriteGuard {
             guard: self.brain.write().await,
             dirty: &self.dirty,
+            changed: &self.changed,
         }
     }
 
@@ -90,6 +97,7 @@ impl BrainStore {
         BrainWriteGuard {
             guard: self.brain.write().await,
             dirty: &self.dirty_later,
+            changed: &self.changed,
         }
     }
 
@@ -107,6 +115,7 @@ impl BrainStore {
         let snapshot = self.brain.read().await.clone();
         if let Err(error) = save_brain(&self.pool, &snapshot).await {
             self.dirty.store(true, Ordering::Relaxed);
+            self.changed.notify_one();
             return Err(error);
         }
         *self.last_flush_at() = Instant::now();
@@ -145,6 +154,7 @@ impl BrainStore {
         self.dirty.store(spelled, Ordering::Relaxed);
         self.dirty_later.store(false, Ordering::Relaxed);
         self.held.store(false, Ordering::Relaxed);
+        self.changed.notify_one();
         Ok(())
     }
 
@@ -162,16 +172,22 @@ impl BrainStore {
         Ok(())
     }
 
+    fn has_unsaved(&self) -> bool {
+        self.dirty.load(Ordering::Relaxed) || self.dirty_later.load(Ordering::Relaxed)
+    }
+
     fn spawn_flush_loop(self: Arc<Self>) {
         tauri::async_runtime::spawn(async move {
-            let mut ticker = tokio::time::interval(FLUSH_INTERVAL);
             loop {
-                ticker.tick().await;
-                if !self.flush_is_due(BOOKKEEPING_FLUSH_INTERVAL) {
-                    continue;
-                }
-                if let Err(error) = self.flush().await {
-                    tracing::error!(%error, "[FlowNeuro] failed to flush brain");
+                self.changed.notified().await;
+                while self.has_unsaved() {
+                    tokio::time::sleep(FLUSH_INTERVAL).await;
+                    if !self.flush_is_due(BOOKKEEPING_FLUSH_INTERVAL) {
+                        continue;
+                    }
+                    if let Err(error) = self.flush().await {
+                        tracing::error!(%error, "[FlowNeuro] failed to flush brain");
+                    }
                 }
             }
         });
@@ -248,5 +264,18 @@ mod tests {
             9
         );
         assert!(!store.flush_is_due(Duration::ZERO), "nothing left to save");
+    }
+
+    /// The flush task sleeps until something changes, so a change has to wake it.
+    #[tokio::test]
+    async fn a_change_is_saved_without_anyone_asking() {
+        let (pool, store) = store().await;
+        store.write().await.total_interactions = 7;
+        tokio::time::sleep(FLUSH_INTERVAL + Duration::from_secs(1)).await;
+        assert_eq!(
+            get_or_create_brain(&pool).await.unwrap().total_interactions,
+            7
+        );
+        assert!(!store.has_unsaved());
     }
 }

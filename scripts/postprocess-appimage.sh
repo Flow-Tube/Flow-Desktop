@@ -114,9 +114,9 @@ case "$arch" in
     runtime_sha256=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
     ;;
 esac
-curl -fsSL -o appimagetool.AppImage \
+curl -fsSL --retry 5 --retry-all-errors --retry-max-time 120 -o appimagetool.AppImage \
   "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$arch.AppImage"
-curl -fsSL -o runtime \
+curl -fsSL --retry 5 --retry-all-errors --retry-max-time 120 -o runtime \
   "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$arch"
 printf '%s  %s\n' "$tool_sha256" appimagetool.AppImage "$runtime_sha256" runtime | sha256sum -c -
 chmod +x appimagetool.AppImage

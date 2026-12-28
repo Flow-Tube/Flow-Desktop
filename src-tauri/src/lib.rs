@@ -188,6 +188,9 @@ use commands::tray::{
     music_tray_hide, music_tray_supported, music_tray_update, set_download_progress,
     set_shell_pages, take_launch_link, take_launch_page,
 };
+use commands::video_queue::{
+    clear_video_queue_state, load_video_queue_state, save_video_queue_state,
+};
 use commands::window::{PlayerFullscreenState, set_player_fullscreen};
 use commands::youtube::{
     detect_content_country, fetch_subtitles, get_channel_about, get_channel_details,
@@ -1281,6 +1284,9 @@ pub fn run() {
             clear_music_queue_state,
             save_music_resume_position,
             get_music_resume_position,
+            save_video_queue_state,
+            load_video_queue_state,
+            clear_video_queue_state,
             // --- Flow Local Sync (P2P LAN) ---
             sync_device_info,
             linked_status,

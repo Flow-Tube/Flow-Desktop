@@ -13,7 +13,7 @@ pub const SILENT_EVENT: &str = "flow:system-output-silent";
 
 // Neither CoreAudio nor Core Audio on Windows can be asked to call back from a plain thread
 // without a run loop or a COM sink, so the output is read on a short timer instead.
-const POLL: Duration = Duration::from_millis(400);
+const POLL: Duration = Duration::from_secs(1);
 
 /// Stops the running watch; nothing runs while the setting is off.
 #[derive(Default)]

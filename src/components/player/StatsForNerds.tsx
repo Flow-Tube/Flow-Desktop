@@ -6,6 +6,7 @@ import { formatTime } from "../../lib/musicFormat";
 import { copyText } from "../../lib/clipboard";
 import { readMeasuredSpeedKbps } from "../../lib/dashStartQuality";
 import { useUiStore } from "../../store/useUiStore";
+import { pollWhileVisible } from "../../lib/linked/visiblePoll";
 
 const SAMPLE_INTERVAL_MS = 1000;
 
@@ -93,9 +94,7 @@ export function StatsForNerds({
       const video = videoRef.current;
       if (video) setSample(readSample(video));
     };
-    read();
-    const timer = setInterval(read, SAMPLE_INTERVAL_MS);
-    return () => clearInterval(timer);
+    return pollWhileVisible(read, SAMPLE_INTERVAL_MS);
   }, [videoRef]);
 
   const rows: Array<[string, string]> = [

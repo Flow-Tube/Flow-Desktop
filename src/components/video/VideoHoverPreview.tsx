@@ -1,8 +1,10 @@
-import { memo, type RefObject } from "react";
+import { lazy, memo, Suspense, type RefObject } from "react";
 import { useHoverPreview } from "../../lib/useHoverPreview";
 import { useHoverPreviewMode } from "../../lib/hoverPreviewMode";
 import { VideoThumbnailPreview } from "./VideoThumbnailPreview";
-import { VideoInlinePreview } from "./VideoInlinePreview";
+
+// Brings dash.js, so it loads with the first card hovered in this mode.
+const VideoInlinePreview = lazy(() => import("./VideoInlinePreview").then((m) => ({ default: m.VideoInlinePreview })));
 
 interface VideoHoverPreviewProps {
   videoId: string;
@@ -42,6 +44,12 @@ function FramesPreview({ videoId, durationSeconds, thumbnailRef }: VideoHoverPre
 export const VideoHoverPreview = memo(function VideoHoverPreview(props: VideoHoverPreviewProps) {
   const mode = useHoverPreviewMode();
   if (mode === "frames") return <FramesPreview {...props} />;
-  if (mode === "video") return <VideoInlinePreview videoId={props.videoId} clearTopEnd={props.clearTopEnd} />;
+  if (mode === "video") {
+    return (
+      <Suspense fallback={null}>
+        <VideoInlinePreview videoId={props.videoId} clearTopEnd={props.clearTopEnd} />
+      </Suspense>
+    );
+  }
   return null;
 });

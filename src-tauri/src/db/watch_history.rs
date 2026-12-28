@@ -379,7 +379,8 @@ pub async fn clear_watch_history(pool: &SqlitePool) -> AppResult<()> {
         .await
         .map_err(AppError::from)?;
 
-    Ok(())
+    // The queues say what was watched too.
+    super::video_queue::clear(pool).await
 }
 
 #[cfg(test)]

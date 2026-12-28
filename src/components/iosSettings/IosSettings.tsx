@@ -247,8 +247,9 @@ function useAreaAboveKeyboard(): { top: number; height: number } | null {
   return area;
 }
 
-/** The bar's height and the gap to the video's mini player, which rests above it. */
-const SEARCH_BAR_ROOM_PX = 64;
+/** Fallback height of the search bar and breathing gap for the floating video PiP above it. */
+const SEARCH_BAR_FALLBACK_HEIGHT_PX = 48;
+const SEARCH_BAR_PIP_GAP_PX = 8;
 
 /** The search field floating over the end of the home page. */
 function SearchPill({ aboveKeyboard }: { aboveKeyboard: boolean }) {
@@ -256,20 +257,36 @@ function SearchPill({ aboveKeyboard }: { aboveKeyboard: boolean }) {
   const setQuery = useSettingsSearchStore((state) => state.setQuery);
   const barRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    const element = barRef.current;
+    if (!element) return;
     const { style } = document.documentElement;
-    const gap = Number.parseFloat(getComputedStyle(barRef.current!).bottom) || 0;
-    style.setProperty(PAGE_BAR_HEIGHT_VAR, `${Math.round(gap + SEARCH_BAR_ROOM_PX)}px`);
-    window.dispatchEvent(new Event("resize"));
+    let published = "";
+    const sync = () => {
+      const gap = Number.parseFloat(getComputedStyle(element).bottom) || 0;
+      const height = element.offsetHeight || SEARCH_BAR_FALLBACK_HEIGHT_PX;
+      const next = `${Math.round(gap + height + SEARCH_BAR_PIP_GAP_PX)}px`;
+      if (next === published) return;
+      published = next;
+      style.setProperty(PAGE_BAR_HEIGHT_VAR, next);
+      window.dispatchEvent(new Event("resize"));
+    };
+    sync();
+    window.addEventListener("resize", sync);
+    const observer =
+      typeof MutationObserver === "undefined" ? null : new MutationObserver(sync);
+    observer?.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
     return () => {
+      window.removeEventListener("resize", sync);
+      observer?.disconnect();
       style.removeProperty(PAGE_BAR_HEIGHT_VAR);
       window.dispatchEvent(new Event("resize"));
     };
-  }, []);
+  }, [aboveKeyboard]);
   return (
     <div
       ref={barRef}
       className={`pointer-events-none absolute inset-x-0 z-20 px-4 ${
-        aboveKeyboard ? "bottom-2" : "bottom-[max(var(--app-bottom-inset,0px)+0.75rem,env(safe-area-inset-bottom,0px)+0.5rem)]"
+        aboveKeyboard ? "bottom-2" : "bottom-[max(var(--app-bottom-inset,0px),env(safe-area-inset-bottom,0px)+0.5rem)]"
       }`}
     >
       <label className={`pointer-events-auto mx-auto flex h-12 max-w-2xl items-center gap-2.5 rounded-full px-4 ${GLASS} bg-surface-container-highest/70 backdrop-saturate-150`}>
@@ -416,7 +433,7 @@ export function IosSettings() {
       <div
         ref={scroller}
         key={id}
-        className={`${SCROLLER} ${id === "home" ? "pb-[calc(max(var(--app-bottom-inset,0px),env(safe-area-inset-bottom,0px))+5.5rem)]" : "pb-app-chrome"}`}
+        className={`${SCROLLER} ${id === "home" ? "pb-[calc(max(var(--app-bottom-inset,0px),env(safe-area-inset-bottom,0px))+4.75rem)]" : "pb-app-chrome"}`}
       >
         {/* Out of sight rather than gone while searching, so the page keeps its place. */}
         <div hidden={searching}>

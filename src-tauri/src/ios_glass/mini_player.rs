@@ -18,6 +18,7 @@ use crate::ios_glass::{
 };
 
 pub const MINI_PLAYER_ACTION_EVENT: &str = "ios-glass-mini-player-action";
+pub const MINI_PLAYER_METRICS_EVENT: &str = "ios-glass-mini-player-metrics";
 
 pub const MINI_PLAYER_HEIGHT_PT: f64 = 56.0;
 const MINI_GAP_ABOVE_BAR_PT: f64 = 10.0;
@@ -44,6 +45,12 @@ pub struct MusicMiniPlayerState {
 #[serde(rename_all = "camelCase")]
 struct MiniPlayerActionPayload {
     action: &'static str,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MiniPlayerMetricsPayload {
+    reserved_height: f64,
 }
 
 struct MiniPlayerViews {
@@ -74,6 +81,15 @@ fn last_artwork_url() -> &'static Mutex<Option<String>> {
 fn emit_action(action: &'static str) {
     if let Some(app) = APP.get() {
         let _ = app.emit(MINI_PLAYER_ACTION_EVENT, MiniPlayerActionPayload { action });
+    }
+}
+
+fn emit_metrics(reserved_height: f64) {
+    if let Some(app) = APP.get() {
+        let _ = app.emit(
+            MINI_PLAYER_METRICS_EVENT,
+            MiniPlayerMetricsPayload { reserved_height },
+        );
     }
 }
 
@@ -560,11 +576,14 @@ pub(crate) unsafe fn sync_with_tab_bar(root_view: *mut AnyObject, animated: bool
             insets.bottom.max(0.0)
         };
         let target_constant = -(base_bottom + MINI_GAP_ABOVE_BAR_PT);
+        let reserved = (base_bottom + MINI_GAP_ABOVE_BAR_PT + MINI_PLAYER_HEIGHT_PT).round();
         let prev_constant: f64 = msg_send![views.bottom_constraint, constant];
         if (prev_constant - target_constant).abs() <= 0.5 {
+            emit_metrics(reserved);
             return;
         }
         let _: () = msg_send![views.bottom_constraint, setConstant: target_constant];
+        emit_metrics(reserved);
         if animated {
             let root_addr = root_view as usize;
             let animations = RcBlock::new(move || {

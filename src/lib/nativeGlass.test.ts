@@ -115,6 +115,13 @@ describe("nativeGlass", () => {
     const bounds = adaptiveMiniBounds(390, 844, 212, 119);
     expect(bounds.minY).toBe(108 + 8);
     expect(bounds.maxY).toBe(844 - 119 - 160 - 8);
+
+    // When the tab bar hides (e.g. entering Settings), updated mini-player metrics lower both CSS vars and PiP bounds.
+    applyNativeTabBarMetrics({ height: 96, safeBottom: 34, liquidGlass: true }, false);
+    applyNativeMiniPlayerSpace(100);
+    expect(document.documentElement.style.getPropertyValue(NATIVE_MINI_PLAYER_BOTTOM_VAR)).toBe("100px");
+    expect(document.documentElement.style.getPropertyValue(BOTTOM_INSET_VAR)).toBe("116px");
+    expect(adaptiveMiniBounds(390, 844, 212, 119).maxY).toBe(844 - 119 - 100 - 8);
   });
 
   it("distinguishes root tab routes from detail routes and resolves concise titles", () => {

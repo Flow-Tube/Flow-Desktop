@@ -21,6 +21,7 @@ const SEARCH_SUBMITTED_EVENT = "ios-glass-search-submitted";
 const SEARCH_CLOSED_EVENT = "ios-glass-search-closed";
 const KEYBOARD_EVENT = "ios-glass-keyboard";
 const MINI_PLAYER_ACTION_EVENT = "ios-glass-mini-player-action";
+const MINI_PLAYER_METRICS_EVENT = "ios-glass-mini-player-metrics";
 
 const NATIVE_TAB_BAR_KEY = Symbol("ios-native-tab-bar");
 const NATIVE_MINI_PLAYER_KEY = Symbol("ios-native-mini-player");
@@ -87,6 +88,10 @@ interface SearchQueryPayload {
 
 interface MiniPlayerActionPayload {
   action: NativeMiniPlayerAction;
+}
+
+interface MiniPlayerMetricsPayload {
+  reservedHeight: number;
 }
 
 export interface TabDescriptor {
@@ -757,22 +762,36 @@ export function useNativeGlassMusicMiniPlayer({
 }: UseNativeGlassMusicMiniPlayerOptions): void {
   const onActionRef = useRef(onAction);
   onActionRef.current = onAction;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
 
   useEffect(() => {
     if (!enabled) return;
     let disposed = false;
-    let unlisten: (() => void) | null = null;
+    let unlistenAction: (() => void) | null = null;
+    let unlistenMetrics: (() => void) | null = null;
     void listen<MiniPlayerActionPayload>(MINI_PLAYER_ACTION_EVENT, (ev) => {
       if (!disposed && ev.payload?.action) onActionRef.current(ev.payload.action);
     })
       .then((fn) => {
         if (disposed) fn();
-        else unlisten = fn;
+        else unlistenAction = fn;
+      })
+      .catch(() => {});
+    void listen<MiniPlayerMetricsPayload>(MINI_PLAYER_METRICS_EVENT, (ev) => {
+      if (disposed) return;
+      const reserved = visibleRef.current ? (ev.payload?.reservedHeight ?? 0) : 0;
+      applyNativeMiniPlayerSpace(reserved);
+    })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlistenMetrics = fn;
       })
       .catch(() => {});
     return () => {
       disposed = true;
-      unlisten?.();
+      unlistenAction?.();
+      unlistenMetrics?.();
     };
   }, [enabled]);
 

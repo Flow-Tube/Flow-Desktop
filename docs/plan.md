@@ -28,6 +28,11 @@ Build **Flow for iOS** — a privacy-first, native-feeling YouTube and YouTube M
   - [x] Check subscriptions in the background with `BGAppRefreshTask`, also with a free Apple ID (#59)
   - [ ] Receive Apple push, needs a paid Apple Developer account (#60)
   - [ ] Push server from YouTube WebSub to Apple push (#61)
+- [ ] **Automatic iOS updates & release notifications** — update automatically with a paid Apple Developer account (TestFlight / signed OTA), or notify on new releases and show the latest version in Settings → About Flow on free Apple IDs (#95)
+  - [x] Detect signing mode, embed build tag, check `redshark-dev/Flow-iOS` GitHub Releases, and support update notifications (#96)
+  - [x] Show latest version and update controls in Settings → About Flow and run automatic startup/periodic checks (#97)
+  - [x] Embed build tags and add optional paid Apple Developer OTA/TestFlight signing to `.github/workflows/ios.yml` (#98)
+  - [ ] Configure paid Apple Developer secrets and verify automatic OTA/TestFlight install on a device (#99)
 - [ ] **AltStore Classic source** *(later)* — set unique per-release iOS version/build numbers, generate and host `source.json` in the weekly release workflow, add the source URL + badge/QR to `README.md`, and verify on a real device (#41)
 
 <!-- Check off items automatically in the PR that completes them: - [x] Item (#12) -->

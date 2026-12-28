@@ -35,9 +35,18 @@ jobs:
 
       - name: Read build metadata
         id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
-          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+          SHA="$(git rev-parse --short HEAD)"
+          VERSION="$(node -p "require('./package.json').version")"
+          TAG="v${VERSION}-ios.$(date -u +%Y%m%d)"
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            TAG="${TAG}.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -73,7 +82,92 @@ jobs:
       # The same script as on a Mac at home, so both make the same app. Not through its `zsh -l`: a login
       # shell puts the runner's own Node before the one set up above.
       - name: Build the unsigned IPA
+        env:
+          FLOW_IOS_RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          FLOW_IOS_BUILD_SHA: ${{ steps.meta.outputs.sha }}
         run: zsh scripts/ios_local_build.sh device
+
+      # Optional: when paid Apple Developer signing secrets are configured, re-sign the built IPA
+      # and generate an OTA manifest.plist for direct `itms-services://` updates (and optional
+      # TestFlight upload for automatic background updates). Without secrets, this step is a no-op.
+      - name: Sign IPA for paid Apple Developer OTA / TestFlight (optional)
+        env:
+          APPLE_DIST_CERT_P12: ${{ secrets.APPLE_DIST_CERT_P12 }}
+          APPLE_DIST_CERT_PASSWORD: ${{ secrets.APPLE_DIST_CERT_PASSWORD }}
+          APPLE_PROVISIONING_PROFILE: ${{ secrets.APPLE_PROVISIONING_PROFILE }}
+          APPLE_WIDGET_PROVISIONING_PROFILE: ${{ secrets.APPLE_WIDGET_PROVISIONING_PROFILE }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${APPLE_DIST_CERT_P12:-}" ] || [ -z "${APPLE_PROVISIONING_PROFILE:-}" ]; then
+            echo "Paid Apple Developer signing secrets not configured; keeping unsigned IPA only."
+            exit 0
+          fi
+          WORK="$(mktemp -d)"
+          KEYCHAIN="$WORK/signing.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          cleanup() {
+            security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || true
+            rm -rf "$WORK"
+          }
+          trap cleanup EXIT
+
+          printf '%s' "$APPLE_DIST_CERT_P12" | base64 --decode > "$WORK/cert.p12"
+          printf '%s' "$APPLE_PROVISIONING_PROFILE" | base64 --decode > "$WORK/app.mobileprovision"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN"
+          security import "$WORK/cert.p12" -k "$KEYCHAIN" -P "${APPLE_DIST_CERT_PASSWORD:-}" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+
+          SIGN_ID="${APPLE_SIGNING_IDENTITY:-$(security find-identity -v -p codesigning "$KEYCHAIN" | awk -F'"' '/Apple Distribution|iPhone Distribution/{print $2; exit}')}"
+          if [ -z "$SIGN_ID" ]; then
+            echo "::error::No Apple/iPhone Distribution signing identity found in imported certificate."
+            exit 1
+          fi
+
+          unzip -q out/Flow-iOS.ipa -d "$WORK/ipa"
+          APP="$WORK/ipa/Payload/Flow.app"
+          security cms -D -i "$WORK/app.mobileprovision" > "$WORK/app.plist"
+          /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$WORK/app.plist" > "$WORK/app.entitlements"
+          cp "$WORK/app.mobileprovision" "$APP/embedded.mobileprovision"
+
+          WIDGET="$APP/PlugIns/FlowWidgetExtension.appex"
+          if [ -d "$WIDGET" ] && [ -n "${APPLE_WIDGET_PROVISIONING_PROFILE:-}" ]; then
+            printf '%s' "$APPLE_WIDGET_PROVISIONING_PROFILE" | base64 --decode > "$WORK/widget.mobileprovision"
+            security cms -D -i "$WORK/widget.mobileprovision" > "$WORK/widget.plist"
+            /usr/libexec/PlistBuddy -x -c 'Print :Entitlements' "$WORK/widget.plist" > "$WORK/widget.entitlements"
+            cp "$WORK/widget.mobileprovision" "$WIDGET/embedded.mobileprovision"
+            codesign --force --sign "$SIGN_ID" --entitlements "$WORK/widget.entitlements" --timestamp=none "$WIDGET"
+          fi
+
+          codesign --force --sign "$SIGN_ID" --entitlements "$WORK/app.entitlements" --timestamp=none "$APP"
+          (cd "$WORK/ipa" && zip -qry "$GITHUB_WORKSPACE/out/Flow-iOS-signed.ipa" Payload)
+          IPA_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/Flow-iOS-signed.ipa"
+          python3 scripts/ios_ota_manifest.py "$IPA_URL" "dev.redshark.flow" "$VERSION" "Flow" out/manifest.plist
+
+      - name: Upload signed IPA to TestFlight (optional)
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          if [ ! -f out/Flow-iOS-signed.ipa ] || [ -z "${ASC_KEY_ID:-}" ] || [ -z "${ASC_ISSUER_ID:-}" ] || [ -z "${ASC_KEY_P8:-}" ]; then
+            echo "TestFlight credentials not configured or no signed IPA; skipping TestFlight upload."
+            exit 0
+          fi
+          KEY_DIR="$RUNNER_TEMP/private_keys"
+          mkdir -p "$KEY_DIR"
+          KEY_FILE="$KEY_DIR/AuthKey_${ASC_KEY_ID}.p8"
+          trap 'rm -rf "$KEY_DIR"' EXIT
+          printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY_FILE"
+          API_PRIVATE_KEYS_DIR="$KEY_DIR" xcrun altool --upload-app \
+            -f out/Flow-iOS-signed.ipa -t ios \
+            --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
 
       # Every port script edits upstream files by exact text and stops on a snippet it can't find, so a
       # change upstream fails the build with the file and the snippet named. Cosmetic edits only skip
@@ -95,14 +189,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.meta.outputs.version }}
           BUILD_SHA: ${{ steps.meta.outputs.sha }}
+          TAG: ${{ steps.meta.outputs.tag }}
         run: |
-          TAG="v${VERSION}-ios.$(date -u +%Y%m%d)"
-          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then TAG="${TAG}.${GITHUB_RUN_NUMBER}"; fi
           cat > notes.md <<EOF
-          Unsigned iOS build of Flow for iOS ${VERSION} (${BUILD_SHA}).
+          iOS build of Flow for iOS ${VERSION} (${BUILD_SHA}).
 
           Install: sign \`Flow-iOS.ipa\` with iLoader, AltStore or SideStore. With a free Apple ID the signature lasts 7 days; a new build comes every Sunday.
 
           Always the newest build: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Flow-iOS.ipa
           EOF
-          gh release create "$TAG" out/Flow-iOS.ipa -R "$GITHUB_REPOSITORY" --title "Flow iOS ${VERSION} ($(date -u +%Y-%m-%d))" --notes-file notes.md --target "$GITHUB_SHA"
+          ASSETS=(out/Flow-iOS.ipa)
+          [ -f out/Flow-iOS-signed.ipa ] && ASSETS+=(out/Flow-iOS-signed.ipa)
+          [ -f out/manifest.plist ] && ASSETS+=(out/manifest.plist)
+          gh release create "$TAG" "${ASSETS[@]}" -R "$GITHUB_REPOSITORY" --title "Flow iOS ${VERSION} ($(date -u +%Y-%m-%d))" --notes-file notes.md --target "$GITHUB_SHA"

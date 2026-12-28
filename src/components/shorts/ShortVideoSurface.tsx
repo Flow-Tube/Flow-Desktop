@@ -36,8 +36,8 @@ import {
 } from "../../lib/settings/playerRuntime";
 import { LONG_PRESS_MS, longPressRate } from "../../lib/pointerGesture";
 import {
-  AUDIO_DRIFT_TOLERANCE_SECONDS,
-  AUDIO_RESYNC_MIN_INTERVAL_MS,
+  AUDIO_HOLD_RELEASE_DRIFT_SECONDS,
+  decideExternalAudioSync,
 } from "../../lib/externalAudioSync";
 import { useSubtitleSettingsSync } from "../../lib/useSubtitleSettingsSync";
 import type { AudioTrack, CaptionTrack, StreamVariant } from "../../types/video";
@@ -79,6 +79,8 @@ type SettingsPane = "root" | "speed" | "quality" | "captions" | "audio";
 // Long enough to read a double click, short enough that a single click still feels immediate.
 const DOUBLE_CLICK_WAIT_MS = 220;
 const LIKE_BURST_MS = 700;
+/** How long a picture that is ready waits for its sound before it starts without it. */
+const MAX_SOUND_WAIT_MS = 5000;
 type ContextMenuState = { x: number; y: number };
 
 const DEFAULT_SPEED_OPTIONS: PlaybackRate[] = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -133,6 +135,8 @@ export function ShortVideoSurface({
   const appliedInitialRateForRef = useRef<string | null>(null);
   const autoAdvanceFiredRef = useRef(false);
   const lastAudioResyncAtRef = useRef(0);
+  // Starts the loaded Short, or does nothing until its picture and sound are ready.
+  const startPlaybackRef = useRef<() => void>(() => {});
   const mutedRef = useRef(muted);
   const volumeRef = useRef(volume);
   const audioUrlRef = useRef(audioUrl);
@@ -265,8 +269,12 @@ export function ShortVideoSurface({
     if (!video) return;
 
     let syncTimer: number | null = null;
+    let soundWaitTimer: number | undefined;
 
     const teardown = () => {
+      startPlaybackRef.current = () => {};
+      window.clearTimeout(soundWaitTimer);
+      soundWaitTimer = undefined;
       if (syncTimer != null) {
         window.clearInterval(syncTimer);
         syncTimer = null;
@@ -312,32 +320,70 @@ export function ShortVideoSurface({
         setMediaSpeed(audio, playbackRate);
       }
 
-      const realignAudio = (force: boolean) => {
-        if (!audio || !hasSeparateAudio) return;
-        const now = performance.now();
-        if (!force) {
-          if (Math.abs(audio.currentTime - video.currentTime) <= AUDIO_DRIFT_TOLERANCE_SECONDS) return;
-          if (now - lastAudioResyncAtRef.current < AUDIO_RESYNC_MIN_INTERVAL_MS) return;
-          if (audio.seeking || audio.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
-        }
-        lastAudioResyncAtRef.current = now;
+      const sound = audio && hasSeparateAudio ? audio : null;
+      // The sound waits while a stalled picture catches up.
+      let soundHeld = false;
+      let lastVideoTime = -1;
+
+      const moveSoundToPicture = () => {
+        if (!sound) return;
+        lastAudioResyncAtRef.current = performance.now();
         try {
-          audio.currentTime = video.currentTime;
+          sound.currentTime = video.currentTime;
         } catch {
         }
       };
 
-      const playBoth = () => {
-        if (userPausedRef.current) return;
-        if (audio && hasSeparateAudio) {
-          realignAudio(false);
-          void audio.play().catch(() => {});
+      const startTogether = (withoutSound = false) => {
+        if (userPausedRef.current || video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) return;
+        if (sound) {
+          const soundReady = sound.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
+          if (video.paused && !soundReady && !sound.error && !withoutSound && !mutedRef.current) {
+            soundWaitTimer ??= window.setTimeout(() => startTogether(true), MAX_SOUND_WAIT_MS);
+            return;
+          }
+          if (soundReady && sound.paused && !soundHeld) {
+            if (Math.abs(sound.currentTime - video.currentTime) > AUDIO_HOLD_RELEASE_DRIFT_SECONDS) moveSoundToPicture();
+            void sound.play().catch(() => {});
+          }
         }
+        window.clearTimeout(soundWaitTimer);
+        soundWaitTimer = undefined;
         void video.play().catch(() => {});
       };
+      const start = () => startTogether();
+      startPlaybackRef.current = start;
 
-      const pauseAudio = () => {
-        if (audio && hasSeparateAudio) audio.pause();
+      const holdSound = () => {
+        if (!sound || sound.paused) return;
+        soundHeld = true;
+        sound.pause();
+      };
+
+      const syncSound = () => {
+        if (!sound || video.paused || (sound.paused && !soundHeld)) return;
+        const action = decideExternalAudioSync({
+          drift: sound.currentTime - video.currentTime,
+          held: soundHeld,
+          videoAdvancing: video.currentTime !== lastVideoTime,
+          videoStarved: video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA,
+          audioSeeking: sound.seeking,
+          audioReadyState: sound.readyState,
+          msSinceLastRealign: performance.now() - lastAudioResyncAtRef.current,
+        });
+        lastVideoTime = video.currentTime;
+        if (action === "hold") holdSound();
+        else if (action === "realign") moveSoundToPicture();
+        else if (action === "resume") {
+          soundHeld = false;
+          startTogether();
+        }
+      };
+
+      const pauseSound = () => {
+        if (!video.paused) return;
+        soundHeld = false;
+        sound?.pause();
       };
 
       const advanceOnce = () => {
@@ -348,11 +394,9 @@ export function ShortVideoSurface({
 
       const loopBoth = () => {
         video.currentTime = 0;
-        if (audio && hasSeparateAudio) {
-          lastAudioResyncAtRef.current = performance.now();
-          audio.currentTime = 0;
-        }
-        playBoth();
+        soundHeld = false;
+        moveSoundToPicture();
+        startTogether();
       };
 
       const handleEnded = () => {
@@ -364,24 +408,25 @@ export function ShortVideoSurface({
         advanceOnce();
       };
 
-      video.addEventListener("canplay", playBoth);
-      video.addEventListener("pause", pauseAudio);
+      video.addEventListener("canplay", start);
+      video.addEventListener("waiting", holdSound);
+      video.addEventListener("playing", syncSound);
+      video.addEventListener("pause", pauseSound);
       video.addEventListener("ended", handleEnded);
-
-      if (audio && hasSeparateAudio) {
-        syncTimer = window.setInterval(() => {
-          if (video.paused || audio.paused) return;
-          if (audio.currentTime - video.currentTime > AUDIO_DRIFT_TOLERANCE_SECONDS) return;
-          realignAudio(false);
-        }, 1_000);
-      }
+      sound?.addEventListener("canplay", start);
+      sound?.addEventListener("error", start);
+      if (sound) syncTimer = window.setInterval(syncSound, 1_000);
 
       video.load();
 
       return () => {
-        video.removeEventListener("canplay", playBoth);
-        video.removeEventListener("pause", pauseAudio);
+        video.removeEventListener("canplay", start);
+        video.removeEventListener("waiting", holdSound);
+        video.removeEventListener("playing", syncSound);
+        video.removeEventListener("pause", pauseSound);
         video.removeEventListener("ended", handleEnded);
+        sound?.removeEventListener("canplay", start);
+        sound?.removeEventListener("error", start);
         teardown();
       };
     }
@@ -396,8 +441,9 @@ export function ShortVideoSurface({
       const player = createProxiedDashPlayer(dashUrl, { buffer: { bufferToKeep: 12, bufferTimeDefault: 3 } });
       const dashEvents = dashjs.MediaPlayer.events;
       const playDash = () => {
-        void video.play().catch(() => {});
+        if (!userPausedRef.current) void video.play().catch(() => {});
       };
+      startPlaybackRef.current = playDash;
       const handleDashError = () => onError?.();
       const handleEnded = () => {
         noteShortEnded(videoId);
@@ -476,11 +522,10 @@ export function ShortVideoSurface({
     if (hasSeparateAudio && audio) {
       if (video) video.muted = true;
       audio.muted = muted;
-      if (!muted && active && !userPausedRef.current) void audio.play().catch(() => {});
     } else if (video) {
       video.muted = muted;
-      if (!muted && active && !userPausedRef.current) void video.play().catch(() => {});
     }
+    if (active && video && !video.ended) startPlaybackRef.current();
   }, [active, audioUrl, hasSeparateAudio, muted, videoUrl]);
 
   const togglePlayback = useCallback(() => {
@@ -492,12 +537,7 @@ export function ShortVideoSurface({
     if (video.paused) {
       userPausedRef.current = false;
       setUserPaused(false);
-      if (audio && hasSeparateAudio) {
-        lastAudioResyncAtRef.current = performance.now();
-        audio.currentTime = video.currentTime;
-        void audio.play().catch(() => {});
-      }
-      void video.play().catch(() => {});
+      startPlaybackRef.current();
     } else {
       userPausedRef.current = true;
       setUserPaused(true);

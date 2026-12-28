@@ -39,6 +39,8 @@ const { SETTINGS } = await import("../../lib/settings/schema");
 let host: HTMLElement;
 let root: Root;
 let paused: WeakMap<HTMLMediaElement, boolean>;
+/** What each element has loaded; everything unless a test says otherwise. */
+let readyState: { video: number; audio: number };
 const load = vi.fn();
 const play = vi.fn();
 
@@ -49,6 +51,10 @@ const audio = () => host.querySelector("audio")!;
 
 beforeEach(() => {
   paused = new WeakMap();
+  readyState = { video: 4, audio: 4 };
+  vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockImplementation(function (this: HTMLMediaElement) {
+    return this instanceof HTMLVideoElement ? readyState.video : readyState.audio;
+  });
   load.mockReset();
   play.mockReset().mockImplementation(function (this: HTMLMediaElement) {
     paused.set(this, false);
@@ -106,6 +112,77 @@ describe("changing the audio language of a Short", () => {
     expect(video().getAttribute("src")).toBe("http://127.0.0.1/other");
     expect(audio().getAttribute("src")).toBe("http://127.0.0.1/spanish");
     expect(load.mock.contexts).toContain(video());
+  });
+});
+
+describe("starting a Short", () => {
+  const ready = async (element: HTMLMediaElement) => {
+    readyState[element instanceof HTMLVideoElement ? "video" : "audio"] = 4;
+    await act(async () => void element.dispatchEvent(new Event("canplay")));
+  };
+  beforeEach(() => {
+    readyState = { video: 0, audio: 0 };
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("holds the sound until the picture is ready", async () => {
+    await render({});
+    await ready(audio());
+    expect(play).not.toHaveBeenCalled();
+    await ready(video());
+    expect(play.mock.contexts).toEqual([audio(), video()]);
+    expect(audio().currentTime).toBe(0);
+  });
+
+  it("holds the picture until the sound is ready", async () => {
+    await render({});
+    await ready(video());
+    expect(play).not.toHaveBeenCalled();
+    await ready(audio());
+    expect(play.mock.contexts).toEqual([audio(), video()]);
+  });
+
+  it("does not wait for the sound of a muted Short", async () => {
+    await act(async () => root.render(createElement(ShortVideoSurface, { ...props, muted: true })));
+    await ready(video());
+    expect(play.mock.contexts).toEqual([video()]);
+  });
+
+  it("starts the picture alone when the sound takes too long, and lets the sound join where it is", async () => {
+    vi.useFakeTimers();
+    await render({});
+    await ready(video());
+    await act(async () => void vi.advanceTimersByTime(5000));
+    expect(play.mock.contexts).toEqual([video()]);
+    video().currentTime = 3;
+    await ready(audio());
+    expect(audio().currentTime).toBe(3);
+    expect(audio().paused).toBe(false);
+  });
+
+  it("starts the picture when the sound cannot be loaded", async () => {
+    await render({});
+    await ready(video());
+    Object.defineProperty(audio(), "error", { value: { code: 4 } });
+    await act(async () => void audio().dispatchEvent(new Event("error")));
+    expect(play.mock.contexts).toEqual([video()]);
+  });
+
+  it("holds the sound while the picture stalls instead of playing it again", async () => {
+    await render({});
+    await ready(audio());
+    await ready(video());
+    video().currentTime = 5;
+    audio().currentTime = 5.05;
+    readyState.video = 2;
+    await act(async () => void video().dispatchEvent(new Event("waiting")));
+    expect(audio().paused).toBe(true);
+    readyState.video = 4;
+    await act(async () => void video().dispatchEvent(new Event("playing")));
+    expect(audio().paused).toBe(false);
+    expect(audio().currentTime).toBe(5.05);
   });
 });
 

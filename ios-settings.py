@@ -251,7 +251,11 @@ replace(
 # The page scrolls behind a bar of its own, up to the top edge of the screen.
 WRAPPER = "src/components/layout/PageWrapper.tsx"
 replace(WRAPPER, "              || isSettingsPage\n", "")
-replace(WRAPPER, "                ? isShortsPage\n", "                ? isShortsPage || isSettingsPage\n")
+replace(
+    WRAPPER,
+    "                ? isShortsPage\n",
+    "                ? isShortsPage || isSettingsPage || location.pathname === '/feed' || location.pathname === '/sponsorblock'\n",
+)
 
 with open("src/App.css", "a", encoding="utf-8", newline="\n") as f:
     f.write(
@@ -285,6 +289,25 @@ with open("src/App.css", "a", encoding="utf-8", newline="\n") as f:
 }
 .ios-settings-section:not(:has([data-setting-title], [data-setting-content])) {
   display: none;
+}
+
+/* Harmonize Your taste (/feed) and Extensions (/sponsorblock) with the iOS Settings card language. */
+[data-ios-settings-surface] .surface-panel {
+  border-radius: 1.5rem;
+  border-color: transparent;
+  background-color: var(--color-surface-row-val);
+  --color-surface-container-high: var(--color-surface-row-control);
+  --color-surface-container-highest: var(--color-surface-row-control-hover);
+}
+[data-ios-settings-surface] [data-setting-title]:has(> .flex-1) {
+  flex-wrap: wrap;
+  row-gap: 0.625rem;
+}
+[data-ios-settings-surface] [data-setting-title] > .flex-1 {
+  flex: 1 1 11rem;
+}
+[data-ios-settings-surface] [data-setting-title] > .shrink-0:not(:first-child, svg) {
+  margin-inline-start: auto;
 }
 
 /* Loading animation styles chosen in Settings > Appearance > Loading animation. */

@@ -34,6 +34,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 - Return from Audio-Only mode to the normal Watch video view (`/watch/:videoId`) at the current timestamp and playback speed instead of opening floating Picture-in-Picture (#85).
 
+- Redesign **Your taste** (`/feed`) and **Extensions** (`/sponsorblock`) on iOS to match the iOS Settings page layout with a translucent glass top bar, grouped rounded cards, and non-overlapping stat cards (#87).
+
 ---
 
 ## [0.1.0-beta4-ios.20261224] — 2026-12-24

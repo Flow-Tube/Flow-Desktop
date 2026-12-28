@@ -99,17 +99,17 @@ export function LearningStats({ brain }: LearningStatsProps) {
         return (
           <div
             key={stat.label}
-            className="relative min-h-28 rounded-2xl surface-panel p-4"
+            className="flex min-h-28 flex-col justify-between gap-4 rounded-2xl surface-panel p-4"
           >
-            <Icon className="absolute end-4 top-4 h-5 w-5 text-[var(--color-on-surface-variant)] opacity-70" />
-            <div className="pe-8">
-              <p className="text-xs font-semibold uppercase tracking-widest text-[var(--color-on-surface-variant)]">
+            <div className="flex items-start justify-between gap-2">
+              <p className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[var(--color-on-surface-variant)]">
                 {stat.label}
               </p>
-              <p className="mt-5 font-mono text-3xl leading-none text-[var(--color-on-surface)]">
-                {formatStat(stat.value)}
-              </p>
+              <Icon className="h-5 w-5 shrink-0 text-[var(--color-on-surface-variant)] opacity-70" />
             </div>
+            <p className="font-mono text-3xl leading-none text-[var(--color-on-surface)]">
+              {formatStat(stat.value)}
+            </p>
           </div>
         );
       })}

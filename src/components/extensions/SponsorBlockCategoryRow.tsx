@@ -59,8 +59,8 @@ export function SponsorBlockCategoryRow({
   };
 
   return (
-    <div className="flex items-center justify-between gap-4 px-5 py-4 transition-colors duration-200 ease-out hover:bg-surface-container">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 transition-colors duration-200 ease-out hover:bg-surface-container">
+      <div className="flex min-w-[11rem] flex-1 items-center gap-3">
         <button
           type="button"
           onClick={togglePicker}
@@ -78,7 +78,7 @@ export function SponsorBlockCategoryRow({
         value={action}
         onChange={(value) => onActionChange(value as SponsorBlockAction)}
         options={isHighlight ? HIGHLIGHT_ACTION_OPTIONS : ACTION_OPTIONS}
-        className="w-44"
+        className="ms-auto w-44"
       />
 
       {anchor && (

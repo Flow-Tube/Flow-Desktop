@@ -84,6 +84,8 @@ export function AdaptiveTopbar() {
   const isWatchPage = location.pathname.startsWith("/watch/");
   const isShortsPage = location.pathname.startsWith("/shorts");
   const isSettingsPage = /^\/settings\/?$/.test(location.pathname);
+  const hasOwnGlassBar =
+    isSettingsPage || location.pathname === "/feed" || location.pathname === "/sponsorblock";
   const seeThrough = usePlayerStore((s) => s.isAmbientSpreadShown && s.isPlayerBelowTopbar) && isWatchPage;
   const showAppLogo = useAppSettingsStore((s) => s.values[SETTINGS.SHOW_APP_LOGO_ICON] !== "false");
   const unreadCount = useNotificationStore((s) => s.unreadCount);
@@ -180,8 +182,8 @@ export function AdaptiveTopbar() {
     !modalOpen &&
     !isShortsPage &&
     !isWatchPage &&
-    // Settings has a full-width bar of its own (components/iosSettings/IosSettings.tsx).
-    !isSettingsPage;
+    // Settings, Your taste, and Extensions render a full-width glass bar of their own.
+    !hasOwnGlassBar;
 
   const handleTopBarAction = useCallback(
     (action: NativeTopBarAction) => {

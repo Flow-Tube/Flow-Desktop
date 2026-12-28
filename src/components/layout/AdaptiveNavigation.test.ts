@@ -77,6 +77,10 @@ describe("adaptive navigation", () => {
     expect(host.querySelector("nav")).toBeNull();
     show("/settings", createElement(NavigationBar));
     expect(host.querySelector("nav")).toBeNull();
+    show("/feed", createElement(NavigationBar));
+    expect(host.querySelector("nav")).toBeNull();
+    show("/sponsorblock", createElement(NavigationBar));
+    expect(host.querySelector("nav")).toBeNull();
   });
 
   it("shows the rail's tabs, and a toggle only where it can open", () => {

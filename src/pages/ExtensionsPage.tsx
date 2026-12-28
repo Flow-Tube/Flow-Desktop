@@ -25,8 +25,14 @@ import { getString } from "../lib/i18n/index";
 import { isSettingDisabledUntilWired } from "../lib/settings/values";
 import { useBoolPref } from "../lib/usePreference";
 import { highlightSettingRow, scrollToSettingGroup, type SettingRowRouteState } from "../lib/settings/highlightSettingRow";
+import { IS_ADAPTIVE_LAYOUT } from "../lib/adaptive/runtime";
+import { IosSubpageShell } from "../components/iosSettings/IosSubpageShell";
+import { useIsRowSource } from "../components/iosSettings/slots";
 
-function SectionLabel({ children }: { children: React.ReactNode }) {
+function SectionLabel({ children, ios = false }: { children: React.ReactNode; ios?: boolean }) {
+  if (ios) {
+    return <h2 className="mb-2 px-3 text-[13px] font-semibold text-primary">{children}</h2>;
+  }
   return (
     <h3 className="mb-2 px-1 text-xs font-semibold uppercase tracking-widest text-chrome-neutral-500">
       {children}
@@ -39,6 +45,8 @@ export const ExtensionsPage: React.FC = () => {
   const routeState = useLocation().state as SettingRowRouteState | null;
   const settingTitle = routeState?.settingTitle;
   const settingGroup = routeState?.settingGroup;
+  const isRowSource = useIsRowSource();
+  const iosLayout = IS_ADAPTIVE_LAYOUT && !isRowSource;
   const pageRef = useRef<HTMLDivElement>(null);
   const [dearrowRandomFrame, setDearrowRandomFrame] = useBoolPref(SETTINGS.DEARROW_RANDOM_FRAME);
   const [dearrowThumbnailsOnly, setDearrowThumbnailsOnly] = useBoolPref(SETTINGS.DEARROW_THUMBNAILS_ONLY);
@@ -118,20 +126,26 @@ export const ExtensionsPage: React.FC = () => {
     if (settingGroup) scrollToSettingGroup(pageRef.current, settingGroup);
   }, [settingGroup]);
 
-  return (
-    <div ref={pageRef} className="mx-auto w-full max-w-[1600px] px-6 py-8 md:px-8">
-      <header className="mb-8">
-        <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">
-          {getString('extensions_title')}
-        </h1>
-        <p className="mt-1 text-sm text-chrome-neutral-400">
+  const body = (
+    <div ref={pageRef} className={iosLayout ? "space-y-6" : "mx-auto w-full max-w-[1600px] px-6 py-8 md:px-8"}>
+      {iosLayout ? (
+        <p className="px-3 text-xs leading-relaxed text-chrome-neutral-400">
           {getString('extensions_description')}
         </p>
-      </header>
+      ) : (
+        <header className="mb-8">
+          <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">
+            {getString('extensions_title')}
+          </h1>
+          <p className="mt-1 text-sm text-chrome-neutral-400">
+            {getString('extensions_description')}
+          </p>
+        </header>
+      )}
 
-      <div className="grid grid-cols-12 gap-4 md:gap-6">
-        <section className="col-span-12">
-          <SectionLabel>{getString('extensions_impact')}</SectionLabel>
+      <div className={iosLayout ? "flex flex-col gap-6" : "grid grid-cols-12 gap-4 md:gap-6"}>
+        <section className={iosLayout ? undefined : "col-span-12"}>
+          <SectionLabel ios={iosLayout}>{getString('extensions_impact')}</SectionLabel>
           <SponsorBlockStatsDashboard
             savedMinutes={savedMinutes}
             segmentsSkipped={segmentsSkipped}
@@ -141,7 +155,7 @@ export const ExtensionsPage: React.FC = () => {
           />
         </section>
 
-        <section className="col-span-12 lg:col-span-6">
+        <section className={iosLayout ? "order-first" : "col-span-12 lg:col-span-6"}>
           <SettingsGroup title={getString('extensions_integrations')}>
             <SettingItem
               title={getString('extensions_sponsor_block')}
@@ -191,26 +205,28 @@ export const ExtensionsPage: React.FC = () => {
             >
               <ToggleSwitch checked={rytdEnabled} onChange={setRytdEnabled} />
             </SettingItem>
-            <SettingItem
-              title={getString('discord_title')}
-              description={getString('discord_description')}
-            >
-              <Select
-                value={discordMode}
-                onChange={(value) => void setDiscordMode(value as typeof discordMode)}
-                options={[
-                  { value: "off", label: getString('discord_mode_off') },
-                  { value: "music", label: getString('discord_mode_music') },
-                  { value: "videos", label: getString('discord_mode_videos') },
-                  { value: "musicAndVideos", label: getString('discord_mode_music_and_videos') },
-                ]}
-              />
-            </SettingItem>
+            {!iosLayout && (
+              <SettingItem
+                title={getString('discord_title')}
+                description={getString('discord_description')}
+              >
+                <Select
+                  value={discordMode}
+                  onChange={(value) => void setDiscordMode(value as typeof discordMode)}
+                  options={[
+                    { value: "off", label: getString('discord_mode_off') },
+                    { value: "music", label: getString('discord_mode_music') },
+                    { value: "videos", label: getString('discord_mode_videos') },
+                    { value: "musicAndVideos", label: getString('discord_mode_music_and_videos') },
+                  ]}
+                />
+              </SettingItem>
+            )}
           </SettingsGroup>
         </section>
 
-        <section className="col-span-12 lg:col-span-6">
-          <SectionLabel>{getString('extensions_server_section')}</SectionLabel>
+        <section className={iosLayout ? undefined : "col-span-12 lg:col-span-6"}>
+          <SectionLabel ios={iosLayout}>{getString('extensions_server_section')}</SectionLabel>
           <div className="overflow-hidden rounded-2xl surface-panel">
             <div className="space-y-2 px-5 py-4">
               <div>
@@ -313,11 +329,19 @@ export const ExtensionsPage: React.FC = () => {
           </section>
         )}
 
-        <section className="col-span-12 flex flex-col gap-4 md:gap-6">
+        <section className={iosLayout ? "flex flex-col gap-6" : "col-span-12 flex flex-col gap-4 md:gap-6"}>
           <MediaSourcesSettings />
         </section>
       </div>
     </div>
+  );
+
+  return iosLayout ? (
+    <IosSubpageShell id="extensions" title={getString('sidebar_extensions')}>
+      {body}
+    </IosSubpageShell>
+  ) : (
+    body
   );
 };
 

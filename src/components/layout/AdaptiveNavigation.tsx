@@ -157,9 +157,15 @@ function selectedTabOf(tabs: NavTab[], pathname: string): NavTab | undefined {
   return tabs.find((tab) => tab.owns(pathname));
 }
 
-/** The page sits full screen over the chrome: Watch, Shorts, and Settings. */
+/** The page sits full screen over the chrome: Watch, Shorts, Settings, Your taste, and Extensions. */
 export function navigationHiddenOn(pathname: string): boolean {
-  return pathname.startsWith("/watch/") || pathname.startsWith("/shorts") || pathname.startsWith("/settings");
+  return (
+    pathname.startsWith("/watch/") ||
+    pathname.startsWith("/shorts") ||
+    pathname.startsWith("/settings") ||
+    pathname === "/feed" ||
+    pathname === "/sponsorblock"
+  );
 }
 
 const PILL_ACTIVE = "bg-surface-container-high text-chrome-neutral-100";

@@ -14,7 +14,7 @@ const UNDER_SHIFT = 0.28;
 /** Maximum time to wait for lazy-loaded Settings DOM before starting the slide anyway. */
 const MOUNT_WAIT_MS = 800;
 
-const isSettings = (path: string) => /^\/settings\/?(?:[?#]|$)/.test(path);
+const isSettings = (path: string) => /^\/(?:settings|feed|sponsorblock)\/?(?:[?#]|$)/.test(path);
 
 let activeAnim: Animation | null = null;
 let activeTimer = 0;
@@ -89,7 +89,9 @@ export function stepWithPagePush(from: string, to: To, direction: "forward" | "b
 
   const startSlide = () => {
     activeRaf = 0;
-    const settingsEl = waitForSettings ? document.querySelector<HTMLElement>("[data-ios-settings]") : null;
+    const settingsEl = waitForSettings
+      ? document.querySelector<HTMLElement>("[data-ios-settings], [data-ios-settings-surface]")
+      : null;
     if (waitForSettings && !settingsEl && performance.now() < deadline) {
       activeRaf = window.requestAnimationFrame(startSlide);
       return;

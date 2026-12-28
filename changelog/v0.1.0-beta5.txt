@@ -87,6 +87,7 @@ PLAYER
 - Auto quality stops at the size that fills the player on your screen, and on Linux it stays on H.264 up to 1080p. A quality you pick yourself is never limited.
 - The gear menu shows a More button when it holds more than fits (#803).
 - Loop repeats only the video you are watching, instead of turning on Loop every video.
+- Skipping a segment that runs to the end of a video now ends the video there, instead of sometimes hanging or starting it over (#1165).
 - The pop-out and the full player keep your speed when a video moves between them (#807), and the pop-out's title and buttons stay readable over a bright video (#664).
 - Show end screens, off by default in Settings > Player, draws the videos, playlists, channel and links a creator places over the last seconds of a video. Hide on them takes them off that video and turns into Show to bring them back, and the arrow beside it hides them on the whole channel, with an Undo (#1040, #1056).
 - Start videos paused, in Settings > Player, opens every video with a Play button instead of playing it, however you reach it: a thumbnail, a link, Back and Forward, Next and Previous, a playlist or autoplay (#910).

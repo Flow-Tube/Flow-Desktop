@@ -33,7 +33,9 @@ import { SETTINGS } from "../../lib/settings/schema";
 import { SleepTimerLabel } from "../sleep/SleepTimerLabel";
 import { SleepTimerPanel } from "../sleep/SleepTimerPanel";
 import { MenuScrollBox } from "./MenuScrollBox";
-import { useEqActive } from "../../lib/audio/eq/useEqualizer";
+import { BUILT_IN_EQ_PRESETS } from "../../lib/audio/eq/builtInPresets";
+import type { EqState } from "../../lib/audio/eq/models";
+import { activeCopy } from "../../lib/audio/eq/stateOps";
 import { useVideoEqAvailable } from "../../lib/audio/useVideoEqAvailable";
 import { useEqStore } from "../../store/useEqStore";
 import { videoCodecLabel } from "../../lib/settings/playerRuntime";
@@ -104,6 +106,20 @@ export function qualityLabel(selectedQualityId: string, qualities: StreamVariant
   return qualities.find((q) => q.id === selectedQualityId)?.qualityLabel || getString("player_menu_quality_auto");
 }
 
+function equalizerPresetName(state: EqState): string {
+  const presetId = activeCopy(state).presetId;
+  if (!presetId) return getString("eq_preset_custom");
+  const builtIn = BUILT_IN_EQ_PRESETS.find((preset) => preset.id === presetId);
+  if (builtIn) return getString(builtIn.nameKey);
+  return state.userPresets.find((preset) => preset.id === presetId)?.name ?? getString("eq_preset_custom");
+}
+
+function equalizerRowValue(state: EqState, available: boolean): string {
+  if (!available) return getString("eq_state_unavailable");
+  if (!state.enabled) return getString("eq_state_off");
+  return `${getString("eq_state_on")} (${equalizerPresetName(state)})`;
+}
+
 interface PlayerSettingsMenuProps {
   open: boolean;
   pane: SettingsPane;
@@ -163,7 +179,7 @@ export function PlayerSettingsMenu({
   resize = null,
 }: PlayerSettingsMenuProps) {
   const [lookSpeed, setLookSpeed] = useLookSpeed();
-  const eqActive = useEqActive();
+  const eqState = useEqStore((s) => s.state);
   const eqAvailable = useVideoEqAvailable();
   const eqEditorHosted = useEqStore((s) => s.editorHosted);
   const openEqEditor = useEqStore((s) => s.setEditorOpen);
@@ -324,7 +340,7 @@ export function PlayerSettingsMenu({
             {eqEditorHosted &&
               settingRow(
                 getString("music_equalizer"),
-                getString(!eqAvailable ? "eq_state_unavailable" : eqActive ? "eq_state_on" : "eq_state_off"),
+                equalizerRowValue(eqState, eqAvailable),
                 <SlidersHorizontal size={18} />,
                 () => {
                   onClose();

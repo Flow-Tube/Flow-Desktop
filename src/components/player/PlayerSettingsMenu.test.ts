@@ -4,12 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../lib/audio/eq/useEqualizer", () => ({ useEqActive: () => false }));
-vi.mock("../../lib/audio/useVideoEqAvailable", () => ({ useVideoEqAvailable: () => false }));
+vi.mock("../../lib/audio/useVideoEqAvailable", () => ({ useVideoEqAvailable: () => true }));
 
 const { PlayerSettingsMenu } = await import("./PlayerSettingsMenu");
 const { useAppSettingsStore } = await import("../../store/useAppSettingsStore");
 const { SETTINGS } = await import("../../lib/settings/schema");
 const { getString } = await import("../../lib/i18n/index");
+const { useEqStore } = await import("../../store/useEqStore");
+const { defaultEqState, selectPreset } = await import("../../lib/audio/eq/stateOps");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,6 +19,7 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  useEqStore.setState({ editorHosted: false, state: defaultEqState() });
   useAppSettingsStore.setState((s) => ({ values: { ...s.values, [SETTINGS.AMBIENT_MODE_ENABLED]: "true" } }));
   host = document.createElement("div");
   root = createRoot(host);
@@ -58,5 +61,22 @@ describe("player settings menu", () => {
     const switches = rows.filter((row) => row.getAttribute("role") === "switch");
     expect(switches).toHaveLength(2);
     expect(rows.slice(-2)).toEqual(switches);
+  });
+
+  it("shows the enabled equalizer state and active preset", () => {
+    act(() => useEqStore.setState({ editorHosted: true, state: defaultEqState() }));
+    expect(host.textContent).toContain(`${getString("eq_state_on")} (${getString("eq_preset_flat")})`);
+  });
+
+  it("updates the equalizer row when the preset changes or the equalizer is disabled", () => {
+    act(() => useEqStore.setState({ editorHosted: true, state: defaultEqState() }));
+    expect(host.textContent).toContain(`${getString("eq_state_on")} (${getString("eq_preset_flat")})`);
+
+    act(() => useEqStore.setState({ state: selectPreset(useEqStore.getState().state, "builtin:jazz") }));
+    expect(host.textContent).toContain(`${getString("eq_state_on")} (${getString("eq_preset_jazz")})`);
+
+    act(() => useEqStore.setState({ state: { ...useEqStore.getState().state, enabled: false } }));
+    expect(host.textContent).toContain(getString("eq_state_off"));
+    expect(host.textContent).not.toContain(getString("eq_preset_jazz"));
   });
 });

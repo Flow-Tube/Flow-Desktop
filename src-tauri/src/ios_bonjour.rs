@@ -178,4 +178,10 @@ impl ServiceDaemon {
         unsafe { flow_bonjour_stop_announcing() };
         Ok(())
     }
+
+    pub fn shutdown(&self) -> Result<(), mdns_sd::Error> {
+        // SAFETY: may be called from any thread.
+        unsafe { flow_bonjour_stop_announcing() };
+        self.0.shutdown().map(|_| ())
+    }
 }

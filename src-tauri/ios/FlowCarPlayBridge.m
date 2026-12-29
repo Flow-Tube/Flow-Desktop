@@ -672,7 +672,9 @@ static void FlowSetNowPlayingDict(
     if (isfinite(elapsed) && elapsed >= 0) info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(elapsed);
     info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = @(1.0);
     info[MPNowPlayingInfoPropertyPlaybackRate] = @(playing ? (rate > 0 ? rate : 1.0) : 0.0);
-    MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = info;
+    MPNowPlayingInfoCenter *center = MPNowPlayingInfoCenter.defaultCenter;
+    center.nowPlayingInfo = info;
+    center.playbackState = playing ? MPNowPlayingPlaybackStatePlaying : MPNowPlayingPlaybackStatePaused;
 }
 
 #pragma mark - Headless Audio-Only Video AVPlayer
@@ -827,6 +829,7 @@ void flow_carplay_audio_close(void) {
     if (!hadPlayer) return;
     FlowConfigureRemoteCommands(NO, NO, NO);
     MPNowPlayingInfoCenter.defaultCenter.nowPlayingInfo = nil;
+    MPNowPlayingInfoCenter.defaultCenter.playbackState = MPNowPlayingPlaybackStateStopped;
 }
 
 BOOL flow_carplay_audio_open(

@@ -45,6 +45,7 @@ import { radioSession } from "../lib/musicRadioSession";
 import type { RestoredQueue } from "../lib/musicQueuePersistence";
 import { isLongTrack, localResumeStart, resumePositionFor } from "../lib/musicResume";
 import { POOL_LOW_WATER } from "../lib/musicRadioPlanner";
+import { IS_MOBILE_RUNTIME } from "../lib/platform";
 import { SETTINGS } from "../lib/settings/schema";
 import { getSettingValue } from "./useAppSettingsStore";
 import { shouldSkipUnplayable } from "../lib/musicSkip";
@@ -1029,12 +1030,16 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
   },
 
   _reflectPlaying: (isPlaying) => {
-    // WebKit can start an element the user paused on its own, such as when the system wakes (#890).
-    if (isPlaying && userPaused) {
+    // WebKit on macOS can start an element the user paused on its own, such as when the system
+    // wakes (#890). On iOS, external Bluetooth/headphone/Lock Screen resumes can restart the audio
+    // element directly in the background without firing the JS play command first, so treat an
+    // active element resume on mobile as authoritative rather than forcing it back to paused.
+    if (isPlaying && userPaused && !IS_MOBILE_RUNTIME) {
       recordPlayerEvent("music started by itself while paused, paused again");
       musicAudioEngine.pause();
       return;
     }
+    if (isPlaying) userPaused = false;
     set({ isPlaying });
   },
 

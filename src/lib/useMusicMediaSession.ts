@@ -11,6 +11,7 @@ import {
   claimMediaSession,
   refreshMediaSession,
   registerMediaSessionClient,
+  syncMediaPlaybackState,
 } from "./mediaSessionArbiter";
 
 /** How far the OS seek-forward and seek-back keys move when they name no offset. */
@@ -76,8 +77,16 @@ export function useMusicMediaSession() {
           artwork: artwork ? [{ src: artwork, sizes: "512x512", type: "image/jpeg" }] : [],
         };
       },
-      isPlaying: () => store().isPlaying,
-      position: () => ({ position: musicAudioEngine.getCurrentTime(), duration: store().duration }),
+      isPlaying: () => {
+        if (store().isPlaying) return true;
+        const el = musicAudioEngine.getActiveElement();
+        return Boolean(el && !el.paused && !el.ended && store().loadingStreamId === null);
+      },
+      position: () => ({
+        position: musicAudioEngine.getCurrentTime(),
+        duration: store().duration,
+        playbackRate: musicAudioEngine.getSpeed() || 1,
+      }),
       actions: buildMusicMediaActions({
         play: () => store().play(),
         pause: () => store().pause(),
@@ -103,4 +112,18 @@ export function useMusicMediaSession() {
       refreshMediaSession("music");
     }
   }, [hasTrack, isPlaying]);
+
+  useEffect(() => {
+    if (!hasTrack || typeof document === "undefined") return;
+    const onVisibilityChange = () => {
+      const store = useMusicPlayerStore.getState();
+      const el = musicAudioEngine.getActiveElement();
+      if (el && !el.paused && !el.ended && store.loadingStreamId === null && !store.isPlaying) {
+        store._reflectPlaying(true);
+      }
+      syncMediaPlaybackState("music", true);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, [hasTrack]);
 }

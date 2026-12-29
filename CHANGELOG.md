@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Fix the iOS Lock Screen Play/Pause button staying stuck on Play after an external playback device pauses and resumes music in the background by stopping macOS wake-suppression guards from rejecting mobile resumes, bouncing `navigator.mediaSession.playbackState` asynchronously across ticks with accurate `playbackRate`, syncing on `visibilitychange` and `timeupdate` drift, and setting native `MPNowPlayingInfoCenter.playbackState` explicitly (#143).
+
 ---
 
 ## [0.1.0-beta4-ios.20261228.3] — 2026-12-28

@@ -60,7 +60,7 @@ export function GlobalMusicAudio() {
     preload: "auto",
     onPlay: fromActive(() => {
       store()._reflectPlaying(true);
-      syncMediaPlaybackState("music");
+      syncMediaPlaybackState("music", true);
     }),
     onPause: fromActive(() => {
       musicListens.pause();
@@ -73,7 +73,11 @@ export function GlobalMusicAudio() {
     }),
     onPlaying: fromActive(() => {
       store()._setBuffering(false);
+      if (!store().isPlaying) store()._reflectPlaying(true);
       syncMediaPlaybackState("music", true);
+    }),
+    onRateChange: fromActive(() => {
+      syncMediaPlaybackState("music");
     }),
     onDurationChange: fromActive(syncTime),
     onSeeked: fromActive(syncTime),
@@ -101,7 +105,13 @@ export function GlobalMusicAudio() {
         bar, the lyrics) reads the audio engine directly.
       */
       syncTime(el);
-      reportMediaPosition("music");
+      const state = store();
+      if (!el.paused && !el.ended && state.loadingStreamId === null && !state.isPlaying) {
+        state._reflectPlaying(true);
+        syncMediaPlaybackState("music", true);
+      } else {
+        reportMediaPosition("music");
+      }
       tickSleepTimer();
 
       // Listening time is counted from here for the same reason: a frame loop

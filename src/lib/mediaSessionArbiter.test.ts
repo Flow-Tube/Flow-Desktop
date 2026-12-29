@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const runtime = vi.hoisted(() => ({ mobile: false }));
+vi.mock("./platform", () => ({
+  get IS_MOBILE_RUNTIME() {
+    return runtime.mobile;
+  },
+}));
+
 import {
   claimMediaSession,
   pauseAllMediaSessionClients,
@@ -53,6 +60,7 @@ const register = (...args: Parameters<typeof registerMediaSessionClient>) => {
 };
 
 beforeEach(() => {
+  runtime.mobile = false;
   Object.defineProperty(navigator, "mediaSession", { value: session, configurable: true });
   vi.stubGlobal("MediaMetadata", FakeMetadata);
 });
@@ -128,7 +136,18 @@ describe("media session arbiter", () => {
     expect(session.setPositionState).toHaveBeenCalledTimes(1);
   });
 
-  it("repairs drifted playbackState during position updates and force-recommits on playing", () => {
+  it("writes playbackRate 0 when paused and active speed when playing", () => {
+    const music = client("Song", false);
+    music.c.position = () => ({ position: 30, duration: 200, playbackRate: 1.25 });
+    register("music", music.c);
+    expect(session.setPositionState).toHaveBeenLastCalledWith({ duration: 200, position: 30, playbackRate: 0 });
+
+    music.state.playing = true;
+    syncMediaPlaybackState("music");
+    expect(session.setPositionState).toHaveBeenLastCalledWith({ duration: 200, position: 30, playbackRate: 1.25 });
+  });
+
+  it("repairs drifted playbackState during position updates and force-recommits asynchronously on playing", () => {
     vi.useFakeTimers();
     const music = client("Song", true);
     register("music", music.c);
@@ -139,7 +158,8 @@ describe("media session arbiter", () => {
     reportMediaPosition("music");
     expect(session.playbackState).toBe("playing");
 
-    // Force-recommit bounces through paused -> playing so WebKit flushes Now Playing state.
+    // Force-recommit bounces asynchronously through paused -> timer -> playing so WebKit flushes
+    // separate IPCs to MPNowPlayingInfoCenter rather than coalescing in a single tick.
     const transitions: MediaSessionPlaybackState[] = [];
     let current: MediaSessionPlaybackState = "playing";
     Object.defineProperty(session, "playbackState", {
@@ -151,7 +171,18 @@ describe("media session arbiter", () => {
       },
     });
     syncMediaPlaybackState("music", true);
+    expect(transitions).toEqual(["paused"]);
+    vi.advanceTimersByTime(50);
     expect(transitions).toEqual(["paused", "playing"]);
+
+    // Pausing before the bounce completes cancels the pending playing commit.
+    transitions.length = 0;
+    syncMediaPlaybackState("music", true);
+    expect(transitions).toEqual(["paused"]);
+    music.state.playing = false;
+    syncMediaPlaybackState("music");
+    vi.advanceTimersByTime(100);
+    expect(current).toBe("paused");
 
     // Restore plain property for subsequent tests.
     Object.defineProperty(session, "playbackState", {
@@ -159,6 +190,17 @@ describe("media session arbiter", () => {
       writable: true,
       value: current,
     });
+  });
+
+  it("never suppresses external play after pause on mobile runtimes", () => {
+    runtime.mobile = true;
+    const music = client("Song", false);
+    register("music", music.c);
+
+    handlers.get("pause")?.({ action: "pause" });
+    handlers.get("play")?.({ action: "play" });
+
+    expect(music.play).toHaveBeenCalledTimes(1);
   });
 
   it("clears the controls when the last player goes away", () => {

@@ -17,7 +17,8 @@ const song = (id: string): SongItem => ({
 });
 
 const calls: string[] = [];
-const { engine, resolveMusicStream, getMusicWatchQueue, lastMusicStreamSource } = vi.hoisted(() => ({
+const { engine, resolveMusicStream, getMusicWatchQueue, lastMusicStreamSource, platformState } = vi.hoisted(() => ({
+  platformState: { mobile: false },
   engine: {
     activatePreloaded: vi.fn(() => false),
     clearPreload: vi.fn(() => null),
@@ -47,6 +48,14 @@ const { engine, resolveMusicStream, getMusicWatchQueue, lastMusicStreamSource } 
   getMusicWatchQueue: vi.fn(),
 }));
 
+vi.mock("../lib/platform", () => ({
+  get IS_MOBILE_RUNTIME() {
+    return platformState.mobile;
+  },
+  IS_MACOS_RUNTIME: false,
+  IS_LINUX_RUNTIME: false,
+  IS_WINDOWS_RUNTIME: false,
+}));
 vi.mock("../lib/audio/musicAudioEngine", () => ({ musicAudioEngine: engine }));
 vi.mock("../lib/musicStreamResolution", () => ({
   resolveMusicStream,
@@ -420,7 +429,12 @@ describe("setVolume while muted", () => {
 });
 
 describe("a song the user paused", () => {
-  it("pauses a song the user paused when it starts by itself", async () => {
+  afterEach(() => {
+    platformState.mobile = false;
+  });
+
+  it("pauses a song the user paused when it starts by itself on desktop", async () => {
+    platformState.mobile = false;
     await useMusicPlayerStore.getState().playTrack(song("woken"));
     useMusicPlayerStore.getState().pause();
     engine.pause.mockClear();
@@ -428,6 +442,17 @@ describe("a song the user paused", () => {
 
     expect(engine.pause).toHaveBeenCalledTimes(1);
     expect(useMusicPlayerStore.getState().isPlaying).toBe(false);
+  });
+
+  it("accepts an external background resume on mobile instead of forcing pause back", async () => {
+    platformState.mobile = true;
+    await useMusicPlayerStore.getState().playTrack(song("bluetooth-resumed"));
+    useMusicPlayerStore.getState().pause();
+    engine.pause.mockClear();
+    useMusicPlayerStore.getState()._reflectPlaying(true);
+
+    expect(engine.pause).not.toHaveBeenCalled();
+    expect(useMusicPlayerStore.getState().isPlaying).toBe(true);
   });
 
   it("follows the element once the user presses play again", async () => {

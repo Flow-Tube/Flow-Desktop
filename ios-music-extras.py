@@ -169,7 +169,7 @@ after("src-tauri/src/api/lyrics_http.rs", '    "artwork.boidu.dev",\n', '    "la
 
 # 5. A song WebKit calls undecodable has a dead link more often than a wrong format.
 after(ENGINE, "  getErrorCode(): number | null {\n    return this.active.el?.error?.code ?? null;\n  }\n", "\n  /** The address of the song that plays, for asking the server what is wrong with it. */\n  currentUrl(): string | null {\n    return this.active.el?.currentSrc || null;\n  }\n")
-after(MUSIC, 'import { pauseMusic, playMusic } from "../lib/audio/pauseFade";\n', 'import { isDeadLink } from "../lib/musicLinkCheck";\nimport { IS_MOBILE_RUNTIME } from "../lib/platform";\n')
+after(MUSIC, 'import { pauseMusic, playMusic } from "../lib/audio/pauseFade";\n', 'import { isDeadLink } from "../lib/musicLinkCheck";\n')
 replace(MUSIC, "  _onPlaybackError: () => {\n", "  _onPlaybackError: async () => {\n")
 replace(
     MUSIC,

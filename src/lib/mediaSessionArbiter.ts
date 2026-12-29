@@ -6,6 +6,7 @@
  */
 
 import { recordPlayerEvent } from "./playerDiagnostics";
+import { IS_MOBILE_RUNTIME } from "./platform";
 
 export type MediaSessionOwner = "music" | "video";
 
@@ -37,10 +38,27 @@ const ACTIONS: MediaSessionAction[] = [
 
 /** The OS scrubber only needs about one update a second. */
 const POSITION_INTERVAL_MS = 1_000;
+/** Delay between the paused -> playing bounce so WebKit flushes separate Now Playing IPCs. */
+const RECOMMIT_BOUNCE_MS = 40;
+/** Secondary confirmation write on mobile in case iOS MediaRemote drops the first commit on route wake. */
+const MOBILE_CONFIRM_MS = 180;
 
 const clients = new Map<MediaSessionOwner, MediaSessionClient>();
 let owner: MediaSessionOwner | null = null;
 let positionWrittenAt = 0;
+let recommitTimer: ReturnType<typeof setTimeout> | null = null;
+let confirmTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelPendingSync(): void {
+  if (recommitTimer !== null) {
+    clearTimeout(recommitTimer);
+    recommitTimer = null;
+  }
+  if (confirmTimer !== null) {
+    clearTimeout(confirmTimer);
+    confirmTimer = null;
+  }
+}
 /**
  * WebKit pauses through the system controls when the Mac sleeps and plays through them on wake,
  * even for a player that was already paused (#890). No person sends that Pause: a toggle key
@@ -61,10 +79,11 @@ function writePosition(session: MediaSession, client: MediaSessionClient | null)
       session.setPositionState();
       return;
     }
+    const playing = client?.isPlaying() ?? false;
     session.setPositionState({
       duration: state.duration,
       position: Math.min(Math.max(0, state.position), state.duration),
-      playbackRate: state.playbackRate ?? 1,
+      playbackRate: playing ? (state.playbackRate ?? 1) : 0,
     });
   } catch {
     // A stream that reports no usable length has no position to show.
@@ -86,22 +105,27 @@ function fromSystem(
   details: MediaSessionActionDetails,
 ): void {
   const paused = !client.isPlaying();
-  if (action === "pause" && paused) {
-    interruptedWhilePaused = name;
-    recordPlayerEvent(`${name} paused by the system while already paused (window ${document.visibilityState})`);
-    return;
-  }
-  const endsInterruption = action === "play" && paused && interruptedWhilePaused === name;
-  interruptedWhilePaused = null;
-  if (endsInterruption) {
-    recordPlayerEvent(`${name} stays paused: the system's Play ended its own pause (window ${document.visibilityState})`);
-    return;
+  if (!IS_MOBILE_RUNTIME) {
+    if (action === "pause" && paused) {
+      interruptedWhilePaused = name;
+      recordPlayerEvent(`${name} paused by the system while already paused (window ${document.visibilityState})`);
+      return;
+    }
+    const endsInterruption = action === "play" && paused && interruptedWhilePaused === name;
+    interruptedWhilePaused = null;
+    if (endsInterruption) {
+      recordPlayerEvent(`${name} stays paused: the system's Play ended its own pause (window ${document.visibilityState})`);
+      return;
+    }
+  } else {
+    interruptedWhilePaused = null;
   }
   logged(name, "the system media controls", action);
   handler(details);
 }
 
 function apply(client: MediaSessionClient | null): void {
+  cancelPendingSync();
   const session = mediaSession();
   if (!session) return;
   const name = owner;
@@ -201,10 +225,12 @@ export function refreshMediaSession(name: MediaSessionOwner): void {
 /**
  * Re-synchronizes `playbackState` and position when the underlying media element transitions
  * (e.g. `playing` after resuming from an external Bluetooth/PlayOn controller). When
- * `forceRecommit` is true and the session already reports `"playing"`, briefly toggling through
- * `"paused"` forces WebKit on iOS to flush `MPNowPlayingPlaybackStatePlaying` to the Lock Screen.
+ * `forceRecommit` is true and the session already reports `"playing"`, bouncing asynchronously
+ * across two event-loop turns (`"paused"` → timer → `"playing"`) prevents WebKit on iOS from
+ * coalescing the transition so `MPNowPlayingPlaybackStatePlaying` is flushed to the Lock Screen.
  */
 export function syncMediaPlaybackState(name: MediaSessionOwner, forceRecommit = false): void {
+  cancelPendingSync();
   const session = mediaSession();
   const client = clients.get(name) ?? null;
   if (!session || !client) return;
@@ -213,11 +239,32 @@ export function syncMediaPlaybackState(name: MediaSessionOwner, forceRecommit = 
     return;
   }
   const desired: MediaSessionPlaybackState = client.isPlaying() ? "playing" : "paused";
+  const commitPlaying = () => {
+    const liveSession = mediaSession();
+    const liveClient = clients.get(name) ?? null;
+    if (!liveSession || !liveClient || owner !== name || !liveClient.isPlaying()) return;
+    liveSession.playbackState = "playing";
+    writePosition(liveSession, liveClient);
+  };
+
   if (forceRecommit && desired === "playing" && session.playbackState === "playing") {
     session.playbackState = "paused";
+    recommitTimer = setTimeout(() => {
+      recommitTimer = null;
+      commitPlaying();
+    }, RECOMMIT_BOUNCE_MS);
+    return;
   }
+
   session.playbackState = desired;
   writePosition(session, client);
+
+  if (forceRecommit && desired === "playing" && IS_MOBILE_RUNTIME) {
+    confirmTimer = setTimeout(() => {
+      confirmTimer = null;
+      commitPlaying();
+    }, MOBILE_CONFIRM_MS);
+  }
 }
 
 /** Feeds the OS scrubber from the player's own clock, at most once a second. */
@@ -227,7 +274,7 @@ export function reportMediaPosition(name: MediaSessionOwner): void {
   const client = clients.get(name) ?? null;
   if (client) {
     const desired: MediaSessionPlaybackState = client.isPlaying() ? "playing" : "paused";
-    if (session.playbackState !== desired) session.playbackState = desired;
+    if (session.playbackState !== desired && recommitTimer === null) session.playbackState = desired;
   }
   writePosition(session, client);
 }

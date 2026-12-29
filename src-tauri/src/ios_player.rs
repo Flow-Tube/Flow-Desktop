@@ -504,6 +504,9 @@ unsafe fn publish_now_playing_at_on_main(force: bool, elapsed_override: Option<f
             let center: *mut AnyObject = msg_send![center_cls, defaultCenter];
             if !center.is_null() {
                 let _: () = msg_send![center, setNowPlayingInfo: info];
+                // MPNowPlayingPlaybackState: Playing = 1, Paused = 2.
+                let playback_state: usize = if meta.rate > 0.0 { 1 } else { 2 };
+                let _: () = msg_send![center, setPlaybackState: playback_state];
             }
         }
     }
@@ -522,6 +525,8 @@ unsafe fn clear_now_playing_on_main() {
             if !center.is_null() {
                 let nil: *mut AnyObject = std::ptr::null_mut();
                 let _: () = msg_send![center, setNowPlayingInfo: nil];
+                // MPNowPlayingPlaybackStateStopped = 3.
+                let _: () = msg_send![center, setPlaybackState: 3usize];
             }
         }
     }

@@ -5,9 +5,22 @@ import type { AudioTrack, StreamVariant } from "../types/video";
 
 /** What a Short plays from its manifest; null leaves the choice to dash.js. */
 export interface ShortDashTracks {
-  video: Pick<StreamVariant, "id" | "bitrate"> | null;
-  audio: Pick<AudioTrack, "id"> | null;
+  video: Pick<StreamVariant, "id" | "bitrate" | "mimeType"> | null;
+  audio: Pick<AudioTrack, "id" | "mimeType"> | null;
 }
+
+const codecOf = (mimeType?: string | null): string => {
+  const [container, codecs = ""] = (mimeType ?? "").split(/;\s*codecs=/);
+  return `${container} ${codecs.replace(/"/g, "").split(".")[0]}`;
+};
+
+/**
+ * Tracks with another key need a new player. dash.js 5.3 can move a playing one to another codec,
+ * but on a seek right after that it appends the new codec's header before it calls changeType(),
+ * and the browser then refuses the data.
+ */
+export const shortDashCodecs = ({ video, audio }: ShortDashTracks): string =>
+  `${codecOf(video?.mimeType)}|${codecOf(audio?.mimeType)}`;
 
 type DashTrack = ReturnType<MediaPlayerClass["getTracksFor"]>[number];
 

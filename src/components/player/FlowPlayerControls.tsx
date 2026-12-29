@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
+  Camera,
   Captions,
   ChevronLeft,
   ChevronRight,
@@ -112,6 +113,8 @@ export interface FlowPlayerControlsProps {
   seekTo: (time: number) => void;
   togglePlay: () => void;
   stepFrame?: (direction: 1 | -1) => void;
+  /** Asks where to save the frame on screen, for the optional screenshot button. */
+  onSaveFrame: () => void;
   speedOptions?: PlaybackRate[];
   speedSliderEnabled?: boolean;
   onSelectPlaybackRate?: (playbackRate: PlaybackRate) => void;
@@ -190,6 +193,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   seekTo,
   togglePlay,
   stepFrame,
+  onSaveFrame,
   speedOptions = defaultSpeedOptions,
   speedSliderEnabled = false,
   onSelectPlaybackRate,
@@ -268,6 +272,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   const showQuality = usePlayerButton("quality");
   const showSpeed = usePlayerButton("speed");
   const showCaptions = usePlayerButton("captions");
+  const showScreenshot = usePlayerButton("screenshot");
   const showPlayOn = usePlayerButton("playOn");
   const showTheater = usePlayerButton("theater");
   const showFullscreen = usePlayerButton("fullscreen");
@@ -1002,6 +1007,17 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
                   onSelect={selectPlaybackRate}
                   onOpenChange={handleSpeedListChange}
                 />
+              )}
+              {showScreenshot && (
+                <button
+                  type="button"
+                  title={getString("settings_button_screenshot")}
+                  aria-label={getString("settings_button_screenshot")}
+                  onClick={onSaveFrame}
+                  className="hidden h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10 sm:grid"
+                >
+                  <Camera size={19} />
+                </button>
               )}
               {showCaptions && (
               <button

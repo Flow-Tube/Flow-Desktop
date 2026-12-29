@@ -2658,6 +2658,10 @@ export const Player: React.FC<PlayerProps> = ({
     };
   }, []);
 
+  const saveFrame = useCallback(() => {
+    void saveVideoFrame(videoRef.current, zoom.visibleRect(), title, notifyPlayer);
+  }, [title, zoom]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (keyBelongsToTarget(event.target, event.key)) return;
@@ -2768,7 +2772,7 @@ export const Player: React.FC<PlayerProps> = ({
           break;
         }
         case "save-frame":
-          void saveVideoFrame(videoRef.current, zoom.visibleRect(), title, notifyPlayer);
+          saveFrame();
           break;
         case "copy-frame":
           void copyVideoFrame(videoRef.current, zoom.visibleRect(), notifyPlayer);
@@ -2848,7 +2852,7 @@ export const Player: React.FC<PlayerProps> = ({
     volume,
     zoom,
     toggleLoop,
-    title,
+    saveFrame,
     toggleStats,
     selectPlaybackRate,
     showSpeedFeedback,
@@ -3399,6 +3403,7 @@ export const Player: React.FC<PlayerProps> = ({
         seekTo={seekTo}
         togglePlay={togglePlay}
         stepFrame={isLive ? undefined : stepFrame}
+        onSaveFrame={saveFrame}
         speedOptions={configuredSpeedOptions}
         speedSliderEnabled={speedSliderEnabled}
         onSelectPlaybackRate={selectPlaybackRate}

@@ -12,14 +12,14 @@ const { useAppSettingsStore } = await import("../../store/useAppSettingsStore");
 const { usePlayerStore } = await import("../../store/usePlayerStore");
 const { PLAYER_BUTTON_ROWS } = await import("../../lib/playerButtons");
 const { getString } = await import("../../lib/i18n/index");
-const { SETTINGS } = await import("../../lib/settings/schema");
+const { SETTINGS, SETTING_DEFINITIONS } = await import("../../lib/settings/schema");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const host = document.createElement("div");
 let root: Root;
 
-const controls = (fullscreen = false, extra: { title?: string; showFullscreenTitle?: boolean; isPopOut?: boolean; seekTo?: (time: number) => void } = {}) =>
+const controls = (fullscreen = false, extra: { title?: string; showFullscreenTitle?: boolean; isPopOut?: boolean; seekTo?: (time: number) => void; onSaveFrame?: () => void } = {}) =>
   createElement(FlowPlayerControls, {
         containerRef: createRef<HTMLDivElement>(),
         controlsVisible: true,
@@ -37,6 +37,7 @@ const controls = (fullscreen = false, extra: { title?: string; showFullscreenTit
         seekTo: () => {},
         togglePlay: () => {},
         stepFrame: () => {},
+        onSaveFrame: () => {},
         settingsOpen: false,
         setSettingsOpen: () => {},
         isScrubbing: false,
@@ -69,6 +70,7 @@ describe("player bar buttons", () => {
     ["quality", "player_menu_quality"],
     ["speed", "player_menu_speed"],
     ["captions", "player_menu_captions"],
+    ["screenshot", "settings_button_screenshot"],
     ["theater", "player_theater_mode"],
     ["fullscreen", "player_fullscreen"],
   ] as const)("hides %s when switched off", (id, titleKey) => {
@@ -77,6 +79,14 @@ describe("player bar buttons", () => {
     act(() => setButton(id, false));
     render();
     expect(hasButton(getString(titleKey))).toBe(false);
+  });
+
+  it("saves one frame per press of the screenshot button, which starts switched off", () => {
+    expect(SETTING_DEFINITIONS.find((each) => each.key === SETTINGS.PLAYER_BUTTON_SCREENSHOT)?.defaultValue).toBe("false");
+    const onSaveFrame = vi.fn();
+    render(false, { onSaveFrame });
+    act(() => host.querySelector<HTMLButtonElement>(`button[title="${getString("settings_button_screenshot")}"]`)!.click());
+    expect(onSaveFrame).toHaveBeenCalledTimes(1);
   });
 
   it("previews what Next opens once Next is reached", () => {

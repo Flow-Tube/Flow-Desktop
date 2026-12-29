@@ -1745,6 +1745,8 @@
   "settings_button_speed_desc": "Show the playback speed on the player, with a list of speeds when you point at it",
   "settings_button_captions": "Closed captions",
   "settings_button_captions_desc": "Show the CC button on the player",
+  "settings_button_screenshot": "Screenshot",
+  "settings_button_screenshot_desc": "Show a button on the player that saves the frame on screen",
   "settings_button_play_on": "Play on",
   "settings_button_play_on_desc": "Show the Play on button on the player",
   "settings_button_theater": "Theater mode",

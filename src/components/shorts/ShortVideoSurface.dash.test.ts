@@ -118,7 +118,7 @@ afterEach(async () => {
 describe("a Short on Linux", () => {
   it("plays both tracks from the manifest, at the quality and language the files would have", async () => {
     await render();
-    expect(player.initialize).toHaveBeenCalledWith(video(), DASH, true);
+    expect(player.initialize).toHaveBeenCalledWith(video(), DASH, true, undefined);
     expect(audio().hasAttribute("src")).toBe(false);
     expect(createPlayer.mock.calls[0]![1].abr).toEqual({
       autoSwitchBitrate: { video: false, audio: false },
@@ -143,8 +143,11 @@ describe("a Short on Linux", () => {
 
   it("falls back to the files where it stopped when the manifest fails", async () => {
     await render();
+    vi.spyOn(video(), "readyState", "get").mockReturnValue(4);
     video().currentTime = 4;
     await act(async () => player.fire("error"));
+    video().currentTime = 0;
+    await act(async () => void video().dispatchEvent(new Event("loadedmetadata")));
     expect(player.destroy).toHaveBeenCalled();
     expect(video().getAttribute("src")).toBe(props.videoUrl);
     expect(audio().getAttribute("src")).toBe(props.audioUrl);

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as dashjs from "dashjs";
 import { createShortDashPlayer, selectShortDashTracks, type ShortDashTracks } from "../../lib/shortDash";
-import { IS_LINUX_RUNTIME } from "../../lib/platform";
+import { IS_LINUX_RUNTIME, IS_MACOS_RUNTIME } from "../../lib/platform";
 import {
   AudioLines,
   Bug,
@@ -210,15 +210,17 @@ export function ShortVideoSurface({
   const selectedQualityLabel =
     selectedQualityId === "auto" ? "Auto" : selectedVariant?.qualityLabel || selectedQualityId;
 
-  // Lining up two media elements takes a seek on the sound, which WebKitGTK can leave hanging, so on
-  // Linux one player carries both tracks.
+  // Lining up two media elements takes a seek on the sound, which WebKitGTK can leave hanging. WebKit on
+  // macOS reads these files from their start, so a seek or another quality waits for all of it. There
+  // one player carries both tracks.
   const [failedDashUrl, setFailedDashUrl] = useState<string | null>(null);
   // The manifest names its tracks after the same ids, so both ways play the same quality and language.
   const dashTracks: ShortDashTracks = {
     video: qualities.find((quality) => quality.localUrl === videoUrl && quality.isVideoOnly) ?? null,
     audio: audioTracks.find((track) => track.localUrl === audioUrl) ?? null,
   };
-  const prefersDash = IS_LINUX_RUNTIME && !!dashTracks.video && failedDashUrl !== dashUrl;
+  const prefersDash =
+    (IS_LINUX_RUNTIME || IS_MACOS_RUNTIME) && !!dashTracks.video && failedDashUrl !== dashUrl;
   const useDash = !!dashUrl && (!videoUrl || prefersDash);
   const directUrl = useDash ? null : videoUrl;
   const useDirect = !!directUrl;

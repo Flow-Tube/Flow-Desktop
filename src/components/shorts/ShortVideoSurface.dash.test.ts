@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioTrack, StreamVariant } from "../../types/video";
 
-const platform = vi.hoisted(() => ({ linux: true }));
+const platform = vi.hoisted(() => ({ linux: true, macos: false }));
 const createPlayer = vi.hoisted(() => vi.fn());
 
 vi.mock("dashjs", () => ({ MediaPlayer: { events: { STREAM_INITIALIZED: "ready", ERROR: "error" } } }));
@@ -13,6 +13,9 @@ vi.mock("../../lib/platform", async (original) => ({
   ...(await original<typeof import("../../lib/platform")>()),
   get IS_LINUX_RUNTIME() {
     return platform.linux;
+  },
+  get IS_MACOS_RUNTIME() {
+    return platform.macos;
   },
 }));
 vi.mock("../../lib/audio/useVideoEq", () => ({ useVideoEq: vi.fn() }));
@@ -100,6 +103,7 @@ const audio = () => host.querySelector("audio")!;
 
 beforeEach(() => {
   platform.linux = true;
+  platform.macos = false;
   player = fakePlayer();
   createPlayer.mockReset().mockImplementation(() => player);
   play.mockClear();
@@ -182,7 +186,14 @@ describe("a Short on Linux", () => {
   });
 });
 
-it("keeps playing the files on other systems", async () => {
+it("plays from the manifest on macOS too", async () => {
+  Object.assign(platform, { linux: false, macos: true });
+  await render();
+  expect(player.initialize).toHaveBeenCalledWith(video(), DASH, true, undefined);
+  expect(audio().hasAttribute("src")).toBe(false);
+});
+
+it("keeps playing the files on Windows", async () => {
   platform.linux = false;
   await render();
   expect(createPlayer).not.toHaveBeenCalled();

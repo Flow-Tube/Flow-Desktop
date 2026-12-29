@@ -11,9 +11,9 @@ use flow_desktop_lib::api::innertube::extractors::search::parse_innertube_search
 use flow_desktop_lib::api::innertube::extractors::watch_next;
 use flow_desktop_lib::api::innertube::json::age::relative_age;
 use flow_desktop_lib::api::innertube::music::search::parse_summary;
-use flow_desktop_lib::api::innertube::renderers::lockup::related_to_video;
+use flow_desktop_lib::api::innertube::renderers::lockup::{lockup_item, related_to_video};
 use flow_desktop_lib::models::music::YTItem;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const LANGUAGES: [&str; 6] = ["de", "fr", "ja", "es", "ru", "pt-BR"];
 
@@ -147,11 +147,37 @@ fn check(language: &str) {
     }
 }
 
+/// "77 M" is 77 million views, though "m" also shortens months (Flow-Tube/Flow#3071).
+fn spanish_millions_are_views_not_months() {
+    let lockup = json!({
+        "contentType": "LOCKUP_CONTENT_TYPE_VIDEO",
+        "contentId": "vid00000001",
+        "metadata": { "lockupMetadataViewModel": {
+            "title": { "content": "Un video" },
+            "metadata": { "contentMetadataViewModel": { "metadataRows": [
+                { "metadataParts": [
+                    { "text": { "content": "77\u{a0}M de visualizaciones" } },
+                    { "text": { "content": "hace 2 meses" } }
+                ] }
+            ] } }
+        } }
+    });
+    let item = lockup_item(&lockup).expect("a video card");
+    assert_eq!(
+        item.view_count_text.as_deref(),
+        Some("77\u{a0}M de visualizaciones")
+    );
+    assert_eq!(item.published_text.as_deref(), Some("hace 2 meses"));
+}
+
 #[test]
 fn every_content_language_reads_dates_counts_and_structure() {
     for language in LANGUAGES {
         locale::set_content_language(Some(language));
         check(language);
+        if language == "es" {
+            spanish_millions_are_views_not_months();
+        }
     }
     locale::set_content_language(None);
 }

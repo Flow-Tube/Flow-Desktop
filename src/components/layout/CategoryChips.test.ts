@@ -85,4 +85,52 @@ describe("CategoryChips", () => {
     expect(scrollLeft).toBe(0);
     expect(leftBtn()).toBeNull();
   });
+
+  /** Gives the row a width jsdom has no layout for: 300 px showing of 700. */
+  const overflow = (start: number) => {
+    const scroller = host.querySelector(".overflow-x-auto") as HTMLDivElement;
+    let scrollLeft = start;
+    Object.defineProperty(scroller, "clientWidth", { configurable: true, value: 300 });
+    Object.defineProperty(scroller, "scrollWidth", { configurable: true, value: 700 });
+    Object.defineProperty(scroller, "scrollLeft", { configurable: true, get: () => scrollLeft });
+    scroller.scrollTo = ((options: ScrollToOptions) => {
+      const rtl = document.documentElement.dir === "rtl";
+      scrollLeft = Math.min(rtl ? 0 : 400, Math.max(rtl ? -400 : 0, options.left ?? 0));
+      scroller.dispatchEvent(new Event("scroll"));
+    }) as typeof scroller.scrollTo;
+    act(() => void window.dispatchEvent(new Event("resize")));
+    return () => scrollLeft;
+  };
+  const arrow = (key: "shelf_scroll_left" | "shelf_scroll_right") =>
+    host.querySelector<HTMLButtonElement>(`button[aria-label="${getString(key)}"]`);
+
+  it("starts at the right in right-to-left, with an arrow that goes left", () => {
+    document.documentElement.dir = "rtl";
+    try {
+      act(() => root.render(createElement(CategoryChips, { categories: ["All", "Music"] })));
+      const position = overflow(0);
+      expect(arrow("shelf_scroll_right")).toBeNull();
+      const left = arrow("shelf_scroll_left")!;
+      expect(left.className).toContain("left-0");
+      expect(left.innerHTML).not.toContain("rtl:");
+      act(() => left.click());
+      expect(position()).toBe(-225);
+      act(() => arrow("shelf_scroll_left")!.click());
+      expect(position()).toBe(-400);
+      expect(arrow("shelf_scroll_left")).toBeNull();
+      expect(arrow("shelf_scroll_right")).not.toBeNull();
+    } finally {
+      document.documentElement.removeAttribute("dir");
+    }
+  });
+
+  it("hands keyboard focus to the other arrow at the end of the row", () => {
+    act(() => root.render(createElement(CategoryChips, { categories: ["All", "Music"] })));
+    overflow(200);
+    const right = arrow("shelf_scroll_right")!;
+    right.focus();
+    act(() => right.click());
+    expect(arrow("shelf_scroll_right")).toBeNull();
+    expect(document.activeElement).toBe(arrow("shelf_scroll_left"));
+  });
 });

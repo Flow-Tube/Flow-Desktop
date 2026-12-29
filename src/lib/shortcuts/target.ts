@@ -54,4 +54,9 @@ function trackFocusOrigin(doc: Document) {
   );
 }
 
+/** Whether focus reached the element from the keyboard, not by a click. */
+export function keyboardFocusedElement(element: Element): boolean {
+  return keyboardFocused.has(element);
+}
+
 if (typeof document !== "undefined") trackFocusOrigin(document);

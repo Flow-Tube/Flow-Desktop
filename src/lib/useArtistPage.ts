@@ -32,6 +32,33 @@ export interface ArtistAboutLink {
   url: string;
 }
 
+/** Collects non-empty artist metadata parts (subscribers, monthly listeners) for wrapped display. */
+export function artistHeaderStats(
+  subscriberCountText: string | null | undefined,
+  monthlyListenerCount: string | null | undefined,
+): string[] {
+  return [subscriberCountText, monthlyListenerCount]
+    .map((part) => part?.trim() ?? '')
+    .filter((part) => part.length > 0);
+}
+
+/**
+ * Produces a readable, compact label for an About link chip. Keeps human-readable link text
+ * (like "Wikipedia") intact while stripping verbose schemes/prefixes from raw URLs.
+ */
+export function formatArtistAboutLinkLabel(link: ArtistAboutLink): string {
+  const raw = link.label.trim();
+  if (!/^https?:\/\//i.test(raw)) return raw;
+  try {
+    const parsed = new URL(link.url);
+    const host = parsed.hostname.replace(/^www\./i, '');
+    const path = decodeURIComponent(parsed.pathname).replace(/\/+$/, '');
+    return path && path !== '/' ? `${host}${path}` : host;
+  } catch {
+    return raw.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/+$/, '');
+  }
+}
+
 export interface ArtistPageData {
   header: ArtistHeader;
   about: string | null;

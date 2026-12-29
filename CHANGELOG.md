@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Fix the iOS Artist page hero header and About section so the circular avatar is never clipped at the top, long artist names, subscriber/monthly listener info, and action buttons wrap cleanly within the viewport, and long About biographies, URLs, and link chips never clip horizontally or vertically (#142).
 - Prevent unexpected music playback pauses while Flow runs in the background on iOS by resuming WebKit music after `AVAudioSession` interruptions with `shouldResume`, stopping `FlowRest` from deactivating `AVAudioSession` while music is starting, holding a lightweight background task during background track transitions/radio refills/recovery, preferring native AAC streams on iOS WebKit, bypassing throttled pause fades while hidden, and retrying transient `play()` rejections once (#144).
 - Fix the iOS Lock Screen Play/Pause button staying stuck on Play after an external playback device pauses and resumes music in the background by stopping macOS wake-suppression guards from rejecting mobile resumes, bouncing `navigator.mediaSession.playbackState` asynchronously across ticks with accurate `playbackRate`, syncing on `visibilitychange` and `timeupdate` drift, and setting native `MPNowPlayingInfoCenter.playbackState` explicitly (#143).
 

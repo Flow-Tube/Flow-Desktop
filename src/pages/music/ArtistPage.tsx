@@ -11,7 +11,12 @@ import { ArtistSkeleton } from '../../components/music/ArtistSkeleton';
 import { MusicItemCard } from '../../components/music/MusicItemCard';
 import { MusicShelf } from '../../components/music/MusicShelf';
 import { artistListeningLine, useArtistInsights } from '../../lib/useArtistInsights';
-import { useArtistPage, type ArtistMoreEndpoint } from '../../lib/useArtistPage';
+import {
+  artistHeaderStats,
+  formatArtistAboutLinkLabel,
+  useArtistPage,
+  type ArtistMoreEndpoint,
+} from '../../lib/useArtistPage';
 import { usePublishTitle } from '../../lib/usePublishTitle';
 import { useMusicPlayerStore } from '../../store/useMusicPlayerStore';
 import { useSubscriptionStore } from '../../store/useSubscriptionStore';
@@ -110,7 +115,7 @@ export function RadioGlyph({ className = "w-5 h-5" }: { className?: string }) {
 function ArtistHeroScaffold({
   title,
   thumbnail,
-  subtitle,
+  stats,
   hasSongs,
   following,
   listening,
@@ -122,7 +127,7 @@ function ArtistHeroScaffold({
 }: {
   title: string;
   thumbnail: string | null;
-  subtitle: string;
+  stats: string[];
   hasSongs: boolean;
   following: boolean;
   listening: string | null;
@@ -135,7 +140,7 @@ function ArtistHeroScaffold({
   const imageUrl = useProxiedImageUrl(upgradeAvatarUrl(thumbnail, 1200));
 
   return (
-    <header className="relative flex h-[50vh] min-h-[400px] w-full items-end overflow-hidden bg-[var(--color-surface)] px-8 pb-8">
+    <header className="relative flex min-h-0 w-full items-end overflow-hidden bg-[var(--color-surface)] px-4 pb-6 pt-4 sm:px-6 sm:pb-7 sm:pt-6 md:min-h-[380px] md:px-8 md:pb-8 md:pt-12">
       {imageUrl ? (
         <SoftBackdrop
           src={imageUrl}
@@ -150,8 +155,8 @@ function ArtistHeroScaffold({
         className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-[var(--color-surface)]/80 to-[var(--color-background)]"
       />
 
-      <div className="relative z-10 mx-auto flex w-full max-w-[1600px] flex-col items-start gap-6 md:flex-row md:items-end">
-        <div className="h-40 w-40 shrink-0 overflow-hidden rounded-full bg-surface-container-high shadow-2xl ring-4 ring-[var(--color-surface)] md:h-56 md:w-56">
+      <div className="relative z-10 mx-auto flex w-full max-w-[1600px] flex-col items-start gap-4 sm:gap-5 md:flex-row md:items-end md:gap-6">
+        <div className="h-28 w-28 shrink-0 overflow-hidden rounded-full bg-surface-container-high shadow-2xl ring-4 ring-[var(--color-surface)] sm:h-36 sm:w-36 md:h-52 md:w-52">
           {imageUrl ? (
             <img
               src={imageUrl}
@@ -162,50 +167,68 @@ function ArtistHeroScaffold({
             />
           ) : (
             <div className="grid h-full w-full place-items-center text-chrome-neutral-500">
-              <Music2 className="h-14 w-14" />
+              <Music2 className="h-10 w-10 sm:h-12 sm:w-12 md:h-14 md:w-14" />
             </div>
           )}
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-chrome-neutral-300">
+        <div className="flex w-full min-w-0 flex-1 flex-col items-start">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-chrome-neutral-300 sm:text-xs">
             <span>{getString('music_role_artist')}</span>
           </div>
-          <h1 dir="auto" className="mb-4 mt-3 line-clamp-2 text-6xl font-extrabold leading-none tracking-tighter text-chrome-white lg:text-8xl">
+          <h1
+            dir="auto"
+            className="mb-2 mt-1.5 w-full max-w-full break-words [overflow-wrap:anywhere] text-3xl font-extrabold leading-[1.08] tracking-tight text-chrome-white sm:text-5xl md:mb-3 md:mt-2.5 md:text-6xl md:leading-none md:tracking-tighter lg:text-8xl"
+          >
             {title}
           </h1>
-          {subtitle ? <p dir="auto" className="text-lg text-chrome-neutral-400">{subtitle}</p> : null}
+          {stats.length > 0 ? (
+            <div className="mt-1 flex max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-chrome-neutral-300 sm:text-base">
+              {stats.map((part, index) => (
+                <span key={`${part}-${index}`} className="inline-flex min-w-0 items-center gap-2">
+                  {index > 0 ? (
+                    <span aria-hidden="true" className="text-chrome-neutral-500">
+                      •
+                    </span>
+                  ) : null}
+                  <span dir="auto" className="break-words">
+                    {part}
+                  </span>
+                </span>
+              ))}
+            </div>
+          ) : null}
           {listening ? (
-            <span className="mt-3 w-fit rounded-full bg-chrome-white/10 px-3 py-1 text-sm font-medium tabular-nums text-chrome-neutral-100">
+            <span className="mt-2.5 inline-flex max-w-full items-center rounded-full bg-chrome-white/10 px-3 py-1 text-xs font-medium tabular-nums text-chrome-neutral-100 sm:text-sm">
               {listening}
             </span>
           ) : null}
 
-          <div className="mt-7 flex flex-wrap items-center gap-3">
+          <div className="mt-5 flex w-full flex-wrap items-center gap-2.5 sm:mt-6 sm:gap-3">
             <ArtistActionButton
               disabled={!hasSongs}
               onClick={onPlay}
-              className="bg-chrome-white px-8 py-3 text-base font-bold text-chrome-black hover:bg-chrome-neutral-200"
+              className="h-11 bg-chrome-white px-6 text-sm font-bold text-chrome-black hover:bg-chrome-neutral-200 sm:h-12 sm:px-8 sm:text-base"
             >
-              <Play className="h-5 w-5" fill="currentColor" strokeWidth={2.4} />
+              <Play className="h-4 w-4 sm:h-5 sm:w-5" fill="currentColor" strokeWidth={2.4} />
               {getString('music_play')}
             </ArtistActionButton>
             <ArtistActionButton
               onClick={onToggleFollow}
-              className="bg-chrome-white/10 text-chrome-white hover:bg-chrome-white/20"
+              className="h-11 bg-chrome-white/10 px-4 text-sm text-chrome-white hover:bg-chrome-white/20 sm:h-12 sm:px-6"
               aria-pressed={following}
             >
               {following ? (
-                <Check className="h-5 w-5" strokeWidth={2.4} />
+                <Check className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2.4} />
               ) : (
-                <Plus className="h-5 w-5" strokeWidth={2.4} />
+                <Plus className="h-4 w-4 sm:h-5 sm:w-5" strokeWidth={2.4} />
               )}
               {following ? getString('music_artist_following') : getString('music_artist_follow')}
             </ArtistActionButton>
             <ArtistActionButton
               disabled={!hasSongs}
               onClick={onShuffle}
-              className="h-12 w-12 bg-chrome-white/10 px-0 text-chrome-neutral-50 hover:bg-chrome-white/20 [&>svg]:shrink-0"
+              className="h-11 w-11 bg-chrome-white/10 px-0 text-chrome-neutral-50 hover:bg-chrome-white/20 sm:h-12 sm:w-12 [&>svg]:shrink-0"
               aria-label={getString('music_shuffle')}
               title={getString('music_shuffle')}
             >
@@ -214,7 +237,7 @@ function ArtistHeroScaffold({
             <ArtistActionButton
               disabled={!hasSongs}
               onClick={onRadio}
-              className="h-12 w-12 bg-chrome-white/10 px-0 text-chrome-neutral-50 hover:bg-chrome-white/20 [&>svg]:shrink-0"
+              className="h-11 w-11 bg-chrome-white/10 px-0 text-chrome-neutral-50 hover:bg-chrome-white/20 sm:h-12 sm:w-12 [&>svg]:shrink-0"
               aria-label={getString('music_radio')}
               title={getString('music_radio')}
             >
@@ -222,11 +245,11 @@ function ArtistHeroScaffold({
             </ArtistActionButton>
             <ArtistActionButton
               onClick={onShare}
-              className="h-12 w-12 bg-chrome-white/10 px-0 text-chrome-neutral-50 hover:bg-chrome-white/20 [&>svg]:shrink-0"
+              className="h-11 w-11 bg-chrome-white/10 px-0 text-chrome-neutral-50 hover:bg-chrome-white/20 sm:h-12 sm:w-12 [&>svg]:shrink-0"
               aria-label={getString('music_share')}
               title={getString('music_share')}
             >
-              <Share2 className="h-5 w-5" />
+              <Share2 className="h-4 w-4 sm:h-5 sm:w-5" />
             </ArtistActionButton>
           </div>
         </div>
@@ -286,9 +309,7 @@ export default function ArtistPage() {
     shuffle,
     radio,
   } = data;
-  const subtitle = [header.subscriberCountText, header.monthlyListenerCount]
-    .filter((part): part is string => Boolean(part?.trim()))
-    .join(' / ');
+  const stats = artistHeaderStats(header.subscriberCountText, header.monthlyListenerCount);
   const currentTrackId = currentTrack ? videoIdOf(currentTrack) : null;
   const aboutExpandable = Boolean(about && about.length > 240);
 
@@ -342,7 +363,7 @@ export default function ArtistPage() {
       <ArtistHeroScaffold
         title={header.title}
         thumbnail={header.thumbnail}
-        subtitle={subtitle}
+        stats={stats}
         hasSongs={topSongs.length > 0}
         following={following}
         listening={insights ? artistListeningLine(insights) : null}
@@ -358,7 +379,7 @@ export default function ArtistPage() {
         onShare={share}
       />
 
-      <main className="mx-auto flex max-w-[1600px] flex-col gap-12 px-8 pt-8">
+      <main className="mx-auto flex max-w-[1600px] flex-col gap-8 px-4 pt-6 sm:gap-10 sm:px-6 md:gap-12 md:px-8 md:pt-8">
         <ArtistAiNotice artistId={followId} name={header.title} />
         {topSongs.length > 0 ? (
           <section data-artist-section="popular">
@@ -486,49 +507,65 @@ export default function ArtistPage() {
         />
 
         {about ? (
-          <section data-artist-section="about">
+          <section data-artist-section="about" className="pb-12">
             <SectionTitle title={getString('music_artist_about')} />
-            <button
-              type="button"
+            <div
               onClick={() => {
-                if (aboutExpandable) setAboutExpanded((value) => !value);
+                if (!aboutExpandable) return;
+                if (typeof window !== 'undefined' && window.getSelection()?.toString()) return;
+                setAboutExpanded((value) => !value);
               }}
-              aria-expanded={aboutExpanded}
               className={cx(
-                'group relative mt-12 mb-24 w-full overflow-hidden rounded-2xl bg-surface-container-low p-6 text-start outline-none transition-colors duration-200 ease-out md:p-8 focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]',
-                aboutExpandable
-                  ? 'cursor-pointer pb-16 hover:bg-surface-container md:pb-16'
-                  : 'cursor-default',
+                'group mt-3 w-full min-w-0 rounded-2xl bg-surface-container-low p-5 text-start transition-colors duration-200 ease-out sm:p-6 md:p-8',
+                aboutExpandable && 'cursor-pointer hover:bg-surface-container',
               )}
             >
-              <p
-                className={cx(
-                  'whitespace-pre-line text-base leading-relaxed text-chrome-neutral-300 transition-[max-height] duration-300 ease-out',
-                  aboutExpanded || !aboutExpandable ? 'max-h-[1200px]' : 'line-clamp-4 max-h-28',
-                )}
-              >
-                {about}
-              </p>
-              {!aboutExpanded && aboutExpandable ? (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[var(--color-surface-container-low)] via-[var(--color-surface-container-low)]/95 to-transparent transition-colors duration-200 ease-out group-hover:from-[var(--color-surface-container)] group-hover:via-[var(--color-surface-container)]/95"
-                />
-              ) : null}
+              <div className="relative min-w-0">
+                <p
+                  dir="auto"
+                  className={cx(
+                    'whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-chrome-neutral-300 sm:text-base',
+                    !aboutExpanded && aboutExpandable && 'line-clamp-4',
+                  )}
+                >
+                  {about}
+                </p>
+                {!aboutExpanded && aboutExpandable ? (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[var(--color-surface-container-low)] via-[var(--color-surface-container-low)]/90 to-transparent transition-colors duration-200 ease-out group-hover:from-[var(--color-surface-container)] group-hover:via-[var(--color-surface-container)]/90"
+                  />
+                ) : null}
+              </div>
               {aboutExpandable ? (
-                <span className="absolute bottom-5 start-6 z-10 text-sm font-bold text-chrome-neutral-100 md:start-8">
+                <button
+                  type="button"
+                  aria-expanded={aboutExpanded}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setAboutExpanded((value) => !value);
+                  }}
+                  className="mt-4 inline-flex items-center rounded-md text-sm font-bold text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+                >
                   {aboutExpanded
                     ? getString('music_artist_read_less')
                     : getString('music_artist_read_more')}
-                </span>
+                </button>
               ) : null}
-            </button>
+            </div>
             {aboutLinks.length > 0 ? (
-              <div className="-mt-20 mb-24 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap gap-2">
                 {aboutLinks.map((link) => (
-                  <Button key={link.url} variant="tonal" size="sm" onClick={() => void openExternal(link.url)}>
-                    <ExternalLink className="h-4 w-4" />
-                    {link.label}
+                  <Button
+                    key={link.url}
+                    variant="tonal"
+                    size="sm"
+                    title={link.url}
+                    onClick={() => void openExternal(link.url)}
+                    className="max-w-full min-w-0 justify-start"
+                  >
+                    <ExternalLink className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{formatArtistAboutLinkLabel(link)}</span>
                   </Button>
                 ))}
               </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { segmentArtistPage } from './useArtistPage';
+import { artistHeaderStats, formatArtistAboutLinkLabel, segmentArtistPage } from './useArtistPage';
 import type { ArtistPage, ArtistSection, YTItem } from '../types/music';
 
 const song = (id: string): YTItem => ({
@@ -36,5 +36,35 @@ describe('segmentArtistPage', () => {
     expect(data.aboutLinks).toEqual([{ label: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/A' }]);
     expect(data.shuffle?.playlistId).toBe('RDAO1');
     expect(data.radio).toBeNull();
+  });
+
+  it('collects non-empty artist header stats without blank separators', () => {
+    expect(artistHeaderStats('2.94M subscribers', '6.14M monthly audience')).toEqual([
+      '2.94M subscribers',
+      '6.14M monthly audience',
+    ]);
+    expect(artistHeaderStats('  576K subscribers ', null)).toEqual(['576K subscribers']);
+    expect(artistHeaderStats('', '   ')).toEqual([]);
+  });
+
+  it('formats raw URL about link labels cleanly while keeping named labels intact', () => {
+    expect(
+      formatArtistAboutLinkLabel({
+        label: 'Wikipedia',
+        url: 'https://en.wikipedia.org/wiki/Cro_(musician)',
+      }),
+    ).toBe('Wikipedia');
+    expect(
+      formatArtistAboutLinkLabel({
+        label: 'https://en.wikipedia.org/wiki/Cro_(mu...',
+        url: 'https://en.wikipedia.org/wiki/Cro_(musician)',
+      }),
+    ).toBe('en.wikipedia.org/wiki/Cro_(musician)');
+    expect(
+      formatArtistAboutLinkLabel({
+        label: 'http://www.creativecommons.org/licenses/by-sa/3.0/',
+        url: 'http://www.creativecommons.org/licenses/by-sa/3.0/',
+      }),
+    ).toBe('creativecommons.org/licenses/by-sa/3.0');
   });
 });

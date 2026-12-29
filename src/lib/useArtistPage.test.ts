@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { artistHeaderStats, formatArtistAboutLinkLabel, segmentArtistPage } from './useArtistPage';
+import {
+  artistHeaderStats,
+  formatArtistAboutLinkLabel,
+  sanitizeArtistAboutUrl,
+  segmentArtistPage,
+} from './useArtistPage';
 import type { ArtistPage, ArtistSection, YTItem } from '../types/music';
 
 const song = (id: string): YTItem => ({
@@ -66,5 +71,20 @@ describe('segmentArtistPage', () => {
         url: 'http://www.creativecommons.org/licenses/by-sa/3.0/',
       }),
     ).toBe('creativecommons.org/licenses/by-sa/3.0');
+  });
+
+  it('strips unbalanced trailing parentheses from artist about URLs without breaking balanced ones', () => {
+    expect(sanitizeArtistAboutUrl('https://de.wikipedia.org/wiki/Cro_(Rapper))')).toBe(
+      'https://de.wikipedia.org/wiki/Cro_(Rapper)',
+    );
+    expect(sanitizeArtistAboutUrl('https://de.wikipedia.org/wiki/Cro_(Rapper)')).toBe(
+      'https://de.wikipedia.org/wiki/Cro_(Rapper)',
+    );
+    expect(
+      formatArtistAboutLinkLabel({
+        label: 'https://de.wikipedia.org/wiki/Cro_(Ra...',
+        url: 'https://de.wikipedia.org/wiki/Cro_(Rapper))',
+      }),
+    ).toBe('de.wikipedia.org/wiki/Cro_(Rapper)');
   });
 });

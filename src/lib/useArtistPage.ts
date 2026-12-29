@@ -43,19 +43,48 @@ export function artistHeaderStats(
 }
 
 /**
+ * Strips stray unbalanced trailing `)` / `]` delimiters appended by YouTube's bio linkifier
+ * when an artist bio wraps a URL in parentheses, while keeping balanced parentheses intact.
+ */
+export function sanitizeArtistAboutUrl(url: string): string {
+  let trimmed = url.trim();
+  while (trimmed.length > 0) {
+    if (trimmed.endsWith(')')) {
+      const opens = (trimmed.match(/\(/g) ?? []).length;
+      const closes = (trimmed.match(/\)/g) ?? []).length;
+      if (closes > opens) {
+        trimmed = trimmed.slice(0, -1);
+        continue;
+      }
+    }
+    if (trimmed.endsWith(']')) {
+      const opens = (trimmed.match(/\[/g) ?? []).length;
+      const closes = (trimmed.match(/\]/g) ?? []).length;
+      if (closes > opens) {
+        trimmed = trimmed.slice(0, -1);
+        continue;
+      }
+    }
+    break;
+  }
+  return trimmed;
+}
+
+/**
  * Produces a readable, compact label for an About link chip. Keeps human-readable link text
  * (like "Wikipedia") intact while stripping verbose schemes/prefixes from raw URLs.
  */
 export function formatArtistAboutLinkLabel(link: ArtistAboutLink): string {
   const raw = link.label.trim();
   if (!/^https?:\/\//i.test(raw)) return raw;
+  const cleanUrl = sanitizeArtistAboutUrl(link.url);
   try {
-    const parsed = new URL(link.url);
+    const parsed = new URL(cleanUrl);
     const host = parsed.hostname.replace(/^www\./i, '');
     const path = decodeURIComponent(parsed.pathname).replace(/\/+$/, '');
     return path && path !== '/' ? `${host}${path}` : host;
   } catch {
-    return raw.replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/+$/, '');
+    return sanitizeArtistAboutUrl(raw).replace(/^https?:\/\/(?:www\.)?/i, '').replace(/\/+$/, '');
   }
 }
 
@@ -98,8 +127,11 @@ export function segmentArtistPage(page: ArtistPage): ArtistPageData {
     },
     about: page.description?.trim() || null,
     aboutLinks: (page.descriptionLinks ?? [])
-      .map((link) => ({ label: (page.description ?? '').slice(link.start, link.end).trim(), url: link.url }))
-      .filter((link) => link.label.length > 0),
+      .map((link) => ({
+        label: (page.description ?? '').slice(link.start, link.end).trim(),
+        url: sanitizeArtistAboutUrl(link.url),
+      }))
+      .filter((link) => link.label.length > 0 && link.url.length > 0),
     shuffle: page.shuffle ?? null,
     radio: page.radio ?? null,
     topSongs: [],

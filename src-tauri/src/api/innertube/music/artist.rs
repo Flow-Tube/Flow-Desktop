@@ -110,6 +110,33 @@ fn watch_target(button: &Value) -> Option<MusicWatchTarget> {
     })
 }
 
+/// Strips stray outer closing delimiters (`)`, `]`) that YouTube's bio linkifier occasionally
+/// appends when a URL is wrapped in parentheses, e.g. `(https://de.wikipedia.org/wiki/Cro_(Rapper))`,
+/// while preserving balanced delimiters that belong to the URL itself.
+fn trim_unbalanced_delimiters(url: &str) -> String {
+    let mut trimmed = url.trim();
+    loop {
+        if let Some(rest) = trimmed.strip_suffix(')') {
+            let opens = trimmed.bytes().filter(|&b| b == b'(').count();
+            let closes = trimmed.bytes().filter(|&b| b == b')').count();
+            if closes > opens {
+                trimmed = rest;
+                continue;
+            }
+        }
+        if let Some(rest) = trimmed.strip_suffix(']') {
+            let opens = trimmed.bytes().filter(|&b| b == b'[').count();
+            let closes = trimmed.bytes().filter(|&b| b == b']').count();
+            if closes > opens {
+                trimmed = rest;
+                continue;
+            }
+        }
+        break;
+    }
+    trimmed.to_string()
+}
+
 /// A bio arrives as its text, then each link as its own run.
 fn description_links(text: &Value) -> Vec<DescriptionLink> {
     let mut offset = 0;
@@ -128,7 +155,7 @@ fn description_links(text: &Value) -> Vec<DescriptionLink> {
             Some(DescriptionLink {
                 start,
                 end: offset,
-                url: unwrap_redirect(url),
+                url: trim_unbalanced_delimiters(&unwrap_redirect(url)),
             })
         })
         .collect()
@@ -514,6 +541,28 @@ mod tests {
         assert_eq!(
             page.description_links[0].url,
             "https://en.wikipedia.org/wiki/The_Weeknd"
+        );
+    }
+
+    #[test]
+    fn bio_links_strip_unbalanced_trailing_parentheses_without_breaking_balanced_urls() {
+        let res = json!({ "header": { "musicImmersiveHeaderRenderer": {
+            "title": { "runs": [{ "text": "CRO" }] },
+            "description": { "runs": [
+                { "text": "(" },
+                { "text": "https://de.wikipedia.org/wiki/Cro_(Ra...", "navigationEndpoint": { "urlEndpoint": { "url": "https://de.wikipedia.org/wiki/Cro_(Rapper))" } } },
+                { "text": ", " },
+                { "text": "http://creativecommons.org/licenses/b...", "navigationEndpoint": { "urlEndpoint": { "url": "http://creativecommons.org/licenses/by-sa/3.0/legalcode)" } } }
+            ] }
+        } } });
+        let page = parse_artist_page("UCcro", &res);
+        assert_eq!(
+            page.description_links[0].url,
+            "https://de.wikipedia.org/wiki/Cro_(Rapper)"
+        );
+        assert_eq!(
+            page.description_links[1].url,
+            "http://creativecommons.org/licenses/by-sa/3.0/legalcode"
         );
     }
 }

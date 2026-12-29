@@ -413,3 +413,45 @@ describe("the Shorts speed setting (#1082)", () => {
     }
   });
 });
+
+describe("a Short whose file reports twice its length, as WebKit does on macOS", () => {
+  const qualities = [
+    { id: "136", localUrl: props.videoUrl, qualityLabel: "720p", isVideoOnly: true, isPlayable: true, approxDurationMs: 40_000 },
+  ] as ComponentProps<typeof ShortVideoSurface>["qualities"];
+  const onRequestAdvance = vi.fn();
+  const playTo = async (seconds: number, playbackMode: string) => {
+    onRequestAdvance.mockReset();
+    await act(async () =>
+      root.render(createElement(ShortVideoSurface, { ...props, qualities, playbackMode, onRequestAdvance })),
+    );
+    vi.spyOn(video(), "duration", "get").mockReturnValue(80);
+    await act(async () => void video().dispatchEvent(new Event("canplay")));
+    video().currentTime = seconds;
+    await act(async () => void video().dispatchEvent(new Event("timeupdate")));
+  };
+
+  it("loops at the real end", async () => {
+    await playTo(39.9, "loop");
+    expect(video().currentTime).toBe(39.9);
+    await playTo(40.1, "loop");
+    expect(video().currentTime).toBe(0);
+    expect(audio().currentTime).toBeCloseTo(0, 1);
+    expect(video().paused).toBe(false);
+  });
+
+  it("loops when the picture runs out just before the listed end, but not on a stall earlier on", async () => {
+    await playTo(30, "loop");
+    await act(async () => void video().dispatchEvent(new Event("waiting")));
+    expect(video().currentTime).toBe(30);
+    await playTo(39.87, "loop");
+    await act(async () => void video().dispatchEvent(new Event("waiting")));
+    expect(video().currentTime).toBe(0);
+  });
+
+  it("stops and asks for the next one at the real end without Loop, once", async () => {
+    await playTo(40.1, "auto_next");
+    expect(video().paused).toBe(true);
+    await act(async () => void video().dispatchEvent(new Event("timeupdate")));
+    expect(onRequestAdvance).toHaveBeenCalledTimes(1);
+  });
+});

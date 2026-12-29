@@ -40,6 +40,7 @@ import {
   AUDIO_HOLD_RELEASE_DRIFT_SECONDS,
   decideExternalAudioSync,
 } from "../../lib/externalAudioSync";
+import { pastListedEnd, playableLength } from "../../lib/audio/listedLength";
 import { useSubtitleSettingsSync } from "../../lib/useSubtitleSettingsSync";
 import type { AudioTrack, CaptionTrack, StreamVariant } from "../../types/video";
 import { ShortScrubber, ShortStats, ShortSubtitles } from "./ShortTimeViews";
@@ -89,6 +90,8 @@ const MAX_SOUND_WAIT_MS = 5000;
 /** How long a sound that was told to play may take to get going before the picture starts anyway. */
 const MAX_SOUND_LEAD_IN_MS = 600;
 const SOUND_LEAD_IN_CHECK_MS = 20;
+/** How far before the listed end of a Short its picture can run out. */
+const LAST_FRAME_MARGIN_SECONDS = 0.5;
 /** A clock that has moved by less than this has not really started: WebKit reports a trace of time at once. */
 const SOUND_STARTED_SECONDS = 0.01;
 type ContextMenuState = { x: number; y: number };
@@ -224,6 +227,13 @@ export function ShortVideoSurface({
   const dashFallbackRef = useRef({ hasDirect: !!videoUrl, onError });
   // Where this Short was when its source changed, so another quality or new links carry on from there.
   const resumeRef = useRef({ videoId, seconds: 0 });
+  // YouTube's own length: WebKit on macOS reports some of these files at twice theirs.
+  const listedMs = (qualities.find((quality) => quality.localUrl === videoUrl) ?? qualities[0])?.approxDurationMs;
+  const listedSeconds = listedMs ? listedMs / 1000 : null;
+  const listedSecondsRef = useRef(listedSeconds);
+  useEffect(() => {
+    listedSecondsRef.current = listedSeconds;
+  }, [listedSeconds]);
   useEffect(() => {
     dashTracksRef.current = dashTracks;
     dashFallbackRef.current.hasDirect = !!videoUrl;
@@ -435,6 +445,7 @@ export function ShortVideoSurface({
       let playingAhead = false;
       const playNow = () => {
         if (userPausedRef.current) return;
+        if (pastListedEnd(video.currentTime, video.duration, listedSecondsRef.current)) video.currentTime = 0;
         if (canPlayOn(video)) {
           start();
           return;
@@ -514,6 +525,14 @@ export function ShortVideoSurface({
         advanceOnce();
       };
 
+      // The last frame comes a moment before the listed end, and there WebKit waits for more data.
+      const endAtRealLength = (event: Event) => {
+        const reached = video.currentTime + (event.type === "waiting" ? LAST_FRAME_MARGIN_SECONDS : 0);
+        if (!pastListedEnd(reached, video.duration, listedSecondsRef.current)) return;
+        if (!shouldLoop) video.pause();
+        handleEnded();
+      };
+
       const resume = (event: Event) => {
         (event.currentTarget as HTMLMediaElement).currentTime = resumeAt;
         if (event.currentTarget === video) playNow();
@@ -527,6 +546,8 @@ export function ShortVideoSurface({
       video.addEventListener("waiting", holdSound);
       video.addEventListener("playing", handlePlaying);
       video.addEventListener("pause", pauseSound);
+      video.addEventListener("timeupdate", endAtRealLength);
+      video.addEventListener("waiting", endAtRealLength);
       video.addEventListener("ended", handleEnded);
       sound?.addEventListener("canplay", start);
       sound?.addEventListener("seeked", start);
@@ -544,6 +565,8 @@ export function ShortVideoSurface({
         video.removeEventListener("waiting", holdSound);
         video.removeEventListener("playing", handlePlaying);
         video.removeEventListener("pause", pauseSound);
+        video.removeEventListener("timeupdate", endAtRealLength);
+        video.removeEventListener("waiting", endAtRealLength);
         video.removeEventListener("ended", handleEnded);
         sound?.removeEventListener("canplay", start);
         sound?.removeEventListener("seeked", start);
@@ -648,9 +671,9 @@ export function ShortVideoSurface({
 
     const syncProgress = () => {
       advanceAfterIntervalRef.current(video.currentTime || 0);
-      const known = Number.isFinite(video.duration) && video.duration > 0;
-      if (known) setDuration(video.duration);
-      noteShortProgress(videoId, (video.currentTime || 0) * 1000, known ? video.duration * 1000 : 0);
+      const length = Number.isFinite(video.duration) ? playableLength(video.duration, listedSecondsRef.current) : 0;
+      if (length > 0) setDuration(length);
+      noteShortProgress(videoId, (video.currentTime || 0) * 1000, length * 1000);
     };
 
     video.addEventListener("timeupdate", syncProgress);

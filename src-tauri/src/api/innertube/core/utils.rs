@@ -182,6 +182,16 @@ pub fn unique_video_summaries(items: Vec<VideoSummary>) -> Vec<VideoSummary> {
     deduped
 }
 
+/// The count under a Short's title: `secondaryText`, or the first part of the `secondRow` that
+/// replaced it, which search joins with the age ("15K views · 17h ago").
+fn short_views_text(overlay: &Value) -> Option<String> {
+    text_of(&overlay["secondaryText"]).or_else(|| {
+        let row = text_of(&overlay["secondRow"]["metadataParts"][0]["text"])?;
+        let views = row.split(" · ").next()?.trim();
+        (!views.is_empty()).then(|| views.to_string())
+    })
+}
+
 /// A Short from the object wrapping a `shortsLockupViewModel` or older
 /// `reelItemRenderer`.
 pub fn short_video_summary_from_item(item: &Value) -> Option<ShortVideoSummary> {
@@ -192,7 +202,7 @@ pub fn short_video_summary_from_item(item: &Value) -> Option<ShortVideoSummary> 
                 &lockup["onTap"]["innertubeCommand"]["reelWatchEndpoint"]["videoId"],
                 &overlay["primaryText"],
                 &lockup["thumbnailViewModel"]["thumbnailViewModel"]["image"]["sources"],
-                &overlay["secondaryText"],
+                short_views_text(overlay),
             )
         } else {
             let reel = item.get("reelItemRenderer")?;
@@ -200,7 +210,7 @@ pub fn short_video_summary_from_item(item: &Value) -> Option<ShortVideoSummary> 
                 &reel["videoId"],
                 &reel["headline"],
                 &reel["thumbnail"]["thumbnails"],
-                &reel["viewCountText"],
+                text_of(&reel["viewCountText"]),
             )
         };
 
@@ -212,7 +222,7 @@ pub fn short_video_summary_from_item(item: &Value) -> Option<ShortVideoSummary> 
             .and_then(|sources| sources.last())
             .and_then(|source| source["url"].as_str())
             .map(ToOwned::to_owned),
-        view_count_text: text_of(view_count_text),
+        view_count_text,
     })
 }
 
@@ -226,4 +236,35 @@ pub fn extract_channel_id_from_music_renderer(renderer: &Value) -> Option<String
                     .map(ToOwned::to_owned)
             })
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn views_of(overlay: Value) -> Option<String> {
+        short_video_summary_from_item(&json!({ "shortsLockupViewModel": {
+            "onTap": { "innertubeCommand": { "reelWatchEndpoint": { "videoId": "abcdefghijk" } } },
+            "overlayMetadata": overlay
+        } }))
+        .and_then(|short| short.view_count_text)
+    }
+
+    #[test]
+    fn a_short_reads_its_views_from_either_field() {
+        let second_row = |text: &str| json!({ "secondRow": { "metadataParts": [{ "text": { "content": text } }] } });
+        assert_eq!(
+            views_of(json!({ "secondaryText": { "content": "1.2K views" } })).as_deref(),
+            Some("1.2K views")
+        );
+        assert_eq!(
+            views_of(second_row("102M views")).as_deref(),
+            Some("102M views")
+        );
+        assert_eq!(
+            views_of(second_row("15K views · 17h ago")).as_deref(),
+            Some("15K views")
+        );
+        assert_eq!(views_of(json!({})), None);
+    }
 }

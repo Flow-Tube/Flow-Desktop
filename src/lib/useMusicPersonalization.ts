@@ -532,6 +532,9 @@ export function useMusicPersonalization(): MusicPersonalization {
     })().catch(() => {
       if (sectionsReqRef.current === req) setLoading(false);
     });
+    return () => {
+      sectionsReqRef.current += 1;
+    };
   }, []);
 
   // Quick picks are built when Home opens, seeded by whatever is playing then.
@@ -546,6 +549,9 @@ export function useMusicPersonalization(): MusicPersonalization {
         if (quickReqRef.current === req) setQuickPicks(picks);
       })
       .catch(() => undefined);
+    return () => {
+      quickReqRef.current += 1;
+    };
   }, [dataVersion]);
 
   return { quickPicks, sections, loading, maturity };

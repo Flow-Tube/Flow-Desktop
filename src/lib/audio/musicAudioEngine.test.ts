@@ -1,5 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const runtime = vi.hoisted(() => ({ mobile: false, macos: false, linux: false }));
+vi.mock("../platform", () => ({
+  get IS_MOBILE_RUNTIME() {
+    return runtime.mobile;
+  },
+  get IS_MACOS_RUNTIME() {
+    return runtime.macos;
+  },
+  get IS_LINUX_RUNTIME() {
+    return runtime.linux;
+  },
+}));
+
 import { volumeGain } from "./volumeCurve";
 import { musicAudioEngine } from "./musicAudioEngine";
 
@@ -22,6 +35,9 @@ const bufferedEnough = (el: HTMLAudioElement) =>
   Object.defineProperty(el, "readyState", { value: HTMLMediaElement.HAVE_FUTURE_DATA, configurable: true });
 
 beforeEach(() => {
+  runtime.mobile = false;
+  runtime.macos = false;
+  runtime.linux = false;
   pair = elements();
   musicAudioEngine.attach(pair);
 });
@@ -235,5 +251,37 @@ describe("crossfade without a buffered next song", () => {
 
     await musicAudioEngine.load("http://127.0.0.1/stream/b", null);
     expect(pair[0].volume).toBeCloseTo(1);
+  });
+});
+
+describe("mobile background playback resilience", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("prefers AAC streams on iOS/mobile runtimes as well as macOS", () => {
+    expect(musicAudioEngine.wantsAac()).toBe(false);
+    runtime.mobile = true;
+    expect(musicAudioEngine.wantsAac()).toBe(true);
+    runtime.mobile = false;
+    runtime.macos = true;
+    expect(musicAudioEngine.wantsAac()).toBe(true);
+  });
+
+  it("retries once after a transient play() rejection on mobile before marking playback blocked", async () => {
+    vi.useFakeTimers();
+    runtime.mobile = true;
+    let attempts = 0;
+    pair[0].play = vi.fn(() => {
+      attempts += 1;
+      return attempts === 1 ? Promise.reject(new Error("transient interruption")) : Promise.resolve();
+    });
+
+    const playPromise = musicAudioEngine.play();
+    await vi.advanceTimersByTimeAsync(300);
+    await playPromise;
+
+    expect(pair[0].play).toHaveBeenCalledTimes(2);
+    expect(musicAudioEngine.wasLastPlayBlocked()).toBe(false);
   });
 });

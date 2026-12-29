@@ -7,6 +7,7 @@ import { musicAudioEngine } from "./musicAudioEngine";
 const platform = vi.hoisted(() => ({ macos: false }));
 vi.mock("../platform", () => ({
   IS_LINUX_RUNTIME: false,
+  IS_MOBILE_RUNTIME: false,
   get IS_MACOS_RUNTIME() {
     return platform.macos;
   },

@@ -53,9 +53,11 @@ import {
   buildWidgetSnapshot,
   downloadRecordToSongItem,
   executeCarPlayCommand,
+  handleAudioInterruptionForMusic,
   listenInCar,
   needsNewSnapshot,
   noteLastPlayed,
+  resetMusicInterruptionState,
 } from "./iosCarPlayBridge";
 import { setReturnToWatchHandler, useAudioOnlyVideoStore } from "../store/useAudioOnlyVideoStore";
 import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
@@ -578,5 +580,45 @@ describe("iosCarPlayBridge", () => {
     await listenInCar(FIRST);
     expect(useAudioOnlyVideoStore.getState().video).toBeNull();
     expect(usePlayerStore.getState().isPlaying).toBe(true);
+  });
+
+  it("resumes WebKit music after an AVAudioSession interruption ends with shouldResume", () => {
+    resetMusicInterruptionState();
+    const playSpy = vi.fn();
+    useMusicPlayerStore.setState({
+      currentTrack: {
+        id: "song-1",
+        videoId: "song-1",
+        title: "Track One",
+        artists: [{ name: "Artist", id: null }],
+        album: null,
+        duration: 180,
+        musicVideoType: null,
+        thumbnail: "",
+        explicit: false,
+        playlistId: null,
+        params: null,
+      },
+      isPlaying: true,
+      play: playSpy,
+    });
+
+    handleAudioInterruptionForMusic(true, false);
+    useMusicPlayerStore.setState({ isPlaying: false });
+    handleAudioInterruptionForMusic(false, true);
+    expect(playSpy).toHaveBeenCalledTimes(1);
+
+    // Does not resume if the interruption ended without shouldResume.
+    playSpy.mockClear();
+    useMusicPlayerStore.setState({ isPlaying: true });
+    handleAudioInterruptionForMusic(true, false);
+    useMusicPlayerStore.setState({ isPlaying: false });
+    handleAudioInterruptionForMusic(false, false);
+    expect(playSpy).not.toHaveBeenCalled();
+
+    // Does not resume if music was already paused when the interruption began.
+    handleAudioInterruptionForMusic(true, false);
+    handleAudioInterruptionForMusic(false, true);
+    expect(playSpy).not.toHaveBeenCalled();
   });
 });

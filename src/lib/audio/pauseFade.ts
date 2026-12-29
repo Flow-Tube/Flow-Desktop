@@ -15,7 +15,11 @@ const isOn = () => getSettingValue(SETTINGS.MUSIC_FADE_ON_PAUSE) === "true";
 /** Pauses the music, fading it out first where that is wanted and possible. */
 export function pauseMusic(): void {
   window.clearTimeout(pausing);
-  if (!isOn() || !musicAudioEngine.canFade()) {
+  pausing = undefined;
+  // In a backgrounded WebView timers are heavily throttled, so a delayed fade-out pause can race
+  // with an external resume and unexpectedly pause playback later. Pause immediately when hidden.
+  const hidden = typeof document !== "undefined" && document.hidden;
+  if (hidden || !isOn() || !musicAudioEngine.canFade()) {
     musicAudioEngine.pause();
     return;
   }
@@ -35,7 +39,8 @@ export function playMusic(): void {
     musicAudioEngine.resetFade();
     return;
   }
-  void (isOn() ? musicAudioEngine.playFadingIn(FADE_SECONDS) : musicAudioEngine.play());
+  const hidden = typeof document !== "undefined" && document.hidden;
+  void (!hidden && isOn() ? musicAudioEngine.playFadingIn(FADE_SECONDS) : musicAudioEngine.play());
 }
 
 /** Tells the engine whether it has to be able to fade. */

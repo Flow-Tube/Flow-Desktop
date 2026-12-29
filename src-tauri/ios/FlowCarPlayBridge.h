@@ -31,6 +31,10 @@ char *flow_carplay_drain_commands(void);
 /// most a minute. `will_play`: sound is to follow, so iOS may be given (silent) sound right away.
 void flow_carplay_stay_awake(BOOL will_play);
 
+/// Keeps the app and WebView awake in the background for up to `seconds` during a WebKit music track
+/// transition, radio refill, or stall recovery without touching AVAudioSession. Pass `seconds <= 0` to release.
+void flow_carplay_keep_music_awake(double seconds);
+
 /// Tells the waiting intent that its command is carried out (`FlowWidgetStore.perform`), and lets the app rest
 /// again. `playing`: something is playing now. An empty id only lets it rest.
 void flow_carplay_mark_command_handled(const char *command_id, BOOL playing);

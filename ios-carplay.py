@@ -35,6 +35,7 @@ replace(
     "            ios_carplay::ios_carplay_write_snapshot,\n"
     "            ios_carplay::ios_carplay_drain_commands,\n"
     "            ios_carplay::ios_carplay_command_handled,\n"
+    "            ios_carplay::ios_carplay_keep_music_awake,\n"
     "            ios_carplay::ios_carplay_request_installed_widgets,\n"
     "            ios_carplay::ios_carplay_resolve_channel_latest,\n"
     "            ios_carplay::ios_carplay_resolve_video_search,\n"

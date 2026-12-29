@@ -273,6 +273,7 @@ static BOOL gVideoWasPlayingBeforeInterruption = NO;
     if (type == AVAudioSessionInterruptionTypeBegan) {
         gVideoWasPlayingBeforeInterruption = (gPlayer != nil && gPlayer.rate > 0.0f);
         flow_carplay_audio_handle_interruption(YES, NO);
+        FlowCarPlayEmit(@{@"type" : @"audioInterruption", @"began" : @YES, @"shouldResume" : @NO});
     } else if (type == AVAudioSessionInterruptionTypeEnded) {
         NSUInteger options = [info[AVAudioSessionInterruptionOptionKey] unsignedIntegerValue];
         BOOL shouldResume = (options & AVAudioSessionInterruptionOptionShouldResume) != 0;
@@ -282,6 +283,7 @@ static BOOL gVideoWasPlayingBeforeInterruption = NO;
         }
         gVideoWasPlayingBeforeInterruption = NO;
         flow_carplay_audio_handle_interruption(NO, shouldResume);
+        FlowCarPlayEmit(@{@"type" : @"audioInterruption", @"began" : @NO, @"shouldResume" : @(shouldResume)});
     }
 }
 

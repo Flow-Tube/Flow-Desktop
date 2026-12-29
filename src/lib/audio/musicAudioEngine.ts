@@ -1,5 +1,5 @@
 import { loudnessFactor, MUSIC_MAX_CUT_DB } from "../loudness";
-import { IS_LINUX_RUNTIME, IS_MACOS_RUNTIME } from "../platform";
+import { IS_LINUX_RUNTIME, IS_MACOS_RUNTIME, IS_MOBILE_RUNTIME } from "../platform";
 import { createAudioContext, keepRunning, resumeWithin, webAudioSupported } from "./audioContext";
 import { QUICK_FADE_IN_SECONDS } from "./crossfade";
 import { fadeInGain, fadeOutGain, resetFade, scheduleFade, steppedFade, type CrossfadeCurve } from "./crossfadeRamp";
@@ -550,18 +550,39 @@ class MusicAudioEngine {
     return this.lastPlayBlocked;
   }
 
+  /** Delay before retrying a transient background `el.play()` rejection on mobile. */
+  private static readonly MOBILE_PLAY_RETRY_MS = 250;
+
   async play(): Promise<void> {
     const el = this.active.el;
     if (!el) {
       this.lastPlayBlocked = false;
       return;
     }
+    const token = this.loadToken;
     if (this.needsGraph()) this.ensureGraph();
     if (this.ctx) await resumeWithin(this.ctx);
     try {
       await el.play();
       this.lastPlayBlocked = false;
+      return;
     } catch (err) {
+      // On iOS background track transitions or immediately after an AVAudioSession interruption,
+      // WebKit can transiently reject the first play() call before the audio route finishes
+      // reactivating. Retry once briefly before marking playback blocked.
+      if (IS_MOBILE_RUNTIME) {
+        await new Promise((resolve) => setTimeout(resolve, MusicAudioEngine.MOBILE_PLAY_RETRY_MS));
+        if (this.active.el === el && this.loadToken === token) {
+          if (this.ctx) await resumeWithin(this.ctx);
+          try {
+            await el.play();
+            this.lastPlayBlocked = false;
+            return;
+          } catch (retryErr) {
+            console.warn("[musicAudioEngine] play() retry rejected", retryErr);
+          }
+        }
+      }
       this.lastPlayBlocked = true;
       console.warn("[musicAudioEngine] play() rejected", err);
     }
@@ -783,11 +804,11 @@ class MusicAudioEngine {
   }
 
   /**
-   * Whether streams should come as AAC: on macOS only MP4 audio reaches the graph, and a song
-   * already playing when the equalizer or crossfade comes on must be heard through it.
+   * Whether streams should come as AAC: on Apple WebKit (macOS and iOS) only MP4/AAC audio uses
+   * the native hardware pipeline and reaches the WebAudio graph reliably in the background.
    */
   wantsAac(): boolean {
-    return IS_MACOS_RUNTIME;
+    return Boolean(IS_MACOS_RUNTIME || IS_MOBILE_RUNTIME);
   }
 
   /** False once WebAudio failed here, so the equalizer cannot be heard. */

@@ -48,6 +48,7 @@ unsafe extern "C" {
     fn flow_carplay_drain_commands() -> *mut c_char;
     fn flow_carplay_free_string(ptr: *mut c_char);
     fn flow_carplay_mark_command_handled(command_id: *const c_char, playing: Bool);
+    fn flow_carplay_keep_music_awake(seconds: f64);
     fn flow_carplay_request_installed_widgets();
     fn flow_carplay_audio_open(
         url: *const c_char,
@@ -711,6 +712,14 @@ pub fn ios_carplay_command_handled(id: String, playing: bool) {
     unsafe { flow_carplay_mark_command_handled(c_id.as_ptr(), Bool::new(playing)) };
 }
 
+/// Keeps the app/WebView awake briefly during background music track transitions or recovery.
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub fn ios_carplay_keep_music_awake(seconds: f64) {
+    // SAFETY: dispatches to the main queue inside Objective-C.
+    unsafe { flow_carplay_keep_music_awake(seconds) };
+}
+
 /// Asks which widgets are in use; the answer is a `widgetsInstalled` event.
 #[cfg(target_os = "ios")]
 #[tauri::command]
@@ -864,6 +873,10 @@ pub fn ios_carplay_drain_commands() -> Vec<WidgetCommandPayload> {
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub fn ios_carplay_command_handled(_id: String, _playing: bool) {}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn ios_carplay_keep_music_awake(_seconds: f64) {}
 
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]

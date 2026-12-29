@@ -123,6 +123,7 @@ type NativeCarPlayEvent =
   | { type: "stayAwake" }
   | { type: "remoteCommand"; command: TransportCommand; seconds?: number }
   | { type: "audioRouteLost" }
+  | { type: "audioInterruption"; began: boolean; shouldResume: boolean }
   | { type: "audioOnlyStateChanged"; playing: boolean }
   | { type: "audioOnlyEnded" }
   | { type: "audioOnlyFailed"; error?: string }
@@ -180,6 +181,37 @@ export function downloadRecordToSongItem(record: DownloadRecord): SongItem | nul
   };
 }
 
+/** Tracks whether WebKit music was actively playing when an iOS AVAudioSession interruption began. */
+let musicPlayingBeforeInterruption = false;
+
+/**
+ * Handles iOS `AVAudioSessionInterruptionNotification` forwarded from `FlowPlayback.m` for WebKit
+ * music playback (native video and audio-only AVPlayer handle interruptions natively). Resumes
+ * music automatically when the interruption ends with `shouldResume` (e.g. after Siri, navigation
+ * prompts, notifications, or brief phone calls).
+ */
+export function handleAudioInterruptionForMusic(began: boolean, shouldResume: boolean): void {
+  const music = useMusicPlayerStore.getState();
+  if (began) {
+    const el = musicAudioEngine.getActiveElement();
+    musicPlayingBeforeInterruption = Boolean(
+      music.currentTrack && (music.isPlaying || (el && !el.paused && !el.ended)),
+    );
+    return;
+  }
+  const shouldRestart = musicPlayingBeforeInterruption;
+  musicPlayingBeforeInterruption = false;
+  if (!shouldResume || !shouldRestart) return;
+  if (activeSurface() !== "music" || !music.currentTrack) return;
+  if (typeof document !== "undefined" && document.hidden) {
+    void invoke("ios_carplay_keep_music_awake", { seconds: 10 }).catch(() => {});
+  }
+  music.play();
+}
+
+export function resetMusicInterruptionState(): void {
+  musicPlayingBeforeInterruption = false;
+}
 /** What was heard last, which decides whom Play belongs to while both a video and a song are paused. */
 let lastPlayed: "music" | "video" | null = null;
 
@@ -857,6 +889,7 @@ export function IosCarPlayController() {
           void carryOutRemoteCommand(payload.command, payload.seconds);
           break;
         case "audioRouteLost": {
+          resetMusicInterruptionState();
           const music = useMusicPlayerStore.getState();
           if (music.isPlaying) music.pause();
           const video = usePlayerStore.getState();
@@ -866,6 +899,9 @@ export function IosCarPlayController() {
           void pushSnapshot();
           break;
         }
+        case "audioInterruption":
+          handleAudioInterruptionForMusic(payload.began, payload.shouldResume);
+          break;
         case "audioOnlyStateChanged":
           useAudioOnlyVideoStore.getState()._setPlayingFromNative(payload.playing);
           void useAudioOnlyVideoStore.getState().refresh().then(() => pushSnapshot());

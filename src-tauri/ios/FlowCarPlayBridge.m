@@ -354,6 +354,9 @@ static BOOL gSoundIsComing = NO;
 static NSTimer *gAwakeTimer = nil;
 static NSDate *gAwakeUntil = nil;
 static UIBackgroundTaskIdentifier gAwakeTask = 0; // UIBackgroundTaskInvalid, which is no constant
+static NSTimer *gMusicAwakeTimer = nil;
+static NSDate *gMusicAwakeUntil = nil;
+static UIBackgroundTaskIdentifier gMusicAwakeTask = 0;
 
 /// A silent WAV file as long as the limit: 8 kHz, 16 bit, mono.
 static NSURL *FlowSilentFile(void) {
@@ -378,8 +381,8 @@ static void FlowRest(BOOL playing) {
     [gSilence pause];
     [gSilence replaceCurrentItemWithPlayerItem:nil];
     gSilence = nil;
-    if (wasSilent && (!playing || gAudioPlayer == nil) && !flow_playback_video_plays()) {
-        // Nothing came of it, or music that plays in the page and has a session of its own.
+    if (wasSilent && !playing && gAudioPlayer == nil && !flow_playback_video_plays()) {
+        // Nothing came of it: only deactivate the audio session when nothing is playing.
         NSError *error = nil;
         if (![AVAudioSession.sharedInstance setActive:NO
                                           withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation
@@ -426,6 +429,43 @@ static void FlowStayAwakeOnMain(BOOL willPlay) {
 void flow_carplay_stay_awake(BOOL will_play) {
     dispatch_async(dispatch_get_main_queue(), ^{
         FlowStayAwakeOnMain(will_play);
+    });
+}
+
+static void FlowReleaseMusicAwakeOnMain(void) {
+    [gMusicAwakeTimer invalidate];
+    gMusicAwakeTimer = nil;
+    gMusicAwakeUntil = nil;
+    if (gMusicAwakeTask != UIBackgroundTaskInvalid) {
+        [UIApplication.sharedApplication endBackgroundTask:gMusicAwakeTask];
+        gMusicAwakeTask = UIBackgroundTaskInvalid;
+    }
+}
+
+void flow_carplay_keep_music_awake(double seconds) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (seconds <= 0.0 || UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+            FlowReleaseMusicAwakeOnMain();
+            return;
+        }
+        double clamped = MIN(25.0, MAX(1.0, seconds));
+        gMusicAwakeUntil = [NSDate dateWithTimeIntervalSinceNow:clamped];
+        if (gMusicAwakeTask == UIBackgroundTaskInvalid) {
+            gMusicAwakeTask = [UIApplication.sharedApplication beginBackgroundTaskWithName:@"flow.music-transition"
+                                                                         expirationHandler:^{
+                                                                             FlowReleaseMusicAwakeOnMain();
+                                                                         }];
+        }
+        if (gMusicAwakeTimer) return;
+        gMusicAwakeTimer = [NSTimer scheduledTimerWithTimeInterval:0.5
+                                                           repeats:YES
+                                                             block:^(NSTimer *timer) {
+                                                                 if (!gMusicAwakeUntil || gMusicAwakeUntil.timeIntervalSinceNow <= 0) {
+                                                                     FlowReleaseMusicAwakeOnMain();
+                                                                 } else {
+                                                                     FlowCarPlayEmit(@{@"type" : @"stayAwake"});
+                                                                 }
+                                                             }];
     });
 }
 

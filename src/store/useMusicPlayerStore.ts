@@ -1,4 +1,5 @@
 import { queueWith, remoteControl } from "./useRemoteControlStore";
+import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { profileStorage } from "../lib/storage/profileStorage";
 
@@ -118,6 +119,33 @@ const recovery = new RecoveryLedger();
 // The user paused: a stall or a recovery must never start the song again.
 let userPaused = false;
 let stopWaitingForNetwork: (() => void) | null = null;
+let backgroundAwakeActive = false;
+
+/**
+ * Holds a lightweight iOS `UIBackgroundTask` + keepalive event while a background track change,
+ * radio refill, or stall recovery resolves so iOS does not suspend the WebContent process during
+ * the brief silence between tracks.
+ */
+const keepBackgroundMusicAwake = (seconds: number) => {
+  if (!IS_MOBILE_RUNTIME) return;
+  if (seconds > 0) {
+    if (typeof document === "undefined" || !document.hidden) return;
+    backgroundAwakeActive = true;
+    try {
+      void invoke("ios_carplay_keep_music_awake", { seconds }).catch(() => {});
+    } catch {
+      // Non-Tauri test environments have no IPC bridge.
+    }
+    return;
+  }
+  if (!backgroundAwakeActive) return;
+  backgroundAwakeActive = false;
+  try {
+    void invoke("ios_carplay_keep_music_awake", { seconds: 0 }).catch(() => {});
+  } catch {
+    // Non-Tauri test environments have no IPC bridge.
+  }
+};
 
 const cancelNetworkWait = () => {
   stopWaitingForNetwork?.();
@@ -489,7 +517,10 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
     const autoplay = options?.autoplay ?? true;
     awaitingFirstPlay = false;
     cancelNetworkWait();
-    if (autoplay) userPaused = false;
+    if (autoplay) {
+      userPaused = false;
+      keepBackgroundMusicAwake(20);
+    }
     const start = async () => {
       if (!autoplay) return;
       await musicAudioEngine.play();
@@ -693,6 +724,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
     const remote = remoteControl();
     if (remote) return remote.command("pause");
     userPaused = true;
+    keepBackgroundMusicAwake(0);
     stopStallWatch();
     musicAudioEngine.pause();
     set({ isPlaying: false });
@@ -702,6 +734,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
   // dock/overlay. (The controller flushes a final history record on track clear.)
   dismiss: () => {
     awaitingFirstPlay = false;
+    keepBackgroundMusicAwake(0);
     stopStallWatch();
     cancelNetworkWait();
     musicAudioEngine.stop();
@@ -786,12 +819,14 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
       if (repeatMode === "all") {
         nextIndex = 0;
       } else if (selectRadioOn(get())) {
+        keepBackgroundMusicAwake(20);
         void (async () => {
           await get()._ensureRadio();
           const s = get();
           if (s.currentIndex + 1 < s.queue.length) {
             void s._loadIndex(s.currentIndex + 1);
           } else {
+            keepBackgroundMusicAwake(0);
             musicAudioEngine.pause();
             set({ isPlaying: false });
           }
@@ -1062,6 +1097,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
         get()._onPlaybackError();
       }, STALL_CHECK_MS);
     }
+    if (!isBuffering) keepBackgroundMusicAwake(0);
     if (!isBuffering && loadStartedAt) {
       const started = loadStartedAt;
       loadStartedAt = null;
@@ -1156,6 +1192,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
       return;
     }
     if (decision === "retry") {
+      if (!userPaused) keepBackgroundMusicAwake(20);
       recordPlayerEvent(`music playback recovery: ${videoId} at ${Math.round(progress)}s`);
       reload();
       return;

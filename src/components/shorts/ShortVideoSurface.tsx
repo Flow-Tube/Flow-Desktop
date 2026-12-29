@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import * as dashjs from "dashjs";
-import { createShortDashPlayer, selectShortDashTracks, type ShortDashTracks } from "../../lib/shortDash";
-import { IS_LINUX_RUNTIME } from "../../lib/platform";
+import { createShortDashPlayer, selectShortDashTracks, shortDashCodecs, type ShortDashTracks } from "../../lib/shortDash";
+import { IS_LINUX_RUNTIME, IS_MACOS_RUNTIME } from "../../lib/platform";
 import {
   AudioLines,
   Bug,
@@ -210,20 +210,26 @@ export function ShortVideoSurface({
   const selectedQualityLabel =
     selectedQualityId === "auto" ? "Auto" : selectedVariant?.qualityLabel || selectedQualityId;
 
-  // Lining up two media elements takes a seek on the sound, which WebKitGTK can leave hanging, so on
-  // Linux one player carries both tracks.
+  // Lining up two media elements takes a seek on the sound, which WebKitGTK can leave hanging. WebKit on
+  // macOS reads these files from their start, so a seek or another quality waits for all of it. There
+  // one player carries both tracks.
   const [failedDashUrl, setFailedDashUrl] = useState<string | null>(null);
   // The manifest names its tracks after the same ids, so both ways play the same quality and language.
   const dashTracks: ShortDashTracks = {
     video: qualities.find((quality) => quality.localUrl === videoUrl && quality.isVideoOnly) ?? null,
     audio: audioTracks.find((track) => track.localUrl === audioUrl) ?? null,
   };
-  const prefersDash = IS_LINUX_RUNTIME && !!dashTracks.video && failedDashUrl !== dashUrl;
+  const prefersDash =
+    (IS_LINUX_RUNTIME || IS_MACOS_RUNTIME) && !!dashTracks.video && failedDashUrl !== dashUrl;
   const useDash = !!dashUrl && (!videoUrl || prefersDash);
+  const dashCodecs = useDash ? shortDashCodecs(dashTracks) : null;
   const directUrl = useDash ? null : videoUrl;
   const useDirect = !!directUrl;
   const dashTracksRef = useRef(dashTracks);
   const dashReadyRef = useRef(false);
+  const dashStartedRef = useRef(false);
+  // A seek made while the manifest player starts, which would otherwise go to its own start position.
+  const pendingSeekRef = useRef<number | null>(null);
   const dashFallbackRef = useRef({ hasDirect: !!videoUrl, onError });
   // Where this Short was when its source changed, so another quality or new links carry on from there.
   const resumeRef = useRef({ videoId, seconds: 0 });
@@ -334,6 +340,8 @@ export function ShortVideoSurface({
       }
       dashRef.current = null;
       dashReadyRef.current = false;
+      dashStartedRef.current = false;
+      pendingSeekRef.current = null;
       video.pause();
       video.removeAttribute("src");
       video.load();
@@ -592,6 +600,12 @@ export function ShortVideoSurface({
         selectShortDashTracks(player, dashTracksRef.current);
         playDash();
       };
+      const applyPendingSeek = () => {
+        const seconds = pendingSeekRef.current;
+        pendingSeekRef.current = null;
+        dashStartedRef.current = true;
+        if (seconds !== null) video.currentTime = seconds;
+      };
       const handleDashError = () => {
         const fallback = dashFallbackRef.current;
         if (!fallback.hasDirect) {
@@ -617,6 +631,7 @@ export function ShortVideoSurface({
       };
       player.on(dashEvents.STREAM_INITIALIZED, handleReady);
       player.on(dashEvents.ERROR, handleDashError);
+      video.addEventListener("canplay", applyPendingSeek);
       video.addEventListener("ended", handleEnded);
       player.initialize(video, dashUrl, !userPausedRef.current, resumeAt || undefined);
       dashRef.current = player;
@@ -625,15 +640,16 @@ export function ShortVideoSurface({
         rememberPosition();
         player.off(dashEvents.STREAM_INITIALIZED, handleReady);
         player.off(dashEvents.ERROR, handleDashError);
+        video.removeEventListener("canplay", applyPendingSeek);
         video.removeEventListener("ended", handleEnded);
         teardown();
       };
     }
 
     return teardown;
-  }, [active, dashUrl, directUrl, hasSeparateAudio, onRequestAdvance, playbackMode, shouldLoop, useDash, videoId]);
+  }, [active, dashCodecs, dashUrl, directUrl, hasSeparateAudio, onRequestAdvance, playbackMode, shouldLoop, useDash, videoId]);
 
-  // Another quality or audio language only changes the track: the position and a pause stay.
+  // Another quality or audio language in the same codec only changes the track: the position and a pause stay.
   useEffect(() => {
     if (dashRef.current && dashReadyRef.current) selectShortDashTracks(dashRef.current, dashTracksRef.current);
   }, [dashTracks.audio?.id, dashTracks.video?.id]);
@@ -850,6 +866,10 @@ export function ShortVideoSurface({
       const audio = audioRef.current;
       if (!video || duration <= 0) return;
       const nextTime = Math.min(duration, Math.max(0, seconds));
+      if (dashRef.current && !dashStartedRef.current) {
+        pendingSeekRef.current = nextTime;
+        return;
+      }
       video.currentTime = nextTime;
       if (audio && hasSeparateAudio) {
         lastAudioResyncAtRef.current = performance.now();

@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AudioTrack, StreamVariant } from "../../types/video";
 
-const platform = vi.hoisted(() => ({ linux: true }));
+const platform = vi.hoisted(() => ({ linux: true, macos: false }));
 const createPlayer = vi.hoisted(() => vi.fn());
 
 vi.mock("dashjs", () => ({ MediaPlayer: { events: { STREAM_INITIALIZED: "ready", ERROR: "error" } } }));
@@ -13,6 +13,9 @@ vi.mock("../../lib/platform", async (original) => ({
   ...(await original<typeof import("../../lib/platform")>()),
   get IS_LINUX_RUNTIME() {
     return platform.linux;
+  },
+  get IS_MACOS_RUNTIME() {
+    return platform.macos;
   },
 }));
 vi.mock("../../lib/audio/useVideoEq", () => ({ useVideoEq: vi.fn() }));
@@ -23,8 +26,8 @@ const { ShortVideoSurface } = await import("./ShortVideoSurface");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const DASH = "http://127.0.0.1/manifest";
-const quality = (id: string, bitrate: number) =>
-  ({ id, bitrate, localUrl: `http://127.0.0.1/${id}`, qualityLabel: id, isVideoOnly: true, isPlayable: true }) as StreamVariant;
+const quality = (id: string, bitrate: number, codec = "avc1.4D401F") =>
+  ({ id, bitrate, mimeType: `video/mp4; codecs="${codec}"`, localUrl: `http://127.0.0.1/${id}`, qualityLabel: id, isVideoOnly: true, isPlayable: true }) as StreamVariant;
 const language = (id: string) => ({ id, label: id, localUrl: `http://127.0.0.1/${id}`, available: true }) as AudioTrack;
 const tracks = {
   video: [
@@ -76,7 +79,7 @@ const props = {
   selectedAudioTrackId: null,
   onSelectAudioTrack: () => {},
   onDoubleClickLike: () => {},
-  qualities: [quality("137", 4_000_000), quality("136", 1_500_400), quality("248", 2_000_000)],
+  qualities: [quality("137", 4_000_000), quality("136", 1_500_400), quality("248", 2_000_000, "vp09.00.10.08")],
   captions: [],
   selectedQualityId: "auto",
   onSelectQuality: () => {},
@@ -100,6 +103,7 @@ const audio = () => host.querySelector("audio")!;
 
 beforeEach(() => {
   platform.linux = true;
+  platform.macos = false;
   player = fakePlayer();
   createPlayer.mockReset().mockImplementation(() => player);
   play.mockClear();
@@ -134,11 +138,39 @@ describe("a Short on Linux", () => {
   it("changes quality and language without loading the Short again", async () => {
     await render();
     await act(async () => player.fire("ready"));
-    await render({ videoUrl: "http://127.0.0.1/248" });
-    expect(player.setRepresentationForTypeById).toHaveBeenCalledWith("video", "248", false);
-    await render({ videoUrl: "http://127.0.0.1/248", audioUrl: "http://127.0.0.1/es" });
+    await render({ videoUrl: "http://127.0.0.1/137" });
+    expect(player.setRepresentationForTypeById).toHaveBeenCalledWith("video", "137", false);
+    await render({ videoUrl: "http://127.0.0.1/137", audioUrl: "http://127.0.0.1/es" });
     expect(player.setCurrentTrack).toHaveBeenCalledWith(tracks.audio[1]);
     expect(createPlayer).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts a new player at the same place for a quality in another codec", async () => {
+    await render();
+    await act(async () => player.fire("ready"));
+    vi.spyOn(video(), "readyState", "get").mockReturnValue(4);
+    video().currentTime = 4;
+    const first = player;
+    player = fakePlayer();
+    await render({ videoUrl: "http://127.0.0.1/248" });
+    expect(first.setRepresentationForTypeById).not.toHaveBeenCalled();
+    expect(first.destroy).toHaveBeenCalled();
+    expect(player.initialize).toHaveBeenCalledWith(video(), DASH, true, 4);
+    expect(player.initial("video")).toEqual([tracks.video[0]]);
+  });
+
+  it("keeps a seek made while the player starts, and applies it at the first frame", async () => {
+    await render();
+    vi.spyOn(video(), "duration", "get").mockReturnValue(40);
+    await act(async () => void video().dispatchEvent(new Event("durationchange")));
+    const press = () => act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "9" })));
+    await press();
+    expect(video().currentTime).toBe(0);
+    await act(async () => void video().dispatchEvent(new Event("canplay")));
+    expect(video().currentTime).toBe(36);
+    video().currentTime = 1;
+    await press();
+    expect(video().currentTime).toBe(36);
   });
 
   it("falls back to the files where it stopped when the manifest fails", async () => {
@@ -182,7 +214,14 @@ describe("a Short on Linux", () => {
   });
 });
 
-it("keeps playing the files on other systems", async () => {
+it("plays from the manifest on macOS too", async () => {
+  Object.assign(platform, { linux: false, macos: true });
+  await render();
+  expect(player.initialize).toHaveBeenCalledWith(video(), DASH, true, undefined);
+  expect(audio().hasAttribute("src")).toBe(false);
+});
+
+it("keeps playing the files on Windows", async () => {
   platform.linux = false;
   await render();
   expect(createPlayer).not.toHaveBeenCalled();

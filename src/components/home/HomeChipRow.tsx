@@ -1,4 +1,5 @@
 import { Chip } from "../ui/Chip";
+import { ChipRow } from "../ui/ChipRow";
 
 export interface HomeChipOption {
   key: string;
@@ -13,12 +14,12 @@ interface HomeChipRowProps {
 
 export function HomeChipRow({ chips, selected, onSelect }: HomeChipRowProps) {
   return (
-    <div className="flex gap-2 overflow-x-auto">
+    <ChipRow className="gap-2">
       {chips.map((chip) => (
         <Chip key={chip.key} active={chip.key === selected} onClick={() => onSelect(chip.key)}>
           {chip.label}
         </Chip>
       ))}
-    </div>
+    </ChipRow>
   );
 }

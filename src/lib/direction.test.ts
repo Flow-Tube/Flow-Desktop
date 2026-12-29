@@ -34,6 +34,7 @@ const LEFT_TO_RIGHT_FILES: Record<string, string> = {
   "components/titles/player/TitleSeekBar.tsx": "a timeline is dir=ltr in every language",
   "components/ui/WindowResizeEdges.tsx": "the window's own edges don't mirror",
   "components/ui/ShelfScroller.tsx": "each arrow sits on the side it scrolls toward and says so",
+  "components/ui/ChipRow.tsx": "each arrow sits on the side it scrolls toward and says so",
   "components/music/QueueSwipeRow.tsx": "a swipe shows its action on the side the row leaves",
 };
 

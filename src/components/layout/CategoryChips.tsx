@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Chip } from '../ui/Chip';
+import { ChipRow } from '../ui/ChipRow';
 
 interface CategoryChipsProps {
   categories: string[];
@@ -32,9 +33,9 @@ export function CategoryChips({
 
   return (
     <div 
-      className={`${sticky ? 'sticky top-0 z-30 border-b border-outline-soft bg-background px-4' : ''} flex items-center gap-3 overflow-x-auto py-3 ${className}`}
+      className={`${sticky ? 'sticky top-0 z-30 border-b border-outline-soft bg-background px-4' : ''} flex items-center gap-3 py-3 ${className}`}
     >
-      <div className="flex gap-3">
+      <ChipRow>
         {leading}
         {categories.map((cat) => (
           <Chip 
@@ -46,7 +47,7 @@ export function CategoryChips({
           </Chip>
         ))}
         {trailing}
-      </div>
+      </ChipRow>
     </div>
   );
 }

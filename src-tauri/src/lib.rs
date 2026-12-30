@@ -39,6 +39,7 @@ mod macos_window;
 pub mod media_ext;
 pub mod models;
 mod music_brain;
+mod page_snapshot;
 mod portable;
 pub mod profiles;
 mod recap;
@@ -1215,6 +1216,7 @@ pub fn run() {
             window_chrome::window_buttons_at_launch,
             commands::window::set_window_background,
             commands::gestures::haptic_tick,
+            commands::window::page_snapshot,
             commands::app_font::save_custom_font,
             commands::app_font::read_custom_font,
             commands::theme::theme_file_state,

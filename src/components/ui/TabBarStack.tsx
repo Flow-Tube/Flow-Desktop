@@ -14,7 +14,7 @@ export function TabBarStack({ label, named, count, countLabel, discClass, expand
         onOpenMenu({ x: event.clientX, y: event.clientY });
       }}
       className={`flex h-8 max-w-[180px] items-center gap-2 rounded-full ps-1.5 pe-3 text-sm font-semibold transition-colors duration-200 ease-out hover:bg-surface-container-high focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] ${
-        holdsActive && !expanded ? 'bg-surface-container-high' : 'bg-surface-container-low'
+        holdsActive && !expanded ? 'bg-surface-container-highest' : 'bg-surface-container'
       }`}
     >
       <span className={`grid h-5 min-w-5 shrink-0 place-items-center rounded-full px-1 text-xs tabular-nums ${discClass}`}>{count}</span>

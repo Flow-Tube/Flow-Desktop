@@ -19,6 +19,7 @@ const view: ProfilesView = {
   activeId: "work",
   maxProfiles: 5,
   askWhosWatching: true,
+  canCreateShortcut: false,
 };
 
 describe("interestChoices", () => {

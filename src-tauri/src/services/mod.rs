@@ -15,6 +15,7 @@ pub mod notes_service;
 pub mod notification_service;
 pub mod profile_interests;
 pub mod profile_service;
+pub mod profile_shortcut;
 pub mod recommendation_service;
 pub mod shell_pages;
 pub mod shorts_engine;

@@ -15,7 +15,7 @@ import { copyParts, useProfilesStore } from "./useProfilesStore";
 
 const avatar = { kind: "initial", emoji: "", photoVersion: 0 };
 const study = { id: "study", name: "Study", colorKey: "teal", avatar, createdAt: 1, splashTone: "" };
-const view = { profiles: [study], photos: {}, defaultId: "d", activeId: "d", maxProfiles: 5, askWhosWatching: true };
+const view = { profiles: [study], photos: {}, defaultId: "d", activeId: "d", maxProfiles: 5, askWhosWatching: true, canCreateShortcut: false };
 
 beforeEach(() => {
   vi.mocked(api.listProfiles).mockResolvedValue(view);

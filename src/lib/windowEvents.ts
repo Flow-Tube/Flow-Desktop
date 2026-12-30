@@ -5,6 +5,8 @@ export const DATA_CHANGED_EVENT = "flow:data-changed";
 export const PLAYBACK_CLAIMED_EVENT = "flow:playback-claimed";
 export const MUSIC_PLAY_EVENT = "flow:music-play";
 export const OPEN_ROUTE_EVENT = "flow:open-route";
+/** A profile's shortcut was opened while Flow runs; carries the profile's id. */
+export const OPEN_PROFILE_EVENT = "flow:open-profile";
 /** A global media key or tray click, sent by the backend to the window that last started playing. */
 export const MEDIA_COMMAND_EVENT = "flow:media-command";
 /** Asks the top bar to put the cursor in its search box. */

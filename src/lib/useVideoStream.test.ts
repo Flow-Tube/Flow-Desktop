@@ -127,6 +127,26 @@ describe("a trailer opened from Movies & TV", () => {
     await play({ id: "trailer1234", title: "Official Trailer", channelName: "" });
     expect(addWatchRecord).toHaveBeenCalledTimes(1);
   });
+
+  it("does not record watch history while the video is opened paused", async () => {
+    vi.stubGlobal("MediaSource", { isTypeSupported: () => true });
+    useDownloadsLibraryStore.setState({ loaded: true, records: [] });
+    useAppSettingsStore.setState({ values: { [SETTINGS.START_VIDEOS_PAUSED]: "true" } });
+    vi.mocked(getStreamInfo).mockReset().mockResolvedValue(info as never);
+    vi.mocked(addWatchRecord).mockClear();
+    usePlayerStore.getState().setQueue([{ id: "paused12345", title: "Paused Video", channelName: "Ch" }], 0);
+    let latest!: ReturnType<typeof useVideoStream>;
+    function Harness() { latest = useVideoStream("paused12345"); return null; }
+    const root = createRoot(document.createElement("div"));
+    try {
+      await act(async () => root.render(createElement(Harness)));
+      expect(latest.streamVideoId).toBe("paused12345");
+      expect(addWatchRecord).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+      useAppSettingsStore.setState({ values: {} });
+    }
+  });
 });
 
 describe("recovering a long video", () => {

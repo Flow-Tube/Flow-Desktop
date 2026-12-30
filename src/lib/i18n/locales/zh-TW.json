@@ -1214,7 +1214,7 @@
   "settings_shorts_playback_mode": "Shorts播放模式",
   "settings_show_shorts": "顯示Shorts",
   "settings_show_shorts_content": "顯示Shorts",
-  "settings_show_shorts_content_desc": "在所有位置隱藏 Shorts。已儲存的 Shorts 和觀看記錄會保留。",
+  "settings_show_shorts_content_desc": "在整個 Flow 中顯示 Shorts。關閉後，已儲存的 Shorts 和觀看記錄會保留。",
   "settings_speed_per_channel": "記住每個頻道的播放速度",
   "settings_speed_per_channel_desc": "每個頻道都會以你上次選擇的速度開始",
   "settings_start_paused": "以暫停狀態開始播放",

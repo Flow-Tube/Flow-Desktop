@@ -1219,7 +1219,7 @@
   "settings_shorts_playback_mode": "وضع مشغل الفيديوهات القصيرة",
   "settings_show_shorts": "عرض Shorts",
   "settings_show_shorts_content": "عرض Shorts",
-  "settings_show_shorts_content_desc": "إخفاء Shorts في كل مكان. يتم الاحتفاظ بمقاطع Shorts المحفوظة وسجل المشاهدة.",
+  "settings_show_shorts_content_desc": "إظهار Shorts في كل أنحاء Flow. عند الإيقاف، يتم الاحتفاظ بمقاطع Shorts المحفوظة وسجل المشاهدة.",
   "settings_speed_per_channel": "تذكر السرعة لكل قناة",
   "settings_speed_per_channel_desc": "تبدأ كل قناة بالسرعة التي اخترتها آخر مرة",
   "settings_start_paused": "بدء تشغيل الفيديوهات المتوقفة مؤقتًا",

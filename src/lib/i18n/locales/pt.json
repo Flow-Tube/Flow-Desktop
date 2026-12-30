@@ -1167,7 +1167,7 @@
   "settings_shorts_playback_mode": "Modo de reprodução Shorts",
   "settings_show_shorts": "Mostrar Shorts",
   "settings_show_shorts_content": "Mostrar Shorts",
-  "settings_show_shorts_content_desc": "Esconda Shorts em todos os lugares. O Shorts guardado e o histórico são mantidos.",
+  "settings_show_shorts_content_desc": "Mostrar os Shorts em todo o Flow. Quando desativado, os Shorts guardados e o histórico são mantidos.",
   "settings_speed_per_channel": "Lembre-se da velocidade por canal",
   "settings_speed_per_channel_desc": "Cada canal começa à velocidade que escolheu por último",
   "settings_start_paused": "Iniciar vídeos pausados",

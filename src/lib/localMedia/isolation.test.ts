@@ -27,6 +27,7 @@ import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { useLikesStore } from "../../store/useLikesStore";
 import { useMusicPlayerStore } from "../../store/useMusicPlayerStore";
 import { usePlayerStore } from "../../store/usePlayerStore";
+import { notePlayStarted, startPlay } from "../../store/usePrivatePlayStore";
 import { playing } from "../live/players";
 import { resumePositionFor } from "../musicResume";
 import { prefetchStreamInfo } from "../streamResolution";
@@ -74,6 +75,14 @@ describe("a library file stays on this computer", () => {
     listenTo(song("dQw4w9WgXcQ"));
     expect(mocks.recordSongHistory).toHaveBeenCalled();
     expect(mocks.notePlayback).not.toHaveBeenCalled();
+  });
+
+  it("a song played incognito leaves nothing behind", () => {
+    startPlay("music", true, () => notePlayStarted("music", "dQw4w9WgXcQ"));
+    listenTo(song("dQw4w9WgXcQ"));
+    expect(mocks.recordSongHistory).not.toHaveBeenCalled();
+    expect(mocks.saveMusicResumePosition).not.toHaveBeenCalled();
+    notePlayStarted("music", "dQw4w9WgXcQ");
   });
 
   it("isn't announced to linked devices", () => {

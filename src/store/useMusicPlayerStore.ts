@@ -1,3 +1,4 @@
+import { notePlayReached, notePlayStarted } from "./usePrivatePlayStore";
 import { queueWith, remoteControl } from "./useRemoteControlStore";
 import { create } from "zustand";
 import { profileStorage } from "../lib/storage/profileStorage";
@@ -393,6 +394,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
   playTrack: async (track) => {
     const remote = remoteControl();
     if (remote) return remote.play([videoIdOf(track)], 0, true);
+    notePlayStarted("music", videoIdOf(track));
     resetRadioSession([videoIdOf(track)]);
     set({
       ...freshQueue([track], get().isShuffle ? [track] : null),
@@ -409,6 +411,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
     if (remote) return remote.play(tracks.map(videoIdOf), startIndex, true);
     resetRadioSession(tracks.map(videoIdOf));
     const first = Math.max(0, Math.min(startIndex, tracks.length - 1));
+    notePlayStarted("music", videoIdOf(tracks[first]!));
     const shuffled = get().isShuffle;
     set({
       ...freshQueue(shuffled ? shuffleFrom(tracks, first) : tracks, shuffled ? tracks : null),
@@ -871,6 +874,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
   startRadio: async (seed) => {
     const base = seed ?? get().currentTrack;
     if (!base) return;
+    notePlayStarted("music", videoIdOf(base));
     resetRadioSession([videoIdOf(base)]);
     set({
       ...freshQueue([base], get().isShuffle ? [base] : null),
@@ -1161,3 +1165,8 @@ useMusicPlayerStore.subscribe((state, previous) => {
   }
 });
 
+// Every way the player moves to another song, before anything can record it.
+useMusicPlayerStore.subscribe((state, previous) => {
+  const id = state.currentTrack ? videoIdOf(state.currentTrack) : null;
+  if (id !== (previous.currentTrack ? videoIdOf(previous.currentTrack) : null)) notePlayReached("music", id);
+});

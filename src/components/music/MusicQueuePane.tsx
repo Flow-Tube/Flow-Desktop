@@ -12,6 +12,7 @@ import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrate
 import { ListX, Loader2, Radio } from "lucide-react";
 
 import { selectRadioOn, useMusicPlayerStore } from "../../store/useMusicPlayerStore";
+import { notePlayStarted } from "../../store/usePrivatePlayStore";
 import { useMusicHiddenFilter } from "../../store/useMusicActionsStore";
 import { useUiStore } from "../../store/useUiStore";
 import { getString } from "../../lib/i18n/index";
@@ -175,7 +176,11 @@ export function MusicQueuePane() {
                     isRadio={radioSet.has(videoIdOf(track))}
                     leftSwipe={leftSwipe}
                     rightSwipe={rightSwipe}
-                    onPlay={() => void loadIndex(i)}
+                    onPlay={() => {
+                      // Picking a song is starting it, so it is recorded even after one played incognito.
+                      notePlayStarted("music", videoIdOf(track));
+                      void loadIndex(i);
+                    }}
                     onAction={(action) => handleAction(i, action)}
                     onNavigate={closeOverlay}
                   />

@@ -37,6 +37,15 @@ describe("listen accounting", () => {
     expect(recordPosition).not.toHaveBeenCalled();
   });
 
+  it("credits nothing heard before a restart", () => {
+    play(a, 0, 4);
+    tracker.restart();
+    play(a, 4_250, 2);
+    tracker.switchTo(b, 6_500);
+    expect(recordListen).toHaveBeenCalledTimes(1);
+    expect(recordListen).toHaveBeenCalledWith(a, 2, 200);
+  });
+
   it("leaves pauses and buffering out", () => {
     play(a, 0, 3);
     tracker.pause();

@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
 import { useLikesStore } from "../store/useLikesStore";
 import { getSettingValue } from "../store/useAppSettingsStore";
+import { isPrivatePlay } from "../store/usePrivatePlayStore";
 import { isTauriEnv } from "./api/env";
 import { reportListened, reportLove, reportNowPlaying, reportOnline, scrobbleTrack } from "./api/scrobble";
 import { isDeepFlowCurrentlyActive } from "./deepFlow";
@@ -20,7 +21,8 @@ function scrobblingAllowed(): boolean {
 
 function send(event: ListenEvent): void {
   // Android asks before scrobbling files on the device; Desktop has no such setting yet.
-  if (!scrobblingAllowed() || isNonYoutubeId(event.track.videoId ?? event.track.id)) return;
+  const id = event.track.videoId ?? event.track.id;
+  if (!scrobblingAllowed() || isNonYoutubeId(id) || isPrivatePlay("music", id)) return;
   const track = scrobbleTrack(event.track, event.durationMs);
   if (event.kind === "nowPlaying") {
     if (enabled(SETTINGS.SCROBBLE_NOW_PLAYING)) void reportNowPlaying(track);

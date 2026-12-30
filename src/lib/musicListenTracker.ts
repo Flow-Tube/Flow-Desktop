@@ -69,6 +69,12 @@ export class MusicListenTracker {
     this.flush();
   }
 
+  /** Counts the song from here on, forgetting what was heard: it went into or out of incognito. */
+  restart(): void {
+    this.listenedMs = 0;
+    this.lastTickAt = null;
+  }
+
   /** The song played to its end. A replay of it (repeat one) counts as a new listen. */
   finish(now: number): void {
     if (!this.track) return;

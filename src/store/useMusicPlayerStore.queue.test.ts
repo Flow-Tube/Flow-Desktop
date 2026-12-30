@@ -51,6 +51,8 @@ vi.mock("../lib/api/music", () => ({
 
 import { useMusicPlayerStore } from "./useMusicPlayerStore";
 
+import { isPrivatePlay, startPlay } from "./usePrivatePlayStore";
+
 const store = () => useMusicPlayerStore.getState();
 const ids = (tracks: SongItem[]) => tracks.map((t) => t.id);
 const upNext = () => ids(store().queue.slice(store().currentIndex + 1));
@@ -254,5 +256,21 @@ describe("radio", () => {
     release(page([song("stale")]));
     await pending;
     expect(ids(store().queue)).toEqual(["new"]);
+  });
+});
+
+describe("Play incognito", () => {
+  it("covers the songs its queue moves on to, until the user starts one", async () => {
+    await startPlay("music", true, () => store().playTrack(song("a")));
+    expect(isPrivatePlay("music", "a")).toBe(true);
+    store().addToQueue(song("b"));
+    store().next();
+    expect(playing()).toBe("b");
+    expect(isPrivatePlay("music", "b")).toBe(true);
+
+    await store().playQueue([song("c"), song("b")]);
+    expect(isPrivatePlay("music", "c")).toBe(false);
+    store().next();
+    expect(isPrivatePlay("music", "b")).toBe(false);
   });
 });

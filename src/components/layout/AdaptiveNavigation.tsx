@@ -16,6 +16,7 @@ import { useMusicEnabled } from "../../lib/useMusicContent";
 import { SETTINGS } from "../../lib/settings/schema";
 import { profileStorage } from "../../lib/storage/profileStorage";
 import { MAX_BAR_TABS, railItemCapacity, splitTabsForOverflow } from "../../lib/adaptive/windowSizeClass";
+import { visibleBottomTabIds } from "../../lib/adaptive/navTabVisibility";
 import { useRailExpandable } from "../../lib/adaptive/useWindowSizeClass";
 import { revealBar, useBarHidden } from "../../lib/adaptive/barVisibility";
 import {
@@ -88,14 +89,27 @@ const LIBRARY_PATHS = [
  */
 export function useNavTabs(): NavTab[] {
   const location = useLocation();
+  const homeNavEnabled = useAppSettingsStore((s) => s.values[SETTINGS.HOME_NAV_TAB_ENABLED] !== "false");
   const shortsEnabled = useShortsEnabled();
   const shortsNavEnabled = useAppSettingsStore((s) => s.values[SETTINGS.SHORTS_NAVIGATION_ENABLED] !== "false");
   const musicEnabled = useMusicEnabled();
   const musicNavEnabled = useAppSettingsStore((s) => s.values[SETTINGS.MUSIC_NAVIGATION_ENABLED] !== "false");
+  const subscriptionsNavEnabled = useAppSettingsStore((s) => s.values[SETTINGS.SUBSCRIPTIONS_NAV_TAB_ENABLED] !== "false");
+  const libraryNavEnabled = useAppSettingsStore((s) => s.values[SETTINGS.LIBRARY_NAV_TAB_ENABLED] !== "false");
   const exploreTabOn = useAppSettingsStore((s) => s.values[SETTINGS.CATEGORIES_NAV_TAB_ENABLED] === "true");
 
-  const tabs: NavTab[] = [
-    {
+  const visiblePrimary = new Set(
+    visibleBottomTabIds({
+      home: homeNavEnabled,
+      music: musicEnabled && musicNavEnabled,
+      subscriptions: subscriptionsNavEnabled,
+      library: libraryNavEnabled,
+    }),
+  );
+
+  const tabs: NavTab[] = [];
+  if (visiblePrimary.has("home")) {
+    tabs.push({
       id: "home",
       to: "/",
       label: getString("home"),
@@ -104,8 +118,8 @@ export function useNavTabs(): NavTab[] {
       onReselect: () => {
         if (location.pathname === "/") announceHomeReselected();
       },
-    },
-  ];
+    });
+  }
   if (shortsEnabled && shortsNavEnabled) {
     tabs.push({
       id: "shorts",
@@ -116,7 +130,7 @@ export function useNavTabs(): NavTab[] {
       owns: (path) => startsWithAny(path, ["/shorts"]),
     });
   }
-  if (musicEnabled && musicNavEnabled) {
+  if (visiblePrimary.has("music")) {
     tabs.push({
       id: "music",
       to: "/music",
@@ -125,22 +139,24 @@ export function useNavTabs(): NavTab[] {
       owns: (path) => startsWithAny(path, ["/music", "/albums"]),
     });
   }
-  tabs.push(
-    {
+  if (visiblePrimary.has("subscriptions")) {
+    tabs.push({
       id: "subscriptions",
       to: "/subscriptions",
       label: "Subs",
       ...pair("subscriptions"),
       owns: (path) => startsWithAny(path, ["/subscriptions", "/channel"]),
-    },
-    {
+    });
+  }
+  if (visiblePrimary.has("library")) {
+    tabs.push({
       id: "library",
       to: "/library",
       label: "Library",
       ...pair("you"),
       owns: (path) => startsWithAny(path, LIBRARY_PATHS),
-    },
-  );
+    });
+  }
   if (exploreTabOn) {
     tabs.push({
       id: "explore",

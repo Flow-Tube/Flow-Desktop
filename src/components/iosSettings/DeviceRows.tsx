@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Loader2 } from "lucide-react";
 
 import { CONTENT_LANGUAGE_OPTIONS } from "../../lib/contentLanguages";
+import { isLastVisibleBottomTab } from "../../lib/adaptive/navTabVisibility";
 import { getPlural, getString, type StringKey } from "../../lib/i18n/index";
 import { authenticateOwner, openNotificationSettings } from "../../lib/iosDevice";
 import { useNativeCodecSupport } from "../../lib/nativeCodecs";
@@ -196,8 +197,47 @@ function LoadingAnimationRow() {
 }
 
 export function AppearanceRows() {
+  const [homeTab, setHomeTab] = useBoolPref(SETTINGS.HOME_NAV_TAB_ENABLED, true);
+  const [musicContent] = useBoolPref(SETTINGS.MUSIC_CONTENT_ENABLED, true);
+  const [musicTab] = useBoolPref(SETTINGS.MUSIC_NAVIGATION_ENABLED, true);
+  const [subsTab, setSubsTab] = useBoolPref(SETTINGS.SUBSCRIPTIONS_NAV_TAB_ENABLED, true);
+  const [libraryTab, setLibraryTab] = useBoolPref(SETTINGS.LIBRARY_NAV_TAB_ENABLED, true);
+  const tabFlags = {
+    home: homeTab,
+    music: musicContent && musicTab,
+    subscriptions: subsTab,
+    library: libraryTab,
+  };
+  const homeLocked = isLastVisibleBottomTab(tabFlags, "home");
+  const subsLocked = isLastVisibleBottomTab(tabFlags, "subscriptions");
+  const libraryLocked = isLastVisibleBottomTab(tabFlags, "library");
+
   return (
     <>
+      <SettingItem
+        rowId="ios_tab_home"
+        title={getString("ios_tab_home")}
+        description={getString(homeLocked ? "ios_tab_last_required" : "ios_tab_home_summary")}
+        disabled={homeLocked}
+      >
+        <ToggleSwitch checked={homeTab} onChange={setHomeTab} disabled={homeLocked} />
+      </SettingItem>
+      <SettingItem
+        rowId="ios_tab_subscriptions"
+        title={getString("ios_tab_subscriptions")}
+        description={getString(subsLocked ? "ios_tab_last_required" : "ios_tab_subscriptions_summary")}
+        disabled={subsLocked}
+      >
+        <ToggleSwitch checked={subsTab} onChange={setSubsTab} disabled={subsLocked} />
+      </SettingItem>
+      <SettingItem
+        rowId="ios_tab_library"
+        title={getString("ios_tab_library")}
+        description={getString(libraryLocked ? "ios_tab_last_required" : "ios_tab_library_summary")}
+        disabled={libraryLocked}
+      >
+        <ToggleSwitch checked={libraryTab} onChange={setLibraryTab} disabled={libraryLocked} />
+      </SettingItem>
       <SwitchRow setting={SETTINGS.DEEP_FLOW_ON_SEARCH} title="ios_deep_flow_on_search" summary="ios_deep_flow_on_search_summary" />
       <LoadingAnimationRow />
       <SwitchRow setting={SETTINGS.SCROLLING_TEXT} title="ios_scrolling_text" summary="ios_scrolling_text_summary" />

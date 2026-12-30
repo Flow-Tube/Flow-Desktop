@@ -12,14 +12,20 @@ export const START_PAGES = [
 ] as const;
 
 export interface StartPageVisibility {
+  home?: boolean;
   shorts: boolean;
   music: boolean;
+  subscriptions?: boolean;
+  library?: boolean;
   explore: boolean;
 }
 
 function isVisible(path: string, visible: StartPageVisibility): boolean {
+  if (path === "/") return visible.home !== false;
   if (path === "/shorts") return visible.shorts;
   if (path === "/music") return visible.music;
+  if (path === "/subscriptions") return visible.subscriptions !== false;
+  if (path === "/library") return visible.library !== false;
   if (path === "/explore") return visible.explore;
   return true;
 }
@@ -29,10 +35,11 @@ export function startPageChoices(visible: StartPageVisibility) {
   return START_PAGES.filter((page) => isVisible(page.path, visible));
 }
 
-/** Where Flow opens, falling back to Home for an unknown value or a page that is turned off. */
+/** Where Flow opens, falling back to Home (or the first visible tab) for an unknown value or a page that is turned off. */
 export function startPagePath(value: string | null | undefined, visible: StartPageVisibility): string {
   const page = START_PAGES.find((candidate) => candidate.value === value);
-  return page && isVisible(page.path, visible) ? page.path : "/";
+  if (page && isVisible(page.path, visible)) return page.path;
+  return startPageChoices(visible)[0]?.path ?? "/";
 }
 
 const APPLIED_KEY = "flow:start-page-applied";

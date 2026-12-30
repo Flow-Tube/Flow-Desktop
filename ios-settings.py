@@ -137,6 +137,9 @@ SETTINGS = [
     ("SCROLLING_TEXT", "scrolling_text_enabled", "appearance", True, None, "device"),
     ("HAPTICS", "haptics_enabled", "appearance", True, None, "device"),
     ("TAB_LABELS", "tab_labels_enabled", "appearance", True, None, "device"),
+    ("HOME_NAV_TAB_ENABLED", "home_nav_tab_enabled", "appearance", True, None, "device"),
+    ("SUBSCRIPTIONS_NAV_TAB_ENABLED", "subscriptions_nav_tab_enabled", "appearance", True, None, "device"),
+    ("LIBRARY_NAV_TAB_ENABLED", "library_nav_tab_enabled", "appearance", True, None, "device"),
     ("HIDE_NAV_ON_SCROLL", "hide_nav_on_scroll", "appearance", True, None, "device"),
     ("CARD_FEEDBACK_BUTTONS", "card_feedback_buttons", "appearance", False, None, "profile"),
     ("PLAYLIST_CARD_COLOR", "playlist_card_color", "appearance", "artwork", ["artwork", "soft", "theme"], "profile"),
@@ -745,4 +748,75 @@ replace(
     ABOUT,
     "      </SettingsGroup>\n\n      <PortableGroup />\n",
     "      </SettingsGroup>\n      )}\n\n      <PortableGroup />\n",
+)
+
+# 15. Navigation tab visibility: keep Start Page and Music tab synced with hidden Home/Subscriptions/Library tabs.
+CONTENT_TAB = "src/components/settings/tabs/ContentTab.tsx"
+after(
+    CONTENT_TAB,
+    "import { startPageChoices, startPagePath, START_PAGES } from '../../../lib/startPage';\n",
+    "import { isLastVisibleBottomTab } from '../../../lib/adaptive/navTabVisibility';\n",
+)
+replace(
+    CONTENT_TAB,
+    "  const [musicNav, setMusicNav] = useBoolPref(SETTINGS.MUSIC_NAVIGATION_ENABLED, true);\n"
+    "  const [musicContent, setMusicContent] = useBoolPref(SETTINGS.MUSIC_CONTENT_ENABLED, true);\n"
+    "  const [categoriesTab, setCategoriesTab] = useBoolPref(SETTINGS.CATEGORIES_NAV_TAB_ENABLED, false);\n"
+    "  const [startPage, setStartPage] = usePreference(SETTINGS.DEFAULT_NAV_TAB_INDEX);\n"
+    "  const startPageVisibility = { shorts: shortsContent && shortsNav, music: musicContent && musicNav, explore: categoriesTab };\n",
+    "  const [homeNav] = useBoolPref(SETTINGS.HOME_NAV_TAB_ENABLED, true);\n"
+    "  const [subsNav] = useBoolPref(SETTINGS.SUBSCRIPTIONS_NAV_TAB_ENABLED, true);\n"
+    "  const [libraryNav] = useBoolPref(SETTINGS.LIBRARY_NAV_TAB_ENABLED, true);\n"
+    "  const [musicNav, setMusicNav] = useBoolPref(SETTINGS.MUSIC_NAVIGATION_ENABLED, true);\n"
+    "  const [musicContent, setMusicContent] = useBoolPref(SETTINGS.MUSIC_CONTENT_ENABLED, true);\n"
+    "  const [categoriesTab, setCategoriesTab] = useBoolPref(SETTINGS.CATEGORIES_NAV_TAB_ENABLED, false);\n"
+    "  const [startPage, setStartPage] = usePreference(SETTINGS.DEFAULT_NAV_TAB_INDEX);\n"
+    "  const musicTabLocked = isLastVisibleBottomTab({ home: homeNav, music: musicContent && musicNav, subscriptions: subsNav, library: libraryNav }, 'music');\n"
+    "  const startPageVisibility = { home: homeNav, shorts: shortsContent && shortsNav, music: musicContent && musicNav, subscriptions: subsNav, library: libraryNav, explore: categoriesTab };\n",
+)
+replace(
+    CONTENT_TAB,
+    "<SettingItem rowId={'settings_music_tab'} title={getString('settings_music_tab')} disabled={!musicContent || isSettingDisabledUntilWired(SETTINGS.MUSIC_NAVIGATION_ENABLED)}><ToggleSwitch checked={musicNav} onChange={setMusicNav} disabled={!musicContent || isSettingDisabledUntilWired(SETTINGS.MUSIC_NAVIGATION_ENABLED)} /></SettingItem>",
+    "<SettingItem rowId={'settings_music_tab'} title={getString('settings_music_tab')} description={musicTabLocked ? getString('ios_tab_last_required') : undefined} disabled={!musicContent || musicTabLocked || isSettingDisabledUntilWired(SETTINGS.MUSIC_NAVIGATION_ENABLED)}><ToggleSwitch checked={musicNav} onChange={setMusicNav} disabled={!musicContent || musicTabLocked || isSettingDisabledUntilWired(SETTINGS.MUSIC_NAVIGATION_ENABLED)} /></SettingItem>",
+)
+
+TAB_SESSION = "src/lib/tabs/useTabSession.ts"
+replace(
+    TAB_SESSION,
+    "  const [page, shortsContent, shortsNav, musicContent, musicNav, explore] = await Promise.all(\n"
+    "    [\n"
+    "      SETTINGS.DEFAULT_NAV_TAB_INDEX,\n"
+    "      SETTINGS.SHORTS_CONTENT_ENABLED,\n"
+    "      SETTINGS.SHORTS_NAVIGATION_ENABLED,\n"
+    "      SETTINGS.MUSIC_CONTENT_ENABLED,\n"
+    "      SETTINGS.MUSIC_NAVIGATION_ENABLED,\n"
+    "      SETTINGS.CATEGORIES_NAV_TAB_ENABLED,\n"
+    "    ].map((key) => getSetting(key)),\n"
+    "  );\n"
+    "  return startPagePath(page, {\n"
+    "    shorts: shortsContent !== \"false\" && shortsNav !== \"false\",\n"
+    "    music: musicContent !== \"false\" && musicNav !== \"false\",\n"
+    "    explore: explore !== \"false\",\n"
+    "  });\n",
+    "  const [page, homeNav, shortsContent, shortsNav, musicContent, musicNav, subsNav, libraryNav, explore] = await Promise.all(\n"
+    "    [\n"
+    "      SETTINGS.DEFAULT_NAV_TAB_INDEX,\n"
+    "      SETTINGS.HOME_NAV_TAB_ENABLED,\n"
+    "      SETTINGS.SHORTS_CONTENT_ENABLED,\n"
+    "      SETTINGS.SHORTS_NAVIGATION_ENABLED,\n"
+    "      SETTINGS.MUSIC_CONTENT_ENABLED,\n"
+    "      SETTINGS.MUSIC_NAVIGATION_ENABLED,\n"
+    "      SETTINGS.SUBSCRIPTIONS_NAV_TAB_ENABLED,\n"
+    "      SETTINGS.LIBRARY_NAV_TAB_ENABLED,\n"
+    "      SETTINGS.CATEGORIES_NAV_TAB_ENABLED,\n"
+    "    ].map((key) => getSetting(key)),\n"
+    "  );\n"
+    "  return startPagePath(page, {\n"
+    "    home: homeNav !== \"false\",\n"
+    "    shorts: shortsContent !== \"false\" && shortsNav !== \"false\",\n"
+    "    music: musicContent !== \"false\" && musicNav !== \"false\",\n"
+    "    subscriptions: subsNav !== \"false\",\n"
+    "    library: libraryNav !== \"false\",\n"
+    "    explore: explore !== \"false\",\n"
+    "  });\n",
 )

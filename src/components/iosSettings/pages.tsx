@@ -289,7 +289,16 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
     parent: "appearance",
     sources: [ContentTab, AppearanceRows],
     cards: [
-      { title: "settings_group_nav_tabs", rows: ["settings_music_tab", "settings_start_page"] },
+      {
+        title: "settings_group_nav_tabs",
+        rows: [
+          "ios_tab_home",
+          "settings_music_tab",
+          "ios_tab_subscriptions",
+          "ios_tab_library",
+          "settings_start_page",
+        ],
+      },
       { title: "ios_section_style", rows: ["ios_bar_colours", "ios_tab_labels", "ios_hide_nav_on_scroll"] },
     ],
   },

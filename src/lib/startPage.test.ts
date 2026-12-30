@@ -15,6 +15,8 @@ describe("startPagePath", () => {
     expect(startPagePath("5", all)).toBe("/");
     expect(startPagePath("1", { ...all, shorts: false })).toBe("/");
     expect(startPagePath("2", { ...all, music: false })).toBe("/");
+    expect(startPagePath("0", { ...all, home: false, shorts: false, explore: false })).toBe("/subscriptions");
+    expect(startPagePath("3", { ...all, home: false, subscriptions: false, shorts: false, music: false, explore: false })).toBe("/library");
   });
 });
 
@@ -22,6 +24,10 @@ describe("startPageChoices", () => {
   it("leaves out pages whose tab is off", () => {
     const paths = startPageChoices({ shorts: false, music: true, explore: false }).map((page) => page.path);
     expect(paths).toEqual(["/", "/subscriptions", "/music", "/library"]);
+    const filtered = startPageChoices({ home: false, shorts: false, music: false, subscriptions: true, library: true, explore: false }).map(
+      (page) => page.path,
+    );
+    expect(filtered).toEqual(["/subscriptions", "/library"]);
   });
 });
 

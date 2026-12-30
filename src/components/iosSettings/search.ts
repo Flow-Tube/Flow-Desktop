@@ -24,6 +24,9 @@ export const IOS_SETTINGS: SettingEntry[] = [
   { title: "ios_card_feedback", summary: "ios_card_feedback_summary", keywords: ["thumbs", "recommendations"], category: "appearance" },
   { title: "ios_playlist_card_color", summary: "ios_playlist_card_color_summary", keywords: ["artwork", "soft", "theme", "playlists", "cards", "colour"], category: "appearance" },
   { title: "ios_thumbnail_size", summary: "ios_thumbnail_size_summary", keywords: ["compact", "list", "rows"], category: "appearance" },
+  { title: "ios_tab_home", summary: "ios_tab_home_summary", keywords: ["tabs", "hide", "home", "startseite", "ausblenden", "navigation"], category: "appearance" },
+  { title: "ios_tab_subscriptions", summary: "ios_tab_subscriptions_summary", keywords: ["tabs", "hide", "subscriptions", "subs", "abos", "ausblenden", "navigation"], category: "appearance" },
+  { title: "ios_tab_library", summary: "ios_tab_library_summary", keywords: ["tabs", "hide", "library", "mediathek", "ausblenden", "navigation"], category: "appearance" },
   { title: "ios_tab_labels", summary: "ios_tab_labels_summary", keywords: ["names", "icons"], category: "appearance" },
   {
     title: "ios_hide_nav_on_scroll",

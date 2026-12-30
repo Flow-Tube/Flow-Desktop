@@ -14,11 +14,14 @@ import { YouTubeLinksGroup } from '../YouTubeLinksGroup';
 import { TitlesSettingsGroup } from '../TitlesSettingsGroup';
 import { startPageChoices, startPagePath, START_PAGES } from '../../../lib/startPage';
 import { HOVER_PREVIEW_MODES, HOVER_PREVIEW_MODE_LABELS, useHoverPreviewMode } from '../../../lib/hoverPreviewMode';
+import { THUMBNAIL_FRAME_CHOICES, THUMBNAIL_FRAME_LABELS, useThumbnailFrame } from '../../../lib/thumbnailFrame';
 
 export function ContentTab() {
   const [titleMaxLines, setTitleMaxLines] = useNumberPref(SETTINGS.VIDEO_TITLE_MAX_LINES);
   const hoverPreviewMode = useHoverPreviewMode();
   const [, setHoverPreviewMode] = usePreference(SETTINGS.VIDEO_HOVER_PREVIEW_MODE);
+  const thumbnailFrame = useThumbnailFrame();
+  const [, setThumbnailFrame] = usePreference(SETTINGS.VIDEO_THUMBNAIL_FRAME);
   const [gridColumns, setGridColumns] = useNumberPref(SETTINGS.GRID_COLUMNS);
   const [homeFeed, setHomeFeed] = useBoolPref(SETTINGS.HOME_FEED_ENABLED, true);
   const [appLogo, setAppLogo] = useBoolPref(SETTINGS.SHOW_APP_LOGO_ICON, true);
@@ -96,6 +99,13 @@ export function ContentTab() {
             onChange={setHoverPreviewMode}
             disabled={isSettingDisabledUntilWired(SETTINGS.VIDEO_HOVER_PREVIEW_MODE)}
             options={HOVER_PREVIEW_MODES.map((mode) => ({ value: mode, label: getString(HOVER_PREVIEW_MODE_LABELS[mode]) }))}
+          />
+        </SettingItem>
+        <SettingItem title={getString('settings_video_thumbnails')} description={getString('settings_video_thumbnails_desc')}>
+          <Select
+            value={thumbnailFrame ?? 'off'}
+            onChange={setThumbnailFrame}
+            options={THUMBNAIL_FRAME_CHOICES.map((choice) => ({ value: choice, label: getString(THUMBNAIL_FRAME_LABELS[choice]) }))}
           />
         </SettingItem>
       </SettingsGroup>

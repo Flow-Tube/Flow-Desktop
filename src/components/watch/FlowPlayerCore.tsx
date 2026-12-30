@@ -36,6 +36,9 @@ import { usePaidPromotion } from "../../lib/usePaidPromotion";
 import { useEndScreen } from "../../lib/useEndScreen";
 import { useAutoplayCountdown } from "../../lib/useAutoplayCountdown";
 import { usePlayerPoster } from "../../lib/usePlayerPoster";
+import { useThumbnailFrame } from "../../lib/thumbnailFrame";
+import { isYoutubeVideoId } from "../../lib/thumbnails";
+import { canShowFrame } from "../video/cardThumbnail";
 import { UpNextCard } from "../player/UpNextCard";
 import { isLocalMediaId } from "../../lib/localMediaId";
 import { isTitleTrailer, teachesYoutube } from "../../lib/titles/trailerOrigin";
@@ -319,10 +322,12 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
   }, [cancelCountdown, playNext]);
 
   const title = (dearrowData?.title || currentVideo?.title) ?? "";
+  const pickedFrame = useThumbnailFrame();
   const poster = usePlayerPoster(
     currentVideo?.id,
     currentVideo?.thumbnailUrl || videoDetails?.thumbnailUrl,
     dearrowData?.thumbnailUrl,
+    currentVideo && isYoutubeVideoId(currentVideo.id) && canShowFrame(currentVideo) ? pickedFrame : null,
   );
 
   const errorInfo = useMemo(

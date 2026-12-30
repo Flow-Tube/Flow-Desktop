@@ -153,6 +153,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "music_player_background",
     "video_title_max_lines",
     "video_hover_preview_mode",
+    "video_thumbnail_frame",
     "download_dialog_style",
     "home_feed_enabled",
     "show_app_logo_icon",

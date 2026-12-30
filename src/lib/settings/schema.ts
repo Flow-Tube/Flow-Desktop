@@ -180,6 +180,7 @@ export const SETTINGS = {
 
   VIDEO_TITLE_MAX_LINES: "video_title_max_lines",
   VIDEO_HOVER_PREVIEW_MODE: "video_hover_preview_mode",
+  VIDEO_THUMBNAIL_FRAME: "video_thumbnail_frame",
   GRID_COLUMNS: "grid_columns",
   HIGHLIGHT_NEW_SETTINGS: "highlight_new_settings",
   HIGHLIGHT_NEW_SETTINGS_DAYS: "highlight_new_settings_days",
@@ -527,6 +528,7 @@ export const SETTING_SCOPES = {
   [SETTINGS.LYRICS_BLUR_OTHER_LINES]: "profile",
   [SETTINGS.VIDEO_TITLE_MAX_LINES]: "profile",
   [SETTINGS.VIDEO_HOVER_PREVIEW_MODE]: "profile",
+  [SETTINGS.VIDEO_THUMBNAIL_FRAME]: "profile",
   [SETTINGS.GRID_COLUMNS]: "profile",
   [SETTINGS.HIGHLIGHT_NEW_SETTINGS]: "device",
   [SETTINGS.HIGHLIGHT_NEW_SETTINGS_DAYS]: "device",
@@ -957,6 +959,7 @@ export const SETTING_DEFINITIONS = [
 
   num(SETTINGS.VIDEO_TITLE_MAX_LINES, "content", 2, "wired", 0, 3),
   str(SETTINGS.VIDEO_HOVER_PREVIEW_MODE, "content", "off", "wired", ["off", "frames", "video"]),
+  str(SETTINGS.VIDEO_THUMBNAIL_FRAME, "content", "off", "wired", ["off", "start", "middle", "end"]),
   num(SETTINGS.GRID_COLUMNS, "content", 4, "wired", 2, 8),
   bool(SETTINGS.HIGHLIGHT_NEW_SETTINGS, "appearance", false, "wired"),
   str(SETTINGS.HIGHLIGHT_NEW_SETTINGS_DAYS, "appearance", "7", "wired", NEW_SETTING_DAYS),

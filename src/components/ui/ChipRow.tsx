@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { inlineSign } from "../../lib/direction";
 import { getString } from "../../lib/i18n/index";
 import { useHorizontalScroll } from "../../lib/useHorizontalScroll";
 
@@ -15,7 +16,12 @@ function edgeFade(left: boolean, right: boolean): string | undefined {
 }
 
 /** Chips on one line. Those that don't fit are reached with an arrow over each end that hides some. */
-export function ChipRow({ children, className = "gap-3" }: { children: ReactNode; className?: string }) {
+export function ChipRow({ children, className = "gap-3", wheelScrolls = false }: {
+  children: ReactNode;
+  className?: string;
+  /** A mouse wheel over the row moves it sideways, for a row that no page scrolls under. */
+  wheelScrolls?: boolean;
+}) {
   const { scrollRef, canScrollLeft, canScrollRight, scrollByPage } = useHorizontalScroll<HTMLDivElement>({ watchWidth: true });
   const leftRef = useRef<HTMLButtonElement>(null);
   const rightRef = useRef<HTMLButtonElement>(null);
@@ -50,6 +56,13 @@ export function ChipRow({ children, className = "gap-3" }: { children: ReactNode
       {/* The padding, taken back by the margin, leaves room for a chip's focus ring. */}
       <div
         ref={scrollRef}
+        onWheel={
+          wheelScrolls
+            ? (event) => {
+                if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) event.currentTarget.scrollLeft += event.deltaY * inlineSign();
+              }
+            : undefined
+        }
         style={{ maskImage: fade, WebkitMaskImage: fade }}
         className={`-m-1 flex scroll-px-16 overflow-x-auto p-1 ${className}`}
       >

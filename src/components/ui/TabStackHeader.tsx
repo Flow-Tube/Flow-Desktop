@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { RailTooltip } from './RailTooltip';
 
-type TabStackHeaderProps = {
+/** What a stack shows and does, in the side rail and in the bar. */
+export type TabStackProps = {
   /** The stack's name, or the placeholder when it has none. */
   label: string;
   /** False while the stack has no name of its own, so the placeholder reads quieter. */
@@ -15,10 +16,13 @@ type TabStackHeaderProps = {
   expanded: boolean;
   /** The active tab is folded away inside this stack. */
   holdsActive: boolean;
-  /** Icon only, with the name as a tooltip. */
-  collapsed: boolean;
   onToggle: () => void;
   onOpenMenu: (point: { x: number; y: number }) => void;
+};
+
+type TabStackHeaderProps = TabStackProps & {
+  /** Icon only, with the name as a tooltip. */
+  collapsed: boolean;
 };
 
 /** A tab stack's row in the side rail: its colour and count, its name, and a fold chevron. */

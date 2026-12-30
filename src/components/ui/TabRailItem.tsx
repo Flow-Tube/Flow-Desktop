@@ -2,18 +2,17 @@ import { useState, type MouseEvent, type ReactNode } from 'react';
 import { Volume2, X } from 'lucide-react';
 import { RailTooltip } from './RailTooltip';
 
-type TabRailItemProps = {
+/** What a tab shows and does, in the side rail and in the bar. */
+export type TabItemProps = {
   label: string;
   icon: ReactNode;
   active: boolean;
   /** This tab's video is the one in the player. */
   playing: boolean;
-  /** Icon only, with the label as a tooltip. */
-  collapsed: boolean;
   /** Picked for a stack or a group close, with Cmd/Ctrl- or Shift-click. */
   selected?: boolean;
   selectedLabel?: string;
-  /** Inside a stack: indented, with a thin line in the stack's colour (these classes). */
+  /** Inside a stack: marked with a thin line in the stack's colour (these classes). */
   stackLineClass?: string;
   closeLabel: string;
   playingLabel: string;
@@ -21,6 +20,11 @@ type TabRailItemProps = {
   onSelect: (event: MouseEvent) => void;
   onClose: () => void;
   onOpenMenu: (point: { x: number; y: number }) => void;
+};
+
+type TabRailItemProps = TabItemProps & {
+  /** Icon only, with the label as a tooltip. */
+  collapsed: boolean;
 };
 
 /** One open tab in the side rail, shaped like the rail's other rows. */

@@ -8,7 +8,8 @@ const open = (link: string) => parseFlowUrl(`flow://open?url=${encodeURIComponen
 const VIDEO = "dQw4w9WgXcQ";
 
 describe("flow://open", () => {
-  it("opens a video", () => {
+  it("opens the video", () => {
+    expect(parseFlowUrl("flow://now-playing")).toEqual({ action: "now-playing" });
     expect(open(`https://www.youtube.com/watch?v=${VIDEO}`)).toEqual({ action: "watch", v: VIDEO, list: undefined });
     expect(open(`https://youtu.be/${VIDEO}`)).toEqual({ action: "watch", v: VIDEO, list: undefined });
   });

@@ -27,6 +27,7 @@ private struct PlaybackView: View {
                 idle
             } else {
                 playing
+                    .widgetURL(URL(string: "flow://now-playing"))
             }
         }
         .padding(13)

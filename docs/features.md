@@ -19,7 +19,7 @@ Flow for iOS brings Flow Desktop's privacy-first YouTube and YouTube Music exper
 
 ## CarPlay, Home Screen Widgets & Siri (iOS 17+)
 
-- **Now Playing Widget:** Displays the active video or track with 15s/30s skip for videos and track skip for music.
+- **Now Playing Widget:** Displays the active video or track with 15s/30s skip for videos and track skip for music; tapping the widget opens the full player (full-screen Music player, full-screen Audio-Only player, or Watch/Shorts).
 - **Quick Start Widget:** Quick-launch buttons for Subscriptions, Watch Later, Daily Mix, and Liked Songs.
 - **Listen to Videos Widget:** Surfaces your unfinished video and latest subscription video for audio-only playback.
 - **Siri AppIntents:** Exposes playback and quick-start actions to Siri and Shortcuts.

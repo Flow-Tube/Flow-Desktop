@@ -4,6 +4,7 @@ import { useLocation } from "react-router-dom";
 import { Headphones, Loader2, Pause, Play, X } from "lucide-react";
 
 import { useReserveBottomSpace } from "../../lib/bottomChrome";
+import { OPEN_AUDIO_ONLY_CARD_EVENT } from "../../lib/nowPlayingTarget";
 import { getString } from "../../lib/i18n/index";
 import { useProxiedImageUrl } from "../../lib/useProxiedImageUrl";
 import { useAudioOnlyVideoStore } from "../../store/useAudioOnlyVideoStore";
@@ -34,6 +35,13 @@ export function AudioOnlyBar() {
   useEffect(() => {
     if (!listening) setCardOpen(false);
   }, [listening]);
+  useEffect(() => {
+    const onOpenCard = () => {
+      if (useAudioOnlyVideoStore.getState().video !== null) setCardOpen(true);
+    };
+    window.addEventListener(OPEN_AUDIO_ONLY_CARD_EVENT, onOpenCard);
+    return () => window.removeEventListener(OPEN_AUDIO_ONLY_CARD_EVENT, onOpenCard);
+  }, []);
   const card = <AnimatePresence>{cardOpen && listening && <AudioOnlyCard key="card" onClose={closeCard} />}</AnimatePresence>;
   if (!video || !shown) return card;
 

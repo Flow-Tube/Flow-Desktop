@@ -10,6 +10,8 @@ import { useProfilesStore } from "../store/useProfilesStore";
 import { getVideoDetails, resolveChannelId } from "./api/youtube";
 import { getMusicQueue, getMusicWatchQueue } from "./api/music";
 import { handoffToOpen, parseFlowUrl, type Handoff } from "./flowHandoff";
+import { getActiveShortSession } from "./iosShortsSession";
+import { OPEN_AUDIO_ONLY_CARD_EVENT, resolveNowPlayingTarget } from "./nowPlayingTarget";
 import { playLinkedPlaylist } from "./linkedPlaylist";
 import { addWatchRecord } from "./api/db";
 import { shouldRecordWatchHistory } from "./deepFlow";
@@ -17,6 +19,7 @@ import { seekWhenVideoReady } from "./playerSeek";
 import { prefetchStreamInfo } from "./streamResolution";
 import { channelRoute } from "./youtubeUrl";
 import { getString } from "./i18n/index";
+import { useAudioOnlyVideoStore } from "../store/useAudioOnlyVideoStore";
 import { useDownloadStore } from "../store/useDownloadStore";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
 import { usePlayerStore } from "../store/usePlayerStore";
@@ -66,6 +69,29 @@ export function useDeepLinkHandoff() {
   const route = useCallback(
     async (received: Handoff) => {
       const handoff = handoffToOpen(received);
+      if (handoff.action === "now-playing") {
+        const audioOnly = useAudioOnlyVideoStore.getState();
+        const music = useMusicPlayerStore.getState();
+        const player = usePlayerStore.getState();
+        const short = getActiveShortSession();
+        const target = resolveNowPlayingTarget({
+          audioOnly: { videoId: audioOnly.video?.videoId ?? null, isPlaying: audioOnly.isPlaying },
+          music: { trackId: music.currentTrack?.videoId ?? music.currentTrack?.id ?? null, isPlaying: music.isPlaying },
+          short: { id: short?.id ?? null, isPlaying: short?.isPlaying ?? false },
+          video: { id: player.currentVideo?.id ?? null, isPlaying: player.isPlaying },
+        });
+        if (target?.kind === "audio-only") {
+          window.dispatchEvent(new Event(OPEN_AUDIO_ONLY_CARD_EVENT));
+        } else if (target?.kind === "music") {
+          music.openOverlay("full");
+        } else if (target?.kind === "short") {
+          navigate(`/shorts/${target.id}`);
+        } else if (target?.kind === "video") {
+          navigate(`/watch/${target.id}`);
+        }
+        return;
+      }
+
       if (handoff.action === "page") {
         navigate(handoff.route);
         return;

@@ -36,5 +36,16 @@
   <string>group.dev.redshark.flow</string>
   <key>NSSupportsLiveActivities</key>
   <true/>
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key>
+      <string>dev.redshark.flow</string>
+      <key>CFBundleURLSchemes</key>
+      <array>
+        <string>flow</string>
+      </array>
+    </dict>
+  </array>
 </dict>
 </plist>

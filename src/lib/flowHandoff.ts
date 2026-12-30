@@ -12,7 +12,8 @@ export type Handoff =
   | { action: "download"; v: string }
   | { action: "music-download"; v: string }
   | { action: "page"; route: string }
-  | { action: "channel"; url: string; music: boolean };
+  | { action: "channel"; url: string; music: boolean }
+  | { action: "now-playing" };
 
 /** YouTube's start times: `90`, `90s`, `1m30s`, `1h2m3s`. */
 const START_TIME = /^(?:(\d{1,4})h)?(?:(\d{1,5})m)?(?:(\d{1,9})s?)?$/;
@@ -85,6 +86,7 @@ export function parseFlowUrl(raw: string): Handoff | null {
   // flow://watch → host "watch"; tolerate flow:///watch → path "/watch".
   const action = (url.host || url.pathname.replace(/^\/+/, "")).toLowerCase();
   if (action === "open") return openHandoff(url.searchParams.get("url") ?? "");
+  if (action === "now-playing") return { action: "now-playing" };
 
   const v = url.searchParams.get("v") ?? "";
   if (!VIDEO_ID.test(v)) return null;

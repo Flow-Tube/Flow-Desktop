@@ -1444,7 +1444,7 @@ impl InnertubeClient {
     /// googlevideo walls the visitor, not the client: once it refused VISIONOS links, a fresh
     /// identity is served on them again, so the demotions go with the old identity (Flow for
     /// Android #921). Within the re-roll budget only; past it the ladder walks around the wall.
-    async fn renew_walled_identity(&self) {
+    pub(crate) async fn renew_walled_identity(&self) {
         if !gate_tracker::take_identity_walled() {
             return;
         }

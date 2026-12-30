@@ -131,7 +131,10 @@ export interface PlayerState {
   duration: number;
   videoPlayerMode: VideoPlayerMode;
   videoPipIntent: VideoPipIntent | null;
+  /** The video layout that covers everything else, whether over the whole screen or only Flow's window. */
   isVideoFullscreen: boolean;
+  /** Whether that layout was asked for within the window. Read it through `videoFillsWindow`. */
+  isFillWindowMode: boolean;
   /** Playback handed over by the other window, consumed by whichever player
    * mounts next so a handoff resumes exactly where — and how — it left off.
    * Kept in memory rather than written to the saved-progress store, which Deep
@@ -231,6 +234,7 @@ export interface PlayerState {
   }) => void;
   dismissVideoPlayer: () => void;
   setIsVideoFullscreen: (fullscreen: boolean) => void;
+  setVideoFillsWindow: (fills: boolean) => void;
   setWatchPageCache: (videoId: string, cache: Partial<Omit<WatchPageCache, "videoId" | "updatedAt">>) => void;
   clearWatchPageCache: (videoId?: string) => void;
 
@@ -308,6 +312,14 @@ function leaveFor(
   };
 }
 
+/** The video covers Flow's window while the window itself stays as it was (#1143). */
+export const videoFillsWindow = (state: Pick<PlayerState, "isVideoFullscreen" | "isFillWindowMode">): boolean =>
+  state.isVideoFullscreen && state.isFillWindowMode;
+
+/** The video covers the whole screen, which takes the window fullscreen with it. */
+export const videoFillsScreen = (state: Pick<PlayerState, "isVideoFullscreen" | "isFillWindowMode">): boolean =>
+  state.isVideoFullscreen && !state.isFillWindowMode;
+
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentVideo: null,
   isPlaying: false,
@@ -330,6 +342,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   videoPlayerMode: "watch",
   videoPipIntent: null,
   isVideoFullscreen: false,
+  isFillWindowMode: false,
   pipHandoff: null,
   carriedPlaybackRate: null,
   isHandoffSilent: false,
@@ -923,7 +936,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set(patch);
   },
   dismissVideoPlayer: () => get().clearQueue(),
-  setIsVideoFullscreen: (isVideoFullscreen) => set({ isVideoFullscreen }),
+  setIsVideoFullscreen: (isVideoFullscreen) => set({ isVideoFullscreen, isFillWindowMode: false }),
+  setVideoFillsWindow: (fills) => set({ isVideoFullscreen: fills, isFillWindowMode: fills }),
   setWatchPageCache: (videoId, cache) => {
     const previous = get().watchPageCache;
     set({

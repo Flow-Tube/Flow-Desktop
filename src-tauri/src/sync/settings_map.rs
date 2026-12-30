@@ -144,6 +144,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "player_button_screenshot",
     "player_button_play_on",
     "player_button_theater",
+    "player_button_fill_window",
     "player_button_fullscreen",
     "adaptive_player_size_enabled",
     "auto_pip_enabled",

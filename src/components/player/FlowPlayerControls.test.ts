@@ -19,7 +19,7 @@ const { SETTINGS, SETTING_DEFINITIONS } = await import("../../lib/settings/schem
 const host = document.createElement("div");
 let root: Root;
 
-const controls = (fullscreen = false, extra: { title?: string; showFullscreenTitle?: boolean; isPopOut?: boolean; seekTo?: (time: number) => void; onSaveFrame?: () => void } = {}) =>
+const controls = (fullscreen = false, extra: { title?: string; showFullscreenTitle?: boolean; isPopOut?: boolean; seekTo?: (time: number) => void; onSaveFrame?: () => void; fillsWindow?: boolean; toggleFillWindow?: () => void } = {}) =>
   createElement(FlowPlayerControls, {
         containerRef: createRef<HTMLDivElement>(),
         controlsVisible: true,
@@ -72,6 +72,7 @@ describe("player bar buttons", () => {
     ["captions", "player_menu_captions"],
     ["screenshot", "settings_button_screenshot"],
     ["theater", "player_theater_mode"],
+    ["fillWindow", "settings_button_fill_window"],
     ["fullscreen", "player_fullscreen"],
   ] as const)("hides %s when switched off", (id, titleKey) => {
     render();
@@ -87,6 +88,19 @@ describe("player bar buttons", () => {
     render(false, { onSaveFrame });
     act(() => host.querySelector<HTMLButtonElement>(`button[title="${getString("settings_button_screenshot")}"]`)!.click());
     expect(onSaveFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers Fill window outside real fullscreen, and starts it switched off", () => {
+    expect(SETTING_DEFINITIONS.find((each) => each.key === SETTINGS.PLAYER_BUTTON_FILL_WINDOW)?.defaultValue).toBe("false");
+    const title = getString("settings_button_fill_window");
+    render(true);
+    expect(hasButton(title)).toBe(false);
+    render(false, { isPopOut: true });
+    expect(hasButton(title)).toBe(false);
+    const toggleFillWindow = vi.fn();
+    render(true, { fillsWindow: true, toggleFillWindow });
+    act(() => host.querySelector<HTMLButtonElement>(`button[title="${title}"]`)!.click());
+    expect(toggleFillWindow).toHaveBeenCalledTimes(1);
   });
 
   it("previews what Next opens once Next is reached", () => {

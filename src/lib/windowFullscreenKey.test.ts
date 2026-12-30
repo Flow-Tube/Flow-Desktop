@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("./diagnostics", () => ({ logToBackend: vi.fn(() => Promise.resolve()) }));
 
-import { usePlayerStore } from "../store/usePlayerStore";
+import { usePlayerStore, videoFillsWindow } from "../store/usePlayerStore";
 import { useWindowFullscreenStore } from "../store/useWindowFullscreenStore";
 import { appShortcut } from "./shortcuts/appCommands";
 import { createWindowFullscreenController } from "./windowFullscreen";
@@ -44,6 +44,13 @@ describe("F11", () => {
     await toggleWindowFullscreen(apply);
     expect(usePlayerStore.getState().isVideoFullscreen).toBe(false);
     expect(apply).toHaveBeenCalledWith(false);
+  });
+
+  it("leaves a video that only fills the window where it is", async () => {
+    useWindowFullscreenStore.setState({ appFullscreen: true });
+    usePlayerStore.getState().setVideoFillsWindow(true);
+    await toggleWindowFullscreen(vi.fn(() => Promise.resolve()));
+    expect(videoFillsWindow(usePlayerStore.getState())).toBe(true);
   });
 
   it("forgets the choice when the window leaves fullscreen some other way", () => {

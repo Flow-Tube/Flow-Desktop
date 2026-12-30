@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
-import { usePlayerStore } from "../store/usePlayerStore";
+import { usePlayerStore, videoFillsScreen } from "../store/usePlayerStore";
 import { useWindowFullscreenStore } from "../store/useWindowFullscreenStore";
 import { logToBackend } from "./diagnostics";
 
@@ -22,7 +22,7 @@ export async function toggleWindowFullscreen(apply: SetNativeFullscreen = setNat
   const next = !useWindowFullscreenStore.getState().appFullscreen;
   useWindowFullscreenStore.getState().setAppFullscreen(next);
   const player = usePlayerStore.getState();
-  if (!next && player.isVideoFullscreen) player.setIsVideoFullscreen(false);
+  if (!next && videoFillsScreen(player)) player.setIsVideoFullscreen(false);
   pending += 1;
   try {
     await apply(next);

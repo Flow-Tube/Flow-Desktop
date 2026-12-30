@@ -82,6 +82,7 @@ PLAYER
 - The category the uploader chose shows next to the hashtags under the player (#1190). Video category in Settings > Content & UI turns it off.
 - Tabs beside the player, a new watch page layout in Settings > Content & UI, puts the Queue, Info with the full description, Chapters, Live chat, Comments and Related in tabs next to the player, and opens the Queue when a playlist starts (#819, #884, #919).
 - Zoom into a video from 1x to 6x with a pinch, Ctrl or Cmd and the wheel, or Z and Shift+Z, and drag to move around it (#700). Wheel over the video can scroll the page, change the volume or zoom.
+- Fill the whole Flow window with the video without going full screen, with Shift+F or a Fill window button you can turn on in Settings > Player > Player buttons (#1143). The window can still be moved, resized and tiled.
 - Swipe sideways with two fingers over a video to seek, and in full screen or the pop-out player turn the wheel over the seek bar to move by the seek step. In a window the wheel scrolls the page (#1048).
 - Copy frame and Save frame in the right-click menu keep the picture at the video's own resolution (#658). A Screenshot button for the player bar, off by default in Settings > Player > Player buttons, saves the frame too (#1142).
 - When the controls hide, the seek bar slides to the bottom edge across the whole video. The shade behind the controls is lighter and only covers their band, and Shade behind the controls picks Standard, Light or Off (#719).

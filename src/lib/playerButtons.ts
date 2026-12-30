@@ -24,6 +24,7 @@ export type PlayerButtonId =
   | "screenshot"
   | "playOn"
   | "theater"
+  | "fillWindow"
   | "fullscreen";
 
 /** Every control on the player bar someone can do without. Play and Settings always stay. */
@@ -42,6 +43,7 @@ export const PLAYER_BUTTON_ROWS: readonly PlayerButtonRow[] = [
   { id: "screenshot", setting: SETTINGS.PLAYER_BUTTON_SCREENSHOT, title: "settings_button_screenshot", summary: "settings_button_screenshot_desc" },
   { id: "playOn", setting: SETTINGS.PLAYER_BUTTON_PLAY_ON, title: "settings_button_play_on", summary: "settings_button_play_on_desc" },
   { id: "theater", setting: SETTINGS.PLAYER_BUTTON_THEATER, title: "settings_button_theater", summary: "settings_button_theater_desc" },
+  { id: "fillWindow", setting: SETTINGS.PLAYER_BUTTON_FILL_WINDOW, title: "settings_button_fill_window", summary: "settings_button_fill_window_desc" },
   { id: "fullscreen", setting: SETTINGS.PLAYER_BUTTON_FULLSCREEN, title: "settings_button_fullscreen", summary: "settings_button_fullscreen_desc" },
 ];
 

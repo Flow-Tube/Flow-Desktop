@@ -297,6 +297,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_group_library_sections", keywords: ["library", "hide", "history", "playlists", "albums", "likes", "downloads"] },
     { title: "settings_start_page", summary: "settings_start_page_desc" },
     { title: "settings_tabs_enabled", summary: "settings_tabs_enabled_desc" },
+    { title: "settings_tab_layout", summary: "settings_tab_layout_desc", keywords: ["horizontal", "vertical", "tab bar", "side rail"] },
     { title: "settings_shorts_tab" },
     { title: "settings_music_tab" },
     { title: "settings_categories_tab", summary: "settings_categories_tab_desc" },

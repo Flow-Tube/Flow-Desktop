@@ -25,13 +25,12 @@ export function TabBarItem({
 
   return (
     <div
-      title={label}
       className={`group relative flex h-8 items-center rounded-full text-sm transition-colors duration-200 ease-out ${
         selected
           ? `bg-primary/15 text-chrome-neutral-100 ${active ? 'font-medium' : ''}`
           : active
-            ? 'bg-surface-container-high font-medium text-chrome-neutral-100'
-            : 'text-chrome-neutral-300 hover:bg-surface-container-low hover:text-chrome-neutral-100'
+            ? 'bg-surface-container-highest font-medium text-chrome-neutral-100 ring-1 ring-inset ring-chrome-neutral-700'
+            : 'bg-surface-container text-chrome-neutral-300 hover:bg-surface-container-high hover:text-chrome-neutral-100'
       }`}
       onAuxClick={onAuxClick}
       onContextMenu={(event) => {
@@ -61,7 +60,7 @@ export function TabBarItem({
         aria-label={closeLabel}
         title={closeLabel}
         onClick={onClose}
-        className={`absolute end-1 grid h-6 w-6 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-highest hover:text-chrome-neutral-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] group-hover:opacity-100 ${
+        className={`absolute end-1 grid h-6 w-6 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-chrome-neutral-100/10 hover:text-chrome-neutral-100 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] group-hover:opacity-100 ${
           active ? '' : 'opacity-0 group-focus-within:opacity-100'
         }`}
       >

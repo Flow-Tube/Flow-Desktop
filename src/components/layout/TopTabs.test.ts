@@ -8,6 +8,7 @@ import { TopTabs } from "./TopTabs";
 import { useShownTabLayout } from "../../lib/tabs/tabLayout";
 import { SETTINGS } from "../../lib/settings/schema";
 import { createEntry } from "../../lib/tabs/tabHistory";
+import { HOVER_DELAY_MS } from "../../lib/tabs/useHoveredTab";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { useTabsStore } from "../../store/useTabsStore";
 import { getString } from "../../lib/i18n/index";
@@ -69,6 +70,49 @@ describe("where open tabs show", () => {
     expect(rows("bar")).toEqual(["tab:a", "stack:S", "tab:b", "tab:c"]);
     expect(rows("rail")).toEqual([]);
     expect(barHeight()).toBe("2.5rem");
+  });
+
+  describe("pointing at a tab in the bar", () => {
+    const card = () => document.querySelector('[role="tooltip"]');
+    const point = (id: string, type = "pointerover") =>
+      act(() => {
+        host.querySelector(`[data-tab-row="tab:${id}"] button`)!.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+      });
+    const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    beforeEach(() => {
+      vi.useFakeTimers();
+      show("horizontal");
+      act(() => useTabsStore.setState((s) => ({ titles: { b: { key: s.tabs[1]!.entries[0]!.key, text: "A long title" } } })));
+    });
+    afterEach(() => vi.useRealTimers());
+
+    it("shows its full title after a moment, and the next tab's at once", () => {
+      point("b");
+      expect(card()).toBeNull();
+      wait(HOVER_DELAY_MS);
+      expect(card()?.textContent).toContain("A long title");
+      point("a");
+      expect(card()).not.toBeNull();
+      expect(card()?.textContent).not.toContain("A long title");
+      act(() => void host.querySelector("#bar section")!.dispatchEvent(new MouseEvent("pointerleave")));
+      expect(card()).toBeNull();
+    });
+
+    it("goes away on a press and stays away on that tab", () => {
+      point("b");
+      wait(HOVER_DELAY_MS);
+      point("b", "pointerdown");
+      point("b");
+      wait(HOVER_DELAY_MS);
+      expect(card()).toBeNull();
+    });
+
+    it("shows a video's thumbnail", () => {
+      act(() => useTabsStore.setState({ tabs: [tab("a", "/history"), tab("b", "/watch/dQw4w9WgXcQ")] }));
+      point("b");
+      wait(HOVER_DELAY_MS);
+      expect(card()?.querySelector("img")?.src).toContain("dQw4w9WgXcQ");
+    });
   });
 
   it("is nowhere with a single tab, and the bar gives its room back", () => {

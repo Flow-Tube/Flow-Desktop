@@ -3,6 +3,7 @@ import { useTabsStore } from '../../store/useTabsStore';
 import { useTopChromeSeeThrough } from '../../lib/useTopChromeSeeThrough';
 import { rowKey } from '../../lib/tabs/useTabDrag';
 import { getString } from '../../lib/i18n/index';
+import { TabHoverPreview } from './tabs/TabHoverPreview';
 import { TabList } from './tabs/TabList';
 import { TabListActions } from './tabs/TabListActions';
 
@@ -41,6 +42,7 @@ export function TopTabs() {
     >
       <TabList layout="horizontal" onNewTab={newTab} />
       <TabListActions onNewTab={newTab} />
+      <TabHoverPreview bar={ref} />
     </section>
   );
 }

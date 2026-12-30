@@ -27,11 +27,14 @@ function TabImage({ src, round }: { src: string | undefined; round: boolean }) {
   return <img src={proxied} alt="" className={`h-6 w-6 ${shape} object-cover`} />;
 }
 
+/** One picture for the tab and its hover card, so the card has it at once. */
+export const tabVideoThumbnail = (videoId: string) => `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`;
+
 export function TabIconView({ icon }: { icon: TabIcon }) {
   const avatar = useSubscriptionStore((s) =>
     icon.kind === 'channel' ? s.subscriptions.find((channel) => channel.id === icon.channelId)?.avatarUrl : undefined,
   );
-  if (icon.kind === 'video') return <TabImage src={`https://i.ytimg.com/vi/${icon.videoId}/mqdefault.jpg`} round={false} />;
+  if (icon.kind === 'video') return <TabImage src={tabVideoThumbnail(icon.videoId)} round={false} />;
   if (icon.kind === 'channel') {
     return avatar ? <TabImage src={upgradeAvatarUrl(avatar, avatarSize(24))} round /> : <SidebarNavIcon name="subscriptions" className="h-6 w-6" />;
   }

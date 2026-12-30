@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ThumbsUp, ThumbsDown, Share2, Bookmark, BookmarkCheck, Download, Check, WandSparkles } from "lucide-react";
+import { ThumbsUp, ThumbsDown, Shapes, Share2, Bookmark, BookmarkCheck, Download, Check, WandSparkles } from "lucide-react";
 import { Button } from "../ui/Button";
 import { WatchOwner } from "./WatchOwner";
 import { WatchNoteButton } from "../note/WatchNote";
@@ -9,6 +9,11 @@ import { usePlaylistModalStore } from "../../store/usePlaylistModalStore";
 import { useDownloadStore } from "../../store/useDownloadStore";
 import { useIsDownloaded } from "../../lib/useDownloads";
 import { useVideoReactions } from "../../lib/useVideoReactions";
+import { usePlaybackSettled } from "../../lib/usePlaybackSettled";
+import { useVideoCategory } from "../../lib/useVideoCategory";
+import { videoCategoryLabel } from "../../lib/videoCategoryLabel";
+import { useAppSettingsStore } from "../../store/useAppSettingsStore";
+import { SETTINGS } from "../../lib/settings/schema";
 import { useVideoSaved } from "../../lib/useVideoSaved";
 import { formatCount } from "../../lib/utils";
 import { shareLink } from "../../lib/clipboard";
@@ -50,6 +55,11 @@ export function WatchMetadata({
   const avatarUrl = videoData?.channelAvatarUrl || currentVideo.channelAvatarUrl || null;
   const hashtags = videoData?.hashtags ?? [];
   const badges = videoData?.badges ?? [];
+  const categoryShown = useAppSettingsStore((s) => s.values[SETTINGS.VIDEO_CATEGORY_ENABLED] !== "false");
+  const playbackSettled = usePlaybackSettled(currentVideo.id);
+  const category = useVideoCategory(currentVideo.id, videoData?.category, categoryShown && playbackSettled);
+  const categoryLabel = categoryShown && category ? videoCategoryLabel(category) : null;
+  const searchFor = (text: string) => navigate(`/search?q=${encodeURIComponent(text)}`);
 
   const dearrowTitle = dearrowEnabled ? dearrowData?.title ?? null : null;
   const primaryTitle = dearrowTitle ?? currentVideo.title;
@@ -83,18 +93,30 @@ export function WatchMetadata({
 
   return (
     <div className="flex flex-col gap-3">
-      {hashtags.length > 0 && (
-        <div className="-mb-2 flex flex-wrap gap-x-2 text-sm font-medium">
+      {/* The category arrives after playback starts; its line is kept free so the title doesn't move. */}
+      {(hashtags.length > 0 || categoryShown) && (
+        <div className="-mb-2 flex min-h-5 flex-wrap items-center gap-x-2 text-sm font-medium">
           {hashtags.map((tag) => (
             <button
               key={tag}
               dir="auto"
-              onClick={() => navigate(`/search?q=${encodeURIComponent(tag)}`)}
+              onClick={() => searchFor(tag)}
               className="text-primary transition-opacity hover:opacity-80"
             >
               {tag}
             </button>
           ))}
+          {categoryLabel && (
+            <button
+              type="button"
+              title={getString("player_category")}
+              onClick={() => searchFor(categoryLabel)}
+              className="flex items-center gap-1.5 rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Shapes size={14} aria-hidden="true" />
+              {categoryLabel}
+            </button>
+          )}
         </div>
       )}
       <div className="flex items-start gap-2">

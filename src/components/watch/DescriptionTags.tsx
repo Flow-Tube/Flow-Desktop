@@ -1,15 +1,14 @@
 import { useNavigate } from "react-router-dom";
 import { getString } from "../../lib/i18n/index";
 
-/** The video's category and the uploader's tags, in a stable order; each one searches. */
-export function descriptionTags(tags: string[] | undefined, category: string | null | undefined): string[] {
-  const sorted = [...new Set(tags ?? [])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
-  return category && !sorted.includes(category) ? [category, ...sorted] : sorted;
+/** The uploader's tags, in a stable order; each one searches. */
+export function descriptionTags(tags: string[] | undefined): string[] {
+  return [...new Set(tags ?? [])].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" }));
 }
 
-export function DescriptionTags({ tags, category }: { tags?: string[]; category?: string | null }) {
+export function DescriptionTags({ tags }: { tags?: string[] }) {
   const navigate = useNavigate();
-  const shown = descriptionTags(tags, category);
+  const shown = descriptionTags(tags);
   if (shown.length === 0) return null;
   return (
     <div className="flex flex-col gap-2">

@@ -43,6 +43,7 @@ export function ContentTab() {
   const [hideWatchedShorts, setHideWatchedShorts] = useBoolPref(SETTINGS.HIDE_WATCHED_SHORTS, true);
   const [watchedThreshold, setWatchedThreshold] = usePreference(SETTINGS.WATCHED_THRESHOLD);
   const [watchLayout, setWatchLayout] = usePreference(SETTINGS.WATCH_LAYOUT);
+  const [videoCategory, setVideoCategory] = useBoolPref(SETTINGS.VIDEO_CATEGORY_ENABLED, true);
   const [showWatchProgress, setShowWatchProgress] = useBoolPref(SETTINGS.SHOW_WATCH_PROGRESS, true);
   const [shortsContent, setShortsContent] = useBoolPref(SETTINGS.SHORTS_CONTENT_ENABLED, true);
   const [channelShortsTab, setChannelShortsTab] = useBoolPref(SETTINGS.CHANNEL_SHORTS_TAB_WHEN_HIDDEN, false);
@@ -130,6 +131,7 @@ export function ContentTab() {
             { value: 'tabs', label: getString('settings_watch_layout_tabs') },
           ]} />
         </SettingItem>
+        <SettingItem title={getString('settings_video_category')} description={getString('settings_video_category_desc')}><ToggleSwitch checked={videoCategory} onChange={setVideoCategory} /></SettingItem>
         <SettingItem title={getString('settings_comments')} description={getString('settings_comments_desc')} disabled={isSettingDisabledUntilWired(SETTINGS.COMMENTS_ENABLED)}><ToggleSwitch checked={comments} onChange={setComments} disabled={isSettingDisabledUntilWired(SETTINGS.COMMENTS_ENABLED)} /></SettingItem>
         <SettingItem title={getString('settings_comment_gifs')} description={getString('settings_comment_gifs_desc')} disabled={!comments}><ToggleSwitch checked={commentGifs} onChange={setCommentGifs} disabled={!comments} /></SettingItem>
         <SettingItem title={getString('settings_notes')} description={getString('settings_notes_desc')}><ToggleSwitch checked={notes} onChange={setNotes} /></SettingItem>

@@ -342,49 +342,53 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
             />
 
             {selecting ? (
-              <div className="flex shrink-0 gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   type="button"
                   variant="destructive"
+                  className="whitespace-nowrap"
                   onClick={deleteSelected}
                   disabled={selectedCount === 0}
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={16} className="shrink-0" />
                   {getString("downloads_delete_selected", selectedCount)}
                 </Button>
-                <Button type="button" variant="ghost" onClick={stopSelecting}>
+                <Button type="button" variant="ghost" className="whitespace-nowrap" onClick={stopSelecting}>
                   {getString("downloads_cancel_selection")}
                 </Button>
               </div>
             ) : (
-              <div className="flex shrink-0 gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {!isEmpty ? (
                   <Button
                     type="button"
                     variant="secondary"
+                    className="whitespace-nowrap"
                     disabled={loading || recovery.running !== null}
                     onClick={() => void recovery.findEarlier()}
                   >
-                    {recovery.running !== null ? <Loader2 size={16} className="animate-spin" /> : <FolderSearch size={16} />}
+                    {recovery.running !== null ? <Loader2 size={16} className="shrink-0 animate-spin" /> : <FolderSearch size={16} className="shrink-0" />}
                     {getString(recovery.running !== null ? "downloads_find_earlier_running" : "downloads_find_earlier")}
                   </Button>
                 ) : null}
                 <Button
                   type="button"
                   variant="secondary"
+                  className="whitespace-nowrap"
                   onClick={() => setSelecting(true)}
                   disabled={loading || selectableRecordCount + titleCount === 0}
                 >
-                  <ListChecks size={16} />
+                  <ListChecks size={16} className="shrink-0" />
                   {getString("downloads_select")}
                 </Button>
                 <Button
                   type="button"
                   variant="destructive"
+                  className="whitespace-nowrap"
                   onClick={() => setShowClearConfirm(true)}
                   disabled={loading || isEmpty}
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={16} className="shrink-0" />
                   {getString("clear_all")}
                 </Button>
               </div>

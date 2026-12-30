@@ -25,6 +25,8 @@
   "download_resume": "Fortsetzen",
   "download_waiting_network": "Wartet auf Netzwerk",
   "downloads": "Downloads",
+  "downloads_search_placeholder": "Downloads durchsuchen…",
+  "downloads_subtitle": "Alles, was du für die Offline-Wiedergabe gespeichert hast.",
   "extensions": "Erweiterungen",
   "extensions_api_server": "API-Server",
   "extensions_api_server_description": "Endpunkt zum Abrufen und Einreichen von Skip-Segmenten.",

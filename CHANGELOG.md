@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Fix overflowing header action buttons (`Find earlier downloads`, `Select`, `Clear all`) on narrow iOS Downloads screens by wrapping the action row with `whitespace-nowrap`, and add German Downloads subtitle/search placeholder strings (#159).
 - Show individual videos from downloaded playlists in Downloads and allow opening and playing downloaded playlists offline without an internet connection (#154).
 - Relocate stored iOS download media, cover, subtitle, lyrics, and collection folder paths when the iOS app sandbox container UUID changes across updates or reinstalls (#160).
 - Prefer playing downloaded videos offline in native `AVPlayer` by default, add a **Downloaded videos** setting (`Prefer downloaded (offline)` / `Stream online`) under **Settings → Playback** with automatic offline fallback, and show and describe the active playback source in the Watch badge and Player Settings sheet (#155).

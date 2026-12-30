@@ -42,6 +42,7 @@ export function Watch() {
   const { loadSettings } = useSettingsStore();
 
   const currentVideo = usePlayerStore((s) => s.currentVideo);
+  const settingsLoaded = useAppSettingsStore((s) => s.loaded);
   const setQueue = usePlayerStore((s) => s.setQueue);
   const enrichCurrentVideo = usePlayerStore((s) => s.enrichCurrentVideo);
   const playQueueItem = usePlayerStore((s) => s.playQueueItem);
@@ -78,6 +79,7 @@ export function Watch() {
 
   const syncedRouteRef = useRef<{ videoId: string | undefined; retryNonce: number } | null>(null);
   useEffect(() => {
+    if (!settingsLoaded) return;
     const synced = syncedRouteRef.current;
     syncedRouteRef.current = { videoId, retryNonce };
     const action = decideWatchRouteSync({
@@ -103,7 +105,7 @@ export function Watch() {
       setPageError(null);
       setQueue([{ id: videoId, title: "", channelName: "" }], 0);
     }
-  }, [videoId, currentVideo, playQueueItem, setQueue, retryNonce, offlineRecord]);
+  }, [videoId, currentVideo, playQueueItem, setQueue, retryNonce, offlineRecord, settingsLoaded]);
 
   // Fills in the stub a cold open started with. Details are fetched once, by the
   // effect below, so this never costs a request of its own.

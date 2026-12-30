@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Relocate stored iOS download media, cover, subtitle, lyrics, and collection folder paths when the iOS app sandbox container UUID changes across updates or reinstalls (#160).
 - Prefer playing downloaded videos offline in native `AVPlayer` by default, add a **Downloaded videos** setting (`Prefer downloaded (offline)` / `Stream online`) under **Settings → Playback** with automatic offline fallback, and show and describe the active playback source in the Watch badge and Player Settings sheet (#155).
 - Allow hiding individual iOS navigation tabs (Home, Music, Subscriptions, Library) under **Settings → Appearance → Navigation bar** while keeping at least one tab visible and falling back to the first visible start page (#153).
 - Sync upstream `Flow-Tube/Flow-Desktop` commits through `cdd39342`: finish videos cleanly when SponsorBlock skips to the end, retry failed live HLS manifests and report unreachable live servers sooner, synchronize Shorts video/audio startup and preserve Shorts playback position/pause/speed across quality changes and real duration, stop Music home shelf builds on leave, read new Shorts second-row view counts and Spanish view counts/dates, show hidden likes as Hidden (`Ausgeblendet`) in Watch/Shorts/mobile description sheets, display video categories next to hashtags with an iOS Settings toggle and German translations, add keyboard arrow page scrolling, and adapt the iOS port pipeline for horizontal chip rows and top tabs (#151).

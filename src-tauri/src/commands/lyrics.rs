@@ -172,10 +172,11 @@ pub async fn save_download_lyrics(
     else {
         return Ok(false);
     };
-    if tokio::fs::metadata(&record.file_path).await.is_err() {
+    let resolved_path = crate::commands::downloads::resolve_stored_path(&record.file_path);
+    if tokio::fs::metadata(&resolved_path).await.is_err() {
         return Ok(false);
     }
-    let media_path = Path::new(&record.file_path);
+    let media_path = Path::new(&resolved_path);
     let wants_file = crate::db::settings::get_setting(&pool, LYRICS_FILE_KEY)
         .await
         .ok()

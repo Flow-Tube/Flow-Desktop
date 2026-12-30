@@ -106,7 +106,8 @@ pub async fn reveal_download(
             .await
             .map_err(ErrorResponse::from)?
             .ok_or_else(|| download_error("No saved download for this item"))?;
-    super::external::reveal_file(&app, std::path::Path::new(&record.file_path))
+    let resolved = resolve_stored_path(&record.file_path);
+    super::external::reveal_file(&app, std::path::Path::new(&resolved))
         .await
         .map_err(ErrorResponse::from)
 }
@@ -762,6 +763,8 @@ pub async fn list_downloads(
         .await
         .map_err(ErrorResponse::from)?;
     for record in &mut records {
+        record.file_path = resolve_stored_path(&record.file_path);
+        record.cover_path = record.cover_path.as_deref().map(resolve_stored_path);
         record.cover_url = cover_url(&streaming_manager, record);
     }
     Ok(records)
@@ -770,16 +773,12 @@ pub async fn list_downloads(
 /// A stable loopback link to a download's stored cover, served on the image port
 /// so artwork shows without a network connection.
 fn cover_url(streaming_manager: &StreamingManager, record: &DownloadRecord) -> Option<String> {
-    let path = record.cover_path.as_deref()?;
-    if !Path::new(path).is_file() {
+    let resolved = resolve_stored_path(record.cover_path.as_deref()?);
+    if !Path::new(&resolved).is_file() {
         return None;
     }
     let token = format!("download-cover-{}", record.id?);
-    streaming_manager.register_local_session(
-        token.clone(),
-        path.to_string(),
-        "image/jpeg".to_string(),
-    );
+    streaming_manager.register_local_session(token.clone(), resolved, "image/jpeg".to_string());
     Some(format!(
         "http://127.0.0.1:{}/stream/{token}",
         streaming_manager.get_image_port()
@@ -906,20 +905,22 @@ pub async fn get_offline_stream(
             .map_err(ErrorResponse::from)?
             .ok_or_else(|| download_error("No saved download for this item"))?;
 
-    if tokio::fs::metadata(&record.file_path).await.is_err() {
+    let file_path = resolve_stored_path(&record.file_path);
+    if tokio::fs::metadata(&file_path).await.is_err() {
         return Err(download_error("The downloaded file is no longer available"));
     }
 
-    let content_type = offline_content_type(&record.file_path, media_kind);
+    let content_type = offline_content_type(&file_path, media_kind);
     let token = Uuid::new_v4().to_string();
     streaming_manager.register_local_session(
         token.clone(),
-        record.file_path.clone(),
+        file_path.clone(),
         content_type.clone(),
     );
     let port = streaming_manager.get_port();
 
-    let stored_cover = match record.cover_path.as_deref() {
+    let resolved_cover = record.cover_path.as_deref().map(resolve_stored_path);
+    let stored_cover = match resolved_cover.as_deref() {
         Some(path) if tokio::fs::try_exists(path).await.unwrap_or(false) => {
             Some((path.to_string(), "image/jpeg".to_string()))
         }
@@ -927,7 +928,7 @@ pub async fn get_offline_stream(
     };
     let artwork = match stored_cover {
         Some(cover) => Some(cover),
-        None => find_artwork_sidecar(&record.file_path).await,
+        None => find_artwork_sidecar(&file_path).await,
     };
     let artwork_url = match artwork {
         Some((path, image_type)) => {
@@ -945,7 +946,7 @@ pub async fn get_offline_stream(
         url: format!("http://127.0.0.1:{port}/stream/{token}"),
         content_type,
         artwork_url,
-        lyrics: read_saved_lyrics(&record.file_path).await,
+        lyrics: read_saved_lyrics(&file_path).await,
         loudness_db: record.loudness_db,
         captions: offline_captions(&streaming_manager, &record),
     })
@@ -1053,14 +1054,15 @@ pub async fn create_download_collection(
         let existing_video_ids = crate::db::download_collections::collection_video_ids(&pool, id)
             .await
             .map_err(ErrorResponse::from)?;
-        tokio::fs::create_dir_all(&existing.folder_path)
+        let folder_path = rebase_stored_path(&existing.folder_path);
+        tokio::fs::create_dir_all(&folder_path)
             .await
             .map_err(|error| {
                 download_error(format!("Could not open collection folder: {error}"))
             })?;
         return Ok(CreatedCollection {
             id,
-            folder_path: existing.folder_path,
+            folder_path,
             existing_video_ids,
         });
     }
@@ -1120,6 +1122,7 @@ pub async fn list_download_collections(
     for collection in &mut collections {
         collection.collection_id =
             collection_owners::playlist_id(&collection.collection_id).to_string();
+        collection.folder_path = resolve_stored_path(&collection.folder_path);
     }
     let records = crate::db::downloads::list_downloads(&pool)
         .await
@@ -1155,7 +1158,8 @@ pub async fn delete_download_collections(
             }
         }
         // Only removes the folder if our files left it empty (never nukes unrelated content).
-        let _ = tokio::fs::remove_dir(&collection.folder_path).await;
+        let folder_path = resolve_stored_path(&collection.folder_path);
+        let _ = tokio::fs::remove_dir(&folder_path).await;
     }
     crate::db::download_collections::delete_collection_items(&pool, &ids)
         .await
@@ -1219,18 +1223,72 @@ pub async fn embed_download_lyrics(media_path: &Path, lyrics: String) -> Result<
     Ok(true)
 }
 
+/// Maps a stored iOS sandbox path from a previous app-container UUID onto `current_container`.
+fn rebase_ios_sandbox_path(stored: &str, current_container: Option<&Path>) -> Option<PathBuf> {
+    let container = current_container?;
+    const MARKER: &str = "/Containers/Data/Application/";
+    let idx = stored.find(MARKER)?;
+    let after_marker = &stored[idx + MARKER.len()..];
+    let slash = after_marker.find('/')?;
+    let relative = &after_marker[slash + 1..];
+    if relative.is_empty() {
+        return None;
+    }
+    Some(container.join(relative))
+}
+
+/// Relocates a stored path whose iOS app-sandbox container UUID changed across an app update or
+/// reinstall. When the stored path already exists on disk (or on non-iOS platforms), returns it
+/// unchanged.
+fn resolve_ios_sandbox_path(stored: &str, current_container: Option<&Path>) -> String {
+    if Path::new(stored).exists() {
+        return stored.to_string();
+    }
+    match rebase_ios_sandbox_path(stored, current_container) {
+        Some(candidate) if candidate.exists() => candidate.to_string_lossy().into_owned(),
+        _ => stored.to_string(),
+    }
+}
+
+fn current_ios_container() -> Option<PathBuf> {
+    #[cfg(target_os = "ios")]
+    {
+        return std::env::var_os("HOME").map(PathBuf::from);
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        None
+    }
+}
+
+pub(crate) fn resolve_stored_path(stored: &str) -> String {
+    let container = current_ios_container();
+    resolve_ios_sandbox_path(stored, container.as_deref())
+}
+
+fn rebase_stored_path(stored: &str) -> String {
+    let container = current_ios_container();
+    if Path::new(stored).exists() {
+        return stored.to_string();
+    }
+    rebase_ios_sandbox_path(stored, container.as_deref())
+        .map(|candidate| candidate.to_string_lossy().into_owned())
+        .unwrap_or_else(|| stored.to_string())
+}
+
 /// Removes a downloaded media file, its companion files and Flow's cover copy.
 pub(crate) async fn remove_download_files(record: &DownloadRecord) {
-    let media_path = Path::new(&record.file_path);
+    let resolved_file = resolve_stored_path(&record.file_path);
+    let media_path = Path::new(&resolved_file);
     let _ = tokio::fs::remove_file(media_path).await;
     for extension in ["jpg", "png", "webp", "sponsorblock.json", "lrc"] {
         let _ = tokio::fs::remove_file(media_path.with_extension(extension)).await;
     }
     if let Some(cover) = record.cover_path.as_deref() {
-        let _ = tokio::fs::remove_file(cover).await;
+        let _ = tokio::fs::remove_file(resolve_stored_path(cover)).await;
     }
     for subtitle in saved_subtitles(record) {
-        let _ = tokio::fs::remove_file(&subtitle.path).await;
+        let _ = tokio::fs::remove_file(resolve_stored_path(&subtitle.path)).await;
         let _ =
             tokio::fs::remove_file(subtitles::srt_path(media_path, &subtitle.language_code)).await;
     }
@@ -1255,12 +1313,15 @@ fn offline_captions(
     let port = streaming_manager.get_port();
     saved_subtitles(record)
         .into_iter()
-        .filter(|subtitle| Path::new(&subtitle.path).is_file())
-        .map(|subtitle| {
+        .filter_map(|subtitle| {
+            let resolved = resolve_stored_path(&subtitle.path);
+            Path::new(&resolved).is_file().then_some((subtitle, resolved))
+        })
+        .map(|(subtitle, resolved)| {
             let token = format!("download-subtitle-{id}-{}", subtitle.language_code);
             streaming_manager.register_local_session(
                 token.clone(),
-                subtitle.path.clone(),
+                resolved,
                 "text/vtt".to_string(),
             );
             CaptionTrack {
@@ -1277,8 +1338,11 @@ fn offline_captions(
 
 #[cfg(test)]
 mod tests {
-    use super::{DownloadMediaKind, is_orphaned_partial, offline_content_type};
+    use super::{
+        DownloadMediaKind, is_orphaned_partial, offline_content_type, resolve_ios_sandbox_path,
+    };
     use std::collections::HashSet;
+    use std::fs;
 
     #[test]
     fn only_unowned_partials_are_orphans() {
@@ -1312,5 +1376,38 @@ mod tests {
             offline_content_type("/a/b.mp4", DownloadMediaKind::Video),
             "video/mp4"
         );
+    }
+
+    #[test]
+    fn relocates_stale_ios_sandbox_container_paths() {
+        let base = std::env::temp_dir().join(format!("flow-ios-sandbox-test-{}", uuid::Uuid::new_v4()));
+        let new_container = base.join("Containers/Data/Application/NEW-UUID-41F5");
+        let video_file = new_container.join("Documents/Flow/Videos/demo.mp4");
+        let cover_file = new_container.join("Library/Application Support/dev.redshark.flow/covers/demo.jpg");
+        fs::create_dir_all(video_file.parent().unwrap()).unwrap();
+        fs::create_dir_all(cover_file.parent().unwrap()).unwrap();
+        fs::write(&video_file, b"mp4").unwrap();
+        fs::write(&cover_file, b"jpg").unwrap();
+
+        let old_video = "/var/mobile/Containers/Data/Application/OLD-UUID-13B0/Documents/Flow/Videos/demo.mp4";
+        let old_cover = "/Users/dev/Library/Developer/CoreSimulator/Devices/DEV-1/data/Containers/Data/Application/OLD-UUID-13B0/Library/Application Support/dev.redshark.flow/covers/demo.jpg";
+        let missing = "/var/mobile/Containers/Data/Application/OLD-UUID-13B0/Documents/Flow/Videos/missing.mp4";
+
+        assert_eq!(
+            resolve_ios_sandbox_path(old_video, Some(&new_container)),
+            video_file.to_string_lossy()
+        );
+        assert_eq!(
+            resolve_ios_sandbox_path(old_cover, Some(&new_container)),
+            cover_file.to_string_lossy()
+        );
+        assert_eq!(resolve_ios_sandbox_path(missing, Some(&new_container)), missing);
+        assert_eq!(
+            resolve_ios_sandbox_path(&video_file.to_string_lossy(), Some(&new_container)),
+            video_file.to_string_lossy()
+        );
+        assert_eq!(resolve_ios_sandbox_path(old_video, None), old_video);
+
+        let _ = fs::remove_dir_all(&base);
     }
 }

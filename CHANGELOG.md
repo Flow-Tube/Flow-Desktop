@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Show individual videos from downloaded playlists in Downloads and allow opening and playing downloaded playlists offline without an internet connection (#154).
 - Relocate stored iOS download media, cover, subtitle, lyrics, and collection folder paths when the iOS app sandbox container UUID changes across updates or reinstalls (#160).
 - Prefer playing downloaded videos offline in native `AVPlayer` by default, add a **Downloaded videos** setting (`Prefer downloaded (offline)` / `Stream online`) under **Settings → Playback** with automatic offline fallback, and show and describe the active playback source in the Watch badge and Player Settings sheet (#155).
 - Allow hiding individual iOS navigation tabs (Home, Music, Subscriptions, Library) under **Settings → Appearance → Navigation bar** while keeping at least one tab visible and falling back to the first visible start page (#153).

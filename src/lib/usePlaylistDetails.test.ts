@@ -19,6 +19,8 @@ vi.mock("./playlistMetadataChecks", () => ({
 
 import { addVideoToWatchLater, removeVideoFromWatchLater, updateStoredPlaylistTracks } from "./playlistLibrary";
 import { usePlaylistDetails } from "./usePlaylistDetails";
+import { useDownloadCollectionsLibraryStore } from "../store/useDownloadCollectionsLibraryStore";
+import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,6 +39,8 @@ describe("usePlaylistDetails", () => {
   beforeEach(() => {
     settings.clear();
     getPlaylistDetails.mockReset();
+    useDownloadCollectionsLibraryStore.setState({ records: [], loaded: true, loading: false });
+    useDownloadsLibraryStore.setState({ records: [], downloadedIds: new Set(), loaded: true, loading: false });
     root = createRoot(document.createElement("div"));
   });
 
@@ -158,5 +162,156 @@ describe("usePlaylistDetails", () => {
     await act(async () => void (await updateStoredPlaylistTracks("watch-later", (tracks) => tracks)));
     await act(async () => undefined);
     expect(ids()).toEqual(["b", "a"]);
+  });
+
+  it("opens a downloaded playlist offline with its downloaded videos when network fails", async () => {
+    useDownloadCollectionsLibraryStore.setState({
+      loaded: true,
+      loading: false,
+      records: [
+        {
+          id: 42,
+          kind: "playlist",
+          collectionId: "PLoffline",
+          title: "Roadtrip Mix",
+          author: "Creator",
+          thumbnailUrl: "https://example.test/pl.jpg",
+          folderPath: "/downloads/roadtrip",
+          coverUrl: "/local/pl.jpg",
+          totalCount: 2,
+          downloadedCount: 2,
+          createdAt: "2026-12-30T00:00:00Z",
+        },
+      ],
+    });
+    useDownloadsLibraryStore.setState({
+      loaded: true,
+      loading: false,
+      downloadedIds: new Set(["vid1", "vid2"]),
+      records: [
+        {
+          id: 1,
+          videoId: "vid1",
+          title: "First Offline Video",
+          author: "Creator",
+          mediaKind: "video",
+          filePath: "/downloads/vid1.mp4",
+          thumbnailUrl: null,
+          coverUrl: "/local/vid1.jpg",
+          durationSeconds: 95,
+          qualityLabel: "1080p",
+          fileSizeBytes: 1000,
+          collectionDbId: 42,
+          createdAt: "2026-12-30T00:00:00Z",
+          artistsJson: null,
+          album: null,
+          albumId: null,
+          releaseDate: null,
+          description: null,
+          channelId: "UC1",
+          container: "mp4",
+          videoCodec: "h264",
+          chaptersJson: null,
+          sponsorblockJson: null,
+        },
+        {
+          id: 2,
+          videoId: "vid2",
+          title: "Second Offline Video",
+          author: "Creator",
+          mediaKind: "video",
+          filePath: "/downloads/vid2.mp4",
+          thumbnailUrl: null,
+          coverUrl: "/local/vid2.jpg",
+          durationSeconds: 180,
+          qualityLabel: "1080p",
+          fileSizeBytes: 2000,
+          collectionDbId: 42,
+          createdAt: "2026-12-30T00:00:01Z",
+          artistsJson: null,
+          album: null,
+          albumId: null,
+          releaseDate: null,
+          description: null,
+          channelId: "UC1",
+          container: "mp4",
+          videoCodec: "h264",
+          chaptersJson: null,
+          sponsorblockJson: null,
+        },
+      ],
+    });
+
+    getPlaylistDetails.mockRejectedValueOnce(new Error("offline"));
+    await mount("PLoffline");
+    expect(latest.error).toBeNull();
+    expect(latest.meta?.title).toBe("Roadtrip Mix");
+    expect(latest.meta?.channelName).toBe("Creator");
+    expect(latest.meta?.thumbnailUrl).toBe("/local/pl.jpg");
+    expect(latest.videos.map((v) => v.id)).toEqual(["vid1", "vid2"]);
+    expect(latest.hidesUnavailable).toBe(false);
+  });
+
+  it("skips the network call for a downloaded playlist when navigator.onLine is false", async () => {
+    const onLineSpy = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      useDownloadCollectionsLibraryStore.setState({
+        loaded: true,
+        loading: false,
+        records: [
+          {
+            id: 7,
+            kind: "playlist",
+            collectionId: "PLair",
+            title: "Flight Videos",
+            author: "Host",
+            thumbnailUrl: null,
+            folderPath: "/downloads/flight",
+            coverUrl: null,
+            totalCount: 1,
+            downloadedCount: 1,
+            createdAt: "2026-12-30T00:00:00Z",
+          },
+        ],
+      });
+      useDownloadsLibraryStore.setState({
+        loaded: true,
+        loading: false,
+        downloadedIds: new Set(["fly1"]),
+        records: [
+          {
+            id: 9,
+            videoId: "fly1",
+            title: "Flight Video 1",
+            author: "Host",
+            mediaKind: "video",
+            filePath: "/downloads/fly1.mp4",
+            thumbnailUrl: null,
+            coverUrl: null,
+            durationSeconds: 60,
+            qualityLabel: "720p",
+            fileSizeBytes: 500,
+            collectionDbId: 7,
+            createdAt: "2026-12-30T00:00:00Z",
+            artistsJson: null,
+            album: null,
+            albumId: null,
+            releaseDate: null,
+            description: null,
+            channelId: null,
+            container: "mp4",
+            videoCodec: "h264",
+            chaptersJson: null,
+            sponsorblockJson: null,
+          },
+        ],
+      });
+      await mount("PLair");
+      expect(getPlaylistDetails).not.toHaveBeenCalled();
+      expect(latest.error).toBeNull();
+      expect(latest.videos.map((v) => v.id)).toEqual(["fly1"]);
+    } finally {
+      onLineSpy.mockRestore();
+    }
   });
 });

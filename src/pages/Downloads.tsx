@@ -27,6 +27,7 @@ import { Select } from "../components/ui/Select";
 import { SearchInput } from "../components/ui/SearchInput";
 import { CategoryChips } from "../components/layout/CategoryChips";
 import { useDebounce } from "../lib/useDebounce";
+import { visibleDownloadedVideos } from "../lib/downloadVisibleVideos";
 import {
   DOWNLOAD_SORTS,
   downloadDetail,
@@ -164,21 +165,32 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
 
   const sortedRecords = useMemo(() => sortDownloadRecords(records, sort), [records, sort]);
 
+  const collectionTitleByDbId = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const collection of collectionRecords) map.set(collection.id, collection.title);
+    return map;
+  }, [collectionRecords]);
+
   // The saved downloads are built apart from the ones in progress. Progress arrives four times
   // a second, and building both together gave every saved card a new object each time, which
   // re-rendered the whole library for as long as anything was downloading.
+  const includePlaylistVideos = filter === "videos" || query.length > 0;
   const savedVideoEntries = useMemo<VideoEntry[]>(
     () =>
-      sortedRecords
-        .filter((record) => record.mediaKind === "video" && record.collectionDbId == null)
-        .map<VideoEntry>((record) => ({
-          key: `record-${record.id}`,
-          recordId: record.id,
-          video: downloadRecordToVideo(record),
-          detail: downloadDetail(record),
-        }))
+      visibleDownloadedVideos(sortedRecords, includePlaylistVideos)
+        .map<VideoEntry>((record) => {
+          const baseDetail = downloadDetail(record);
+          const playlistTitle = record.collectionDbId != null ? collectionTitleByDbId.get(record.collectionDbId) : undefined;
+          const detail = playlistTitle ? (baseDetail ? `${playlistTitle} · ${baseDetail}` : playlistTitle) : baseDetail;
+          return {
+            key: `record-${record.id}`,
+            recordId: record.id,
+            video: downloadRecordToVideo(record),
+            detail,
+          };
+        })
         .filter((entry) => matchesQuery(query, entry.video.title, entry.video.channelName)),
-    [sortedRecords, query],
+    [sortedRecords, includePlaylistVideos, collectionTitleByDbId, query],
   );
   const videoEntries = useMemo<VideoEntry[]>(() => {
     const fromActive = inProgress
@@ -242,6 +254,10 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
   const standaloneRecordCount = useMemo(
     () => records.filter((record) => record.collectionDbId == null).length,
     [records],
+  );
+  const selectableRecordCount = useMemo(
+    () => (includePlaylistVideos ? savedVideoEntries.length : standaloneRecordCount),
+    [includePlaylistVideos, savedVideoEntries.length, standaloneRecordCount],
   );
 
   const showVideos = (filter === "all" || filter === "videos") && videoEntries.length > 0;
@@ -357,7 +373,7 @@ export const Downloads: React.FC<DownloadsProps> = ({ onPlay }) => {
                   type="button"
                   variant="secondary"
                   onClick={() => setSelecting(true)}
-                  disabled={loading || standaloneRecordCount + titleCount === 0}
+                  disabled={loading || selectableRecordCount + titleCount === 0}
                 >
                   <ListChecks size={16} />
                   {getString("downloads_select")}

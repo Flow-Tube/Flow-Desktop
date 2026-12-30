@@ -19,6 +19,9 @@ import {
   needsEnrichment,
 } from "./playlistEnrichment";
 import { recentlyCheckedIds, rememberChecks } from "./playlistMetadataChecks";
+import { downloadRecordToVideo } from "./useDownloads";
+import { useDownloadCollectionsLibraryStore } from "../store/useDownloadCollectionsLibraryStore";
+import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
 import type { VideoMetadata, VideoSummary } from "../types/video";
 
 export interface PlaylistDetailsMeta {
@@ -68,9 +71,23 @@ export function usePlaylistDetails(playlistId: string | undefined) {
     setVideos([]);
 
     try {
-      const stored = await getStoredPlaylistById(playlistId);
+      const [stored] = await Promise.all([
+        getStoredPlaylistById(playlistId),
+        useDownloadCollectionsLibraryStore.getState().ensureLoaded().catch(() => undefined),
+        useDownloadsLibraryStore.getState().ensureLoaded().catch(() => undefined),
+      ]);
       const normalizedStored = stored ? normalizePlaylist(stored) : null;
       setStoredPlaylist(normalizedStored);
+
+      const downloadedCollection = useDownloadCollectionsLibraryStore
+        .getState()
+        .records.find((record) => record.kind === "playlist" && record.collectionId === playlistId) ?? null;
+      const downloadedVideos: VideoSummary[] = downloadedCollection
+        ? useDownloadsLibraryStore
+            .getState()
+            .records.filter((record) => record.mediaKind === "video" && record.collectionDbId === downloadedCollection.id)
+            .map(downloadRecordToVideo)
+        : [];
 
       let remoteVideos: VideoSummary[] = [];
       let remoteTitle: string | null = null;
@@ -80,7 +97,13 @@ export function usePlaylistDetails(playlistId: string | undefined) {
       let remoteViewCountText: string | null = null;
       let remoteNextPageToken: string | null = null;
 
-      if (!isProtectedPlaylistId(playlistId)) {
+      const offlineWithDownload =
+        downloadedCollection !== null &&
+        downloadedVideos.length > 0 &&
+        typeof navigator !== "undefined" &&
+        navigator.onLine === false;
+
+      if (!isProtectedPlaylistId(playlistId) && !offlineWithDownload) {
         try {
           const details = await firstPlaylistPage(playlistId);
           remoteVideos = details.videos ?? [];
@@ -92,7 +115,7 @@ export function usePlaylistDetails(playlistId: string | undefined) {
           remoteNextPageToken = details.nextPageToken ?? null;
         } catch (fetchError) {
           console.warn("Failed to fetch remote playlist details", fetchError);
-          if (!normalizedStored) {
+          if (!normalizedStored && !downloadedCollection) {
             throw fetchError;
           }
         }
@@ -100,25 +123,29 @@ export function usePlaylistDetails(playlistId: string | undefined) {
 
       const resolvedVideos = normalizedStored?.tracks.length
         ? normalizedStored.tracks
-        : remoteVideos;
+        : remoteVideos.length > 0
+        ? remoteVideos
+        : downloadedVideos;
 
-      const usesRemote = !normalizedStored?.tracks.length;
+      const usesRemote = !normalizedStored?.tracks.length && remoteVideos.length > 0;
       const videoCount = usesRemote && remoteCount
         ? Math.max(remoteCount, resolvedVideos.length)
-        : resolvedVideos.length || remoteCount || normalizedStored?.videoCount || 0;
+        : resolvedVideos.length || remoteCount || normalizedStored?.videoCount || downloadedCollection?.totalCount || 0;
 
       const thumbnailUrl = normalizedStored?.thumbnailUrl
+        ?? downloadedCollection?.coverUrl
+        ?? downloadedCollection?.thumbnailUrl
         ?? resolvedVideos[0]?.thumbnailUrl
         ?? remoteVideos[0]?.thumbnailUrl
         ?? null;
 
       const title = resolvePlaylistTitle(
         normalizedStored?.name,
-        normalizedStored?.sourceTitle,
+        normalizedStored?.sourceTitle ?? downloadedCollection?.title,
         remoteTitle,
       );
 
-      const updatedAt = normalizedStored?.createdAt;
+      const updatedAt = normalizedStored?.createdAt ?? downloadedCollection?.createdAt;
       const updatedLabel = normalizedStored?.isProtected
         ? "Built-in playlist"
         : updatedAt
@@ -128,9 +155,9 @@ export function usePlaylistDetails(playlistId: string | undefined) {
       setVideos(resolvedVideos);
       setNextPageToken(usesRemote ? remoteNextPageToken : null);
       setRemoteComplete(usesRemote && !remoteNextPageToken);
-      const resolvedOwner = !isUnknownOwner(remoteChannel)
+      const resolvedOwner = !isUnknownOwner(remoteChannel) && remoteChannel !== "YouTube"
         ? remoteChannel
-        : resolvedVideos[0]?.channelName ?? remoteChannel;
+        : downloadedCollection?.author || resolvedVideos[0]?.channelName || remoteChannel;
 
       setMeta({
         id: playlistId,

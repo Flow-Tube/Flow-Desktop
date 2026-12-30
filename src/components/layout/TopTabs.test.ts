@@ -3,6 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const takePageSnapshot = vi.hoisted(() => vi.fn(async (): Promise<Blob | null> => null));
+vi.mock("../../lib/api/pageSnapshot", () => ({ takePageSnapshot }));
+
 import { SidebarTabs } from "./SidebarTabs";
 import { TopTabs } from "./TopTabs";
 import { useShownTabLayout } from "../../lib/tabs/tabLayout";
@@ -10,6 +13,8 @@ import { SETTINGS } from "../../lib/settings/schema";
 import { createEntry } from "../../lib/tabs/tabHistory";
 import { HOVER_DELAY_MS } from "../../lib/tabs/useHoveredTab";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
+import { SETTLE_MS } from "../../lib/tabs/useTabSnapshots";
+import { useTabSnapshotStore } from "../../store/useTabSnapshotStore";
 import { useTabsStore } from "../../store/useTabsStore";
 import { getString } from "../../lib/i18n/index";
 
@@ -107,7 +112,25 @@ describe("where open tabs show", () => {
       expect(card()).toBeNull();
     });
 
-    it("shows a video's thumbnail", () => {
+    it("shows the page as it looked when it was left, and drops it with the tab", async () => {
+      URL.createObjectURL = vi.fn(() => "blob:page");
+      URL.revokeObjectURL = vi.fn();
+      takePageSnapshot.mockResolvedValue(new Blob(["jpeg"]));
+      const main = document.createElement("main");
+      document.body.append(main);
+      await act(() => vi.advanceTimersByTimeAsync(SETTLE_MS));
+      main.remove();
+      point("a");
+      wait(HOVER_DELAY_MS);
+      expect(card()?.querySelector("img")?.src).toBe("blob:page");
+      point("b");
+      expect(card()?.querySelector("img")).toBeNull();
+      act(() => useTabsStore.setState((s) => ({ tabs: s.tabs.slice(1), activeId: "b" })));
+      expect(useTabSnapshotStore.getState().pages).toEqual({});
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:page");
+    });
+
+    it("shows a video's thumbnail until its page has been seen", () => {
       act(() => useTabsStore.setState({ tabs: [tab("a", "/history"), tab("b", "/watch/dQw4w9WgXcQ")] }));
       point("b");
       wait(HOVER_DELAY_MS);

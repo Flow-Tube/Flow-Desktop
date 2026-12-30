@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTabsStore } from '../../store/useTabsStore';
 import { useTopChromeSeeThrough } from '../../lib/useTopChromeSeeThrough';
+import { useTabSnapshots } from '../../lib/tabs/useTabSnapshots';
 import { rowKey } from '../../lib/tabs/useTabDrag';
 import { getString } from '../../lib/i18n/index';
 import { TabHoverPreview } from './tabs/TabHoverPreview';
@@ -19,6 +20,7 @@ export function TopTabs() {
   const ref = useRef<HTMLElement>(null);
   const activeId = useTabsStore((s) => s.activeId);
   const seeThrough = useTopChromeSeeThrough();
+  useTabSnapshots(ref);
 
   useLayoutEffect(() => {
     document.documentElement.style.setProperty(HEIGHT_VAR, '2.5rem');

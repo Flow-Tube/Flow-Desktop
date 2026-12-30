@@ -6,6 +6,7 @@ import { activeTab, useTabsStore } from "../../store/useTabsStore";
 import { readSavedWatchProgress } from "../useVideoStream";
 import { createEntry, currentEntry, type TabHistory } from "./tabHistory";
 import { createTabId } from "./tabList";
+import { isPrivatePlay, startPlay } from "../../store/usePrivatePlayStore";
 import { IS_MAIN_WINDOW } from "../appWindow";
 import { takeAppWindowSession } from "../api/appWindow";
 import { primeStreamInfo } from "../streamResolution";
@@ -34,6 +35,7 @@ function save(): void {
     titles,
     playing: tabs.playerTabId && video ? { tabId: tabs.playerTabId, video } : null,
     stacks: tabs.stacks,
+    isPrivate: (videoId) => isPrivatePlay("video", videoId),
   });
   void setSetting(SETTINGS.TAB_SESSION, JSON.stringify(session)).catch((error) =>
     console.warn("Failed to save open tabs", error),
@@ -72,7 +74,7 @@ async function bootExtraWindow(): Promise<void> {
   if (!handoff || !video) return;
   if (handoff.stream) primeStreamInfo(video.id, handoff.stream.info, handoff.stream.resolvedAt);
   const player = usePlayerStore.getState();
-  player.setQueue(handoff.queue, handoff.currentIndex, handoff.playlistContext);
+  startPlay("video", handoff.incognito, () => player.setQueue(handoff.queue, handoff.currentIndex, handoff.playlistContext));
   player.setPipHandoff(video.id, handoff.positionSeconds, handoff.playing, handoff.playbackRate);
   useTabsStore.getState().setPlayerTab(tab.id);
 }

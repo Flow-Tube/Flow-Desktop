@@ -68,6 +68,7 @@ import { useSpeedFeedback } from "../../lib/useSpeedFeedback";
 import { useSeekFeedback } from "../../lib/useSeekFeedback";
 import type { SponsorBlockSegment } from "../../lib/api/foss";
 import { recapSponsorSkip } from "../../lib/recap/recapQueue";
+import { isPrivatePlay } from "../../store/usePrivatePlayStore";
 import { longPressRate } from "../../lib/pointerGesture";
 import { useHoldToSpeed } from "../../lib/useHoldToSpeed";
 import { useKeyHoldSpeed } from "../../lib/useKeyHoldSpeed";
@@ -1489,7 +1490,8 @@ export const Player: React.FC<PlayerProps> = ({
     if (!sbTrackerRef.current.countsOnce(segment.UUID)) return;
     const [start, end] = segment.segment;
     void incrementStats(segment.category as SponsorBlockCategory, Math.max(0, end - start));
-    recapSponsorSkip(usePlayerStore.getState().currentVideo ?? {}, segment.category, Math.max(0, end - start) * 1000);
+    const video = usePlayerStore.getState().currentVideo;
+    if (!isPrivatePlay("video", video?.id)) recapSponsorSkip(video ?? {}, segment.category, Math.max(0, end - start) * 1000);
   }, [incrementStats]);
 
   // A seek let go of inside a segment that skips automatically lands at its end, as on Android.

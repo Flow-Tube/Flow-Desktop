@@ -38,6 +38,26 @@ describe("tab session", () => {
     expect(session.stacks).toBeUndefined();
   });
 
+  it("leaves out what was played incognito", () => {
+    const save = (list: TabHistory[], secret: string) =>
+      serializeTabSession({
+        tabs: list,
+        activeId: list[0]!.id,
+        parked: { c: parked("n", 30) },
+        titles: { a: "Video P" },
+        playing: { tabId: "a", video: parked("p", 12) },
+        stacks: [],
+        isPrivate: (id) => id === secret,
+      });
+    const played = save(tabs, "p");
+    expect(played.tabs[0]).toEqual({ entries: [{ pathname: "/", search: "", hash: "" }], index: 0, title: null, parked: null });
+    expect(played.tabs[2]?.parked).toEqual(parked("n", 30));
+    // A tab with nothing else in it goes, and the window's only tab turns into Home.
+    expect(save(tabs, "n").tabs).toHaveLength(2);
+    expect(JSON.stringify(save([tabs[2]!], "n"))).not.toContain("/watch/n");
+    expect(save([tabs[2]!], "n").tabs[0]?.entries).toEqual([{ pathname: "/", search: "", hash: "" }]);
+  });
+
   it("round-trips stacks with their name, colour and fold", () => {
     const stacked: TabHistory[] = [tabs[0]!, { ...tabs[1]!, stackId: "s" }, { ...tabs[2]!, stackId: "s" }];
     const stack = { id: "s", name: "Music", color: "teal", collapsed: true };

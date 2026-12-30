@@ -5,6 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useAppSettingsStore, setSettingValue } from "../store/useAppSettingsStore";
 import { useSettingsStore } from "../store/useSettingsStore";
 import { stableVolumeFor, usePlayerStore } from "../store/usePlayerStore";
+import { startPlay } from "../store/usePrivatePlayStore";
 import { seekToTime } from "./playerSeek";
 import { SETTINGS } from "./settings/schema";
 import { PIP_RETURN_REQUEST_EVENT } from "./pipHandoff";
@@ -87,7 +88,7 @@ export function usePipSession() {
     // Stay silent while the main window is still playing this out loud; the
     // takeover event lifts it at the swap.
     store.setHandoffSilent(session.silentUntilTakeover);
-    store.setQueue(session.queue, index);
+    startPlay("video", session.incognito, () => store.setQueue(session.queue, index));
     store.setPipHandoff(video.id, session.positionSeconds, session.playing, session.playbackRate);
     if (session.stableVolume !== null) store.setStableVolumeChoice(video.id, session.stableVolume);
     // The pop-out *is* the mini player surface, so its whole viewport uses the

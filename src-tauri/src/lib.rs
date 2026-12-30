@@ -24,10 +24,10 @@ mod linux_nvidia;
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod linux_open_files;
 #[cfg(any(target_os = "linux", test))]
-mod linux_page_height;
-#[cfg(any(target_os = "linux", test))]
 mod linux_startup;
 mod linux_system;
+#[cfg(any(target_os = "linux", test))]
+mod linux_wheel;
 mod local_media;
 #[cfg(target_os = "macos")]
 mod macos_dock;
@@ -814,7 +814,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             if let Some(main_window) = app.get_webview_window("main") {
                 web_process::watch(&main_window);
-                linux_page_height::watch(&main_window);
+                linux_wheel::watch(&main_window);
             }
             #[cfg(target_os = "linux")]
             linux_startup::watch_trial(app.handle().clone());

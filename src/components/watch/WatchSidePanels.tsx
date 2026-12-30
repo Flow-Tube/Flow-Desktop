@@ -1,6 +1,6 @@
 import { createPortal } from "react-dom";
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
-import { MessageSquareText } from "lucide-react";
+import { ChevronDown, ListVideo, MessageSquareText } from "lucide-react";
 import { usePlayerStore } from "../../store/usePlayerStore";
 import { useFullscreenPanelHost } from "../../lib/fullscreenPanelHost";
 import { useLingeringValue } from "../../lib/useLingeringValue";
@@ -45,7 +45,12 @@ export function WatchSidePanels({ videoId, chat, commentsAvailable, chapters, au
   const isChaptersPanelOpen = usePlayerStore((s) => s.isChaptersPanelOpen);
   const setIsChaptersPanelOpen = usePlayerStore((s) => s.setIsChaptersPanelOpen);
   const isQueuePanelOpen = usePlayerStore((s) => s.isQueuePanelOpen);
-  const queueAvailable = usePlayerStore((s) => s.queue.length > 1 || s.playlistContext !== null);
+  const setIsQueuePanelOpen = usePlayerStore((s) => s.setIsQueuePanelOpen);
+  const queueLength = usePlayerStore((s) => s.queue.length);
+  const currentIndex = usePlayerStore((s) => s.currentIndex);
+  const playlistContext = usePlayerStore((s) => s.playlistContext);
+  const queueAvailable = queueLength > 1 || playlistContext !== null;
+  const upcomingCount = Math.max(0, queueLength - currentIndex - 1);
   const setIsLiveChatAvailable = usePlayerStore((s) => s.setIsLiveChatAvailable);
   const setIsCommentsAvailable = usePlayerStore((s) => s.setIsCommentsAvailable);
   const captions = useCaptionsWithLocal(videoId, usePlayerStore((s) => s.captions));
@@ -136,11 +141,34 @@ export function WatchSidePanels({ videoId, chat, commentsAvailable, chapters, au
             {getString(chat.isReplay ? "live_chat_replay_show" : "live_chat_show")}
           </button>
         ))}
-      {isQueuePanelOpen && (
-        <div className={SIDEBAR_PANEL}>
-          <QueuePanel />
-        </div>
-      )}
+      {queueAvailable &&
+        (isQueuePanelOpen ? (
+          <div className={SIDEBAR_PANEL}>
+            <QueuePanel />
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-testid="collapsed-queue-bar"
+            onClick={() => setIsQueuePanelOpen(true)}
+            className="flex w-full shrink-0 items-center justify-between gap-3 rounded-2xl surface-panel px-4 py-3.5 text-start text-chrome-neutral-100 transition-colors duration-200 ease-out hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <ListVideo className="h-4 w-4 shrink-0 text-chrome-neutral-400" />
+              <div className="min-w-0">
+                <span className="block truncate text-sm font-medium text-chrome-neutral-100">
+                  {playlistContext ? playlistContext.title : getString("queue_title")}
+                </span>
+                <span className="block font-mono text-xs text-chrome-neutral-500">
+                  {playlistContext
+                    ? getString("queue_playlist_position", Math.max(1, currentIndex + 1), Math.max(1, queueLength))
+                    : getString("queue_upcoming_count", upcomingCount)}
+                </span>
+              </div>
+            </div>
+            <ChevronDown size={18} className="shrink-0 text-chrome-neutral-400" />
+          </button>
+        ))}
       {isChaptersPanelOpen && <div className={SIDEBAR_PANEL}>{chaptersPanel}</div>}
     </>
   );

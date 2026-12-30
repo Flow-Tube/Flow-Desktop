@@ -2,10 +2,10 @@ import { useMemo, useRef } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  ChevronUp,
   ListVideo,
   Repeat,
   Shuffle,
-  X,
 } from "lucide-react";
 import {
   DndContext,
@@ -145,7 +145,7 @@ export function QueuePanel() {
           onClick={() => setIsQueuePanelOpen(false)}
           className="grid h-8 w-8 place-items-center rounded-full text-chrome-neutral-400 transition-colors duration-200 ease-out hover:bg-surface-container-high hover:text-chrome-neutral-100"
         >
-          <X size={18} />
+          <ChevronUp size={18} />
         </button>
       </header>
 

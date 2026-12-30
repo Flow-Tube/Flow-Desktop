@@ -106,4 +106,40 @@ describe("WatchSidePanels chat replay toggle", () => {
     expect(container.querySelector("button")).toBeNull();
     expect(usePlayerStore.getState().isLiveChatAvailable).toBe(false);
   });
+
+  it("collapses an active queue into an expandable bar instead of hiding it completely", () => {
+    usePlayerStore.setState({
+      queue: [
+        { id: "v1", title: "First", channelName: "Ch" },
+        { id: "v2", title: "Second", channelName: "Ch" },
+      ],
+      currentIndex: 0,
+      isQueuePanelOpen: false,
+      playlistContext: null,
+    });
+    try {
+      act(() => {
+        root.render(
+          createElement(WatchSidePanels, {
+            videoId: "v1",
+            chat: null,
+            chapters: [],
+            commentsAvailable: false,
+            autoChapters: false,
+          }),
+        );
+      });
+
+      expect(container.querySelector("[data-testid='queue']")).toBeNull();
+      const collapsed = container.querySelector("[data-testid='collapsed-queue-bar']") as HTMLButtonElement | null;
+      expect(collapsed).not.toBeNull();
+
+      act(() => collapsed?.click());
+
+      expect(usePlayerStore.getState().isQueuePanelOpen).toBe(true);
+      expect(container.querySelector("[data-testid='queue']")).not.toBeNull();
+    } finally {
+      usePlayerStore.setState({ queue: [], currentIndex: 0, isQueuePanelOpen: false, playlistContext: null });
+    }
+  });
 });

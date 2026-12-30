@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Collapse the Watch page Queue panel into an expandable bar instead of hiding it completely when closed, and keep the channel subscriber count on a single line (#168).
 - Add localized iOS system notification quick actions (**Watch Later**, **Add to playlist…**, and **New playlist…**) for new-video notifications (#165).
 - Fix overflowing header action buttons (`Find earlier downloads`, `Select`, `Clear all`) on narrow iOS Downloads screens by wrapping the action row with `whitespace-nowrap`, and add German Downloads subtitle/search placeholder strings (#159).
 - Show individual videos from downloaded playlists in Downloads and allow opening and playing downloaded playlists offline without an internet connection (#154).

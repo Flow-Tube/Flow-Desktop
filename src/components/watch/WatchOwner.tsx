@@ -48,10 +48,10 @@ export function WatchOwner({ channelId, channelName, avatarUrl, subscriberText, 
           <Avatar url={avatarUrl} name={channelName} className="h-10 w-10" />
         </button>
         <button onClick={() => goToChannel(channelId)} className="min-w-0 pe-2 text-start">
-          <span className="block text-[15px] font-medium leading-tight text-chrome-neutral-100 transition-colors hover:text-primary">
+          <span className="block truncate text-[15px] font-medium leading-tight text-chrome-neutral-100 transition-colors hover:text-primary">
             <ChannelLabel name={channelName} verified={badge === "verified"} artist={badge === "artist"} iconSize={14} />
           </span>
-          {subscriberText && <span className="block text-sm text-chrome-neutral-400">{subscriberText}</span>}
+          {subscriberText && <span className="block truncate whitespace-nowrap text-sm text-chrome-neutral-400">{subscriberText}</span>}
         </button>
         {channelId && <SubscribeButton channelId={channelId} channelName={channelName} avatarUrl={avatarUrl || undefined} />}
       </div>
@@ -83,7 +83,7 @@ export function WatchOwner({ channelId, channelName, avatarUrl, subscriberText, 
             <span className="truncate">{collaboratorsByline(collaborators)}</span>
             <ChevronDown size={14} className="shrink-0 text-chrome-neutral-400" />
           </span>
-          <span className="block text-sm text-chrome-neutral-400">
+          <span className="block truncate whitespace-nowrap text-sm text-chrome-neutral-400">
             {getString("watch_collaborators_count", collaborators.length)}
           </span>
         </span>

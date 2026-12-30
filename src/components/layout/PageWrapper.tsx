@@ -4,6 +4,7 @@ import { Topbar } from './Topbar';
 import { Sidebar } from './Sidebar';
 import { TopTabs } from './TopTabs';
 import { useShownTabLayout } from '../../lib/tabs/tabLayout';
+import { useTabSnapshots } from '../../lib/tabs/useTabSnapshots';
 import { NavigationType, Outlet, useLocation } from 'react-router-dom';
 import { useUiStore } from '../../store/useUiStore';
 import { useTabsStore } from '../../store/useTabsStore';
@@ -24,6 +25,7 @@ export function PageWrapper() {
   const setWatchSidebarOpen = useUiStore((s) => s.setWatchSidebarOpen);
   const isWatchPage = location.pathname.startsWith('/watch/');
   const usesDrawer = useSidebarDrawer();
+  useTabSnapshots();
   const tabBarShown = useShownTabLayout() === 'horizontal';
   const isPlaylistDetailsPage =
     location.pathname.startsWith('/playlist/') ||

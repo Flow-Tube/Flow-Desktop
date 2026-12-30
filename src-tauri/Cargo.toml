@@ -167,6 +167,8 @@ windows = { version = "0.62", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 windows-core = "0.62"
+# The version wry uses, for page snapshots (page_snapshot.rs).
+webview2-com = "0.39"
 windows-native-keyring-store = "1"
 
 # Single-instance: forward a second `flow://` launch to the running window
@@ -177,6 +179,8 @@ windows-native-keyring-store = "1"
 objc2 = "0.6"
 # The handler block for the trackpad phase monitor (macos_trackpad.rs).
 block2 = "0.6"
+# CGRect, for a page snapshot's area (page_snapshot.rs).
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "objc2"] }
 apple-native-keyring-store = { version = "1", features = ["keychain"] }
 # statfs, to tell a read-only app location (a disk image, a translocated copy) from Applications.
 libc = "0.2"
@@ -199,7 +203,7 @@ oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_
 rust-ini = "=0.21.3"
 # The version wry uses, for the web-process-terminated signal (src/web_process.rs).
 webkit2gtk = { version = "=3.1.0", features = ["v2_20"] }
-# The version wry uses, for the web view's margin (src/linux_page_height.rs).
+# The version wry uses, for the web view's scroll events (src/linux_wheel.rs).
 gtk = "=0.19.0"
 # Probes for the AppIndicator library before building the tray (src/services/music_tray.rs).
 libloading = "0.9"

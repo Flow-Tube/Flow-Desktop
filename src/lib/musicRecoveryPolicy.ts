@@ -24,15 +24,17 @@ export type MediaFailure = "offline" | "decode" | "link";
 const MEDIA_ERR_DECODE = 3;
 const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
 
+/** Whether `code` may mean a format the element can't play. A refused link gives the same code. */
+export const mayBeDecodeFailure = (code: number | null): boolean =>
+  code === MEDIA_ERR_DECODE || code === MEDIA_ERR_SRC_NOT_SUPPORTED;
+
 /**
  * `code` is the element's `error.code`, or null for a stall with no error.
- * A link that answers with an error page also reads as "not supported", and a
- * fresh link is fetched for a decode retry anyway, so both cases are covered.
+ * `refused` is whether YouTube refused the link, which only the proxy knows.
  */
-export function classifyMediaFailure(code: number | null, online: boolean): MediaFailure {
+export function classifyMediaFailure(code: number | null, online: boolean, refused = false): MediaFailure {
   if (!online) return "offline";
-  if (code === MEDIA_ERR_DECODE || code === MEDIA_ERR_SRC_NOT_SUPPORTED) return "decode";
-  return "link";
+  return mayBeDecodeFailure(code) && !refused ? "decode" : "link";
 }
 
 /** The `ErrorResponse.kind` each failure is shown as once recovery gives up. */

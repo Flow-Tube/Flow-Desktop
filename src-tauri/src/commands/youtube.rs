@@ -17,8 +17,8 @@ use crate::models::explore::{ExploreGrid, ExplorePage, ExploreTarget};
 use crate::models::playlist::PlaylistDetailsResponse;
 use crate::models::search::{SearchSuggestion, SearchVideosRequest, SearchVideosResponse};
 use crate::models::video::{
-    PaidPromotionLabel, RelatedPage, StoryboardLevel, StreamInfo, StreamVariant, VideoDetails,
-    VideoMetadata, VideoSummary,
+    AudioTrack, PaidPromotionLabel, RelatedPage, StoryboardLevel, StreamInfo, StreamVariant,
+    VideoDetails, VideoMetadata, VideoSummary,
 };
 use crate::security::validation::{
     MAX_SEARCH_CHARS, search_query, validate_browse_id, validate_channel_id, validate_page_token,
@@ -141,18 +141,12 @@ fn open_sabr_session(
         "http://127.0.0.1:{}/sabr/{session_id}/",
         streaming_manager.get_port()
     );
-    let urls = stream_info
-        .variants
-        .iter_mut()
-        .map(|variant| &mut variant.local_url)
-        .chain(
-            stream_info
-                .audio_tracks
-                .iter_mut()
-                .map(|track| &mut track.local_url),
-        );
-    for url in urls {
-        *url = url.replacen(FORMAT_ADDRESS, &base, 1);
+    let open = |address: &mut String| *address = address.replacen(FORMAT_ADDRESS, &base, 1);
+    for variant in &mut stream_info.variants {
+        open(&mut variant.local_url);
+    }
+    for track in &mut stream_info.audio_tracks {
+        track.change_copies(|copy| open(&mut copy.local_url));
     }
     let manifest = build_synthetic_dash_manifest(stream_info)
         .map(|manifest| serve_manifest(streaming_manager, manifest));
@@ -172,9 +166,17 @@ pub fn build_synthetic_dash_manifest(stream_info: &StreamInfo) -> Option<String>
             init_s.is_some() && init_e.is_some() && idx_s.is_some() && idx_e.is_some()
         };
 
+    // Each track's copy in the other volume comes after every track, so `firstTrack` never
+    // starts on one: the player only moves there when asked to.
     let audio_tracks: Vec<_> = stream_info
         .audio_tracks
         .iter()
+        .chain(
+            stream_info
+                .audio_tracks
+                .iter()
+                .filter_map(|track| track.other_volume.as_deref()),
+        )
         .filter(|track| {
             !track.local_url.is_empty()
                 && has_segment_ranges(
@@ -277,7 +279,11 @@ pub fn build_synthetic_dash_manifest(stream_info: &StreamInfo) -> Option<String>
         let audio_id = escape_xml_attr(&audio_track.id);
         let lang = escape_xml_attr(audio_track.language_code.as_deref().unwrap_or("und"));
         let label = escape_xml_attr(&audio_track.label);
-        let role = if audio_track.is_default {
+        let is_offered = stream_info
+            .audio_tracks
+            .iter()
+            .any(|track| track.id == audio_track.id);
+        let role = if audio_track.is_default && is_offered {
             "main"
         } else {
             "alternate"
@@ -520,7 +526,8 @@ fn stream_links(info: &StreamInfo) -> Vec<StreamLink> {
         .variants
         .iter()
         .map(|variant| variant.local_url.clone());
-    let audio = info.audio_tracks.iter().map(|track| {
+    let copies = info.audio_tracks.iter().flat_map(AudioTrack::copies);
+    let audio = copies.map(|track| {
         (
             track.local_url.clone(),
             track
@@ -711,30 +718,31 @@ pub async fn get_stream_info(
     }
 
     for audio_track in &mut stream_info.audio_tracks {
-        if audio_track.local_url.is_empty() {
-            continue;
-        }
+        audio_track.change_copies(|copy| {
+            if copy.local_url.is_empty() {
+                return;
+            }
 
-        let audio_token = uuid::Uuid::new_v4().to_string();
-        let mime_type = audio_track
-            .mime_type
-            .as_deref()
-            .and_then(|mime| mime.split(';').next())
-            .unwrap_or("audio/mp4")
-            .to_string();
+            let audio_token = uuid::Uuid::new_v4().to_string();
+            let mime_type = copy
+                .mime_type
+                .as_deref()
+                .and_then(|mime| mime.split(';').next())
+                .unwrap_or("audio/mp4")
+                .to_string();
 
-        streaming_manager.register_video_stream(
-            &video_id,
-            audio_token.clone(),
-            audio_track.local_url.clone(),
-            mime_type,
-            audio_track
-                .user_agent
-                .clone()
-                .unwrap_or_else(|| dynamic_user_agent.clone()),
-        );
+            streaming_manager.register_video_stream(
+                &video_id,
+                audio_token.clone(),
+                copy.local_url.clone(),
+                mime_type,
+                copy.user_agent
+                    .clone()
+                    .unwrap_or_else(|| dynamic_user_agent.clone()),
+            );
 
-        audio_track.local_url = format!("http://127.0.0.1:{}/stream/{}", proxy_port, audio_token);
+            copy.local_url = format!("http://127.0.0.1:{}/stream/{}", proxy_port, audio_token);
+        });
     }
 
     if stream_info.sabr_descriptor.is_some() {

@@ -374,6 +374,8 @@ mod tests {
             index_range_end: None,
             approx_duration_ms: None,
             user_agent: None,
+            is_stable: false,
+            other_volume: None,
         }
     }
 

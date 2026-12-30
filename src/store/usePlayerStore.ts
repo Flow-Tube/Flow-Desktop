@@ -147,6 +147,9 @@ export interface PlayerState {
    * playing out loud — the pop-out warming up behind a handoff. It silences the
    * media element without touching the user's mute or volume. */
   isHandoffSilent: boolean;
+  /** Stable volume picked in the player's menu, for that video only. Others follow the setting. */
+  stableVolumeChoice: { videoId: string; on: boolean } | null;
+  setStableVolumeChoice: (videoId: string, on: boolean) => void;
   watchPageCache: WatchPageCache | null;
   autoplayCandidates: VideoSummary[];
   /** The video the media element has actually begun rendering. Work that is not
@@ -320,6 +323,10 @@ export const videoFillsWindow = (state: Pick<PlayerState, "isVideoFullscreen" | 
 export const videoFillsScreen = (state: Pick<PlayerState, "isVideoFullscreen" | "isFillWindowMode">): boolean =>
   state.isVideoFullscreen && !state.isFillWindowMode;
 
+/** Stable volume as picked for `videoId` in the player's menu, or null where the setting decides. */
+export const stableVolumeFor = (state: Pick<PlayerState, "stableVolumeChoice">, videoId: string | undefined): boolean | null =>
+  state.stableVolumeChoice?.videoId === videoId ? state.stableVolumeChoice?.on ?? null : null;
+
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentVideo: null,
   isPlaying: false,
@@ -346,6 +353,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   pipHandoff: null,
   carriedPlaybackRate: null,
   isHandoffSilent: false,
+  stableVolumeChoice: null,
   watchPageCache: null,
   autoplayCandidates: [],
   playbackStartedVideoId: null,
@@ -893,6 +901,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ pipHandoff: { videoId, positionSeconds: safePosition, playing }, carriedPlaybackRate, ...opened });
   },
   setHandoffSilent: (isHandoffSilent) => set({ isHandoffSilent }),
+  setStableVolumeChoice: (videoId, on) => set({ stableVolumeChoice: { videoId, on } }),
   consumeCarriedPlaybackRate: () => {
     const carried = get().carriedPlaybackRate;
     if (!carried) return null;

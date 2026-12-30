@@ -8,7 +8,7 @@
 //! video-only URL and the video plays silently.
 
 use flow_desktop_lib::api::innertube::extractors::player::{
-    collect_audio_tracks, collect_audio_tracks_preferring,
+    collect_audio_tracks, collect_audio_tracks_preferring, select_playable_audio_tracks,
 };
 use serde_json::{Value, json};
 
@@ -223,8 +223,6 @@ fn every_track_carries_the_fetching_user_agent() {
 // Dubbed-language selection
 // ---------------------------------------------------------------------------
 
-use flow_desktop_lib::api::innertube::extractors::player::select_playable_audio_tracks;
-
 /// Real VISIONOS responses, with every signed URL replaced by a placeholder.
 fn fixture(name: &str) -> Value {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -379,6 +377,10 @@ fn the_normal_copy_beats_its_drc_twin_when_every_copy_is_tagged() {
     assert_eq!(tracks[0].bitrate, Some(130_000), "the DRC copy must lose");
     assert!(tracks[0].is_default);
     assert_eq!(tracks[0].audio_track_type.as_deref(), Some("original"));
+    let other = tracks[0].other_volume.as_deref().expect("the DRC copy");
+    assert_eq!((other.bitrate, other.is_stable), (Some(130_006), true));
+    assert!(other.is_default && other.available);
+    assert_ne!(other.id, tracks[0].id);
 
     let stable = collect_audio_tracks_preferring(&data, UA, true);
     assert_eq!(stable.len(), 1);
@@ -387,5 +389,57 @@ fn the_normal_copy_beats_its_drc_twin_when_every_copy_is_tagged() {
         Some(130_006),
         "Stable volume asks for the DRC copy"
     );
-    assert!(stable[0].is_default);
+    assert!(stable[0].is_default && stable[0].is_stable);
+    let other = stable[0].other_volume.as_deref().expect("the normal copy");
+    assert_eq!((other.bitrate, other.is_stable), (Some(130_000), false));
+
+    let offered = select_playable_audio_tracks(&tracks);
+    assert_eq!(offered.len(), 1, "one entry per language, not per copy");
+    assert!(offered[0].other_volume.is_some());
+}
+
+#[test]
+fn a_video_with_one_volume_has_no_other_copy() {
+    let normal = || audio_format(140, "audio/mp4; codecs=\"mp4a.40.2\"", 130_000);
+    let only_normal = streaming_data(vec![normal()]);
+    let only_stable = streaming_data(vec![with_xtags(normal(), &xtags(&[("drc", "1")]))]);
+    for (data, is_stable) in [(only_normal, false), (only_stable, true)] {
+        for asked in [false, true] {
+            let tracks = collect_audio_tracks_preferring(&data, UA, asked);
+            assert_eq!(tracks.len(), 1);
+            assert_eq!(tracks[0].is_stable, is_stable);
+            assert!(tracks[0].is_default && tracks[0].other_volume.is_none());
+        }
+    }
+}
+
+/// A web client adds surround copies, which only come in the normal volume and win on bitrate.
+/// The video still has a stable-volume copy to change to.
+#[test]
+fn a_surround_track_takes_the_stable_copy_of_the_stereo_one() {
+    let stereo = "audio/mp4; codecs=\"mp4a.40.2\"";
+    let mut stable = with_xtags(audio_format(140, stereo, 130_005), "CggKA2RyYxIBMQ");
+    stable["isDrc"] = json!(true);
+    let data = streaming_data(vec![
+        audio_format(140, stereo, 130_000),
+        stable,
+        audio_format(328, "audio/mp4; codecs=\"ec-3\"", 384_000),
+        audio_format(251, "audio/webm; codecs=\"opus\"", 140_000),
+    ]);
+
+    for stable_volume in [false, true] {
+        let tracks = select_playable_audio_tracks(&collect_audio_tracks_preferring(
+            &data,
+            UA,
+            stable_volume,
+        ));
+        assert_eq!(tracks.len(), 1);
+        let copies: Vec<_> = tracks[0].copies().collect();
+        assert_eq!(copies.len(), 2, "setting on: {stable_volume}");
+        assert_ne!(copies[0].is_stable, copies[1].is_stable);
+        assert_ne!(copies[0].id, copies[1].id);
+        assert!(copies.iter().all(|copy| copy.is_default));
+        let stable = copies.iter().find(|copy| copy.is_stable).unwrap();
+        assert!(stable.local_url.contains("itag=140"));
+    }
 }

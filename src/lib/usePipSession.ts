@@ -4,7 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 
 import { useAppSettingsStore, setSettingValue } from "../store/useAppSettingsStore";
 import { useSettingsStore } from "../store/useSettingsStore";
-import { usePlayerStore } from "../store/usePlayerStore";
+import { stableVolumeFor, usePlayerStore } from "../store/usePlayerStore";
 import { seekToTime } from "./playerSeek";
 import { SETTINGS } from "./settings/schema";
 import { PIP_RETURN_REQUEST_EVENT } from "./pipHandoff";
@@ -89,6 +89,7 @@ export function usePipSession() {
     store.setHandoffSilent(session.silentUntilTakeover);
     store.setQueue(session.queue, index);
     store.setPipHandoff(video.id, session.positionSeconds, session.playing, session.playbackRate);
+    if (session.stableVolume !== null) store.setStableVolumeChoice(video.id, session.stableVolume);
     // The pop-out *is* the mini player surface, so its whole viewport uses the
     // compact transport rather than the full watch-page controls.
     store.enterVideoPip("manual");
@@ -192,7 +193,8 @@ export function usePipSession() {
   }, [clearSilenceFallback]);
 
   const handBack = useCallback((expand: boolean) => {
-    const { currentVideo, currentTime, isPlaying, volume, muted, playbackRate } = usePlayerStore.getState();
+    const state = usePlayerStore.getState();
+    const { currentVideo, currentTime, isPlaying, volume, muted, playbackRate } = state;
     if (!currentVideo) return Promise.resolve();
     return emit(PIP_EVENTS.handback, {
       videoId: currentVideo.id,
@@ -201,6 +203,7 @@ export function usePipSession() {
       volume,
       muted,
       playbackRate,
+      stableVolume: stableVolumeFor(state, currentVideo.id),
       expand,
     } satisfies PipHandbackPayload).catch(() => {});
   }, []);

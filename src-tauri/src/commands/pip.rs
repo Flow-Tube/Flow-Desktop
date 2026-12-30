@@ -38,6 +38,9 @@ pub struct PipSession {
     pub playing: bool,
     #[serde(default = "normal_speed")]
     pub playback_rate: f64,
+    /// Stable volume picked for this video, or `None` to follow the setting.
+    #[serde(default)]
+    pub stable_volume: Option<bool>,
     pub always_on_top: bool,
     /// Settings snapshot and the already-resolved stream, both passed through so
     /// the pop-out can start playing without re-reading SQLite or re-running the

@@ -451,6 +451,40 @@ pub struct AudioTrack {
     pub approx_duration_ms: Option<u64>,
     #[serde(skip)]
     pub user_agent: Option<String>,
+    /// YouTube's stable-volume (dynamic-range compressed) copy, not the normal one.
+    #[serde(default)]
+    pub is_stable: bool,
+    /// The same audio in the other volume, where the video has both. The list itself follows the
+    /// Stable volume setting; the player reaches this one to change a single video (#1187).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub other_volume: Option<Box<AudioTrack>>,
+}
+
+impl AudioTrack {
+    /// This track, then its copy in the other volume when it has one.
+    pub fn copies(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self).chain(self.other_volume.as_deref())
+    }
+
+    /// Gives the copy in the other volume this track's place in the list, and an id of its own:
+    /// both can carry the same content id and itag.
+    pub fn name_other_volume(&mut self) {
+        let Some(other) = self.other_volume.as_deref_mut() else {
+            return;
+        };
+        other.id = format!("{}-other-volume", self.id);
+        other.is_default = self.is_default;
+        other.available = true;
+        other.audio_track_type.clone_from(&self.audio_track_type);
+    }
+
+    /// Runs `change` on this track and on its copy in the other volume.
+    pub fn change_copies(&mut self, mut change: impl FnMut(&mut Self)) {
+        change(self);
+        if let Some(other) = self.other_volume.as_deref_mut() {
+            change(other);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

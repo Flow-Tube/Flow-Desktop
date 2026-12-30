@@ -1,7 +1,7 @@
 import { emit, listen } from "@tauri-apps/api/event";
 
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
-import { usePlayerStore } from "../store/usePlayerStore";
+import { stableVolumeFor, usePlayerStore } from "../store/usePlayerStore";
 import { logToBackend } from "./diagnostics";
 import { CURRENT_WINDOW_LABEL } from "./appWindow";
 import { SETTINGS } from "./settings/schema";
@@ -94,6 +94,7 @@ export async function openPopoutPlayer(): Promise<boolean> {
       positionSeconds: store.currentTime,
       playing: store.isPlaying,
       playbackRate: store.playbackRate,
+      stableVolume: stableVolumeFor(store, video.id),
       alwaysOnTop,
       settings: settingsValues as Record<string, string>,
       stream: cachedStream ? { info: cachedStream.info, resolvedAt: cachedStream.resolvedAt } : null,

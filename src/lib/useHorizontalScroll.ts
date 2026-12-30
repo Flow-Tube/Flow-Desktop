@@ -8,6 +8,14 @@ export function nearScrollEnd(fromStart: number, travel: number, clientWidth: nu
 }
 
 /**
+ * How far a row is scrolled, from its left side for the arrows and from its start for `nearScrollEnd`.
+ * A right-to-left row starts at its right edge, where scrollLeft is 0, and goes negative.
+ */
+export function scrollOffsets(scrollLeft: number, travel: number, rtl: boolean): { fromLeft: number; fromStart: number } {
+  return rtl ? { fromLeft: scrollLeft + travel, fromStart: -scrollLeft } : { fromLeft: scrollLeft, fromStart: scrollLeft };
+}
+
+/**
  * Which physical sides of a horizontal scroller still hide something, and a way to page toward them.
  * `watchWidth` is for arrows that always show: the row can change width without a render or a
  * window resize, as when the side rail folds.
@@ -24,12 +32,11 @@ export function useHorizontalScroll<T extends HTMLElement>({ onNearEnd, watchWid
     if (!element) return;
     const { scrollLeft, scrollWidth, clientWidth } = element;
     const travel = scrollWidth - clientWidth;
-    // A right-to-left row starts at its right edge, where scrollLeft is 0, and goes negative.
-    const fromLeft = isRtl() ? scrollLeft + travel : scrollLeft;
+    const { fromLeft, fromStart } = scrollOffsets(scrollLeft, travel, isRtl());
     setCanScrollLeft(fromLeft > 2);
     // 2px of slack so sub-pixel rounding cannot strand the right-hand arrow.
     setCanScrollRight(fromLeft < travel - 2);
-    if (clientWidth > 0 && nearScrollEnd(fromLeft, travel, clientWidth)) onNearEndRef.current?.();
+    if (clientWidth > 0 && nearScrollEnd(fromStart, travel, clientWidth)) onNearEndRef.current?.();
   }, []);
 
   /*

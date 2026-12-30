@@ -220,6 +220,11 @@ export function getMusicStream(
   return invokeBackend<MusicStreamInfo>("get_music_stream", { videoId, audioQuality, codec });
 }
 
+/** Whether YouTube refused the song's current link, which the media element reports as an unsupported format. */
+export function wasMusicLinkRefused(videoId: string): Promise<boolean> {
+  return invokeBackend<boolean>("was_music_link_refused", { videoId });
+}
+
 // --- Music brain (dedicated, entity-based; separate from the video engine) -----
 
 export async function recordMusicInteraction(params: {

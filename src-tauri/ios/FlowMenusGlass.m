@@ -189,12 +189,29 @@ static const CGFloat kListFade = 26;
 static FlowListSheet *gList;
 /// The page's number for the list that was closed last: a late update must not open it again.
 static double gClosedSession = -1;
+/// Queued replacement sheet when another sheet opens while the previous one is still dismissing.
+static NSDictionary *gPendingListSpec;
+static __weak UIViewController *gPendingListRoot;
+
+static void FlowPresentListSheet(UIViewController *root, NSDictionary *spec);
 
 static void FlowListClosed(FlowListSheet *sheet) {
     if (gList != sheet) return;
-    gClosedSession = FlowNumber(sheet.spec, @"session");
+    double closedSession = FlowNumber(sheet.spec, @"session");
+    gClosedSession = closedSession;
     gList = nil;
-    FlowEmit(@{@"type" : @"listDismissed"});
+    FlowEmit(@{@"type" : @"listDismissed", @"session" : @(closedSession)});
+    NSDictionary *pendingSpec = gPendingListSpec;
+    UIViewController *pendingRoot = gPendingListRoot;
+    gPendingListSpec = nil;
+    gPendingListRoot = nil;
+    if (pendingSpec && pendingRoot) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+          if (!gList && FlowNumber(pendingSpec, @"session") != gClosedSession) {
+              FlowPresentListSheet(pendingRoot, pendingSpec);
+          }
+        });
+    }
 }
 
 @implementation FlowListSheet {
@@ -585,6 +602,45 @@ static void FlowListClosed(FlowListSheet *sheet) {
     return actions.count > 0 ? [UISwipeActionsConfiguration configurationWithActions:actions] : nil;
 }
 
+- (UIContextMenuConfiguration *)tableView:(UITableView *)table
+contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)path
+                                    point:(CGPoint)point {
+    NSDictionary *row = [self rowAt:path];
+    NSArray<NSDictionary *> *swipes = FlowList(row, @"swipe");
+    if (swipes.count == 0) return nil;
+    NSString *rowId = FlowText(row, @"id");
+    if (!rowId.length) return nil;
+    __weak FlowListSheet *sheet = self;
+    return [UIContextMenuConfiguration
+        configurationWithIdentifier:nil
+                    previewProvider:nil
+                     actionProvider:^UIMenu *(NSArray<UIMenuElement *> *_) {
+                       NSMutableArray<UIAction *> *primary = [NSMutableArray array];
+                       NSMutableArray<UIAction *> *destructive = [NSMutableArray array];
+                       for (NSDictionary *spec in swipes.reverseObjectEnumerator) {
+                           NSString *actionId = FlowText(spec, @"id");
+                           NSString *label = FlowText(spec, @"label");
+                           if (!actionId.length || !label.length) continue;
+                           NSString *identifier = [NSString stringWithFormat:@"%@:%@", actionId, rowId];
+                           UIImage *image = FlowSymbol(FlowText(spec, @"symbol"), 16, UIImageSymbolWeightRegular);
+                           UIAction *action = [UIAction actionWithTitle:label
+                                                                  image:image
+                                                             identifier:nil
+                                                                handler:^(__kindof UIAction *__) {
+                                                                  [sheet tap:identifier];
+                                                                }];
+                           if ([actionId isEqualToString:@"dismiss"]) {
+                               action.attributes = UIMenuElementAttributesDestructive;
+                               [destructive addObject:action];
+                           } else {
+                               [primary addObject:action];
+                           }
+                       }
+                       [primary addObjectsFromArray:destructive];
+                       return [UIMenu menuWithTitle:@"" children:primary];
+                     }];
+}
+
 #pragma mark Taps
 
 - (void)tap:(NSString *)identifier { FlowEmit(@{@"type" : @"tap", @"id" : identifier ?: @""}); }
@@ -625,15 +681,7 @@ static void FlowListClosed(FlowListSheet *sheet) {
 - (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController { FlowListClosed(self); }
 @end
 
-void flow_list_sheet_apply(UIViewController *root, const char *json) {
-    NSDictionary *spec = FlowParse(json);
-    if (!spec || !root) return;
-    double session = FlowNumber(spec, @"session");
-    if (session == gClosedSession) return;
-    if (gList) {
-        [gList apply:spec];
-        return;
-    }
+static void FlowPresentListSheet(UIViewController *root, NSDictionary *spec) {
     UIViewController *presenter = root;
     while (presenter.presentedViewController && !presenter.presentedViewController.isBeingDismissed) {
         presenter = presenter.presentedViewController;
@@ -669,7 +717,35 @@ void flow_list_sheet_apply(UIViewController *root, const char *json) {
     [presenter presentViewController:sheet animated:YES completion:nil];
 }
 
+void flow_list_sheet_apply(UIViewController *root, const char *json) {
+    NSDictionary *spec = FlowParse(json);
+    if (!spec || !root) return;
+    double session = FlowNumber(spec, @"session");
+    if (session == gClosedSession) return;
+    if (gList) {
+        if (gList.isBeingDismissed) {
+            gPendingListSpec = spec;
+            gPendingListRoot = root;
+            return;
+        }
+        if (FlowNumber(gList.spec, @"session") != session) {
+            gPendingListSpec = spec;
+            gPendingListRoot = root;
+            FlowListSheet *previous = gList;
+            [previous dismissViewControllerAnimated:YES completion:^{ FlowListClosed(previous); }];
+            return;
+        }
+        [gList apply:spec];
+        return;
+    }
+    gPendingListSpec = nil;
+    gPendingListRoot = nil;
+    FlowPresentListSheet(root, spec);
+}
+
 void flow_list_sheet_dismiss(void) {
+    gPendingListSpec = nil;
+    gPendingListRoot = nil;
     FlowListSheet *sheet = gList;
     if (!sheet || sheet.isBeingDismissed) return;
     [sheet dismissViewControllerAnimated:YES completion:^{ FlowListClosed(sheet); }];

@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Add **Add to playlist** action and native iOS long-press context menu to in-app notifications so notified videos can be added to Watch Later, any existing playlist, or a new playlist (#164).
 - Open the full player (full-screen Music player, full-screen Audio-Only player, Watch page, or Shorts) instead of staying in the mini player when tapping the iOS Now Playing widget (#170).
 - Redesign the Audio-Only player (`AudioOnlyCard`) as a full-screen edge-to-edge iOS player sheet with ambient artwork backdrop and glass header controls matching Flow's full-screen Music player (#169).
 - Collapse the Watch page Queue panel into an expandable bar instead of hiding it completely when closed, and keep the channel subscriber count on a single line (#168).

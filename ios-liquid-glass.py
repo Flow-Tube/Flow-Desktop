@@ -1973,6 +1973,7 @@ replace(
     "          onOpen={handleOpen}\n"
     "          onDismiss={handleDismiss}\n"
     "          onSave={(item) => void handleSave(item)}\n"
+    "          onAddToPlaylist={handleAddToPlaylist}\n"
     "          onClear={() => void clearAll()}\n"
     "          onClose={closePanel}\n"
     "        />\n"

@@ -106,10 +106,15 @@ export function useNativeListSheet(sheet: ListSheetSpec, onDismissed: () => void
   useEffect(() => {
     let disposed = false;
     let unlisten: (() => void) | null = null;
-    void listen<{ type: string; id?: string; value?: unknown }>(GLASS_EVENT, ({ payload }) => {
+    void listen<{ type: string; id?: string; value?: unknown; session?: number }>(GLASS_EVENT, ({ payload }) => {
       if (disposed) return;
-      if (payload.type === "listDismissed") live.current.onDismissed();
-      else if (payload.type === "tap" && payload.id) live.current.handlers.get(payload.id)?.(payload.value);
+      if (payload.type === "listDismissed") {
+        if (payload.session === undefined || payload.session === session.current) {
+          live.current.onDismissed();
+        }
+      } else if (payload.type === "tap" && payload.id) {
+        live.current.handlers.get(payload.id)?.(payload.value);
+      }
     }).then((stop) => {
       if (disposed) stop();
       else unlisten = stop;
@@ -117,7 +122,9 @@ export function useNativeListSheet(sheet: ListSheetSpec, onDismissed: () => void
     return () => {
       disposed = true;
       unlisten?.();
-      void invoke("ios_glass_set_list_sheet", { spec: null }).catch(() => {});
+      if (lastSession === session.current) {
+        void invoke("ios_glass_set_list_sheet", { spec: null }).catch(() => {});
+      }
     };
   }, []);
 

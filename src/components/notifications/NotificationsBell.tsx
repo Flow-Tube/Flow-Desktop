@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Bell, BellOff, Clock3, X } from "lucide-react";
+import { Bell, BellOff, Clock3, ListPlus, X } from "lucide-react";
 import { IconButton } from "../ui/IconButton";
 import { AnchoredPortalMenu, type MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { useNotificationStore } from "../../store/useNotificationStore";
@@ -58,11 +58,13 @@ function NotificationItem({
   onOpen,
   onDismiss,
   onSave,
+  onAddToPlaylist,
 }: {
   notification: NotificationRecord;
   onOpen: (notification: NotificationRecord) => void;
   onDismiss: (notification: NotificationRecord) => void;
   onSave: (notification: NotificationRecord) => void;
+  onAddToPlaylist: (notification: NotificationRecord) => void;
 }) {
   const kindLabel = notificationKindLabel(notification.kind);
   return (
@@ -102,18 +104,32 @@ function NotificationItem({
           <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-primary)]" aria-hidden />
         )}
         {isTitleId(notification.videoId) ? null : (
-        <button
-          type="button"
-          title={getString("notifications_save_to_watch_later")}
-          aria-label={getString("notifications_save_to_watch_later")}
-          onClick={(event) => {
-            event.stopPropagation();
-            onSave(notification);
-          }}
-          className="grid h-7 w-7 place-items-center rounded-full text-chrome-neutral-500 opacity-0 transition-colors duration-200 ease-out hover:bg-surface-container-highest hover:text-chrome-neutral-200 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-hover:opacity-100"
-        >
-          <Clock3 size={15} />
-        </button>
+          <>
+            <button
+              type="button"
+              title={getString("notifications_save_to_watch_later")}
+              aria-label={getString("notifications_save_to_watch_later")}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSave(notification);
+              }}
+              className="grid h-7 w-7 place-items-center rounded-full text-chrome-neutral-500 opacity-0 transition-colors duration-200 ease-out hover:bg-surface-container-highest hover:text-chrome-neutral-200 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-hover:opacity-100"
+            >
+              <Clock3 size={15} />
+            </button>
+            <button
+              type="button"
+              title={getString("video_add_to_playlist")}
+              aria-label={getString("video_add_to_playlist")}
+              onClick={(event) => {
+                event.stopPropagation();
+                onAddToPlaylist(notification);
+              }}
+              className="grid h-7 w-7 place-items-center rounded-full text-chrome-neutral-500 opacity-0 transition-colors duration-200 ease-out hover:bg-surface-container-highest hover:text-chrome-neutral-200 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-hover:opacity-100"
+            >
+              <ListPlus size={15} />
+            </button>
+          </>
         )}
         <button
           type="button"
@@ -298,6 +314,14 @@ export function NotificationsBell() {
     };
   }, [handleCreatePlaylistWithVideo, handleSaveVideo]);
 
+  const handleAddToPlaylist = useCallback(
+    (notification: NotificationRecord) => {
+      closePanel();
+      usePlaylistModalStore.getState().openAddToPlaylist(notificationVideo(notification));
+    },
+    [closePanel],
+  );
+
   const groups = useMemo(() => groupNotifications(notifications), [notifications]);
   const badge = unreadCount > 9 ? "9+" : String(unreadCount);
 
@@ -366,6 +390,7 @@ export function NotificationsBell() {
                         onOpen={handleOpen}
                         onDismiss={handleDismiss}
                         onSave={(item) => void handleSave(item)}
+                        onAddToPlaylist={handleAddToPlaylist}
                       />
                     ))}
                   </div>

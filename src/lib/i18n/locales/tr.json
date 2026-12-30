@@ -2984,7 +2984,7 @@
   "settings_system_default_music": "Sistem varsayılanı (Müzik)",
   "settings_system_default_videos": "Sistem varsayılanı (Videolar)",
   "settings_tabs_enabled": "Sayfaları sekmelerde aç",
-  "settings_tabs_enabled_desc": "Tarayıcı sekmeleri gibi yan çubukta birden çok sayfayı açık tut. Bir videoya veya bağlantıya orta tıklayarak yeni sekmede açabilirsin. Bunu kapatmak yalnızca bulunduğun sekmeyi korur.",
+  "settings_tabs_enabled_desc": "Tarayıcı sekmeleri gibi birden çok sayfayı açık tut. Bir videoya veya bağlantıya orta tıklayarak yeni sekmede açabilirsin. Bunu kapatmak yalnızca bulunduğun sekmeyi korur.",
   "settings_taste": "Zevk ve Tercihler",
   "settings_tauri_version": "Tauri Sürümü",
   "settings_theme_dark_mode": "Karanlık mod teması",

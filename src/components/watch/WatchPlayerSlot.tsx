@@ -7,7 +7,7 @@ import { SETTINGS } from "../../lib/settings/schema";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 
 // The tabs layout's `watch-fit` sets the room the window leaves for the player (#867).
-const TALLER_MAX_HEIGHT = "var(--watch-player-max-h, calc(100vh - 160px))";
+const TALLER_MAX_HEIGHT = "var(--watch-player-max-h, calc(100vh - 160px - var(--app-tabbar-height, 0px)))";
 
 export function WatchPlayerSlot() {
   const isTheaterMode = usePlayerStore((s) => s.isTheaterMode);
@@ -28,7 +28,7 @@ export function WatchPlayerSlot() {
       style={tallerAspect === null ? undefined : { aspectRatio: String(tallerAspect), maxHeight: TALLER_MAX_HEIGHT }}
       className={
         isTheaterMode
-          ? "relative w-full aspect-video max-h-[calc(100vh-160px)] min-h-[480px] bg-chrome-black"
+          ? "relative w-full aspect-video max-h-[calc(100vh-160px-var(--app-tabbar-height,0px))] min-h-[480px] bg-chrome-black"
           : "relative w-full aspect-video overflow-hidden rounded-xl bg-chrome-black"
       }
     >

@@ -1,5 +1,5 @@
 import { originalImageUrl } from "./imageProxy";
-import { frameSources, pickThumbnailTier, squareCropTier, thumbnailSources } from "./thumbnailTiers";
+import { type FramePosition, frameSources, pickThumbnailTier, squareCropTier, thumbnailSources } from "./thumbnailTiers";
 
 export type ThumbnailQuality = "standard" | "large";
 
@@ -92,6 +92,8 @@ export interface ThumbnailOverride {
   url?: string | null;
   /** Fall back to YouTube's frames from the video instead of the uploader's thumbnail. */
   youTubeFrames?: boolean;
+  /** Which of those frames, the middle one unless a place was picked. */
+  framePosition?: FramePosition | null;
 }
 
 /**
@@ -111,7 +113,7 @@ export function resolveYoutubeThumbnailCandidates(
   const candidates = first ? [first] : [];
   if (resolvedId) {
     const tier = pickThumbnailTier(cssWidth);
-    if (override.youTubeFrames) return [...new Set([...candidates, ...frameSources(resolvedId, tier)])];
+    if (override.youTubeFrames) return [...new Set([...candidates, ...frameSources(resolvedId, tier, override.framePosition ?? undefined)])];
     candidates.push(...thumbnailSources(resolvedId, tier));
   }
   if (raw) {

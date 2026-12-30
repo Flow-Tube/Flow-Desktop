@@ -250,6 +250,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_grid_columns" },
     { title: "settings_video_title_lines", summary: "settings_video_title_lines_desc" },
     { title: "settings_hover_previews", summary: "settings_hover_previews_desc", keywords: ["hover", "preview", "thumbnail", "storyboard", "frames", "video", "inline", "autoplay"] },
+    { title: "settings_video_thumbnails", summary: "settings_video_thumbnails_desc", keywords: ["thumbnail", "frame", "clickbait", "dearrow", "cover", "picture"] },
     { title: "settings_home_feed", summary: "settings_home_feed_desc" },
     { title: "settings_app_logo", summary: "settings_app_logo_desc" },
     { title: "settings_topbar_profile", summary: "settings_topbar_profile_desc", keywords: ["profile", "avatar", "account", "top bar", "header", "hide"] },

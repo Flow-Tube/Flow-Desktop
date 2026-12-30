@@ -3,10 +3,10 @@
  * hqdefault and sddefault are 4:3 files with bars, which a cropped 16:9 card never shows.
  */
 export const THUMBNAIL_TIERS = [
-  { name: "mqdefault", frame: "mq2", width: 320 },
-  { name: "hqdefault", frame: "hq2", width: 480 },
-  { name: "sddefault", frame: "sd2", width: 640 },
-  { name: "hq720", frame: "maxres2", width: 1280 },
+  { name: "mqdefault", frame: "mq", width: 320 },
+  { name: "hqdefault", frame: "hq", width: 480 },
+  { name: "sddefault", frame: "sd", width: 640 },
+  { name: "hq720", frame: "maxres", width: 1280 },
 ] as const;
 
 export type ThumbnailTier = (typeof THUMBNAIL_TIERS)[number];
@@ -55,14 +55,25 @@ export function posterSources(videoId: string): string[] {
   return webpThenJpeg(videoId, ["maxresdefault", HQ720.name, "sddefault", HQ.name]);
 }
 
+/** The frames YouTube keeps of every video, a quarter, half and three quarters of the way in. */
+export type FramePosition = "start" | "middle" | "end";
+
+const FRAME_NUMBERS: Record<FramePosition, number> = { start: 1, middle: 2, end: 3 };
+
 /**
- * YouTube's automatic frame from the middle of the video, from `tier` down to hq2, for a card that
+ * YouTube's automatic frame from `position` in the video, from `tier` down to hq, for a card that
  * wants a frame rather than the uploader's thumbnail. hqdefault comes last: live and upcoming
  * videos have no frames yet.
  */
-export function frameSources(videoId: string, tier: ThumbnailTier): string[] {
+export function frameSources(videoId: string, tier: ThumbnailTier, position: FramePosition = "middle"): string[] {
+  const file = (each: ThumbnailTier) => `${each.frame}${FRAME_NUMBERS[position]}`;
   const down = THUMBNAIL_TIERS.filter((each) => each.width >= HQ.width && each.width <= tier.width).reverse();
-  return webpThenJpeg(videoId, [tier.frame, ...down.map((each) => each.frame), HQ.frame, HQ.name]);
+  return webpThenJpeg(videoId, [file(tier), ...down.map(file), file(HQ), HQ.name]);
+}
+
+/** The files for the player's poster when cards show a frame from `position`, largest first. */
+export function posterFrameSources(videoId: string, position: FramePosition): string[] {
+  return frameSources(videoId, HQ720, position);
 }
 
 /**

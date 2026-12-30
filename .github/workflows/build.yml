@@ -825,6 +825,24 @@ jobs:
             gh release delete "$tag" --cleanup-tag --yes
           done < stale.txt
 
+  # Tells FlatPark about the new build, which it otherwise finds at its
+  # twice-daily check. The action sends only the app id, tag and repository
+  # name, and a failure there must not fail the nightly.
+  nightly-notify-flatpark:
+    name: Nightly (notify FlatPark)
+    needs: nightly-build-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+
+    steps:
+      - name: Notify FlatPark
+        uses: flatpark/publish-action@b67fca1b80b095541bc011967e0a35292bed14d8 # v1.0.2
+        continue-on-error: true
+        with:
+          app-id: io.github.aedev.flow.desktop.nightly
+          tag: nightly-${{ github.run_number }}
+
   # Points the dnf repository at the packages just published. It starts the
   # workflow as a run of its own: called from here, its job got none of the
   # nightly-signing environment's secrets and couldn't sign the metadata.

@@ -1,11 +1,13 @@
 //! Linux: Flow's entry in the app menu. A system entry (deb, rpm) gets a copy in the user's own
 //! applications folder with the picked icon, which desktops use in its place; an entry already in
 //! that folder (an `AppImage` integration) is edited where it is. The usual icon removes the copy
-//! or restores the entry's own icon.
+//! or restores the entry's own icon. A profile's own entry keeps its avatar.
 
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+
+use crate::services::shell_pages::opens_a_profile;
 
 /// The picture an entry shows, on every entry Flow changed.
 const PICKED: &str = "X-Flow-App-Icon";
@@ -174,7 +176,8 @@ fn program(text: &str) -> Option<&str> {
 }
 
 fn starts(text: &str, programs: &[String]) -> bool {
-    program(text).is_some_and(|program| programs.iter().any(|known| known == program))
+    !value(text, "Exec").is_some_and(opens_a_profile)
+        && program(text).is_some_and(|program| programs.iter().any(|known| known == program))
 }
 
 /// The entry with `Icon` set to `file`, noting the picture and, the first time, the icon it had.
@@ -375,6 +378,21 @@ mod tests {
         let restored = read(entry).unwrap();
         assert!(restored.contains("Icon=appimagekit_flow\n"));
         assert!(!restored.contains("X-Flow-"));
+        let _ = std::fs::remove_dir_all(&tree.root);
+    }
+
+    #[test]
+    fn a_profiles_entry_keeps_its_avatar() {
+        let tree = tree("profile");
+        std::fs::create_dir_all(tree.root.join("home/applications")).unwrap();
+        let entry = tree.root.join("home/applications/flow.profile-a.desktop");
+        let text = "[Desktop Entry]\nExec=\"/opt/Flow.AppImage\" --profile=a\nIcon=/data/a.png\n";
+        std::fs::write(&entry, text).unwrap();
+        let icon = Path::new("/data/ghost.png");
+        for picked in [Some(("ghost", icon)), None] {
+            assert_eq!(update(&tree.dirs, &programs(), picked).unwrap(), 0);
+        }
+        assert_eq!(read(entry).unwrap(), text);
         let _ = std::fs::remove_dir_all(&tree.root);
     }
 

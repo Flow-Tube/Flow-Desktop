@@ -9,11 +9,13 @@ import { refreshForSettingKeys, refreshSyncedCollections } from "./storeRefresh"
 import {
   DATA_CHANGED_EVENT,
   MUSIC_PLAY_EVENT,
+  OPEN_PROFILE_EVENT,
   OPEN_ROUTE_EVENT,
   PLAYBACK_CLAIMED_EVENT,
   type DataChangedPayload,
 } from "./windowEvents";
 import { openShellRoute } from "./useShellPages";
+import { openLaunchProfile, openRequestedProfile } from "./profiles/openProfile";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
 import type { SongItem } from "../types/music";
 
@@ -57,7 +59,9 @@ export function useCrossWindowSync(): void {
           void useMusicPlayerStore.getState().playQueue(payload.queue, payload.index, payload.source);
         }),
         listen<string>(OPEN_ROUTE_EVENT, ({ payload }) => openShellRoute(payload)),
+        listen<string>(OPEN_PROFILE_EVENT, ({ payload }) => void openRequestedProfile(payload)),
       );
+      void openLaunchProfile().catch((error) => console.warn("Failed to open the shortcut's profile", error));
     }
     const stopForwarding = IS_MAIN_WINDOW ? null : forwardMusicToMainWindow();
     setMediaSessionClaimListener(() => {

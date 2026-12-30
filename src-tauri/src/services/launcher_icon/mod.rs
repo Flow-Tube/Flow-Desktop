@@ -4,13 +4,13 @@
 //! the entry back with the usual icon.
 
 #[cfg(any(target_os = "linux", test))]
-mod desktop_entries;
+pub(super) mod desktop_entries;
 #[cfg(target_os = "macos")]
 mod dock_tile;
 #[cfg(any(windows, test))]
-mod ico;
+pub(super) mod ico;
 #[cfg(windows)]
-mod shortcuts;
+pub(super) mod shortcuts;
 
 use tauri::{AppHandle, Runtime};
 

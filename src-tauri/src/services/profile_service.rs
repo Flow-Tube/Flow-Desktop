@@ -97,6 +97,8 @@ pub struct ProfilesView {
     pub active_id: String,
     pub max_profiles: usize,
     pub ask_whos_watching: bool,
+    /// Whether this build can make a shortcut that opens a profile.
+    pub can_create_shortcut: bool,
 }
 
 pub struct ProfileService {
@@ -157,18 +159,21 @@ impl ProfileService {
             // names the next one during a switch.
             active_id: self.running_id(&state),
             ask_whos_watching: state.ask_whos_watching,
+            can_create_shortcut: super::profile_shortcut::supported(),
             profiles: state.profiles,
             max_profiles: registry::MAX_PROFILES,
         })
     }
 
     /// Whether this launch should ask who's watching. True once per process at most, and never
-    /// right after a switch, whose choice has just been made.
-    pub fn take_launch_question(&self) -> AppResult<bool> {
+    /// right after a switch or for a launch from a profile's shortcut, whose choice has just been
+    /// made.
+    pub fn take_launch_question(&self, asked_for: Option<&str>) -> AppResult<bool> {
         if self
             .launch_question_taken
             .swap(true, std::sync::atomic::Ordering::Relaxed)
             || self.running.after_switch
+            || asked_for.is_some_and(|id| self.exists(id))
         {
             return Ok(false);
         }
@@ -456,6 +461,12 @@ impl ProfileService {
     /// Every profile, without the photos `list` reads.
     pub fn profiles(&self) -> AppResult<Vec<Profile>> {
         Ok(self.load()?.profiles)
+    }
+
+    /// Whether a profile with this id exists. A shortcut can outlive its profile.
+    pub fn exists(&self, id: &str) -> bool {
+        self.profiles()
+            .is_ok_and(|profiles| profiles.iter().any(|profile| profile.id == id))
     }
 
     /// Opens a profile that isn't running. Default's file is the app data folder's own.
@@ -949,7 +960,7 @@ mod tests {
     #[tokio::test]
     async fn the_launch_question_needs_two_profiles_and_comes_once() {
         let (dir, service, pool) = setup().await;
-        assert!(!service.take_launch_question().unwrap(), "one profile");
+        assert!(!service.take_launch_question(None).unwrap(), "one profile");
         std::fs::remove_dir_all(dir).unwrap();
         pool.close().await;
 
@@ -959,8 +970,8 @@ mod tests {
             .await
             .unwrap();
         assert!(service.list().unwrap().ask_whos_watching);
-        assert!(service.take_launch_question().unwrap());
-        assert!(!service.take_launch_question().unwrap(), "only once");
+        assert!(service.take_launch_question(None).unwrap());
+        assert!(!service.take_launch_question(None).unwrap(), "only once");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -973,7 +984,23 @@ mod tests {
             .unwrap();
         service.set_ask_whos_watching(false).await.unwrap();
         assert!(!service.list().unwrap().ask_whos_watching);
-        assert!(!service.take_launch_question().unwrap());
+        assert!(!service.take_launch_question(None).unwrap());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_shortcuts_launch_is_asked_only_when_its_profile_is_gone() {
+        let (dir, service, pool) = setup().await;
+        let study = service
+            .create(&pool, request("Study", CopyParts::default()))
+            .await
+            .unwrap();
+        assert!(service.exists(&study.id));
+        assert!(!service.exists("gone"));
+        assert!(!service.take_launch_question(Some(&study.id)).unwrap());
+
+        let next = ProfileService::new(dir.clone(), ActiveProfile::fallback_default());
+        assert!(next.take_launch_question(Some("gone")).unwrap());
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -991,7 +1018,7 @@ mod tests {
                 ..ActiveProfile::fallback_default()
             },
         );
-        assert!(!after_switch.take_launch_question().unwrap());
+        assert!(!after_switch.take_launch_question(None).unwrap());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

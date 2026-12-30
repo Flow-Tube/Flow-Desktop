@@ -526,8 +526,10 @@ fn stream_links(info: &StreamInfo) -> Vec<StreamLink> {
         .variants
         .iter()
         .map(|variant| variant.local_url.clone());
-    let copies = info.audio_tracks.iter().flat_map(AudioTrack::copies);
-    let audio = copies.map(|track| {
+    // The download list holds AAC and Opus both; the playable one keeps a single format per
+    // language, which a song in the other format would find no twin in.
+    let audio_tracks = info.audio_tracks.iter().chain(&info.download_audio_tracks);
+    let audio = audio_tracks.flat_map(AudioTrack::copies).map(|track| {
         (
             track.local_url.clone(),
             track

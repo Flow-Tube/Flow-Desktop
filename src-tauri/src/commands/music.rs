@@ -426,6 +426,7 @@ pub async fn get_music_stream(
         .unwrap_or("audio/webm")
         .to_string();
     streaming_manager.register_music_stream(
+        &video_id,
         token.clone(),
         info.audio_url.clone(),
         content_type,
@@ -449,6 +450,16 @@ pub async fn get_music_stream(
     info.user_agent = String::new();
 
     Ok(info)
+}
+
+/// Whether YouTube refused the song's current link. The media element reports that as an
+/// unsupported format, so the player asks before it takes the error for one.
+#[tauri::command]
+pub fn was_music_link_refused(
+    video_id: String,
+    streaming_manager: State<'_, StreamingManager>,
+) -> bool {
+    streaming_manager.was_music_refused(&video_id)
 }
 
 #[tauri::command]

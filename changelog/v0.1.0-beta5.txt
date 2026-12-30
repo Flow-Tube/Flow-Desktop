@@ -224,7 +224,7 @@ FIXES
 - Reset Brain no longer opens the first-time setup again (#1087).
 - Fixed a possible freeze after hours of use when Flow was started by a launcher.
 - Extension settings such as Discord, SponsorBlock and DeArrow start with their saved values (#763).
-- A song that can't be decoded tries the other format (AAC or Opus) instead of the same one, Retry tries it again instead of failing at once, High quality prefers Opus over AAC at about the same bitrate, and music never picks a surround track the app can't play (#972).
+- A song that can't be decoded tries the other format (AAC or Opus) instead of the same one, Retry tries it again instead of failing at once, High quality prefers Opus over AAC at about the same bitrate, and music never picks a surround track the app can't play (#972). When YouTube refuses a song's link, Flow carries on from another one instead of stopping.
 - Changing the content country builds Home again in the new country (#786), and Explore reloads with it. Changing the proxy starts a new visitor identity.
 - Reporting an AI channel works for one- and two-character handles.
 - The chapters and transcript panel is readable in light themes: the open tab, the loop and share buttons and the playing chapter no longer show in white.

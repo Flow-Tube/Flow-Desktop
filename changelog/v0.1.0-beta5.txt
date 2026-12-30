@@ -55,6 +55,7 @@ SUBSCRIPTIONS AND CHANNELS
 - An optional Ungrouped chip beside your groups lists the channels that are in no group, as on Flow for Android. Turn it on in Settings > Subscriptions.
 - Subscription groups can hold other groups (#1090). In Manage Groups, pull a group sideways to nest it, or choose which group it goes inside. Picking a group on the Subscriptions page also shows the videos of the groups inside it, with a second row of chips to narrow it down, and Groups in the side rail in Settings > Subscriptions lists them as a tree, with each group's channels inside it. Your groups stay as they are until you nest one, and the nesting syncs between your computers.
 - Tags for channels (#1107): pick Organize channels by in Settings > Subscriptions. A channel can have any number of tags, and Ctrl-click (Cmd-click on macOS) on tag chips shows several at once. Filter mixes tags and groups with Any, All and Not. Save a filter as a feed chip, and show feeds in the side rail.
+- Rows of chips that don't fit, such as subscription groups and Home's categories, have arrows to reach the rest (#1177).
 - Screen readers announce Manage Groups as a dialog.
 - Posts that share a playlist show it as a card you can open.
 - Going back to a channel opens the tab and search you were on (#912).
@@ -73,25 +74,30 @@ CARDS
 - Hover a title on a video, Shorts, music or playlist card to read all of it when the card cuts it off (#901).
 - Don't recommend in card menus says "this channel" or "this artist" instead of the name, so long names no longer get cut off (#986).
 - Mark as watched in Settings > Content can also be set to 85, 80, 75 or 70 percent. Lower steps hide videos you stopped near the end credits (#2745).
+- With the app in Spanish, videos no longer show a wrong view count or date.
 
 PLAYER
 - The description is laid out like Flow for Android's, with tiles, link chips, Chapters and Transcript rows and an optional tint from the thumbnail. Show YouTube's AI summaries, off by default, adds YouTube's summary marked as AI-written (#779). A Mentioned in this video list shows the videos and links the creator points to (#1042).
+- The category the uploader chose shows next to the hashtags under the player (#1190). Video category in Settings > Content & UI turns it off.
 - Tabs beside the player, a new watch page layout in Settings > Content & UI, puts the Queue, Info with the full description, Chapters, Live chat, Comments and Related in tabs next to the player, and opens the Queue when a playlist starts (#819, #884, #919).
 - Zoom into a video from 1x to 6x with a pinch, Ctrl or Cmd and the wheel, or Z and Shift+Z, and drag to move around it (#700). Wheel over the video can scroll the page, change the volume or zoom.
 - Swipe sideways with two fingers over a video to seek, and in full screen or the pop-out player turn the wheel over the seek bar to move by the seek step. In a window the wheel scrolls the page (#1048).
-- Copy frame and Save frame in the right-click menu keep the picture at the video's own resolution (#658).
+- Copy frame and Save frame in the right-click menu keep the picture at the video's own resolution (#658). A Screenshot button for the player bar, off by default in Settings > Player > Player buttons, saves the frame too (#1142).
 - When the controls hide, the seek bar slides to the bottom edge across the whole video. The shade behind the controls is lighter and only covers their band, and Shade behind the controls picks Standard, Light or Off (#719).
 - Seek and play animations, in Settings > Player, can turn off the tint and arrows on a skip and the big play and pause icon, leaving a small label, and Hide controls after picks 1, 2.4 or 4 seconds (#958).
 - The player and Shorts quality menus show 8K, 4K and HD next to each quality, as YouTube does. Quality names in Settings > Player turns them off. The download dialog now calls 4320p 8K instead of 4K (#967).
 - Auto quality stops at the size that fills the player on your screen, and on Linux it stays on H.264 up to 1080p. A quality you pick yourself is never limited.
 - The gear menu shows a More button when it holds more than fits (#803).
 - Loop repeats only the video you are watching, instead of turning on Loop every video.
+- Skipping a segment that runs to the end of a video now ends the video there, instead of sometimes hanging or starting it over (#1165).
 - The pop-out and the full player keep your speed when a video moves between them (#807), and the pop-out's title and buttons stay readable over a bright video (#664).
 - Show end screens, off by default in Settings > Player, draws the videos, playlists, channel and links a creator places over the last seconds of a video. Hide on them takes them off that video and turns into Show to bring them back, and the arrow beside it hides them on the whole channel, with an Undo (#1040, #1056).
 - Start videos paused, in Settings > Player, opens every video with a Play button instead of playing it, however you reach it: a thumbnail, a link, Back and Forward, Next and Previous, a playlist or autoplay (#910).
 - Play in more than one window, off by default in Settings > Player, lets videos in separate Flow windows play at the same time instead of pausing each other (#1026).
 - Closed captions in Settings > Player has separate Videos and Shorts switches, so Shorts with captions in the picture can stay clean while videos still open with subtitles (#933).
 - Settings > Player > Shorts speed gives Shorts a speed of their own, and a speed you pick on a Short becomes the new one, without changing the speed videos start at. Same as videos keeps one speed for both, as before (#1082).
+- Shorts start their picture and sound together and stay in step (#1138). On macOS they also end at their real length instead of holding the last frame.
+- Changing the quality of a Short keeps your place, and a pause, instead of starting it over.
 - A Speed button for the player bar, off by default in Settings > Player > Player buttons, shows the speed between slower and faster steps and lists every speed, your own included, when you point at it (#879).
 - A video that opens as Flow starts plays at your default speed instead of 1x, and changing the speed with the keyboard shows the new speed over the video.
 - The queue numbers its videos, matching the 9 / 60 of a playlist, and fills the playing one with the colour of its thumbnail. It opens on that video, and a Now playing button brings you back after scrolling away. The music queue colours its playing song the same way (#1060).
@@ -102,6 +108,7 @@ PLAYER
 - Some streams come with a signature that has to be solved first. Flow now does that on your device and asks the outside decoder only if it fails.
 - Flow reads the version YouTube's own sites run today and uses it for its web requests, instead of one that ages between updates.
 - When Google blocks your network, a video says so and what to try instead of reporting a stream error (#770).
+- A live stream whose playlist fails to load is tried again and then gets new links, instead of waiting a minute and a half to show an error. The copied logs now say why it failed (#1141).
 - Space and Enter press a button you reached with Tab instead of pausing, and the buffering circle no longer flashes after a short refill.
 - Volume boost and the video equalizer no longer stay off for the whole session after one failed sound check. Settings > Player shows Volume boost off when it cannot work, with a Try again button (#866).
 - The player redraws far less while a video plays.
@@ -148,6 +155,7 @@ KEYBOARD AND GESTURES
 - Ctrl+R and F5 refresh the page you are on instead of reloading the app, so playback carries on.
 - Music keys work while only the music bar shows, and the wheel over the music progress bar seeks.
 - Cards can be reached with Tab and the arrow keys, and Ctrl+Enter opens one in a new tab.
+- The arrow keys, Page Up and Page Down scroll a page as soon as it opens, without clicking in it first (#1166).
 - Interface size, in Settings > Appearance, goes from 67% to 200%, and Ctrl and = or - change it anywhere.
 - F11 makes the whole window fullscreen on Linux and Windows, and the title bar shows when the pointer reaches the top (#931). A video leaving fullscreen keeps the window fullscreen.
 - Swipe sideways with two fingers on a trackpad to go back or forward, and pinch a feed to change how many thumbnails share a row. Trackpad gestures in Settings > Keyboard turns them off.
@@ -172,7 +180,7 @@ SYNC
 
 DESKTOP
 - A portable Windows zip runs Flow from any folder, such as a USB drive, and keeps its data and downloads in that folder (#326). Settings > About can remove the keys and notification entry it leaves on a computer.
-- Tabs can be grouped into named, coloured stacks (#844), dragged into order, and searched with Search tabs (Ctrl+Shift+A). Close duplicate tabs closes repeats with Undo (#845), and background tabs show their name right away.
+- Tabs can be grouped into named, coloured stacks (#844), dragged into order, and searched with Search tabs (Ctrl+Shift+A). Tab layout in Settings > Content & UI can show them in a row under the top bar instead of the side rail (#1189). Close duplicate tabs closes repeats with Undo (#845), and background tabs show their name right away.
 - The update dialog is redesigned like Flow for Android's and lists only what changed since your version.
 - YouTube links open in Flow from the browser extension (#777) or from an Open in Flow bookmark in Safari and other browsers, starting at the link's time.
 - App icon offers every launcher icon from Flow for Android, also on the Dock, Start menu and app menu shortcuts (#802). Flow Nightly has its own icon with a moon badge, and on macOS 26 the icon sits on a white square.
@@ -204,6 +212,8 @@ MOVIES AND TV
 - Everything stays on this computer and goes into master backups. None of it is synced.
 
 FIXES
+- Shorts show their view counts again in lists and search, after YouTube moved them.
+- A video or Short whose uploader hides the likes no longer shows 0 likes (#1191).
 - Flow no longer slows down or grows in memory over long sessions: helper windows close, old stream links are let go, and covers no longer turn into placeholders after about six hours.
 - Opening Diagnostics & logs no longer freezes the window, and the Downloads page and dock no longer redraw constantly while something downloads.
 - Scrolling a feed no longer rewrites your recommendation profile to disk every few seconds.
@@ -226,6 +236,7 @@ FIXES
 - Changing the speed on Shorts no longer changes the speed of the video in the mini player.
 - The Font setting changes the whole window, not only menus and dialogs, for every choice including your own font file (#1054).
 - When a queued video ends, Flow no longer starts it again for a moment, and a next video that can't play is skipped instead of stopping the playlist (#1089). A shuffled playlist starts its first video from the beginning, and Flow says so when the system refuses to start a video.
+- Show Shorts and Show Music in Settings say what they show instead of "Hide" (#1188).
 - English text uses one spelling throughout, so "equalizer", "color" and "favorites" read the same everywhere (#1086).
 
 UNDER THE HOOD

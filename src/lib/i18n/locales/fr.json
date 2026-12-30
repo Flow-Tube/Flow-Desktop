@@ -1157,7 +1157,7 @@
   "settings_shorts_playback_mode": "Mode de lecture des Shorts",
   "settings_show_shorts": "Afficher les « Shorts »",
   "settings_show_shorts_content": "Afficher les « Shorts »",
-  "settings_show_shorts_content_desc": "Masquer tous les « Shorts » dans l'application. Les « Shorts » enregistrés et l'historique de visionnage sont conservés et ne sont pas supprimés.",
+  "settings_show_shorts_content_desc": "Afficher les « Shorts » dans toute l'application. Si cette option est désactivée, les « Shorts » enregistrés et l'historique de visionnage sont conservés.",
   "settings_speed_per_channel": "N'oubliez pas la vitesse par canal",
   "settings_speed_per_channel_desc": "Chaque chaîne démarre à la vitesse que vous avez choisie en dernier",
   "settings_start_paused": "Démarrer les vidéos en pause",

@@ -275,9 +275,10 @@ pub fn lockup_item(lockup: &Value) -> Option<RelatedContentItem> {
         .first()
         .filter(|row| !is_stats_row(row, lone_live_row));
     let channel = byline.and_then(|row| row.first());
-    let published = all_parts()
-        .find(|part| part.is_age() || is_upcoming_text(part.text))
-        .map(|part| part.age_text().to_string());
+    // The date comes after the counts, and a count can read as an age: Spanish
+    // "77 M" is 77 million views or 77 months. So the last age is the date.
+    let published_part = all_parts().rfind(|part| part.is_age() || is_upcoming_text(part.text));
+    let published = published_part.map(|part| part.age_text().to_string());
     // Every row but the byline may hold the counts.
     let views = all_parts()
         .find(|part| part.has_icon)
@@ -289,7 +290,7 @@ pub fn lockup_item(lockup: &Value) -> Option<RelatedContentItem> {
                 .skip(usize::from(byline.is_some()))
                 .flatten()
                 .find(|part| {
-                    !part.is_age()
+                    !published_part.is_some_and(|date| std::ptr::eq(date, *part))
                         && !is_upcoming_text(part.text)
                         && part.text.chars().any(|c| c.is_ascii_digit())
                 })

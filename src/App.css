@@ -135,24 +135,24 @@
 /*
   The watch page's width outside theater mode (#783): as wide as the window allows while the
   16:9 player and the row under it still fit the window's height, and never narrower than 1800 px.
-  Bars are the title bar and the 3.5rem top bar; 9.5rem is the page's padding and the title row;
+  Bars are the title bar, the 3.5rem top bar and the tab bar when it shows; 9.5rem is the page's padding and the title row;
   400px + 4.5rem is the related column, the gap and the side padding.
 */
 @utility max-w-watch {
-  max-width: max(1800px, calc((100vh - var(--app-titlebar-height, 0px) - 3.5rem - 9.5rem) * 16 / 9 + 400px + 4.5rem));
+  max-width: max(1800px, calc((100vh - var(--app-titlebar-height, 0px) - var(--app-tabbar-height, 0px) - 3.5rem - 9.5rem) * 16 / 9 + 400px + 4.5rem));
 }
 
 /*
   The watch page's side column, sticky beside the player: the page pane's height (the window less
-  the title bar and the 3.5rem top bar) less the page's 1.5rem top padding and the pane's end
+  the title bar, the 3.5rem top bar and the tab bar) less the page's 1.5rem top padding and the pane's end
   padding (`pb-app-chrome`). With tabs it is exactly this tall, so a page that fits never scrolls (#867).
 */
 @utility h-watch-side {
-  height: calc(100vh - var(--app-titlebar-height, 0px) - 6.5rem - var(--app-bottom-inset, 0px));
+  height: calc(100vh - var(--app-titlebar-height, 0px) - var(--app-tabbar-height, 0px) - 6.5rem - var(--app-bottom-inset, 0px));
 }
 
 @utility max-h-watch-side {
-  max-height: calc(100vh - var(--app-titlebar-height, 0px) - 6.5rem - var(--app-bottom-inset, 0px));
+  max-height: calc(100vh - var(--app-titlebar-height, 0px) - var(--app-tabbar-height, 0px) - 6.5rem - var(--app-bottom-inset, 0px));
 }
 
 /*
@@ -164,7 +164,7 @@
   The player slot reads --watch-player-max-h for videos taller than 16:9.
 */
 @utility watch-fit {
-  --watch-player-max-h: max(22.5rem, calc(100vh - var(--app-titlebar-height, 0px) - 7.75rem - var(--watch-meta-h, 5.25rem) - var(--app-bottom-inset, 0px)));
+  --watch-player-max-h: max(22.5rem, calc(100vh - var(--app-titlebar-height, 0px) - var(--app-tabbar-height, 0px) - 7.75rem - var(--watch-meta-h, 5.25rem) - var(--app-bottom-inset, 0px)));
   max-width: calc(var(--watch-player-max-h) * 16 / 9 + 400px + 4.5rem);
 }
 

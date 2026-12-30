@@ -20,7 +20,7 @@ import {
 const FILLS: ReadonlySet<WatchTabKey> = new Set(Object.keys(PANEL_TABS) as WatchTabKey[]);
 const CONTENT_TABS = WATCH_TABS.filter((key) => !FILLS.has(key));
 // Below `lg` the page scrolls, so a filling panel gets the sidebar panel's height instead.
-const FILL_PANEL = "h-[min(720px,calc(100vh-140px))] min-h-[450px] w-full lg:h-full lg:min-h-0";
+const FILL_PANEL = "h-[min(720px,calc(100vh-140px-var(--app-tabbar-height,0px)))] min-h-[450px] w-full lg:h-full lg:min-h-0";
 
 interface WatchTabsProps {
   videoId: string;

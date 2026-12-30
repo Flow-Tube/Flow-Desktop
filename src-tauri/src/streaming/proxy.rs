@@ -11,6 +11,7 @@ use super::fill_ahead::{self, FillAhead};
 use super::sabr::{SabrError, SabrSessionManager};
 use super::swap::{LinkResolver, RefusedStreamSwapper, StreamLink};
 use crate::api::innertube::core::clients;
+use crate::sync2::network_failure::NetworkFailure;
 
 #[derive(Clone)]
 pub enum StreamSessionKind {
@@ -440,6 +441,17 @@ async fn write_status_only(
     socket.write_all(headers.as_bytes()).await?;
     socket.write_all(body.as_bytes()).await?;
     Ok(())
+}
+
+fn upstream_failure_reason(failure: NetworkFailure) -> &'static str {
+    match failure {
+        NetworkFailure::NoSuchHost => "Upstream Not Found Or Unreachable",
+        NetworkFailure::ConnectTimeout => "Upstream Connect Timeout",
+        NetworkFailure::ConnectionRefused => "Upstream Refused Connection",
+        NetworkFailure::NoAnswer => "Upstream No Answer",
+        NetworkFailure::NotHttp => "Upstream Not HTTP",
+        NetworkFailure::Other => "Bad Gateway",
+    }
 }
 
 async fn write_options(socket: &mut TcpStream) -> std::io::Result<()> {
@@ -1108,14 +1120,11 @@ async fn relay_remote(
                         .await;
                     continue;
                 }
-                error!(error = ?e.without_url(), content_type = %session.content_type, "Failed to fetch upstream resource");
-                return write_status_only(
-                    socket,
-                    502,
-                    "Bad Gateway",
-                    "Failed to proxy media stream",
-                )
-                .await;
+                // The status line reaches the player, whose saved log then says why.
+                let reason = upstream_failure_reason(NetworkFailure::of(&e));
+                error!(error = ?e.without_url(), content_type = %session.content_type, reason, "Failed to fetch upstream resource");
+                return write_status_only(socket, 502, reason, "Failed to proxy media stream")
+                    .await;
             }
         };
 
@@ -1594,6 +1603,62 @@ mod range_recovery_tests {
             .unwrap()
             + 4;
         (result, received[body_start..].to_vec())
+    }
+
+    /// The status line a player gets when the relay to `url` never gets an answer.
+    async fn failed_relay(url: String, client: reqwest::Client) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mut downstream = TcpStream::connect(listener.local_addr().unwrap())
+            .await
+            .unwrap();
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let (manager, _) = StreamingManager::new();
+        let session = StreamSession {
+            kind: StreamSessionKind::Remote {
+                remote_url: url.clone(),
+            },
+            content_type: "application/x-mpegURL".into(),
+            registered_at: 0,
+            expires_at: u64::MAX,
+            user_agent: "test".into(),
+            video_id: None,
+        };
+        relay_remote(
+            &mut socket,
+            &client,
+            &manager,
+            &session,
+            &url,
+            None,
+            "/proxy/test",
+            false,
+        )
+        .await
+        .unwrap();
+        drop(socket);
+        let mut answer = String::new();
+        downstream.read_to_string(&mut answer).await.unwrap();
+        answer.lines().next().unwrap_or_default().to_string()
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_upstream_is_named_in_the_status_line() {
+        let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/live.m3u8", closed.local_addr().unwrap());
+        drop(closed);
+        let refused = failed_relay(url, reqwest::Client::new()).await;
+        assert_eq!(refused, "HTTP/1.1 502 Upstream Refused Connection");
+
+        let silent = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/live.m3u8", silent.local_addr().unwrap());
+        let client = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_millis(200))
+            .build()
+            .unwrap();
+        assert_eq!(
+            failed_relay(url, client).await,
+            "HTTP/1.1 502 Upstream No Answer"
+        );
     }
 
     /// Relay one upstream exchange per entry, pausing `pause` before writing

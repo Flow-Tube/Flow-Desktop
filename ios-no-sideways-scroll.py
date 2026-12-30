@@ -46,12 +46,32 @@ try:
 except OSError:
     print(f"ios-no-sideways-scroll: SKIPPED page scroller: {PAGE} not found")
 
+CHIP_ROW = "src/components/ui/ChipRow.tsx"
+try:
+    with open(CHIP_ROW, encoding="utf-8") as f:
+        chip_text = f.read()
+    chip_old = '    <div className="relative min-w-0 flex-1">\n'
+    chip_new = '    <div data-chip-row="" className="relative min-w-0 flex-1">\n'
+    if chip_text.count(chip_old) == 1:
+        with open(CHIP_ROW, "w", encoding="utf-8", newline="\n") as f:
+            f.write(chip_text.replace(chip_old, chip_new))
+        print(f"patched {CHIP_ROW}")
+    else:
+        print(f"ios-no-sideways-scroll: SKIPPED chip row: snippet not found once in {CHIP_ROW}")
+except OSError:
+    print(f"ios-no-sideways-scroll: SKIPPED chip row: {CHIP_ROW} not found")
+
 with open("src/App.css", "a", encoding="utf-8", newline="\n") as css:
     css.write(
-        "\n/* Touch screens swipe their shelves; the mouse arrows hang past the page's edge. */\n"
+        "\n/* Touch screens swipe their shelves and chip rows; the mouse arrows hang over or past the edge. */\n"
         "@media (hover: none) {\n"
-        '  [class~="group/shelfnav"] > button {\n'
+        '  [class~="group/shelfnav"] > button,\n'
+        "  [data-chip-row] > button {\n"
         "    display: none !important;\n"
+        "  }\n"
+        "  [data-chip-row] > div {\n"
+        "    mask-image: none !important;\n"
+        "    -webkit-mask-image: none !important;\n"
         "  }\n"
         "}\n"
     )

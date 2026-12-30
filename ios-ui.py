@@ -434,7 +434,7 @@ replace(
 )
 replace(
     "src/components/layout/PageWrapper.tsx",
-    "top-[calc(var(--app-titlebar-height)+3.5rem)]",
+    "top-[calc(var(--app-titlebar-height)+3.5rem+var(--app-tabbar-height,0px))]",
     "top-0",
 )
 # View-controller-based status bar appearance lets `ios_chrome.rs` hide the status bar dynamically

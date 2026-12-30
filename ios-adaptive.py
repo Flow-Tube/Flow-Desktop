@@ -87,8 +87,9 @@ replace(
 )
 replace(
     PW,
-    "      <Topbar />\n      <div className=\"flex flex-1 overflow-hidden\">\n        <Sidebar />\n",
+    "      <Topbar />\n      {tabBarShown && <TopTabs />}\n      <div className=\"flex flex-1 overflow-hidden\">\n        <Sidebar />\n",
     "      {IS_ADAPTIVE_LAYOUT ? <AdaptiveTopbar /> : <Topbar />}\n"
+    "      {!IS_ADAPTIVE_LAYOUT && tabBarShown && <TopTabs />}\n"
     "      <div className=\"flex flex-1 overflow-hidden\">\n"
     "        {IS_ADAPTIVE_LAYOUT ? (\n"
     "          usesRail && <NavigationRail onOpenDrawer={() => setWatchSidebarOpen(true)} />\n"

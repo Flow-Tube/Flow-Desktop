@@ -1158,7 +1158,7 @@
   "settings_shorts_playback_mode": "Chế độ phát Shorts",
   "settings_show_shorts": "Hiện Shorts",
   "settings_show_shorts_content": "Hiện Shorts",
-  "settings_show_shorts_content_desc": "Ẩn Shorts ở mọi nơi. Shorts đã lưu và lịch sử vẫn được giữ.",
+  "settings_show_shorts_content_desc": "Hiện Shorts trên toàn bộ Flow. Khi tắt, Shorts đã lưu và lịch sử vẫn được giữ.",
   "settings_speed_per_channel": "Ghi nhớ tốc độ theo từng kênh",
   "settings_speed_per_channel_desc": "Mỗi kênh bắt đầu ở tốc độ bạn chọn lần cuối",
   "settings_start_paused": "Bắt đầu video ở trạng thái tạm dừng",

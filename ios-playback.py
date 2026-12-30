@@ -420,68 +420,26 @@ replace(FEED, "    [advanceToNext, scrollToIndex],\n  );\n\n  useEffect(() => {\
 replace(FEED, "                  onToggleMute={() => setMuted((value) => !value)}\n", "                  onToggleMute={toggleMute}\n")
 
 SURFACE = "src/components/shorts/ShortVideoSurface.tsx"
-# An iPhone's web view can go on playing an element that was muted while it played, so the separate sound
-# is paused instead, and taken up again where the picture is. Keep the separate sound paused until the
-# picture is actually playing (and while it buffers) so a Short never starts its sound early and snaps back
-# to 0:00 once the picture catches up.
+# Upstream now synchronizes separate video+audio startup and buffers in WKWebView (`startTogether`,
+# `holdSound`, `syncSound`). On iOS we still pause the separate `<audio>` element while muted (so
+# WKWebView never keeps playing muted audio in the background) and eagerly call `audio.load()`.
 replace(
     SURFACE,
-    "      const playBoth = () => {\n"
-    "        if (userPausedRef.current) return;\n"
-    "        if (audio && hasSeparateAudio) {\n"
-    "          realignAudio(false);\n"
-    "          void audio.play().catch(() => {});\n"
-    "        }\n"
-    "        void video.play().catch(() => {});\n"
-    "      };\n",
-    "      const playBoth = () => {\n"
-    "        if (userPausedRef.current) return;\n"
-    "        void video.play().catch(() => {});\n"
-    "      };\n"
-    "\n"
-    "      const syncAudioOnPlaying = () => {\n"
-    "        if (!audio || !hasSeparateAudio || userPausedRef.current || mutedRef.current) return;\n"
-    "        realignAudio(audio.paused);\n"
-    "        void audio.play().catch(() => {});\n"
-    "      };\n",
+    "          if (soundReady && !soundHeld) {\n",
+    "          if (soundReady && !soundHeld && !mutedRef.current) {\n",
 )
 replace(
     SURFACE,
-    '      video.addEventListener("canplay", playBoth);\n'
-    '      video.addEventListener("pause", pauseAudio);\n'
-    '      video.addEventListener("ended", handleEnded);\n',
-    '      video.addEventListener("canplay", playBoth);\n'
-    '      video.addEventListener("playing", syncAudioOnPlaying);\n'
-    '      video.addEventListener("waiting", pauseAudio);\n'
-    '      video.addEventListener("pause", pauseAudio);\n'
-    '      video.addEventListener("ended", handleEnded);\n',
-)
-replace(
-    SURFACE,
-    "      video.load();\n"
-    "\n"
-    "      return () => {\n"
-    '        video.removeEventListener("canplay", playBoth);\n'
-    '        video.removeEventListener("pause", pauseAudio);\n'
-    '        video.removeEventListener("ended", handleEnded);\n'
-    "        teardown();\n"
-    "      };\n",
+    "      if (sound) syncTimer = window.setInterval(syncSound, 1_000);\n\n      video.load();\n",
+    "      if (sound) syncTimer = window.setInterval(syncSound, 1_000);\n\n"
     "      if (audio && hasSeparateAudio && audioUrlRef.current) audio.load();\n"
-    "      video.load();\n"
-    "\n"
-    "      return () => {\n"
-    '        video.removeEventListener("canplay", playBoth);\n'
-    '        video.removeEventListener("playing", syncAudioOnPlaying);\n'
-    '        video.removeEventListener("waiting", pauseAudio);\n'
-    '        video.removeEventListener("pause", pauseAudio);\n'
-    '        video.removeEventListener("ended", handleEnded);\n'
-    "        teardown();\n"
-    "      };\n",
+    "      video.load();\n",
 )
 replace(
     SURFACE,
-    "      audio.muted = muted;\n"
-    "      if (!muted && active && !userPausedRef.current) void audio.play().catch(() => {});\n",
+    "      if (video) video.muted = true;\n"
+    "      audio.muted = muted;\n",
+    "      if (video) video.muted = true;\n"
     "      audio.muted = muted;\n"
     "      if (muted) {\n"
     "        audio.pause();\n"
@@ -498,19 +456,6 @@ replace(
     "if (!video.paused && !userPausedRef.current) void audio.play().catch(() => {});\n",
     "if (!video.paused && !userPausedRef.current && !mutedRef.current) void audio.play().catch(() => {});\n",
     2,
-)
-replace(
-    SURFACE,
-    "      if (audio && hasSeparateAudio) {\n"
-    "        lastAudioResyncAtRef.current = performance.now();\n"
-    "        audio.currentTime = video.currentTime;\n"
-    "        void audio.play().catch(() => {});\n"
-    "      }\n",
-    "      if (audio && hasSeparateAudio && !mutedRef.current) {\n"
-    "        lastAudioResyncAtRef.current = performance.now();\n"
-    "        audio.currentTime = video.currentTime;\n"
-    "        void audio.play().catch(() => {});\n"
-    "      }\n",
 )
 # An element whose sound goes through the equalizer is heard at the equalizer's volume.
 replace(
@@ -530,18 +475,34 @@ replace(
     SURFACE,
     "  const userPausedRef = useRef(false);\n",
     "  const userPausedRef = useRef(false);\n"
-    "  const tearingDownRef = useRef(false);\n",
+    "  const tearingDownRef = useRef(false);\n"
+    "  const suppressNextPauseRef = useRef(false);\n",
 )
 replace(
     SURFACE,
-    "    let syncTimer: number | null = null;\n"
+    "    let loopTimer: number | undefined;\n"
     "\n"
     "    const teardown = () => {\n",
-    "    let syncTimer: number | null = null;\n"
+    "    let loopTimer: number | undefined;\n"
     "\n"
     "    const teardown = () => {\n"
     "      tearingDownRef.current = true;\n"
+    "      suppressNextPauseRef.current = false;\n"
     "      void closeNativeShort(videoId);\n",
+)
+replace(
+    SURFACE,
+    "        if (playingAhead) {\n"
+    "          playingAhead = false;\n"
+    "          start();\n"
+    "          return;\n"
+    "        }\n",
+    "        if (playingAhead) {\n"
+    "          suppressNextPauseRef.current = true;\n"
+    "          playingAhead = false;\n"
+    "          start();\n"
+    "          return;\n"
+    "        }\n",
 )
 replace(
     SURFACE,
@@ -570,9 +531,9 @@ replace(
     SURFACE,
     "    const syncProgress = () => {\n"
     "      advanceAfterIntervalRef.current(video.currentTime || 0);\n"
-    "      const known = Number.isFinite(video.duration) && video.duration > 0;\n"
-    "      if (known) setDuration(video.duration);\n"
-    "      noteShortProgress(videoId, (video.currentTime || 0) * 1000, known ? video.duration * 1000 : 0);\n"
+    "      const length = Number.isFinite(video.duration) ? playableLength(video.duration, listedSecondsRef.current) : 0;\n"
+    "      if (length > 0) setDuration(length);\n"
+    "      noteShortProgress(videoId, (video.currentTime || 0) * 1000, length * 1000);\n"
     "    };\n"
     "\n"
     '    video.addEventListener("timeupdate", syncProgress);\n'
@@ -586,9 +547,9 @@ replace(
     "  }, [dashUrl, videoUrl, videoId]);\n",
     "    const syncProgress = () => {\n"
     "      advanceAfterIntervalRef.current(video.currentTime || 0);\n"
-    "      const known = Number.isFinite(video.duration) && video.duration > 0;\n"
-    "      if (known) setDuration(video.duration);\n"
-    "      noteShortProgress(videoId, (video.currentTime || 0) * 1000, known ? video.duration * 1000 : 0);\n"
+    "      const length = Number.isFinite(video.duration) ? playableLength(video.duration, listedSecondsRef.current) : 0;\n"
+    "      if (length > 0) setDuration(length);\n"
+    "      noteShortProgress(videoId, (video.currentTime || 0) * 1000, length * 1000);\n"
     "      if (active) {\n"
     "        if (!video.paused && userPausedRef.current) {\n"
     "          userPausedRef.current = false;\n"
@@ -596,7 +557,7 @@ replace(
     "        }\n"
     "        updateActiveShortSession(videoId, {\n"
     "          currentTime: video.currentTime || 0,\n"
-    "          ...(known ? { durationSeconds: video.duration } : {}),\n"
+    "          ...(length > 0 ? { durationSeconds: length } : {}),\n"
     "          playbackRate: video.playbackRate || playbackRate,\n"
     "          isPlaying: !video.paused,\n"
     "        });\n"
@@ -617,6 +578,10 @@ replace(
     "        userPausedRef.current = false;\n"
     "        setUserPaused(false);\n"
     "        updateActiveShortSession(videoId, { isPlaying: true, currentTime: video.currentTime || 0 });\n"
+    "        return;\n"
+    "      }\n"
+    "      if (suppressNextPauseRef.current) {\n"
+    "        suppressNextPauseRef.current = false;\n"
     "        return;\n"
     "      }\n"
     "      if (!video.ended && video.paused && video.readyState >= 2) {\n"

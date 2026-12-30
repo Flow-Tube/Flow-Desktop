@@ -28,6 +28,7 @@ import {
 } from "../../lib/savedShortsLibrary";
 import { getString } from "../../lib/i18n/index";
 import { formatCount, isMusicVideo } from "../../lib/utils";
+import { likeCountLabel } from "../../lib/likeCount";
 import { youtubeShortsUrl } from "../../lib/youtubeUrl";
 import { copyText, shareLink } from "../../lib/clipboard";
 import type { ShortItem, ShortsPanelState } from "../../types/shorts";
@@ -65,9 +66,7 @@ export function ShortActionBar({
   const feedback = useFeedbackToasts();
   const [menuOpen, setMenuOpen] = useState(false);
   const [savedToLibrary, setSavedToLibrary] = useState(false);
-  const likeCountText = rydData
-    ? formatCount(rydData.likes)
-    : formatCount(short.likeCountText ?? details?.likeCountText) || getString('like');
+  const likeCountText = likeCountLabel(rydData, short.likeCountText ?? details?.likeCountText) ?? getString('like');
   const dislikeCountText = rydData ? formatCount(rydData.dislikes) : "Dislike";
   const resolvedCommentCountText = formatCount(commentCountText ?? short.commentCountText) || getString('settings_comments');
   const originalTitle = useOriginalTitle(short.id);

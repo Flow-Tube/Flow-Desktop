@@ -56,6 +56,7 @@ GROUPS = [
             (
                 '    <div className="flex h-full flex-col bg-background text-chrome-zinc-100 overflow-hidden font-sans">\n'
                 "      {IS_ADAPTIVE_LAYOUT ? <AdaptiveTopbar /> : <Topbar />}\n"
+                "      {!IS_ADAPTIVE_LAYOUT && tabBarShown && <TopTabs />}\n"
                 '      <div className="flex flex-1 overflow-hidden">\n'
                 "        {IS_ADAPTIVE_LAYOUT ? (\n"
                 "          usesRail && <NavigationRail onOpenDrawer={() => setWatchSidebarOpen(true)} />\n"
@@ -70,6 +71,7 @@ GROUPS = [
                 "      {IS_ADAPTIVE_LAYOUT && usesRail && <NavigationRail onOpenDrawer={() => setWatchSidebarOpen(true)} />}\n"
                 '      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">\n'
                 "      {IS_ADAPTIVE_LAYOUT ? <AdaptiveTopbar /> : <Topbar />}\n"
+                "      {!IS_ADAPTIVE_LAYOUT && tabBarShown && <TopTabs />}\n"
                 '      <div className="flex flex-1 overflow-hidden">\n'
                 "        {!IS_ADAPTIVE_LAYOUT && <Sidebar />}\n",
             ),

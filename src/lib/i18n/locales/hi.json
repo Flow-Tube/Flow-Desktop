@@ -1196,7 +1196,7 @@
   "settings_shorts_playback_mode": "Shorts प्लेबैक मोड",
   "settings_show_shorts": "Shorts दिखाएँ",
   "settings_show_shorts_content": "Shorts दिखाएँ",
-  "settings_show_shorts_content_desc": "Shorts को हर जगह छिपाएँ। सहेजे गए Shorts और इतिहास रखा गया है।",
+  "settings_show_shorts_content_desc": "पूरे Flow में Shorts दिखाएँ। बंद होने पर भी सहेजे गए Shorts और इतिहास बने रहते हैं।",
   "settings_speed_per_channel": "प्रति चैनल गति याद रखें",
   "settings_speed_per_channel_desc": "प्रत्येक चैनल आपके द्वारा पिछली बार चुनी गई गति से शुरू होता है",
   "settings_start_paused": "प्रारंभ वीडियो रोके गए",

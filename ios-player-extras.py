@@ -27,7 +27,7 @@ def after(path, marker, added):
 PLAYER = "src/components/player/Player.tsx"
 after(
     PLAYER,
-    'import { SponsorBlockTracker } from "../../lib/sponsorBlockPolicy";\n',
+    'import { SponsorBlockTracker, skipReachesEnd } from "../../lib/sponsorBlockPolicy";\n',
     'import { useSponsorBlockActive } from "../../lib/sponsorBlockPerVideo";\n',
 )
 replace(

@@ -1,3 +1,4 @@
+import type { MouseEvent } from 'react';
 import { Search } from 'lucide-react';
 import { useTabsStore } from '../../../store/useTabsStore';
 import { usePlayerStore } from '../../../store/usePlayerStore';
@@ -12,6 +13,8 @@ import { useProxiedImageUrl } from '../../../lib/useProxiedImageUrl';
 import { getString } from '../../../lib/i18n/index';
 import { growFromPoint } from '../../../lib/direction';
 import type { TabSelectionControls } from '../../../lib/tabs/useTabSelection';
+import type { TabLayout } from '../../../lib/tabs/tabLayout';
+import { TabBarItem } from '../../ui/TabBarItem';
 import { TabRailItem } from '../../ui/TabRailItem';
 import { SidebarNavIcon } from '../../ui/SidebarNavIcon';
 import { ShortsIcon } from '../../ui/ShortsIcon';
@@ -48,6 +51,8 @@ export function useTabLabel(tab: TabHistory): string {
 
 interface TabRowProps {
   tab: TabHistory;
+  layout: TabLayout;
+  /** The rail shows icons only. */
   collapsed: boolean;
   /** The line classes of the stack the tab is in, if any. */
   stackLineClass?: string;
@@ -56,30 +61,28 @@ interface TabRowProps {
   onOpenMenu: (tabId: string, anchor: MenuAnchor) => void;
 }
 
-export function TabRow({ tab, collapsed, stackLineClass, selection, onNavigate, onOpenMenu }: TabRowProps) {
+export function TabRow({ tab, layout, collapsed, stackLineClass, selection, onNavigate, onOpenMenu }: TabRowProps) {
   const active = useTabsStore((s) => s.activeId === tab.id);
   const playing = useTabsStore((s) => s.playerTabId === tab.id);
   const label = useTabLabel(tab);
 
-  return (
-    <TabRailItem
-      label={label}
-      icon={<TabIconView icon={tabIconFor(currentEntry(tab).pathname)} />}
-      active={active}
-      playing={playing}
-      collapsed={collapsed}
-      selected={selection.selection.ids.has(tab.id)}
-      selectedLabel={getString('tabs_selected')}
-      stackLineClass={stackLineClass}
-      closeLabel={getString('tabs_close')}
-      playingLabel={getString('tabs_playing')}
-      onSelect={(event) => {
-        if (selection.selectFromClick(tab.id, event)) return;
-        switchToTab(tab.id);
-        onNavigate?.();
-      }}
-      onClose={() => closeTabWithPlayback(tab.id)}
-      onOpenMenu={(point) => onOpenMenu(tab.id, { top: point.y, ...growFromPoint(point.x) })}
-    />
-  );
+  const item = {
+    label,
+    icon: <TabIconView icon={tabIconFor(currentEntry(tab).pathname)} />,
+    active,
+    playing,
+    selected: selection.selection.ids.has(tab.id),
+    selectedLabel: getString('tabs_selected'),
+    stackLineClass,
+    closeLabel: getString('tabs_close'),
+    playingLabel: getString('tabs_playing'),
+    onSelect: (event: MouseEvent) => {
+      if (selection.selectFromClick(tab.id, event)) return;
+      switchToTab(tab.id);
+      onNavigate?.();
+    },
+    onClose: () => closeTabWithPlayback(tab.id),
+    onOpenMenu: (point: { x: number; y: number }) => onOpenMenu(tab.id, { top: point.y, ...growFromPoint(point.x) }),
+  };
+  return layout === 'horizontal' ? <TabBarItem {...item} /> : <TabRailItem {...item} collapsed={collapsed} />;
 }

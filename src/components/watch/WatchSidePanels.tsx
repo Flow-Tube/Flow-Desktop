@@ -16,7 +16,7 @@ import type { VideoChapter } from "../../types/video";
 
 const CommentsSection = lazy(() => import("./CommentsSection"));
 
-const SIDEBAR_PANEL = "h-[min(720px,calc(100vh-140px))] min-h-[450px] w-full shrink-0";
+const SIDEBAR_PANEL = "h-[min(720px,calc(100vh-140px-var(--app-tabbar-height,0px)))] min-h-[450px] w-full shrink-0";
 
 interface WatchSidePanelsProps {
   videoId: string;

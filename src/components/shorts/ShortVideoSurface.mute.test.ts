@@ -35,6 +35,7 @@ const props = {
 let host: HTMLElement;
 let root: Root;
 let playing: Set<HTMLMediaElement>;
+let readyState: { video: number; audio: number };
 
 const render = (extra: Partial<ComponentProps<typeof ShortVideoSurface>>) =>
   act(async () => root.render(createElement(ShortVideoSurface, { ...props, ...extra })));
@@ -43,6 +44,7 @@ const audio = () => host.querySelector("audio")!;
 
 beforeEach(() => {
   playing = new Set();
+  readyState = { video: HTMLMediaElement.HAVE_FUTURE_DATA, audio: HTMLMediaElement.HAVE_FUTURE_DATA };
   vi.spyOn(HTMLMediaElement.prototype, "load").mockImplementation(() => {});
   vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(function (this: HTMLMediaElement) {
     playing.add(this);
@@ -53,6 +55,9 @@ beforeEach(() => {
   });
   vi.spyOn(HTMLMediaElement.prototype, "paused", "get").mockImplementation(function (this: HTMLMediaElement) {
     return !playing.has(this);
+  });
+  vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockImplementation(function (this: HTMLMediaElement) {
+    return this.tagName === "AUDIO" ? readyState.audio : readyState.video;
   });
   host = document.createElement("div");
   root = createRoot(host);
@@ -93,21 +98,27 @@ describe("a muted Short", () => {
     expect(useVideoEq.mock.lastCall?.[3]).toBe(0);
   });
 
-  it("holds separate sound until the picture plays and pauses it while the picture buffers", async () => {
-    await render({ muted: false });
-    expect(playing.has(video())).toBe(false);
-    expect(playing.has(audio())).toBe(false);
+  it("holds separate sound until the picture is ready and pauses it while the picture buffers", async () => {
+    vi.useFakeTimers();
+    try {
+      readyState = { video: HTMLMediaElement.HAVE_NOTHING, audio: HTMLMediaElement.HAVE_FUTURE_DATA };
+      await render({ muted: false });
+      await act(async () => void audio().dispatchEvent(new Event("canplay")));
+      expect(playing.has(video())).toBe(false);
+      expect(playing.has(audio())).toBe(false);
 
-    await act(async () => void video().dispatchEvent(new Event("canplay")));
-    expect(playing.has(video())).toBe(true);
-    expect(playing.has(audio())).toBe(false);
+      readyState.video = HTMLMediaElement.HAVE_FUTURE_DATA;
+      await act(async () => void video().dispatchEvent(new Event("canplay")));
+      expect(playing.has(audio())).toBe(true);
 
-    video().currentTime = 0.2;
-    await act(async () => void video().dispatchEvent(new Event("playing")));
-    expect(playing.has(audio())).toBe(true);
-    expect(audio().currentTime).toBe(0.2);
+      audio().currentTime = 0.05;
+      await act(async () => void vi.advanceTimersByTime(40));
+      expect(playing.has(video())).toBe(true);
 
-    await act(async () => void video().dispatchEvent(new Event("waiting")));
-    expect(playing.has(audio())).toBe(false);
+      await act(async () => void video().dispatchEvent(new Event("waiting")));
+      expect(playing.has(audio())).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

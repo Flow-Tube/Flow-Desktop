@@ -1186,7 +1186,7 @@
   "settings_shorts_playback_mode": "Shorts 再生モード",
   "settings_show_shorts": "Shortsを表示",
   "settings_show_shorts_content": "Shortsを表示",
-  "settings_show_shorts_content_desc": "Shorts をどこにでも隠します。保存されたShortsと履歴は保持されます。",
+  "settings_show_shorts_content_desc": "Flow全体でShortsを表示します。オフにしても、保存したShortsと履歴は保持されます。",
   "settings_speed_per_channel": "チャネルごとの速度を記憶する",
   "settings_speed_per_channel_desc": "各チャンネルは最後に選択した速度で開始します",
   "settings_start_paused": "動画を一時停止した状態で開始",

@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ChevronRight, Copy, X } from "lucide-react";
 import { formatCount } from "../../lib/utils";
 import { getString } from "../../lib/i18n/index";
+import { likeCountLabel } from "../../lib/likeCount";
 import { copyText } from "../../lib/clipboard";
 import { linkifyPlain, sameWording } from "../../lib/richText";
 import { SETTINGS } from "../../lib/settings/schema";
@@ -122,10 +123,10 @@ export function MobileDescriptionSheet({ currentVideo, videoData, rydData }: Mob
   const title = videoData?.title || currentVideo.title;
 
   const factoids = videoData?.descriptionExtras?.factoids ?? [];
+  const likesFactoid = factoids.find((f) => /like/i.test(f.label));
   const likesValue =
-    (rytdEnabled && rydData ? formatCount(rydData.likes) : null) ||
-    (videoData?.likeCountText ? formatCount(videoData.likeCountText) : null) ||
-    factoids.find((f) => /like/i.test(f.label))?.value ||
+    likeCountLabel(rytdEnabled ? rydData : null, videoData?.likeCountText) ||
+    (likesFactoid?.hidden ? getString("watch_likes_hidden") : likesFactoid?.value) ||
     "-";
   const rawViews = videoData?.viewCountText || currentVideo.viewCountText || null;
   const cleanedViews = rawViews ? String(rawViews).replace(/\s*[^\d.,KkMmBb]+$/u, "").trim() : "";
@@ -318,7 +319,7 @@ export function MobileDescriptionSheet({ currentVideo, videoData, rydData }: Mob
                     hashtags={videoData?.hashtags ?? []}
                     chapterCount={videoData?.chapters?.length ?? 0}
                   />
-                  <DescriptionTags tags={videoData?.tags} category={videoData?.category} />
+                  <DescriptionTags tags={videoData?.tags} />
                 </div>
               )}
             </div>

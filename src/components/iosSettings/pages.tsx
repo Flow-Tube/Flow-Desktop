@@ -452,6 +452,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         title: "settings_group_watch_page",
         rows: [
           page("watchbuttons", "ios_page_watch_buttons", "ios_page_watch_buttons_summary"),
+          "settings_video_category",
           "settings_related_videos",
           "settings_comments",
           "settings_comment_gifs",
@@ -772,8 +773,10 @@ export const NOT_ON_IOS: ReadonlySet<StringKey> = new Set<StringKey>([
   "settings_pip_on_minimize",
   "settings_hover_previews",
   "settings_tabs_enabled",
+  "settings_tab_layout",
   "settings_button_volume",
   "settings_button_chapters",
+  "settings_button_screenshot",
   "settings_button_theater",
   "settings_button_fullscreen",
   "settings_global_media_keys",

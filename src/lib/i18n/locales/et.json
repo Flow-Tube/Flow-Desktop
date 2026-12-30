@@ -1160,7 +1160,7 @@
   "settings_shorts_playback_mode": "Shorts taasesitusrežiim",
   "settings_show_shorts": "Näita Shorts",
   "settings_show_shorts_content": "Näita Shorts",
-  "settings_show_shorts_content_desc": "Peida Shorts kõikjal. Salvestatud Shorts ja ajalugu säilitatakse.",
+  "settings_show_shorts_content_desc": "Näita Shorts kõikjal Flow's. Väljalülitamisel säilitatakse salvestatud Shorts ja ajalugu.",
   "settings_speed_per_channel": "Pidage meeles kiirust kanali kohta",
   "settings_speed_per_channel_desc": "Iga kanal algab teie viimati valitud kiirusega",
   "settings_start_paused": "Videote käivitamine on peatatud",

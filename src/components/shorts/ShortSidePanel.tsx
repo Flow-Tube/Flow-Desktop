@@ -4,6 +4,7 @@ import { useShortDetails } from "../../lib/useShortDetails";
 import { LinkedText } from "../watch/LinkedText";
 import { getString } from "../../lib/i18n/index";
 import { formatCount } from "../../lib/utils";
+import { likeCountLabel } from "../../lib/likeCount";
 import type { ShortItem, ShortsPanelState } from "../../types/shorts";
 import type { VideoDetails } from "../../types/video";
 import type { RydData } from "../../lib/api/foss";
@@ -80,9 +81,7 @@ function ShortDescription({
   const description = resolvedDetails?.description?.trim();
   const originalTitle = useOriginalTitle(short.id);
   const title = originalTitle || (short.title.trim() && short.title !== "Short" ? short.title : resolvedDetails?.title || short.title);
-  const likes = rydData
-    ? formatCount(rydData.likes)
-    : formatCount(short.likeCountText ?? resolvedDetails?.likeCountText) || "-";
+  const likes = likeCountLabel(rydData, short.likeCountText ?? resolvedDetails?.likeCountText) ?? "-";
   const dislikes = rydData ? formatCount(rydData.dislikes) : "-";
   const views = formatCount(short.viewCountText ?? resolvedDetails?.viewCountText) || "-";
   const comments = formatCount(commentCountText ?? short.commentCountText) || "-";

@@ -26,6 +26,7 @@ import { WATCH_LATER_PLAYLIST_ID, moveStoredPlaylistTrack } from "../../lib/play
 import { removeVideoFromQueuePlaylist } from "../../lib/queuePlaylistEdits";
 import { resolveDragMove, useListDragSensors } from "../../lib/sortableList";
 import { usePlayerStore, type RepeatMode } from "../../store/usePlayerStore";
+import { notePlayStarted } from "../../store/usePrivatePlayStore";
 import type { VideoSummary } from "../../types/video";
 import { QueueRow } from "./QueueRow";
 
@@ -52,6 +53,12 @@ export function QueuePanel() {
   const clearUpcoming = usePlayerStore((state) => state.clearUpcoming);
   const cycleRepeatMode = usePlayerStore((state) => state.cycleRepeatMode);
   const toggleShuffle = usePlayerStore((state) => state.toggleShuffle);
+
+  const playPicked = (index: number) => {
+    // Picking another video is starting it, so it is recorded even after one played incognito.
+    if (index !== currentIndex) notePlayStarted("video", queue[index]?.id);
+    playQueueItem(index);
+  };
 
   const upcomingCount = Math.max(0, queue.length - currentIndex - 1);
 
@@ -217,7 +224,7 @@ export function QueuePanel() {
                       playingStyle={index === currentIndex ? playingStyle : undefined}
                       isManual={manualQueueIds.has(video.id)}
                       canRemove={index !== currentIndex || leavesPlaylist(video)}
-                      onPlay={playQueueItem}
+                      onPlay={playPicked}
                       onRemove={handleRemove}
                     />
                   ))}

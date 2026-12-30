@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { ThumbsUp, ThumbsDown, Shapes, Share2, Bookmark, BookmarkCheck, Download, Check, WandSparkles } from "lucide-react";
 import { Button } from "../ui/Button";
 import { WatchOwner } from "./WatchOwner";
+import { IncognitoPill } from "../common/IncognitoPill";
+import { usePlayerStore } from "../../store/usePlayerStore";
 import { WatchNoteButton } from "../note/WatchNote";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import { usePlaylistModalStore } from "../../store/usePlaylistModalStore";
@@ -39,6 +41,7 @@ export function WatchMetadata({
   const openVideoDownload = useDownloadStore((s) => s.openVideo);
   const isDownloaded = useIsDownloaded(currentVideo.id);
   const isSaved = useVideoSaved(currentVideo.id);
+  const isPoppedOut = usePlayerStore((s) => s.videoPlayerMode === "window");
   const reactions = useVideoReactions(currentVideo, videoData);
   const [showingOriginal, setShowingOriginal] = useState(false);
   useWatchCommands((command) => {
@@ -151,6 +154,8 @@ export function WatchMetadata({
             <WandSparkles size={16} />
           </span>
         )}
+        {/* Turning it off here wouldn't reach the pop-out window, which does the recording then. */}
+        <IncognitoPill surface="video" id={currentVideo.id} canTurnOff={!isPoppedOut} />
       </div>
 
       {badges.length > 0 && (

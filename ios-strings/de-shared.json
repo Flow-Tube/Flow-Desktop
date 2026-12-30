@@ -237,6 +237,7 @@
   "settings_download_music_quality_desc": "Lieder werden als AAC gespeichert, damit Cover und Tags erhalten bleiben",
   "settings_download_notifications": "Download-Benachrichtigungen",
   "notifications_save_to_watch_later": "Zu „Später ansehen“ hinzufügen",
+  "search_go_to_channel": "Zum Kanal",
   "settings_download_notifications_desc": "Zeigt den Download-Fortschritt als Live-Aktivität oder Benachrichtigung sowie Hinweise nach Abschluss",
   "settings_download_poster_sidecar": "Cover auch als Bilddatei speichern",
   "settings_download_poster_sidecar_desc": "Das Cover ist immer in der Datei gespeichert. Aktiviere dies für Medienserver, die eine separate Bilddatei suchen",

@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Stack `Go to channel` and `Subscribe` below the channel name row in `SearchCreatorCard` on narrow mobile viewports so the channel name is never hidden behind the buttons, and add German `Zum Kanal` translation (#175).
 - Route tapped Short system notifications to the dedicated Shorts player (`/shorts/:id`) instead of `/watch/:id`, and cap vertical video player height on mobile Watch pages so metadata, action buttons, and comments remain reachable (#174).
 - Add **Add to playlist** action and native iOS long-press context menu to in-app notifications so notified videos can be added to Watch Later, any existing playlist, or a new playlist (#164).
 - Open the full player (full-screen Music player, full-screen Audio-Only player, Watch page, or Shorts) instead of staying in the mini player when tapping the iOS Now Playing widget (#170).

@@ -160,8 +160,8 @@ export interface EndScreenElement {
 }
 
 export interface DescriptionExtras {
-  /** Headline numbers: "19M" "Likes". */
-  factoids: { value: string; label: string }[];
+  /** Headline numbers: "19M" "Likes". `hidden` is a like count the uploader hid. */
+  factoids: { value: string; label: string; hidden?: boolean }[];
   /** Songs credited in the video. */
   music: { title: string; artist?: string | null; album?: string | null; thumbnailUrl?: string | null }[];
   /** The creator's own links. */

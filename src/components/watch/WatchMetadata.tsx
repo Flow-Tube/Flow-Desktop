@@ -11,6 +11,7 @@ import { useIsDownloaded } from "../../lib/useDownloads";
 import { useVideoReactions } from "../../lib/useVideoReactions";
 import { useVideoSaved } from "../../lib/useVideoSaved";
 import { formatCount } from "../../lib/utils";
+import { likeCountLabel } from "../../lib/likeCount";
 import { shareLink } from "../../lib/clipboard";
 import { useUiStore } from "../../store/useUiStore";
 import { getString } from "../../lib/i18n/index";
@@ -65,12 +66,7 @@ export function WatchMetadata({
     });
   };
 
-  const likeLabel =
-    rytdEnabled && rydData
-      ? formatCount(rydData.likes)
-      : videoData?.likeCountText
-      ? formatCount(videoData.likeCountText)
-      : getString("like");
+  const likeLabel = likeCountLabel(rytdEnabled ? rydData : null, videoData?.likeCountText) ?? getString("like");
   const dislikeLabel = rytdEnabled && rydData ? formatCount(rydData.dislikes) : getString("watch_dislike");
   const saveTarget = {
     ...currentVideo,

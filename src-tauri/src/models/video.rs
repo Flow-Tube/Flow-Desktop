@@ -200,6 +200,9 @@ pub struct Factoid {
     pub value: String,
     /// "Likes".
     pub label: String,
+    /// The uploader hid the likes, and `value` is YouTube's "N/A" in the content language.
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 /// A song credited in the video. The card names it but carries no id, so the

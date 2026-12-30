@@ -213,6 +213,7 @@ MOVIES AND TV
 
 FIXES
 - Shorts show their view counts again in lists and search, after YouTube moved them.
+- A video or Short whose uploader hides the likes no longer shows 0 likes (#1191).
 - Flow no longer slows down or grows in memory over long sessions: helper windows close, old stream links are let go, and covers no longer turn into placeholders after about six hours.
 - Opening Diagnostics & logs no longer freezes the window, and the Downloads page and dock no longer redraw constantly while something downloads.
 - Scrolling a feed no longer rewrites your recommendation profile to disk every few seconds.

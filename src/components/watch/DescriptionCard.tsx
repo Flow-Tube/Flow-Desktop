@@ -94,7 +94,7 @@ export function DescriptionCard({ currentVideo, videoData, collapsible = true }:
           <div className="grid flex-1 grid-cols-3 gap-2">
             {factoids.slice(0, 3).map((factoid) => (
               <div key={`${factoid.label}-${factoid.value}`} className="flex flex-col items-center gap-0.5 rounded-2xl bg-[var(--desc-raised)] px-2 py-3.5 text-center">
-                <span className="text-lg font-bold tabular-nums text-chrome-neutral-100">{factoid.value}</span>
+                <span className="text-lg font-bold tabular-nums text-chrome-neutral-100">{factoid.hidden ? getString("watch_likes_hidden") : factoid.value}</span>
                 <span className="text-xs text-chrome-neutral-400">{factoid.label}</span>
               </div>
             ))}

@@ -132,7 +132,7 @@ export function DescriptionCard({ currentVideo, videoData, collapsible = true }:
             hashtags={videoData?.hashtags ?? []}
             chapterCount={videoData?.chapters?.length ?? 0}
           />
-          <DescriptionTags tags={videoData?.tags} category={videoData?.category} />
+          <DescriptionTags tags={videoData?.tags} />
           {collapsible && (
             <button
               type="button"

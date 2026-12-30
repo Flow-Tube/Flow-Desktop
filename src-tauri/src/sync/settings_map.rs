@@ -124,6 +124,7 @@ const DESKTOP_ONLY: &[&str] = &[
     "paid_promotion_label",
     "show_end_screens",
     "watch_layout",
+    "video_category_enabled",
     "idle_progress_strip_enabled",
     "player_controls_shade",
     "player_feedback_animations",

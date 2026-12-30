@@ -13,7 +13,7 @@ import { SETTINGS } from "../../lib/settings/schema";
 import { createEntry } from "../../lib/tabs/tabHistory";
 import { HOVER_DELAY_MS } from "../../lib/tabs/useHoveredTab";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
-import { SETTLE_MS } from "../../lib/tabs/useTabSnapshots";
+import { SNAPSHOT_DELAYS_MS, useTabSnapshots } from "../../lib/tabs/useTabSnapshots";
 import { useTabSnapshotStore } from "../../store/useTabSnapshotStore";
 import { useTabsStore } from "../../store/useTabsStore";
 import { getString } from "../../lib/i18n/index";
@@ -27,6 +27,7 @@ const initialSettings = useAppSettingsStore.getState().values;
 
 /** Both places tabs can show, chosen as PageWrapper does. */
 function Places() {
+  useTabSnapshots();
   const bar = useShownTabLayout() === "horizontal";
   return createElement(
     Fragment,
@@ -41,7 +42,7 @@ const tab = (id: string, path: string, stackId?: string) => ({ id, entries: [cre
 function show(layout: string, count = 2) {
   const tabs = [tab("a", "/history"), tab("b", "/library", "S"), tab("c", "/feed", "S")].slice(0, count);
   act(() => {
-    useAppSettingsStore.setState({ values: { ...initialSettings, [SETTINGS.TAB_LAYOUT]: layout } });
+    useAppSettingsStore.setState({ values: { ...initialSettings, [SETTINGS.TABS_ENABLED]: "true", [SETTINGS.TAB_LAYOUT]: layout } });
     useTabsStore.setState({ tabs, activeId: "a", stacks: count > 2 ? [{ id: "S", name: "Work", color: "blue", collapsed: false }] : [] });
     root.render(createElement(MemoryRouter, null, createElement(Places)));
   });
@@ -59,6 +60,7 @@ describe("where open tabs show", () => {
   afterEach(() => {
     act(() => root.unmount());
     host.remove();
+    useTabSnapshotStore.setState({ pages: {} });
     useTabsStore.setState(initialTabs, true);
     useAppSettingsStore.setState({ values: initialSettings });
   });
@@ -112,22 +114,41 @@ describe("where open tabs show", () => {
       expect(card()).toBeNull();
     });
 
-    it("shows the page as it looked when it was left, and drops it with the tab", async () => {
-      URL.createObjectURL = vi.fn(() => "blob:page");
+    it("shows every page that was open, the only tab's included, and drops it with the tab", async () => {
+      let taken = 0;
+      URL.createObjectURL = vi.fn(() => `blob:page-${++taken}`);
       URL.revokeObjectURL = vi.fn();
       takePageSnapshot.mockResolvedValue(new Blob(["jpeg"]));
       const main = document.createElement("main");
       document.body.append(main);
-      await act(() => vi.advanceTimersByTimeAsync(SETTLE_MS));
+      show("horizontal", 1);
+      await act(() => vi.advanceTimersByTimeAsync(SNAPSHOT_DELAYS_MS[0]!));
+      act(() => void useTabsStore.getState().openTab("/library", { activate: true }));
+      await act(() => vi.advanceTimersByTimeAsync(SNAPSHOT_DELAYS_MS[0]!));
       main.remove();
+      const opened = useTabsStore.getState().activeId;
       point("a");
       wait(HOVER_DELAY_MS);
-      expect(card()?.querySelector("img")?.src).toBe("blob:page");
-      point("b");
-      expect(card()?.querySelector("img")).toBeNull();
-      act(() => useTabsStore.setState((s) => ({ tabs: s.tabs.slice(1), activeId: "b" })));
+      expect(card()?.querySelector("img")?.src).toBe("blob:page-1");
+      point(opened);
+      expect(card()?.querySelector("img")?.src).toBe("blob:page-2");
+      act(() => useTabsStore.getState().closeTab("a"));
+      expect(Object.keys(useTabSnapshotStore.getState().pages)).toEqual([opened]);
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:page-1");
+    });
+
+    it("tries again when a covered window comes back", async () => {
+      URL.createObjectURL = vi.fn(() => "blob:late");
+      takePageSnapshot.mockResolvedValue(null);
+      const main = document.createElement("main");
+      document.body.append(main);
+      show("horizontal");
+      await act(() => vi.advanceTimersByTimeAsync(SNAPSHOT_DELAYS_MS[1]!));
       expect(useTabSnapshotStore.getState().pages).toEqual({});
-      expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:page");
+      takePageSnapshot.mockResolvedValue(new Blob(["jpeg"]));
+      await act(async () => void window.dispatchEvent(new Event("focus")));
+      expect(useTabSnapshotStore.getState().pages.a?.url).toBe("blob:late");
+      main.remove();
     });
 
     it("shows a video's thumbnail until its page has been seen", () => {

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTabsStore } from '../../store/useTabsStore';
 import { useTopChromeSeeThrough } from '../../lib/useTopChromeSeeThrough';
-import { useTabSnapshots } from '../../lib/tabs/useTabSnapshots';
+import { snapshotActiveTab } from '../../lib/tabs/useTabSnapshots';
 import { rowKey } from '../../lib/tabs/useTabDrag';
 import { getString } from '../../lib/i18n/index';
 import { TabHoverPreview } from './tabs/TabHoverPreview';
@@ -20,7 +20,6 @@ export function TopTabs() {
   const ref = useRef<HTMLElement>(null);
   const activeId = useTabsStore((s) => s.activeId);
   const seeThrough = useTopChromeSeeThrough();
-  useTabSnapshots(ref);
 
   useLayoutEffect(() => {
     document.documentElement.style.setProperty(HEIGHT_VAR, '2.5rem');
@@ -38,6 +37,8 @@ export function TopTabs() {
     <section
       ref={ref}
       aria-label={getString('tabs_section')}
+      // On the way to another tab: the page as it is now, scrolled and all.
+      onPointerEnter={() => void snapshotActiveTab()}
       className={`relative z-40 flex h-10 shrink-0 items-center gap-2 px-3 ${
         seeThrough ? 'bg-transparent transition-colors duration-200 ease-out' : 'bg-background'
       }`}

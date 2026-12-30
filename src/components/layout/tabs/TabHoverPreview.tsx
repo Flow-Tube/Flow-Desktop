@@ -1,4 +1,5 @@
 import { useState, type RefObject } from 'react';
+import { createPath } from 'react-router-dom';
 import { usePlayerStore } from '../../../store/usePlayerStore';
 import { useTabsStore } from '../../../store/useTabsStore';
 import { currentEntry, type TabHistory } from '../../../lib/tabs/tabHistory';
@@ -13,8 +14,8 @@ function TabCard({ tab, anchor }: { tab: TabHistory; anchor: DOMRect }) {
   const icon = tabIconFor(currentEntry(tab).pathname);
   const videoId = icon.kind === 'video' ? icon.videoId : null;
   const label = useTabLabel(tab);
-  const entryKey = currentEntry(tab).key;
-  const snapshot = useTabSnapshotStore((s) => (s.pages[tab.id]?.key === entryKey ? s.pages[tab.id]?.url : undefined));
+  const path = createPath(currentEntry(tab));
+  const snapshot = useTabSnapshotStore((s) => (s.pages[tab.id]?.path === path ? s.pages[tab.id]?.url : undefined));
   // A tab opened in the background has not drawn its page yet; its video's thumbnail stands in.
   const thumbnail = useProxiedImageUrl(videoId && !snapshot ? tabVideoThumbnail(videoId) : undefined);
   const [failed, setFailed] = useState(false);

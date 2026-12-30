@@ -203,7 +203,7 @@ oo7 = { version = "0.6", default-features = false, features = ["tokio", "native_
 rust-ini = "=0.21.3"
 # The version wry uses, for the web-process-terminated signal (src/web_process.rs).
 webkit2gtk = { version = "=3.1.0", features = ["v2_20"] }
-# The version wry uses, for the web view's margin (src/linux_page_height.rs).
+# The version wry uses, for the web view's scroll events (src/linux_wheel.rs).
 gtk = "=0.19.0"
 # Probes for the AppIndicator library before building the tray (src/services/music_tray.rs).
 libloading = "0.9"

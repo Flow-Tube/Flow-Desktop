@@ -217,6 +217,7 @@ MOVIES AND TV
 - Everything stays on this computer and goes into master backups. None of it is synced.
 
 FIXES
+- Pages no longer turn blurry after scrolling with a mouse wheel on Linux (#1005).
 - Shorts show their view counts again in lists and search, after YouTube moved them.
 - A video or Short whose uploader hides the likes no longer shows 0 likes (#1191).
 - Flow no longer slows down or grows in memory over long sessions: helper windows close, old stream links are let go, and covers no longer turn into placeholders after about six hours.

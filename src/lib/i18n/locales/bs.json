@@ -1078,7 +1078,7 @@
   "settings_shorts_playback_mode": "Shorts Režim reprodukcije",
   "settings_show_shorts": "Prikaži Shorts",
   "settings_show_shorts_content": "Prikaži Shorts",
-  "settings_show_shorts_content_desc": "Sakrij Shorts posvuda. Sačuvani Shorts i istorija se čuvaju.",
+  "settings_show_shorts_content_desc": "Prikaži Shorts u cijelom Flowu. Kada je isključeno, sačuvani Shorts i istorija se čuvaju.",
   "settings_speed_per_channel": "Zapamtite brzinu po kanalu",
   "settings_speed_per_channel_desc": "Svaki kanal počinje brzinom koju ste zadnji odabrali",
   "settings_start_paused": "Započnite videozapise pauzirano",

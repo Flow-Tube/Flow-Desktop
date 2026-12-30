@@ -1191,7 +1191,7 @@
   "settings_shorts_playback_mode": "Shorts 재생 모드",
   "settings_show_shorts": "Shorts 표시",
   "settings_show_shorts_content": "Shorts 표시",
-  "settings_show_shorts_content_desc": "어디에서나 Shorts를 숨깁니다. 저장된 Shorts 및 기록이 유지됩니다.",
+  "settings_show_shorts_content_desc": "Flow 전체에 Shorts를 표시합니다. 꺼도 저장된 Shorts와 기록은 유지됩니다.",
   "settings_speed_per_channel": "채널당 속도 기억하기",
   "settings_speed_per_channel_desc": "각 채널은 마지막으로 선택한 속도로 시작됩니다.",
   "settings_start_paused": "일시중지된 동영상 시작",

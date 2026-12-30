@@ -3060,7 +3060,7 @@ export const Player: React.FC<PlayerProps> = ({
   const playerRootClasses = cx(
     "relative w-full outline-none",
     fillsTallerSlot ? "h-full" : "aspect-video",
-    isTheaterSurface ? "max-h-[calc(100vh-160px)] min-h-[480px] rounded-none" : VIDEO_CORNERS,
+    isTheaterSurface ? "max-h-[calc(100vh-160px-var(--app-tabbar-height,0px))] min-h-[480px] rounded-none" : VIDEO_CORNERS,
     isFullscreen && "rounded-none",
     className
   );

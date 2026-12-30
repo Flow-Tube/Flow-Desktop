@@ -588,6 +588,8 @@ jobs:
     concurrency:
       group: nightly-release
       cancel-in-progress: false
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
 
     steps:
       - name: Check out repository
@@ -669,6 +671,7 @@ jobs:
         run: node scripts/verify-updater-manifests.mjs upload src-tauri/updater-nightly.pub
 
       - name: Publish to the nightly release
+        id: publish
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -738,6 +741,89 @@ jobs:
               gh release delete-asset "$tag" "$name" --yes
             fi
           done
+          echo "published=true" >> "$GITHUB_OUTPUT"
+
+  # The rolling release drops a build's files as soon as the next one is out,
+  # and FlatPark pins each .deb by URL and checksum (#1158), so every build also
+  # keeps its .debs under a tag of its own. The tag must not start with "v":
+  # the AUR git package takes its version from those.
+  nightly-build-release:
+    name: Publish the nightly's own release
+    needs: nightly-publish
+    if: needs.nightly-publish.outputs.published == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+
+    steps:
+      - name: Download the x64 packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-linux-x64-${{ github.run_number }}
+          path: packages
+
+      - name: Download the ARM64 packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly-linux-arm64-${{ github.run_number }}
+          path: packages
+
+      - name: Publish the .deb packages
+        shell: bash
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          tag="nightly-${RUN_NUMBER}"
+          debs=()
+          for arch in x64 arm64; do
+            matches=(packages/Flow-Nightly_*_linux-"$arch".deb)
+            if [[ ${#matches[@]} -ne 1 ]]; then
+              echo "expected one $arch .deb, found ${#matches[@]}" >&2
+              exit 1
+            fi
+            debs+=("${matches[0]}")
+          done
+
+          # Published files never change: a re-run would break their checksums.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::notice::$tag is already published; its files are left as they are."
+            exit 0
+          fi
+
+          cat > notes.md <<EOF
+          The Linux \`.deb\` packages of nightly build ${RUN_NUMBER}, kept for about a week for package repositories that need a fixed link.
+
+          To try Flow Nightly, use the [nightly release](https://github.com/${GH_REPO}/releases/tag/nightly). It always has the newest build, for every system.
+          EOF
+          if ! gh api "repos/${GH_REPO}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+            gh api "repos/${GH_REPO}/git/refs" -f ref="refs/tags/${tag}" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          gh release create "$tag" "${debs[@]}" --verify-tag --title "Flow Nightly build ${RUN_NUMBER}" \
+            --notes-file notes.md --prerelease --latest=false
+
+      # The newest five stay whatever their age, so a pinned build survives a
+      # stretch without nightlies until the package repository has moved on.
+      - name: Remove build releases older than a week
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${GH_REPO}/releases?per_page=100" | jq -rs '
+            add
+            | map(select(.tag_name | test("^nightly-[0-9]+$")))
+            | sort_by(.tag_name | ltrimstr("nightly-") | tonumber) | reverse
+            | .[5:][]
+            | select(((.published_at // .created_at) | fromdateiso8601) < now - 7 * 86400)
+            | .tag_name' > stale.txt
+          while read -r tag; do
+            echo "removing $tag"
+            gh release delete "$tag" --cleanup-tag --yes
+          done < stale.txt
 
   # Points the dnf repository at the packages just published. It starts the
   # workflow as a run of its own: called from here, its job got none of the

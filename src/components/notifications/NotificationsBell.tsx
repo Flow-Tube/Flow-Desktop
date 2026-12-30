@@ -22,6 +22,11 @@ import {
   notificationTimeLabel,
 } from "../../lib/notificationGrouping";
 import { showSaveFailedToast, showSaveToast } from "../../lib/saveToast";
+import { onNotificationAction, type NotificationActionPayload } from "../../lib/iosNotifications";
+import { createStoredPlaylist } from "../../lib/playlistLibrary";
+import { setVideoInPlaylist } from "../../lib/playlistMembership";
+import { noteVideoSaved } from "../../lib/videoSaved";
+import { usePlaylistModalStore } from "../../store/usePlaylistModalStore";
 import { useUiStore } from "../../store/useUiStore";
 import { useUpcomingReminderStore } from "../../store/useUpcomingReminderStore";
 import { useWatchLaterStore } from "../../store/useWatchLaterStore";
@@ -215,8 +220,7 @@ export function NotificationsBell() {
     [removeNotification, restoreRemoved],
   );
 
-  const handleSave = useCallback(async (notification: NotificationRecord) => {
-    const video = notificationVideo(notification);
+  const handleSaveVideo = useCallback(async (video: VideoSummary) => {
     const watchLater = useWatchLaterStore.getState();
     const item = { title: video.title, image: video.thumbnailUrl, shape: "landscape" as const };
     const destination = { kind: "watchLater" as const };
@@ -228,6 +232,71 @@ export function NotificationsBell() {
       showSaveFailedToast({ destination, item });
     }
   }, []);
+
+  const handleSave = useCallback(
+    async (notification: NotificationRecord) => {
+      await handleSaveVideo(notificationVideo(notification));
+    },
+    [handleSaveVideo],
+  );
+
+  const handleCreatePlaylistWithVideo = useCallback(async (video: VideoSummary, rawName: string) => {
+    const name = rawName.trim();
+    if (!name) {
+      usePlaylistModalStore.getState().openAddToPlaylist(video);
+      return;
+    }
+    const item = { title: video.title, image: video.thumbnailUrl, shape: "landscape" as const };
+    try {
+      const playlist = await createStoredPlaylist(name);
+      await setVideoInPlaylist(playlist.id, video, true);
+      noteVideoSaved(video);
+      showSaveToast({
+        destination: { kind: "playlist", id: playlist.id, name: playlist.name },
+        item,
+        undo: () => setVideoInPlaylist(playlist.id, video, false),
+      });
+    } catch (error) {
+      console.error("Failed to create playlist from notification action", error);
+      showSaveFailedToast({ destination: { kind: "playlist", id: "", name }, item });
+    }
+  }, []);
+
+  // Quick actions triggered from iOS system notifications (Watch Later, Add to playlist, New playlist).
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let active = true;
+    const videoFromAction = (payload: NotificationActionPayload): VideoSummary => {
+      const existing = useNotificationStore.getState().notifications.find((n) => n.videoId === payload.videoId);
+      return {
+        id: payload.videoId,
+        title: payload.title || existing?.title || payload.videoId,
+        channelName: payload.channelName || existing?.channelName || "",
+        channelId: payload.channelId ?? existing?.channelId ?? null,
+        thumbnailUrl:
+          payload.thumbnailUrl ?? existing?.thumbnailUrl ?? `https://i.ytimg.com/vi/${payload.videoId}/hqdefault.jpg`,
+        publishedText: payload.publishedText ?? existing?.publishedText ?? null,
+      };
+    };
+    void onNotificationAction((payload) => {
+      if (isTitleId(payload.videoId)) return;
+      const video = videoFromAction(payload);
+      if (payload.action === "watch_later") {
+        void handleSaveVideo(video);
+      } else if (payload.action === "add_to_playlist") {
+        usePlaylistModalStore.getState().openAddToPlaylist(video);
+      } else if (payload.action === "new_playlist") {
+        void handleCreatePlaylistWithVideo(video, payload.playlistName ?? "");
+      }
+    }).then((fn) => {
+      if (active) unlisten = fn;
+      else fn();
+    });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [handleCreatePlaylistWithVideo, handleSaveVideo]);
 
   const groups = useMemo(() => groupNotifications(notifications), [notifications]);
   const badge = unreadCount > 9 ? "9+" : String(unreadCount);

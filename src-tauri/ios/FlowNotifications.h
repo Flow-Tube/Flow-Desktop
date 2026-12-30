@@ -10,6 +10,10 @@ void flow_notifications_ask(void);
 /// Posts one notification: `videoId`, `title`, `body`, `thread` to group by and `image`, the path of a
 /// picture that iOS moves away.
 void flow_notifications_post(const char *json);
+/// Registers the callback for quick actions triggered on upload notifications (`json` payload).
+void flow_notifications_set_action_handler(void (*triggered)(const char *json));
+/// Updates localized labels for iOS notification action categories (`german != 0` uses German).
+void flow_notifications_set_language(int german);
 /// Registers the callback for taps on app-update notifications (`tag` is the release tag).
 void flow_notifications_set_update_tap(void (*tapped)(const char *tag));
 /// Posts a local "new version available" notification: `tag`, `title`, `body`.

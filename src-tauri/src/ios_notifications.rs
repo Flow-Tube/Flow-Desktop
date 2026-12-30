@@ -25,6 +25,9 @@ use crate::services::notification_service::{ACTIVATE_NOTIFICATION_EVENT, Pending
 #[cfg(target_os = "ios")]
 const THUMBNAIL_TIMEOUT: Duration = Duration::from_secs(5);
 
+/// Emitted when the user triggers a quick action on a system upload notification.
+#[cfg(target_os = "ios")]
+pub const NOTIFICATION_ACTION_EVENT: &str = "notifications://action";
 /// Emitted when the user taps a local "new version available" notification.
 #[cfg(target_os = "ios")]
 pub const UPDATE_NOTIFICATION_TAPPED_EVENT: &str = "notifications://update";
@@ -39,6 +42,8 @@ const FALLBACK_MIN_INTERVAL: Duration = Duration::from_secs(4);
 #[cfg(target_os = "ios")]
 unsafe extern "C" {
     fn flow_notifications_start(tapped: extern "C" fn(*const c_char));
+    fn flow_notifications_set_action_handler(triggered: extern "C" fn(*const c_char));
+    fn flow_notifications_set_language(german: std::ffi::c_int);
     fn flow_notifications_set_update_tap(tapped: extern "C" fn(*const c_char));
     fn flow_notifications_set_download_tap(tapped: extern "C" fn(*const c_char));
     fn flow_notifications_ask();
@@ -53,6 +58,9 @@ static APP: OnceLock<AppHandle> = OnceLock::new();
 /// The video of the last tap until the page takes it, which can be long after when the tap starts the app.
 #[cfg(target_os = "ios")]
 static TAPPED: Mutex<Option<String>> = Mutex::new(None);
+/// The JSON payload of the last quick action triggered from a system notification.
+#[cfg(target_os = "ios")]
+static PENDING_ACTION: Mutex<Option<String>> = Mutex::new(None);
 /// The release tag of the last update notification tap until the page takes it.
 #[cfg(target_os = "ios")]
 static TAPPED_UPDATE: Mutex<Option<String>> = Mutex::new(None);
@@ -99,6 +107,21 @@ extern "C" fn download_tapped(download_id: *const c_char) {
     if let Some(app) = APP.get() { let _ = app.emit(DOWNLOAD_NOTIFICATION_TAPPED_EVENT, id); }
 }
 
+#[cfg(target_os = "ios")]
+extern "C" fn action_triggered(payload: *const c_char) {
+    if payload.is_null() {
+        return;
+    }
+    // SAFETY: a C string that lives for the length of this call.
+    let payload = unsafe { CStr::from_ptr(payload) }.to_string_lossy().into_owned();
+    if let Ok(mut held) = PENDING_ACTION.lock() {
+        *held = Some(payload.clone());
+    }
+    if let Some(app) = APP.get() {
+        let _ = app.emit(NOTIFICATION_ACTION_EVENT, payload);
+    }
+}
+
 /// Called from the app's setup, which runs while iOS launches it.
 #[cfg(target_os = "ios")]
 pub(crate) fn start(app: &AppHandle) {
@@ -106,6 +129,7 @@ pub(crate) fn start(app: &AppHandle) {
     // SAFETY: on the main thread, with functions that live as long as the program.
     run_on_main(|| unsafe {
         flow_notifications_start(tapped);
+        flow_notifications_set_action_handler(action_triggered);
         flow_notifications_set_update_tap(update_tapped);
         flow_notifications_set_download_tap(download_tapped);
     });
@@ -123,6 +147,13 @@ pub(crate) fn ask_permission() {
 #[tauri::command]
 pub fn ios_take_notification_tap() -> Option<String> {
     TAPPED.lock().ok().and_then(|mut held| held.take())
+}
+
+/// The JSON payload of the notification quick action that was triggered, once.
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub fn ios_take_notification_action() -> Option<String> {
+    PENDING_ACTION.lock().ok().and_then(|mut held| held.take())
 }
 
 /// The release tag of the update notification that was tapped, once.
@@ -145,7 +176,9 @@ pub fn ios_take_download_notification_tap() -> Option<String> {
 pub fn ios_set_download_notifications_config(enabled: bool, language: Option<String>) {
     DOWNLOAD_NOTIFS_ENABLED.store(enabled, Ordering::Release);
     if let Some(lang) = language {
-        DOWNLOAD_NOTIFS_GERMAN.store(lang.to_ascii_lowercase().starts_with("de"), Ordering::Release);
+        let german = lang.to_ascii_lowercase().starts_with("de");
+        DOWNLOAD_NOTIFS_GERMAN.store(german, Ordering::Release);
+        run_on_main(move || unsafe { flow_notifications_set_language(i32::from(german)) });
     }
 }
 
@@ -188,19 +221,47 @@ async fn thumbnail(client: &reqwest::Client, entry: &PendingNotification) -> Opt
 pub(crate) async fn post(client: &reqwest::Client, pending: &[PendingNotification]) {
     let pictures = futures_util::future::join_all(pending.iter().map(|entry| thumbnail(client, entry))).await;
     for (entry, picture) in pending.iter().zip(pictures) {
-        let spec = json!({
-            "videoId": entry.video_id,
-            "title": entry.channel_name,
-            "body": entry.title,
-            "thread": entry.channel_id.as_deref().unwrap_or(&entry.channel_name),
-            "image": picture.map(|path| path.to_string_lossy().into_owned()).unwrap_or_default(),
-        });
+        let spec = build_upload_payload(
+            &entry.video_id,
+            &entry.title,
+            &entry.channel_name,
+            entry.channel_id.as_deref(),
+            entry.thumbnail_url.as_deref(),
+            entry.published_text.as_deref(),
+            crate::titles::id::is_title_id(&entry.video_id),
+            picture.as_deref().and_then(|path| path.to_str()),
+        );
         match to_c_string(&spec) {
             // SAFETY: on the main thread, with a string that outlives the call.
             Ok(json) => run_on_main(move || unsafe { flow_notifications_post(json.as_ptr()) }),
             Err(error) => tracing::warn!(%error, "Failed to post a notification"),
         }
     }
+}
+
+fn build_upload_payload(
+    video_id: &str,
+    video_title: &str,
+    channel_name: &str,
+    channel_id: Option<&str>,
+    thumbnail_url: Option<&str>,
+    published_text: Option<&str>,
+    is_title: bool,
+    image_path: Option<&str>,
+) -> Value {
+    json!({
+        "videoId": video_id,
+        "title": channel_name,
+        "body": video_title,
+        "videoTitle": video_title,
+        "channelName": channel_name,
+        "channelId": channel_id.unwrap_or_default(),
+        "thumbnailUrl": thumbnail_url.unwrap_or_default(),
+        "publishedText": published_text.unwrap_or_default(),
+        "isTitle": is_title,
+        "thread": channel_id.unwrap_or(channel_name),
+        "image": image_path.unwrap_or_default(),
+    })
 }
 
 struct ThrottleEntry {
@@ -337,5 +398,25 @@ mod tests {
         assert_eq!(decide_throttle(&mut entries, "a", "paused", Some(20), t0 + Duration::from_millis(5100)), Some(true));
         assert_eq!(decide_throttle(&mut entries, "a", "completed", Some(100), t0 + Duration::from_millis(5200)), Some(true));
         assert!(!entries.contains_key("a"));
+    }
+
+    #[test]
+    fn builds_upload_payload_with_playlist_action_metadata() {
+        let payload = build_upload_payload(
+            "dQw4w9WgXcQ",
+            "New Video",
+            "Demo Channel",
+            Some("UC123"),
+            Some("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"),
+            Some("1 hour ago"),
+            false,
+            Some("/tmp/thumb.jpg"),
+        );
+        assert_eq!(payload["videoId"], "dQw4w9WgXcQ");
+        assert_eq!(payload["videoTitle"], "New Video");
+        assert_eq!(payload["channelName"], "Demo Channel");
+        assert_eq!(payload["channelId"], "UC123");
+        assert_eq!(payload["isTitle"], false);
+        assert_eq!(payload["image"], "/tmp/thumb.jpg");
     }
 }

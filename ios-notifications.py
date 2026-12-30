@@ -49,6 +49,7 @@ replace(
     "            ios_device::ios_open_notification_settings,\n",
     "            ios_device::ios_open_notification_settings,\n"
     "            ios_notifications::ios_take_notification_tap,\n"
+    "            ios_notifications::ios_take_notification_action,\n"
     "            ios_notifications::ios_take_update_notification_tap,\n"
     "            ios_notifications::ios_take_download_notification_tap,\n"
     "            ios_notifications::ios_set_download_notifications_config,\n"

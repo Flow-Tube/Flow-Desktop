@@ -127,6 +127,7 @@ unsafe fn jpeg_of(image: &objc2::runtime::AnyObject) -> Option<Vec<u8>> {
 type Picture = image::DynamicImage;
 
 #[cfg(target_os = "linux")]
+#[allow(clippy::needless_pass_by_value)]
 fn finish(picture: Picture, _area: Area) -> Option<Vec<u8>> {
     shrink(&picture)
 }
@@ -186,11 +187,12 @@ fn rgb_of(pixels: &gtk::gdk_pixbuf::Pixbuf) -> Option<image::DynamicImage> {
     .map(image::DynamicImage::ImageRgb8)
 }
 
-/// WebView2 only draws the whole window, so `finish` cuts the area out.
+/// `WebView2` only draws the whole window, so `finish` cuts the area out.
 #[cfg(windows)]
 type Picture = Vec<u8>;
 
 #[cfg(windows)]
+#[allow(clippy::needless_pass_by_value)]
 fn finish(jpeg: Picture, area: Area) -> Option<Vec<u8>> {
     shrink(&cut(&image::load_from_memory(&jpeg).ok()?, area)?)
 }

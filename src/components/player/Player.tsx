@@ -7,7 +7,7 @@ import { CurrentVideoReminderButton } from "../watch/UpcomingReminderButton";
 import type { PlayerErrorInfo } from "../../lib/playerError";
 import { getString } from "../../lib/i18n/index";
 import { toggledLoop } from "../../lib/videoLoop";
-import { SUBTITLE_FONT_SCALES, usePlayerStore, videoFillsScreen, videoFillsWindow } from "../../store/usePlayerStore";
+import { stableVolumeFor, SUBTITLE_FONT_SCALES, usePlayerStore, videoFillsScreen, videoFillsWindow } from "../../store/usePlayerStore";
 import { useShallow } from "zustand/react/shallow";
 import { useSettingsStore, type SponsorBlockCategory } from "../../store/useSettingsStore";
 import type {
@@ -128,6 +128,7 @@ import {
   selectPreferredCaptionId,
 } from "../../lib/settings/playerRuntime";
 import { hlsAudioChoice } from "../../lib/hlsAudioTrack";
+import { audioInVolume } from "../../lib/audioVolume";
 import { setSettingValue, useAppSettingsStore } from "../../store/useAppSettingsStore";
 import {
   clearLiveTiming,
@@ -709,10 +710,15 @@ export const Player: React.FC<PlayerProps> = ({
   const dashStartChoiceRef = useRef<StreamVariant | null>(null);
   dashStartChoiceRef.current = selectedQualityId && selectedQualityId !== "auto" ? selectedQuality : null;
 
-  const selectedAudioTrack = audioTracks.find((track) => track.id === selectedAudioTrackId)
+  const chosenAudioTrack = audioTracks.find((track) => track.id === selectedAudioTrackId)
     || audioTracks.find((track) => track.isDefault)
     || audioTracks[0]
     || null;
+  const stableVolumeSetting = useAppSettingsStore((state) => state.values[SETTINGS.STABLE_VOLUME_ENABLED] === "true");
+  const stableVolumeChoice = usePlayerStore((state) => stableVolumeFor(state, currentVideoId));
+  const stableVolume = stableVolumeChoice ?? stableVolumeSetting;
+  // HLS playlists only carry the normal copy.
+  const selectedAudioTrack = isHlsPlayback ? chosenAudioTrack : audioInVolume(chosenAudioTrack, stableVolume);
   const selectedAudioTrackRef = useRef(selectedAudioTrack);
   selectedAudioTrackRef.current = selectedAudioTrack;
 
@@ -724,6 +730,18 @@ export const Player: React.FC<PlayerProps> = ({
     !isDashPlayback &&
     !isHlsPlayback &&
     (hasSelectedAlternateAudio || (!!selectedQuality && !selectedQuality.hasAudio));
+
+  const canChangeStableVolume = !!chosenAudioTrack?.otherVolume && (isDashPlayback || usesExternalAudio);
+  const stableVolumeMenu = useMemo(
+    () => ({
+      on: canChangeStableVolume ? stableVolume : Boolean(selectedAudioTrack?.isStable),
+      available: canChangeStableVolume,
+      onToggle: (on: boolean) => {
+        if (currentVideoId) usePlayerStore.getState().setStableVolumeChoice(currentVideoId, on);
+      },
+    }),
+    [canChangeStableVolume, currentVideoId, selectedAudioTrack?.isStable, stableVolume],
+  );
 
   const { level: volumeLevelNow, maxLevel, setLevel: setVolumeLevel, gain: boostGain } = useVolumeLevel();
   // The same steps as the wheel over the volume slider: up is louder, and up from muted unmutes.
@@ -1095,7 +1113,8 @@ export const Player: React.FC<PlayerProps> = ({
         .toLowerCase();
 
     const targetTrack = selectedAudioTrack
-      ? dashAudioTracks.find((track) => String(track.id || "").toLowerCase().includes(normalizedSelectedId))
+      ? dashAudioTracks.find((track) => String(track.id || "").toLowerCase() === `audio-${normalizedSelectedId}`)
+        || dashAudioTracks.find((track) => String(track.id || "").toLowerCase().includes(normalizedSelectedId))
         || dashAudioTracks.find((track) => normalizedSelectedLang && String(track.lang || "").toLowerCase() === normalizedSelectedLang)
         || dashAudioTracks.find((track) => normalizedSelectedLabel && trackLabel(track).includes(normalizedSelectedLabel))
       : dashAudioTracks.find((track) => (track.roles || []).some((role) => role.value === "main"))
@@ -1977,6 +1996,9 @@ export const Player: React.FC<PlayerProps> = ({
         player.updateSettings({ streaming: { abr: { initialBitrate: { video: start.bitrateKbps } } } });
       }
       if (start.setId) player.setInitialMediaSettingsFor("video", { id: start.setId });
+      // The manifest opens on the main copy, so another one picked before would be fetched second.
+      const audio = selectedAudioTrackRef.current;
+      if (audio) player.setInitialMediaSettingsFor("audio", { id: `audio-${audio.id}` });
       logPlayerEventRef.current("dash-start-quality", { ...start, speedKbps });
     };
     const onPlaybackWaiting = () => {
@@ -3435,6 +3457,7 @@ export const Player: React.FC<PlayerProps> = ({
         onSelectPlaybackRate={selectPlaybackRate}
         spherical={sphericalMenu}
         loop={loopMenu}
+        stableVolume={stableVolumeMenu}
         resize={resizeMenu}
         settingsOpen={settingsOpen}
         setSettingsOpen={setSettingsOpen}

@@ -132,7 +132,8 @@ fn a_single_language_video_still_produces_a_manifest() {
     let info = stream_info_from("visionos_single_language_streaming_data.json");
     let manifest = build_synthetic_dash_manifest(&info).expect("a manifest");
 
-    assert_eq!(manifest.matches("contentType=\"audio\"").count(), 1);
+    // The normal copy and the stable-volume one.
+    assert_eq!(manifest.matches("contentType=\"audio\"").count(), 2);
     assert_eq!(manifest.matches("value=\"main\"").count(), 1);
     assert!(manifest.contains("contentType=\"video\""));
 }
@@ -197,4 +198,27 @@ fn each_family_and_colour_range_gets_its_own_set() {
 #[test]
 fn video_sets_are_not_linked_so_abr_stays_in_one_set() {
     assert!(!multi_codec_manifest().contains("adaptation-set-switching"));
+}
+
+/// The copy in the other volume is there to switch to, never what playback starts on (#1187).
+#[test]
+fn each_other_volume_copy_follows_the_tracks_playback_starts_from() {
+    let mut info = stream_info_from("visionos_dubbed_streaming_data.json");
+    let languages = info.audio_tracks.len();
+    let mut other = info.audio_tracks[0].clone();
+    other.id = "other-volume".to_string();
+    other.is_stable = true;
+    info.audio_tracks[0].other_volume = Some(Box::new(other));
+
+    let manifest = build_synthetic_dash_manifest(&info).expect("a manifest");
+    let sets: Vec<_> = manifest
+        .match_indices("<AdaptationSet id=\"audio-")
+        .map(|(at, _)| at)
+        .collect();
+    assert_eq!(sets.len(), languages + 1);
+    assert_eq!(
+        manifest.find("id=\"audio-other-volume\""),
+        sets.last().map(|at| at + "<AdaptationSet ".len())
+    );
+    assert_eq!(manifest.matches("value=\"main\"").count(), 1);
 }

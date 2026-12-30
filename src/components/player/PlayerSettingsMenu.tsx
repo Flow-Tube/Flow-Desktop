@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from "react";
 import {
   AudioLines,
+  AudioWaveform,
   Captions,
   Check,
   ChevronLeft,
@@ -128,6 +129,8 @@ interface PlayerSettingsMenuProps {
   spherical?: { shown: boolean; onToggle: (shown: boolean) => void } | null;
   /** The player's session loop; null where a video can't loop (live streams). */
   loop?: { on: boolean; onToggle: () => void } | null;
+  /** Stable volume for the playing video; not available where YouTube has no second copy of the audio. */
+  stableVolume?: { on: boolean; available: boolean; onToggle: (on: boolean) => void } | null;
   /** What the Resize pane needs from the frame; null in the mini player, which always fits. */
   resize?: ResizeMenu | null;
 }
@@ -161,6 +164,7 @@ export function PlayerSettingsMenu({
   spherical = null,
   loop = null,
   resize = null,
+  stableVolume = null,
 }: PlayerSettingsMenuProps) {
   const [lookSpeed, setLookSpeed] = useLookSpeed();
   const eqActive = useEqActive();
@@ -317,6 +321,20 @@ export function PlayerSettingsMenu({
               selectedAudioTrack?.label || getString("player_menu_audio_original"),
               <AudioLines size={18} />,
               () => onPaneChange("audio"),
+            )}
+            {stableVolume && (
+              <div className={cx(ROW, "text-chrome-zinc-100", !stableVolume.available && "cursor-not-allowed")}>
+                <span className={cx("grid h-6 w-6 shrink-0 place-items-center text-chrome-zinc-300", !stableVolume.available && "opacity-50")}>
+                  <AudioWaveform size={18} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={cx("block", !stableVolume.available && "opacity-50")}>{getString("settings_stable_volume")}</span>
+                  {!stableVolume.available && (
+                    <span className="block text-xs font-normal text-chrome-zinc-400">{getString("player_menu_stable_volume_unavailable")}</span>
+                  )}
+                </span>
+                <ToggleSwitch checked={stableVolume.on} disabled={!stableVolume.available} onChange={stableVolume.onToggle} />
+              </div>
             )}
             {loop && toggleRow(getString("player_settings_loop"), loop.on, <Repeat1 size={18} />, loop.onToggle)}
             {settingRow(getString("player_menu_resize"), getString(VIDEO_FIT_LABELS[videoFit]), <Scaling size={18} />, () => onPaneChange("resize"))}

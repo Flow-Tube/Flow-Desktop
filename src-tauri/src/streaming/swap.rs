@@ -47,6 +47,8 @@ const MAX_VIDEOS: usize = 64;
 struct FileKey {
     itag: String,
     lmt: u64,
+    /// The stable-volume copy, which can share the rest with the normal one.
+    stable_volume: bool,
 }
 
 struct LinkFile {
@@ -66,6 +68,8 @@ impl LinkFile {
             key: FileKey {
                 itag: value("itag").filter(|itag| !itag.is_empty())?,
                 lmt: value("lmt")?.parse().ok()?,
+                stable_volume: value("xtags")
+                    .is_some_and(|tags| tags.split(':').any(|tag| tag == "drc=1")),
             },
             length: value("clen").and_then(|clen| clen.parse().ok()),
         })
@@ -234,6 +238,23 @@ mod tests {
         // The other track's refusal shares the resolve already made.
         assert!(swapper.replace("vid", &refused).await.is_some());
         assert_eq!(calls.load(Ordering::SeqCst), 1);
+    }
+
+    /// Both volumes of a track can share an itag, a timestamp and a length (#1187).
+    #[tokio::test]
+    async fn never_swaps_to_the_other_volume_of_a_track() {
+        let stable = |client| {
+            let tags = "&xtags=acont%3Doriginal%3Adrc%3D1%3Alang%3Den";
+            format!("{}{tags}", link(client, 140, 8, 50))
+        };
+        let swapper = swapper(
+            vec![stable("TVHTML5"), link("TVHTML5", 140, 8, 50)],
+            Arc::new(AtomicU32::new(0)),
+        );
+        let normal = swapper.replace("vid", &link("VISIONOS", 140, 8, 50)).await;
+        assert_eq!(normal.unwrap().url, link("TVHTML5", 140, 8, 50));
+        let other = swapper.replace("vid", &stable("VISIONOS")).await;
+        assert_eq!(other.unwrap().url, stable("TVHTML5"));
     }
 
     #[tokio::test]

@@ -31,6 +31,8 @@ export interface PipSession {
   playing: boolean;
   /** The speed the main window was playing at, so the pop-out does not restart at the default. */
   playbackRate: number;
+  /** Stable volume picked for this video in the player's menu, or null to follow the setting. */
+  stableVolume: boolean | null;
   alwaysOnTop: boolean;
   /** Settings the main window already read from SQLite. Carried so the pop-out
    * can pick a quality and buffer profile without one round trip per setting. */
@@ -66,6 +68,7 @@ export interface PipHandbackPayload {
   volume: number;
   muted: boolean;
   playbackRate: number;
+  stableVolume: boolean | null;
   /** True when the user asked to return to the full player rather than just closing. */
   expand: boolean;
 }

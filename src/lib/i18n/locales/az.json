@@ -1332,7 +1332,7 @@
   "stream_client_android_vr_note": "Tez-tez bir dəqiqə sonra dayanır, sonra Flow müştərini dəyişir.",
   "settings_loop_every_video_desc": "Bitdikdə hər videonu yenidən başladın. Oynadıcıdakı təkrar yalnız siz onu söndürənə və ya oynadıcını bağlayana qədər təkrarlayır",
   "settings_stable_volume": "Sabit səs",
-  "settings_stable_volume_desc": "Videoda olduğu yerdə YouTube-un sabit səs audiosundan istifadə edərək video daxilində yüksək və sakit hissələri bərabərləşdirir. Növbəti açdığınız videolara tətbiq olunur.",
+  "settings_stable_volume_desc": "Videoda olduğu yerdə YouTube-un sabit səs audiosundan istifadə edərək video daxilində yüksək və sakit hissələri bərabərləşdirir.",
   "settings_volume_boost": "Səs gücləndirmə",
   "settings_volume_boost_desc": "Səs sürüngəcini 100%-dən yuxarı qaldırmağa icazə verin",
   "settings_volume_boost_unavailable": "Bu sistemdə mövcud deyil",

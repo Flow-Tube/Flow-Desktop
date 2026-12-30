@@ -127,6 +127,8 @@ export interface FlowPlayerControlsProps {
   spherical?: { shown: boolean; onToggle: (shown: boolean) => void } | null;
   /** The player's session loop; null where a video can't loop (live streams). */
   loop?: { on: boolean; onToggle: () => void } | null;
+  /** Stable volume for the playing video; not available where YouTube has no second copy of the audio. */
+  stableVolume?: { on: boolean; available: boolean; onToggle: (on: boolean) => void } | null;
   /** What the Resize pane needs from the frame; null in the mini player, which always fits. */
   resize?: ResizeMenu | null;
 
@@ -207,6 +209,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   spherical = null,
   resize = null,
   loop = null,
+  stableVolume = null,
   settingsOpen,
   setSettingsOpen,
   onQuickMenuChange,
@@ -1152,6 +1155,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
         onSelectPlaybackRate={selectPlaybackRate}
         spherical={spherical}
         loop={loop}
+        stableVolume={stableVolume}
         resize={resize}
       />
 

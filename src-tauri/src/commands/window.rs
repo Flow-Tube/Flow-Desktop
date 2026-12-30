@@ -125,6 +125,16 @@ pub fn set_window_background(
     })
 }
 
+/// A JPEG of part of the calling window's page, for its tab's preview; empty when there is none.
+#[tauri::command]
+pub async fn page_snapshot(
+    window: tauri::WebviewWindow,
+    area: crate::page_snapshot::Area,
+) -> tauri::ipc::Response {
+    let jpeg = crate::page_snapshot::take(&window, area).await;
+    tauri::ipc::Response::new(jpeg.unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::{Cell, RefCell};

@@ -7,6 +7,7 @@ import { tabsEnabled } from "./tabs/tabsEnabled";
 import { shortsPlayerDisabledNow } from "./useShortsContent";
 import { openAppWindow, type WindowVideoHandoff } from "./api/appWindow";
 import { usePlayerStore } from "../store/usePlayerStore";
+import { isPrivatePlay } from "../store/usePrivatePlayStore";
 import { activeTab, useTabsStore, type ParkedVideo } from "../store/useTabsStore";
 import { currentEntry } from "./tabs/tabHistory";
 import { closeTabWithPlayback, playerSnapshot } from "./tabs/tabPlayback";
@@ -51,6 +52,7 @@ function handoffFor(video: ParkedVideo, playing: boolean, playbackRate: number |
     playing,
     playbackRate,
     stream: stream ? { info: stream.info, resolvedAt: stream.resolvedAt } : null,
+    incognito: isPrivatePlay("video", video.videoId),
   };
 }
 

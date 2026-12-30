@@ -82,6 +82,7 @@ PLAYER
 - The category the uploader chose shows next to the hashtags under the player (#1190). Video category in Settings > Content & UI turns it off.
 - Tabs beside the player, a new watch page layout in Settings > Content & UI, puts the Queue, Info with the full description, Chapters, Live chat, Comments and Related in tabs next to the player, and opens the Queue when a playlist starts (#819, #884, #919).
 - Zoom into a video from 1x to 6x with a pinch, Ctrl or Cmd and the wheel, or Z and Shift+Z, and drag to move around it (#700). Wheel over the video can scroll the page, change the volume or zoom.
+- Play incognito in a video's menu plays it, and what autoplay brings after it, without adding anything to your history, recommendations, Recap or Discord (#1135). An Incognito label by the title turns it off.
 - Fill the whole Flow window with the video without going full screen, with Shift+F or a Fill window button you can turn on in Settings > Player > Player buttons (#1143). The window can still be moved, resized and tiled.
 - Turn Stable Volume on or off for one video from the player's settings menu (#1187). The switch in Settings now also changes the video that is playing.
 - Swipe sideways with two fingers over a video to seek, and in full screen or the pop-out player turn the wheel over the seek bar to move by the seek step. In a window the wheel scrolls the page (#1048).

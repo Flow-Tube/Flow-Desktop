@@ -1,6 +1,7 @@
 import type { ParkedVideo, TabTitle } from "../../store/useTabsStore";
 import { createEntry, type TabHistory } from "./tabHistory";
 import { createTabId } from "./tabList";
+import { watchVideoIdFromPath } from "../watchRouteSync";
 import { createStackId, normalizeStacks, STACK_NAME_MAX_LENGTH, type TabStack } from "./tabStacks";
 
 /** What the main window saves so its tabs come back on the next launch. */
@@ -36,10 +37,39 @@ export interface TabSessionInput {
   /** The video in the player, filed under the tab that owns it. */
   playing: { tabId: string; video: ParkedVideo } | null;
   stacks: TabStack[];
+  /** Videos played incognito: their pages and queues are left out. */
+  isPrivate?: (videoId: string) => boolean;
+}
+
+/** A tab that held nothing but private videos is dropped, and the window keeps at least Home. */
+function withoutPrivateVideos(input: TabSessionInput, isPrivate: (videoId: string) => boolean): TabSessionInput {
+  const shown = (entry: TabHistory["entries"][number]) => {
+    const videoId = watchVideoIdFromPath(entry.pathname);
+    return !videoId || !isPrivate(videoId);
+  };
+  const saved = (video: ParkedVideo) => !video.queue.some((item) => isPrivate(item.id));
+  const titles = { ...input.titles };
+  const tabs = input.tabs.flatMap((tab) => {
+    const entries = tab.entries.filter(shown);
+    if (entries.length === tab.entries.length) return [tab];
+    const current = tab.entries[tab.index];
+    if (current && !shown(current)) delete titles[tab.id];
+    if (entries.length === 0 && input.tabs.length > 1) return [];
+    const index = Math.max(0, tab.entries.slice(0, tab.index + 1).filter(shown).length - 1);
+    return [{ ...tab, entries: entries.length > 0 ? entries : [createEntry("/")], index }];
+  });
+  return {
+    ...input,
+    titles,
+    tabs: tabs.length > 0 ? tabs : [{ id: input.activeId, entries: [createEntry("/")], index: 0 }],
+    parked: Object.fromEntries(Object.entries(input.parked).filter(([, video]) => saved(video))),
+    playing: input.playing && saved(input.playing.video) ? input.playing : null,
+  };
 }
 
 /** Route state is left out: it can hold anything, and pages work without it. */
-export function serializeTabSession(input: TabSessionInput): SavedTabSession {
+export function serializeTabSession(session: TabSessionInput): SavedTabSession {
+  const input = session.isPrivate ? withoutPrivateVideos(session, session.isPrivate) : session;
   const stackIndex = new Map(input.stacks.map((stack, at) => [stack.id, at]));
   return {
     version: 1,

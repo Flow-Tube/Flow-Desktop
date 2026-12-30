@@ -5,6 +5,7 @@ import { moveAfterId, orderByIds } from "../lib/listOrder";
 import { fisherYates } from "../lib/musicShuffle";
 import { appendUniqueVideos } from "../lib/playlistPages";
 import { queueWith, remoteControl } from "./useRemoteControlStore";
+import { notePlayReached, notePlayStarted } from "./usePrivatePlayStore";
 import { queueWithNext } from "../lib/videoQueueEdits";
 import { profileStorage } from "../lib/storage/profileStorage";
 import { startsVideosPaused } from "../lib/startPaused";
@@ -463,6 +464,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         : Math.max(0, Math.min(startIndex, queue.length - 1));
     const nextVideo = safeIndex >= 0 ? queue[safeIndex] || null : null;
     const isNew = get().currentVideo?.id !== nextVideo?.id;
+    notePlayStarted("video", nextVideo?.id);
     set({
       queue,
       currentIndex: safeIndex,
@@ -1011,3 +1013,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ subtitleStyle: style });
   },
 }));
+
+// Every way the player moves to another video, before anything can record it.
+usePlayerStore.subscribe((state, previous) => {
+  if (state.currentVideo?.id !== previous.currentVideo?.id) notePlayReached("video", state.currentVideo?.id);
+});

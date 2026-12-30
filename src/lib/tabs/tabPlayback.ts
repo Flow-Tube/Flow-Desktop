@@ -4,6 +4,7 @@ import { currentEntry, type TabHistory } from "./tabHistory";
 import { neighborTab } from "./tabList";
 import { watchVideoIdFromPath } from "../watchRouteSync";
 import { startsVideosPaused } from "../startPaused";
+import { isPrivatePlay, startPlay } from "../../store/usePrivatePlayStore";
 
 /*
   A window has one player and any number of tabs. The tab that started the
@@ -28,7 +29,9 @@ export function playerSnapshot(player: Pick<PlayerState, "currentVideo" | "curre
 
 function resume(video: ParkedVideo): void {
   const player = usePlayerStore.getState();
-  player.setQueue(video.queue, video.currentIndex, video.playlistContext);
+  startPlay("video", isPrivatePlay("video", video.videoId), () =>
+    player.setQueue(video.queue, video.currentIndex, video.playlistContext),
+  );
   // A tab coming back is one more way of reaching its video, so Start videos paused holds here too.
   player.setPipHandoff(video.videoId, video.positionSeconds, !startsVideosPaused());
 }

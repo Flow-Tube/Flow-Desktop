@@ -15,7 +15,7 @@ import { isMusicVideo } from "./utils";
 import { SETTINGS } from "./settings/schema";
 import { filterByPreferredCodec, selectPreferredStreamVariant } from "./settings/playerRuntime";
 import { codecRank } from "./codecPreference";
-import { shouldRecordWatchHistory } from "./deepFlow";
+import { recordsPlay } from "../store/usePrivatePlayStore";
 import { isTitleTrailer } from "./titles/trailerOrigin";
 import { recoveryPosition } from "./playerProgress";
 import { recordAutoReResolve, shouldAutoReResolve, type ReResolveHistory } from "./videoRecoveryPolicy";
@@ -389,7 +389,7 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
             setStreamVideoId(currentVideo.id);
             publishCaptions(offline.captions ?? []);
             setIsPlaying(offlineHandoff.playing);
-            if (shouldRecordWatchHistory() && !isTitleTrailer(currentVideo)) {
+            if (recordsPlay("video", currentVideo.id) && !isTitleTrailer(currentVideo)) {
               void addWatchRecord({
                 videoId: currentVideo.id,
                 title: currentVideo.title,
@@ -468,7 +468,7 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
         setIsPlaying(handoff.playing);
 
         // The history write is a SQLite round trip nothing on screen waits for.
-        if (shouldRecordWatchHistory() && !isTitleTrailer(currentVideo)) {
+        if (recordsPlay("video", currentVideo.id) && !isTitleTrailer(currentVideo)) {
           void addWatchRecord({
             videoId: currentVideo.id,
             title: currentVideo.title,

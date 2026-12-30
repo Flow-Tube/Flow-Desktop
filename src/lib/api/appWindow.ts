@@ -15,6 +15,8 @@ export interface WindowVideoHandoff {
   /** Only for the video that was playing; a parked one starts at the default as it would here. */
   playbackRate: number | null;
   stream: { info: StreamInfo; resolvedAt: number } | null;
+  /** Played incognito, which the new window has to be told. */
+  incognito: boolean;
 }
 
 export interface AppWindowSession {

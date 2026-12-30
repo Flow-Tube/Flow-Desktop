@@ -43,6 +43,8 @@ export interface PipSession {
   /** True when the main window is still playing and will hand over on cue: the
    * pop-out warms up silently rather than doubling the audio. */
   silentUntilTakeover: boolean;
+  /** Played incognito: the pop-out records nothing either. */
+  incognito: boolean;
 }
 
 /** Pop-out → main: playback state, so the watch page stays in step. */

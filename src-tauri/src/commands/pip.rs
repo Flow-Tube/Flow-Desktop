@@ -48,6 +48,9 @@ pub struct PipSession {
     pub settings: serde_json::Value,
     pub stream: Option<serde_json::Value>,
     pub silent_until_takeover: bool,
+    /// Played incognito, so the pop-out records nothing about it.
+    #[serde(default)]
+    pub incognito: bool,
     /// The Flow window the video came from, which gets it back. Set here from
     /// the calling window, never taken from the frontend.
     #[serde(default)]

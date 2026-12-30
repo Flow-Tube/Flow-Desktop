@@ -7,7 +7,7 @@ import { CurrentVideoReminderButton } from "../watch/UpcomingReminderButton";
 import type { PlayerErrorInfo } from "../../lib/playerError";
 import { getString } from "../../lib/i18n/index";
 import { toggledLoop } from "../../lib/videoLoop";
-import { SUBTITLE_FONT_SCALES, usePlayerStore } from "../../store/usePlayerStore";
+import { SUBTITLE_FONT_SCALES, usePlayerStore, videoFillsScreen, videoFillsWindow } from "../../store/usePlayerStore";
 import { useShallow } from "zustand/react/shallow";
 import { useSettingsStore, type SponsorBlockCategory } from "../../store/useSettingsStore";
 import type {
@@ -57,9 +57,10 @@ import { useCodecHealthStore } from "../../store/useCodecHealthStore";
 import { sponsorBlockCategoryLabel } from "../../lib/sponsorBlockCategories";
 import { usePersistedPlayerVolume } from "../../lib/usePersistedPlayerVolume";
 import { recordPlayerEvent } from "../../lib/playerDiagnostics";
+import { isManifestFailure, manifestReloadDelay } from "../../lib/player/hlsManifestRetry";
 import { isUnaskedStart } from "../../lib/player/unaskedStart";
 import { shouldPublishPlaybackTime } from "../../lib/playerProgress";
-import { SponsorBlockTracker } from "../../lib/sponsorBlockPolicy";
+import { SponsorBlockTracker, skipReachesEnd } from "../../lib/sponsorBlockPolicy";
 import { setMediaSpeed } from "../../lib/setMediaSpeed";
 import { useManualSponsorSegment } from "../../lib/useManualSponsorSegment";
 import { useVolumeFeedback } from "../../lib/useVolumeFeedback";
@@ -398,6 +399,11 @@ export const Player: React.FC<PlayerProps> = ({
   const pointerInsideRef = useRef(false);
   const keyboardFocusInsideRef = useRef(false);
   const sbTrackerRef = useRef(new SponsorBlockTracker());
+  // A skip to the end finished the video while the element itself still stands before the segment.
+  const finishedEarlyRef = useRef(false);
+  const finishVideoRef = useRef<() => void>(() => {});
+  // Its pause event comes after the ending has been handled, when the next video may already play.
+  const finishPausePendingRef = useRef(false);
   const undoSkippedSegmentsRef = useRef<Set<string>>(new Set());
   const lastMediaIdentityRef = useRef<string>(src || dashManifestUrl || hlsManifestUrl || "");
   const desiredPlayingRef = useRef(false);
@@ -468,6 +474,8 @@ export const Player: React.FC<PlayerProps> = ({
     expandVideoPlayer,
     isFullscreen,
     setIsFullscreen,
+    fillsWindow,
+    setFillsWindow,
     setIsVideoFullscreenTransitioning,
   } = usePlayerStore(
     useShallow((state) => ({
@@ -492,6 +500,8 @@ export const Player: React.FC<PlayerProps> = ({
       expandVideoPlayer: state.expandVideoPlayer,
       isFullscreen: state.isVideoFullscreen,
       setIsFullscreen: state.setIsVideoFullscreen,
+      fillsWindow: videoFillsWindow(state),
+      setFillsWindow: state.setVideoFillsWindow,
       setIsVideoFullscreenTransitioning: state.setIsVideoFullscreenTransitioning,
     })),
   );
@@ -1479,6 +1489,7 @@ export const Player: React.FC<PlayerProps> = ({
     // A seek of the viewer's own replaces the saved place, and is no jump a quality change caused.
     resumeRef.current = null;
     qualitySwitchSnapshotRef.current = null;
+    finishedEarlyRef.current = false;
     let nextTime: number;
     if (isLive && video.seekable.length) {
       const { start, end } = liveWindow(video);
@@ -1487,7 +1498,12 @@ export const Player: React.FC<PlayerProps> = ({
     } else {
       const dur = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : duration || 0;
       nextTime = dur > 0 ? Math.min(Math.max(time, 0), dur) : Math.max(time, 0);
-      nextTime = sponsorSkipTarget(nextTime) ?? nextTime;
+      const skipTarget = sponsorSkipTarget(nextTime);
+      if (skipTarget !== null && skipReachesEnd(skipTarget, dur)) {
+        finishVideoRef.current();
+        return;
+      }
+      nextTime = skipTarget ?? nextTime;
     }
     const buffered = isTimeBuffered(video.buffered, nextTime);
     const dragging = isScrubbing;
@@ -1514,6 +1530,11 @@ export const Player: React.FC<PlayerProps> = ({
     setCurrentTime(nextTime);
   }, [duration, frameHold, isLive, isScrubbing, setCurrentTime, sponsorSkipTarget]);
 
+  const skipTo = useCallback((segmentEnd: number) => {
+    if (!isLive && skipReachesEnd(segmentEnd, videoRef.current?.duration || duration || 0)) finishVideoRef.current();
+    else seekTo(segmentEnd);
+  }, [duration, isLive, seekTo]);
+
   // A drag on the seek bar seeks on every move; its seeks share one held frame (#949).
   useEffect(() => {
     if (isScrubbing) frameHold.beginDrag();
@@ -1528,9 +1549,9 @@ export const Player: React.FC<PlayerProps> = ({
     const video = videoRef.current;
     if (released && video) {
       const target = sponsorSkipTarget(video.currentTime);
-      if (target !== null) seekTo(target);
+      if (target !== null) skipTo(target);
     }
-  }, [isScrubbing, sponsorSkipTarget, seekTo]);
+  }, [isScrubbing, sponsorSkipTarget, skipTo]);
 
   const seekBy = useCallback((delta: number) => {
     const video = videoRef.current;
@@ -1676,7 +1697,8 @@ export const Player: React.FC<PlayerProps> = ({
     let unlisten: (() => void) | null = null;
     watchNativeFullscreen(
       controller,
-      () => usePlayerStore.getState().isVideoFullscreen,
+      // A video that only fills the window stays while the window is resized or tiled (#1143).
+      () => videoFillsScreen(usePlayerStore.getState()),
       () => usePlayerStore.getState().setIsVideoFullscreen(false),
     )
       .then((dispose) => {
@@ -1694,19 +1716,31 @@ export const Player: React.FC<PlayerProps> = ({
     };
   }, []);
 
-  const toggleFullscreen = useCallback(() => {
-    const active = !isFullscreen;
+  /** Moves the window in or out of the screen's fullscreen, then lets `apply` change the layout. */
+  const changeNativeFullscreen = useCallback((active: boolean, apply: () => void) => {
     // The layout follows the native window rather than leading it: flipping the
     // CSS first showed the video stretched across the pre-transition viewport,
     // and on Windows the unmaximize step of the transition flashed a restored
     // window through it. The cover hides the resize either way.
     setIsVideoFullscreenTransitioning(true);
     void syncNativeFullscreen(active).then((applied) => {
-      if (applied) setIsFullscreen(active);
+      if (applied) apply();
     }).finally(() => {
       setTimeout(() => setIsVideoFullscreenTransitioning(false), FULLSCREEN_SETTLE_MS);
     });
-  }, [isFullscreen, setIsFullscreen, setIsVideoFullscreenTransitioning, syncNativeFullscreen]);
+  }, [setIsVideoFullscreenTransitioning, syncNativeFullscreen]);
+
+  const toggleFullscreen = useCallback(() => {
+    const active = !isFullscreen || fillsWindow;
+    changeNativeFullscreen(active, () => setIsFullscreen(active));
+  }, [changeNativeFullscreen, fillsWindow, isFullscreen, setIsFullscreen]);
+
+  const toggleFillWindow = useCallback(() => {
+    // The pop-out's video already fills its window.
+    if (isPopOut) return;
+    if (isFullscreen && !fillsWindow) changeNativeFullscreen(false, () => setFillsWindow(true));
+    else setFillsWindow(!fillsWindow);
+  }, [changeNativeFullscreen, fillsWindow, isFullscreen, isPopOut, setFillsWindow]);
 
   const togglePictureInPicture = useCallback(() => {
     if (videoPlayerMode === "pip") {
@@ -1716,7 +1750,7 @@ export const Player: React.FC<PlayerProps> = ({
     }
     if (isFullscreen) {
       setIsFullscreen(false);
-      void syncNativeFullscreen(false);
+      if (!fillsWindow) void syncNativeFullscreen(false);
     }
     if (popoutPipEnabled) {
       // Falls back to the in-app mini player if the OS window cannot be opened,
@@ -1730,6 +1764,7 @@ export const Player: React.FC<PlayerProps> = ({
   }, [
     enterVideoPip,
     expandVideoPlayer,
+    fillsWindow,
     isFullscreen,
     popoutPipEnabled,
     setIsFullscreen,
@@ -2163,6 +2198,15 @@ export const Player: React.FC<PlayerProps> = ({
     liveSeekedBackRef.current = false;
     let fatalRecoveryAttempts = 0;
     let destroyedAfterFatal = false;
+    let manifestReloads = 0;
+    let manifestRequestedAt = performance.now();
+    let manifestReloadTimer: number | undefined;
+    const giveUp = (details: string) => {
+      destroyedAfterFatal = true;
+      if (hlsPlayerRef.current === hls) hlsPlayerRef.current = null;
+      hls.destroy();
+      fireRetrySourceRef.current(`hls:fatal:${details}`);
+    };
 
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
       fatalRecoveryAttempts = 0;
@@ -2186,6 +2230,9 @@ export const Player: React.FC<PlayerProps> = ({
         type: data.type,
         details: data.details,
         fatal: data.fatal,
+        status: data.response?.code,
+        // The status line; Flow's proxy names there why it could not connect.
+        reason: data.response?.text,
       });
       if (!data.fatal) {
         if (isLive && data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR) {
@@ -2202,6 +2249,21 @@ export const Player: React.FC<PlayerProps> = ({
         }
         return;
       }
+      if (isManifestFailure(data.details)) {
+        const elapsedMs = Math.round(performance.now() - manifestRequestedAt);
+        const delay = manifestReloadDelay({ reloads: manifestReloads, elapsedMs, status: data.response?.code });
+        logPlayerEventRef.current("hls-manifest-failed", { reloads: manifestReloads, elapsedMs, retryInMs: delay ?? undefined });
+        if (delay === null) {
+          giveUp(data.details);
+          return;
+        }
+        manifestReloads += 1;
+        manifestReloadTimer = window.setTimeout(() => {
+          manifestRequestedAt = performance.now();
+          hls.loadSource(hlsManifestUrl);
+        }, delay);
+        return;
+      }
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR || data.type === Hls.ErrorTypes.MEDIA_ERROR) {
         fatalRecoveryAttempts += 1;
         if (fatalRecoveryAttempts > MAX_HLS_FATAL_RECOVERY_ATTEMPTS) {
@@ -2211,10 +2273,7 @@ export const Player: React.FC<PlayerProps> = ({
             details: data.details,
             attempts: fatalRecoveryAttempts,
           });
-          destroyedAfterFatal = true;
-          if (hlsPlayerRef.current === hls) hlsPlayerRef.current = null;
-          hls.destroy();
-          fireRetrySourceRef.current(`hls:fatal:${data.details}`);
+          giveUp(data.details);
           return;
         }
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
@@ -2231,6 +2290,7 @@ export const Player: React.FC<PlayerProps> = ({
     hls.attachMedia(video);
 
     return () => {
+      window.clearTimeout(manifestReloadTimer);
       if (!destroyedAfterFatal) hls.destroy();
       if (hlsPlayerRef.current === hls) hlsPlayerRef.current = null;
       clearLiveTiming(video);
@@ -2403,6 +2463,7 @@ export const Player: React.FC<PlayerProps> = ({
       logPlayerEventRef.current("resume-start", { sourceMode: sourceModeRef.current, target: targetTime });
     }
     sbTrackerRef.current.reset();
+    finishedEarlyRef.current = false;
     undoSkippedSegmentsRef.current.clear();
     lastMediaIdentityRef.current = mediaIdentity;
     // A new source gets its own failure report; a re-resolve keeps the mode.
@@ -2589,7 +2650,7 @@ export const Player: React.FC<PlayerProps> = ({
 
   useEffect(() => () => {
     const controller = windowFullscreenControllerRef.current;
-    const ownsFullscreen = usePlayerStore.getState().isVideoFullscreen || controller?.isTransitioning();
+    const ownsFullscreen = videoFillsScreen(usePlayerStore.getState()) || controller?.isTransitioning();
     setIsFullscreen(false);
     if (ownsFullscreen) void syncNativeFullscreen(false);
   }, [setIsFullscreen, syncNativeFullscreen]);
@@ -2614,6 +2675,10 @@ export const Player: React.FC<PlayerProps> = ({
       video.removeEventListener("leavepictureinpicture", onLeave);
     };
   }, []);
+
+  const saveFrame = useCallback(() => {
+    void saveVideoFrame(videoRef.current, zoom.visibleRect(), title, notifyPlayer);
+  }, [title, zoom]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -2660,7 +2725,8 @@ export const Player: React.FC<PlayerProps> = ({
         case "exit-fullscreen":
           if (isFullscreen && !event.defaultPrevented) {
             event.preventDefault();
-            toggleFullscreen();
+            if (fillsWindow) toggleFillWindow();
+            else toggleFullscreen();
           }
           break;
         case "toggle-fullscreen":
@@ -2668,6 +2734,9 @@ export const Player: React.FC<PlayerProps> = ({
           break;
         case "toggle-theater":
           if (!isFullscreen) setIsTheaterMode(!isTheaterMode);
+          break;
+        case "toggle-fill-window":
+          toggleFillWindow();
           break;
         case "toggle-pip":
           togglePictureInPicture();
@@ -2725,7 +2794,7 @@ export const Player: React.FC<PlayerProps> = ({
           break;
         }
         case "save-frame":
-          void saveVideoFrame(videoRef.current, zoom.visibleRect(), title, notifyPlayer);
+          saveFrame();
           break;
         case "copy-frame":
           void copyVideoFrame(videoRef.current, zoom.visibleRect(), notifyPlayer);
@@ -2800,12 +2869,14 @@ export const Player: React.FC<PlayerProps> = ({
     stepPlaybackRate,
     toggleCaptions,
     toggleFullscreen,
+    fillsWindow,
+    toggleFillWindow,
     togglePictureInPicture,
     togglePlay,
     volume,
     zoom,
     toggleLoop,
-    title,
+    saveFrame,
     toggleStats,
     selectPlaybackRate,
     showSpeedFeedback,
@@ -2901,15 +2972,57 @@ export const Player: React.FC<PlayerProps> = ({
   const skipManualSegment = () => {
     if (!manualSegment) return;
     sbTrackerRef.current.dismiss(manualSegment.UUID);
-    seekTo(manualSegment.segment[1]);
+    skipTo(manualSegment.segment[1]);
     setManualSegment(null);
   };
 
+  const handleMediaEnded = () => {
+    if (sleepTimerTakesEnd("video")) {
+      setPlaybackDesired(false);
+      return;
+    }
+    if (loopEnabled && !isLive) {
+      seekTo(0);
+      setPlaybackDesired(true);
+      return;
+    }
+    if (onEnded) {
+      onEnded();
+      return;
+    }
+    if (autoplayEnabled) {
+      playNext();
+    } else {
+      setPlaybackDesired(false);
+    }
+  };
+
+  // Ends the video where it stands. The stated length can be longer than the media, and after a seek
+  // past the real end WebKitGTK can start over from 0:00 or never end (#1165).
+  const finishVideo = () => {
+    const video = videoRef.current;
+    if (!video || finishedEarlyRef.current) return;
+    finishedEarlyRef.current = true;
+    const end = video.duration || duration || 0;
+    logPlayerEvent("finished-by-skip", { from: video.currentTime, end });
+    setManualSegment(null);
+    setCurrentTime(end);
+    onTimeUpdate?.(end, end);
+    handleMediaEnded();
+    // Loop has already gone back to the start and plays on.
+    if (!finishedEarlyRef.current) return;
+    finishPausePendingRef.current = !video.paused;
+    video.pause();
+    audioRef.current?.pause();
+  };
+  useEffect(() => {
+    finishVideoRef.current = finishVideo;
+  });
 
   const handleTimeUpdate = () => {
     const video = videoRef.current;
     const audio = audioRef.current;
-    if (!video) return;
+    if (!video || finishedEarlyRef.current) return;
     if (!shouldPublishPlaybackTime(sourceSwitchingRef.current, video.readyState, lastMediaIdentityRef.current !== "")) {
       return;
     }
@@ -2932,8 +3045,9 @@ export const Player: React.FC<PlayerProps> = ({
     if (sponsorBlockEnabled) {
       const sb = sbTrackerRef.current.tick(nextTime, sponsorBlockSegments, sponsorBlockActions, !!video?.ended);
       if (sb.skip) {
-        seekTo(sb.skip.segment[1]);
+        // Counted first: finishing the video can move the queue on to the next one.
         recordSponsorSkip(sb.skip);
+        skipTo(sb.skip.segment[1]);
         return;
       }
       if (sb.muteStarted) recordSponsorSkip(sb.muteStarted);
@@ -2970,7 +3084,7 @@ export const Player: React.FC<PlayerProps> = ({
   const playerRootClasses = cx(
     "relative w-full outline-none",
     fillsTallerSlot ? "h-full" : "aspect-video",
-    isTheaterSurface ? "max-h-[calc(100vh-160px)] min-h-[480px] rounded-none" : VIDEO_CORNERS,
+    isTheaterSurface ? "max-h-[calc(100vh-160px-var(--app-tabbar-height,0px))] min-h-[480px] rounded-none" : VIDEO_CORNERS,
     isFullscreen && "rounded-none",
     className
   );
@@ -3025,7 +3139,10 @@ export const Player: React.FC<PlayerProps> = ({
           if (sourceVideoId) usePlayerStore.getState().markPlaybackStarted(sourceVideoId);
         }}
         onPlay={() => {
+          finishPausePendingRef.current = false;
           if (pauseUnaskedStart("video")) return;
+          // Play on a finished video starts it over, as the element does after a real end.
+          if (finishedEarlyRef.current) seekTo(0);
           desiredPlayingRef.current = true;
           setHasStartedPlayback(true);
           setIsPlaying(true);
@@ -3034,6 +3151,10 @@ export const Player: React.FC<PlayerProps> = ({
           const video = videoRef.current;
           clearMediaBuffering();
           waitingSinceRef.current = null;
+          if (finishPausePendingRef.current) {
+            finishPausePendingRef.current = false;
+            return;
+          }
           if (isDashPlayback && qualitySwitchSnapshotRef.current) {
             logPlayerEvent("video-pause-during-quality-switch", {
               snapshot: qualitySwitchSnapshotRef.current,
@@ -3047,9 +3168,10 @@ export const Player: React.FC<PlayerProps> = ({
             });
             return;
           }
-          if (desiredPlayingRef.current && src && !error && !video?.ended) {
+          const finished = () => finishedEarlyRef.current || !!videoRef.current?.ended;
+          if (desiredPlayingRef.current && src && !error && !finished()) {
             setTimeout(() => {
-              if (desiredPlayingRef.current) {
+              if (desiredPlayingRef.current && !finished()) {
                 void videoRef.current?.play().catch(() => {});
                 if (usesExternalAudio) void audioRef.current?.play().catch(() => {});
               }
@@ -3058,26 +3180,7 @@ export const Player: React.FC<PlayerProps> = ({
           }
           setIsPlaying(false);
         }}
-        onEnded={() => {
-          if (sleepTimerTakesEnd("video")) {
-            setPlaybackDesired(false);
-            return;
-          }
-          if (loopEnabled && !isLive) {
-            seekTo(0);
-            setPlaybackDesired(true);
-            return;
-          }
-          if (onEnded) {
-            onEnded();
-            return;
-          }
-          if (autoplayEnabled) {
-            playNext();
-          } else {
-            setPlaybackDesired(false);
-          }
-        }}
+        onEnded={handleMediaEnded}
         className={cx("relative z-10 h-full w-full", VIDEO_FIT_CLASS[isPipMode ? "fit" : videoFit], showsSpherical && "opacity-0")}
       />
       {frameHold.enabled && !showsSpherical && (
@@ -3316,6 +3419,8 @@ export const Player: React.FC<PlayerProps> = ({
         setMuted={setMuted}
         isFullscreen={isFullscreen}
         toggleFullscreen={toggleFullscreen}
+        fillsWindow={fillsWindow}
+        toggleFillWindow={toggleFillWindow}
         isPip={isPip}
         togglePictureInPicture={togglePictureInPicture}
         showPipButton={manualPipButtonEnabled}
@@ -3324,6 +3429,7 @@ export const Player: React.FC<PlayerProps> = ({
         seekTo={seekTo}
         togglePlay={togglePlay}
         stepFrame={isLive ? undefined : stepFrame}
+        onSaveFrame={saveFrame}
         speedOptions={configuredSpeedOptions}
         speedSliderEnabled={speedSliderEnabled}
         onSelectPlaybackRate={selectPlaybackRate}

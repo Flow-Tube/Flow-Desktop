@@ -21,8 +21,10 @@ export type PlayerButtonId =
   | "quality"
   | "speed"
   | "captions"
+  | "screenshot"
   | "playOn"
   | "theater"
+  | "fillWindow"
   | "fullscreen";
 
 /** Every control on the player bar someone can do without. Play and Settings always stay. */
@@ -38,8 +40,10 @@ export const PLAYER_BUTTON_ROWS: readonly PlayerButtonRow[] = [
   { id: "quality", setting: SETTINGS.PLAYER_BUTTON_QUALITY, title: "settings_button_quality", summary: "settings_button_quality_desc" },
   { id: "speed", setting: SETTINGS.PLAYER_BUTTON_SPEED, title: "settings_button_speed", summary: "settings_button_speed_desc" },
   { id: "captions", setting: SETTINGS.PLAYER_BUTTON_CAPTIONS, title: "settings_button_captions", summary: "settings_button_captions_desc" },
+  { id: "screenshot", setting: SETTINGS.PLAYER_BUTTON_SCREENSHOT, title: "settings_button_screenshot", summary: "settings_button_screenshot_desc" },
   { id: "playOn", setting: SETTINGS.PLAYER_BUTTON_PLAY_ON, title: "settings_button_play_on", summary: "settings_button_play_on_desc" },
   { id: "theater", setting: SETTINGS.PLAYER_BUTTON_THEATER, title: "settings_button_theater", summary: "settings_button_theater_desc" },
+  { id: "fillWindow", setting: SETTINGS.PLAYER_BUTTON_FILL_WINDOW, title: "settings_button_fill_window", summary: "settings_button_fill_window_desc" },
   { id: "fullscreen", setting: SETTINGS.PLAYER_BUTTON_FULLSCREEN, title: "settings_button_fullscreen", summary: "settings_button_fullscreen_desc" },
 ];
 

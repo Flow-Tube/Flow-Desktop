@@ -1148,7 +1148,7 @@
   "settings_shorts_playback_mode": "Shorts Način predvajanja",
   "settings_show_shorts": "Prikaži Shorts",
   "settings_show_shorts_content": "Prikaži Shorts",
-  "settings_show_shorts_content_desc": "Skrij Shorts povsod. Shranjeno Shorts in zgodovina se hranita.",
+  "settings_show_shorts_content_desc": "Prikaži Shorts povsod v aplikaciji Flow. Ko je izklopljeno, se shranjeni Shorts in zgodovina ohranijo.",
   "settings_speed_per_channel": "Zapomni si hitrost na kanal",
   "settings_speed_per_channel_desc": "Vsak kanal se začne s hitrostjo, ki ste jo nazadnje izbrali",
   "settings_subs_checked_count": "Preverjeno število videoposnetkov",

@@ -16,19 +16,26 @@ export interface CardThumbnail {
 }
 
 /**
- * The card's image under DeArrow. With "DeArrow thumbnails only" the uploader's thumbnail is never
- * asked for: the card waits for DeArrow's answer, then shows DeArrow's image or YouTube's own frame.
- * Shorts, live and upcoming videos, files on this computer and channels keep their own image,
- * since YouTube has no frame for them. Same rule as Flow for Android's `CardThumbnailPolicy`.
+ * Whether a frame can stand in for the card's image. Shorts, live and upcoming videos, files on
+ * this computer and channels keep their own, since YouTube has no frame for them.
+ */
+export function canShowFrame(video: CardThumbnailVideo): boolean {
+  return !video.isShort && !video.isLive && !video.isUpcoming && !video.isLocalFile && !video.isChannel;
+}
+
+/**
+ * The card's image. With `framesOnly` ("DeArrow thumbnails only", or a frame picked under Video
+ * thumbnails) the uploader's thumbnail is never asked for: the card waits for DeArrow's answer,
+ * then shows DeArrow's image or YouTube's own frame. Same rule as Flow for Android's
+ * `CardThumbnailPolicy`.
  */
 export function cardThumbnail(
   video: CardThumbnailVideo,
   dearrow: DeArrowThumbnail,
   answered: boolean,
-  thumbnailsOnly: boolean,
+  framesOnly: boolean,
 ): CardThumbnail {
-  const framesOnly =
-    thumbnailsOnly && !video.isShort && !video.isLive && !video.isUpcoming && !video.isLocalFile && !video.isChannel;
-  if (framesOnly && !answered) return { url: null, youTubeFrames: true, hold: true };
-  return { url: dearrow.url, youTubeFrames: framesOnly || dearrow.youTubeFrames, hold: false };
+  const framed = framesOnly && canShowFrame(video);
+  if (framed && !answered) return { url: null, youTubeFrames: true, hold: true };
+  return { url: dearrow.url, youTubeFrames: framed || dearrow.youTubeFrames, hold: false };
 }

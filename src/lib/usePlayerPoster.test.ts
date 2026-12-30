@@ -33,6 +33,12 @@ describe("playerPosterCandidates", () => {
     expect(playerPosterCandidates(ID, CARD, dearrow)[0]).toBe(dearrow);
   });
 
+  it("shows the frame picked for thumbnails, after DeArrow's image", () => {
+    const candidates = playerPosterCandidates(ID, CARD, "https://dearrow/x", "end");
+    expect(candidates.slice(0, 2)).toEqual(["https://dearrow/x", `https://i.ytimg.com/vi_webp/${ID}/maxres3.webp`]);
+    expect(candidates.slice(0, -1).some((url) => /maxresdefault|hq720/.test(url))).toBe(false);
+  });
+
   it("finds the video from the card's URL when the id isn't a YouTube one", () => {
     expect(playerPosterCandidates("", CARD)[0]).toBe(`https://i.ytimg.com/vi_webp/${ID}/maxresdefault.webp`);
   });

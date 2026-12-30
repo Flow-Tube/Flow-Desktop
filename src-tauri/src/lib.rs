@@ -155,10 +155,11 @@ use commands::pip::{
 use commands::portable::{portable_info, portable_remove_traces, portable_reveal_folder};
 use commands::process::relaunch_app;
 use commands::profiles::{
-    profiles_cancel_switch, profiles_create, profiles_delete, profiles_hold_link, profiles_list,
-    profiles_prepare_switch, profiles_rename, profiles_reset, profiles_set_ask_whos_watching,
-    profiles_set_look, profiles_set_photo, profiles_switch, profiles_take_held_link,
-    profiles_take_launch_question, profiles_take_reset_outcome,
+    profiles_cancel_switch, profiles_create, profiles_create_shortcut, profiles_delete,
+    profiles_hold_link, profiles_list, profiles_prepare_switch, profiles_rename, profiles_reset,
+    profiles_set_ask_whos_watching, profiles_set_look, profiles_set_photo, profiles_switch,
+    profiles_take_held_link, profiles_take_launch_profile, profiles_take_launch_question,
+    profiles_take_reset_outcome,
 };
 use commands::recommendation::{
     add_blocked_topic, add_preferred_topic, block_channel, bootstrap_from_history,
@@ -408,6 +409,14 @@ pub fn run() {
                         tracing::warn!(error = ?error, "Could not open a window for --new-window");
                     }
                 });
+                return;
+            }
+            if let Some(id) = services::shell_pages::profile_from_args(argv.iter())
+                && app
+                    .try_state::<services::profile_service::ProfileService>()
+                    .is_some_and(|service| service.exists(&id))
+            {
+                services::shell_pages::open_profile(app, &id);
                 return;
             }
             if let Some(route) = services::shell_pages::route_from_args(argv.iter()) {
@@ -894,6 +903,8 @@ pub fn run() {
             profiles_take_reset_outcome,
             profiles_hold_link,
             profiles_take_held_link,
+            profiles_create_shortcut,
+            profiles_take_launch_profile,
             profiles_take_launch_question,
             profiles_set_ask_whos_watching,
             relaunch_app,

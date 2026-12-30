@@ -1,6 +1,5 @@
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, HatGlasses, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-react';
-import { usePlayerStore } from '../../store/usePlayerStore';
 import { useUiStore } from '../../store/useUiStore';
 import { useAppSettingsStore } from '../../store/useAppSettingsStore';
 import Logo from '../common/Logo';
@@ -13,6 +12,8 @@ import { NotificationsBell } from '../notifications/NotificationsBell';
 import { activeTab, useTabsStore } from '../../store/useTabsStore';
 import { ProfileMenuButton } from '../profiles/ProfileMenuButton';
 import { useSidebarDrawer } from '../../lib/useSidebarDrawer';
+import { useTopChromeSeeThrough } from '../../lib/useTopChromeSeeThrough';
+import { useShownTabLayout } from '../../lib/tabs/tabLayout';
 import { IS_MACOS_RUNTIME } from '../../lib/platform';
 import { useMacButtonsInTopBar, useMacTrafficLightsRoom, useWindowButtonsPlace } from '../../lib/windowButtons';
 import { WindowButtons } from './WindowButtons';
@@ -26,12 +27,8 @@ export function Topbar() {
   const isSidebarExpanded = useUiStore((s) => s.isSidebarExpanded);
   const isWatchSidebarOpen = useUiStore((s) => s.isWatchSidebarOpen);
   const navigate = useNavigate();
-  const location = useLocation();
-  const isWatchPage = location.pathname.startsWith('/watch/');
   const usesDrawer = useSidebarDrawer();
-  // Lets the glow above the player through. Solid again the moment the video reaches the bar,
-  // with no fade, so the picture never shows behind the search box.
-  const seeThrough = usePlayerStore((s) => s.isAmbientSpreadShown && s.isPlayerBelowTopbar) && isWatchPage;
+  const seeThrough = useTopChromeSeeThrough();
   const sidebarOpen = usesDrawer ? isWatchSidebarOpen : isSidebarExpanded;
   const showAppLogo = useAppSettingsStore((state) => state.values[SETTINGS.SHOW_APP_LOGO_ICON] !== 'false');
   const deepFlowActive = useAppSettingsStore((state) => state.values[SETTINGS.DEEP_FLOW_ACTIVE] === 'true');
@@ -39,6 +36,7 @@ export function Topbar() {
   // The button is the only sign on screen that Deep Flow is on, so it stays while it is.
   const showDeepFlow = useAppSettingsStore((state) => state.values[SETTINGS.SHOW_DEEP_FLOW_BUTTON] !== 'false') || deepFlowActive;
   const canGoBack = useTabsStore((state) => activeTab(state).index > 0);
+  const tabsInRail = useShownTabLayout() === 'vertical';
   const tabCount = useTabsStore((state) => state.tabs.length);
   const canGoForward = useTabsStore((state) => {
     const tab = activeTab(state);
@@ -69,7 +67,7 @@ export function Topbar() {
         >
           {sidebarOpen ? <PanelLeftClose className="rtl:-scale-x-100" /> : <PanelLeftOpen className="rtl:-scale-x-100" />}
         </IconButton>
-        {usesDrawer && tabCount > 1 && (
+        {usesDrawer && tabsInRail && (
           <IconButton
             aria-label={getString('tabs_show', tabCount)}
             title={getString('tabs_show', tabCount)}

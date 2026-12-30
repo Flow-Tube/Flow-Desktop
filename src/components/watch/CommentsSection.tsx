@@ -138,6 +138,8 @@ export function CommentsSection({
       {!loading && !thread.disabled && (comments.length > 0 || query) && (
         <div className="space-y-2">
           <SearchInput
+            pill
+            containerClassName="max-w-md"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {

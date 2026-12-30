@@ -130,7 +130,7 @@ export function GlobalVideoPlayer() {
       }
     };
 
-    // The page scrolls inside PageWrapper's <main>, which starts where the top bar ends.
+    // The page scrolls inside PageWrapper's <main>, which starts where the bars above it end.
     let pageTop: number | null = null;
     const publishBelowTopbar = (below: boolean) => {
       const player = usePlayerStore.getState();
@@ -164,6 +164,9 @@ export function GlobalVideoPlayer() {
     };
     const observer = new ResizeObserver(onResize);
     if (slot) observer.observe(slot);
+    // The tab bar moves the page down without resizing the slot; the page area gets shorter by it.
+    const page = slot?.closest("main");
+    if (page) observer.observe(page);
     window.addEventListener("resize", onResize);
 
     let scrollRaf: number | null = null;

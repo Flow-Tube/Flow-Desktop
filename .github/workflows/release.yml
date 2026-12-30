@@ -614,6 +614,24 @@ jobs:
           gh release upload "$TAG" upload/latest.json --clobber
           gh release edit "$TAG" --latest
 
+  # Tells FlatPark about the new release, which it otherwise finds at its
+  # twice-daily check. A failure there must not fail the release.
+  notify-flatpark:
+    name: Notify FlatPark
+    needs: [prepare, publish]
+    if: startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, 'nightly')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: {}
+
+    steps:
+      - name: Notify FlatPark
+        uses: flatpark/publish-action@b67fca1b80b095541bc011967e0a35292bed14d8 # v1.0.2
+        continue-on-error: true
+        with:
+          app-id: io.github.aedev.flow.desktop
+          tag: ${{ needs.prepare.outputs.tag }}
+
   # Publishes flow-desktop and flow-desktop-bin for every tag, betas included,
   # since the AUR packages follow the betas until 0.1.0. The pkgver is the tag
   # without its dash: v0.1.0-beta3 is 0.1.0beta3, which sorts before 0.1.0.

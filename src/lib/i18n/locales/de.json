@@ -1076,7 +1076,7 @@
   "settings_shorts_playback_mode": "Wiedergabemodus für Shorts",
   "settings_show_shorts": "Zeige Shorts",
   "settings_show_shorts_content": "Zeige Shorts",
-  "settings_show_shorts_content_desc": "Verstecke Shorts überall. Gespeicherte Shorts und Verlauf bleiben erhalten.",
+  "settings_show_shorts_content_desc": "Zeige Shorts überall in Flow. Wenn ausgeschaltet, bleiben gespeicherte Shorts und der Verlauf erhalten.",
   "settings_speed_per_channel": "Merken Sie sich die Geschwindigkeit pro Kanal",
   "settings_speed_per_channel_desc": "Jeder Kanal startet mit der zuletzt gewählten Geschwindigkeit",
   "settings_start_paused": "Starte Videos pausiert",

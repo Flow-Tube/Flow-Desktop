@@ -1,11 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
+  Camera,
   Captions,
   ChevronLeft,
   ChevronRight,
   Expand,
   ListVideo,
+  Maximize,
   Maximize2,
+  Minimize,
   MessageSquareText,
   MessagesSquare,
   Minimize2,
@@ -101,6 +104,9 @@ export interface FlowPlayerControlsProps {
 
   isFullscreen: boolean;
   toggleFullscreen: () => void;
+  /** The video fills Flow's window rather than the screen; `isFullscreen` is true for both. */
+  fillsWindow?: boolean;
+  toggleFillWindow?: () => void;
 
   isPip: boolean;
   togglePictureInPicture: () => void;
@@ -112,6 +118,8 @@ export interface FlowPlayerControlsProps {
   seekTo: (time: number) => void;
   togglePlay: () => void;
   stepFrame?: (direction: 1 | -1) => void;
+  /** Asks where to save the frame on screen, for the optional screenshot button. */
+  onSaveFrame: () => void;
   speedOptions?: PlaybackRate[];
   speedSliderEnabled?: boolean;
   onSelectPlaybackRate?: (playbackRate: PlaybackRate) => void;
@@ -182,6 +190,8 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   setMuted,
   isFullscreen,
   toggleFullscreen,
+  fillsWindow = false,
+  toggleFillWindow,
   isPip,
   togglePictureInPicture,
   showPipButton = true,
@@ -190,6 +200,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   seekTo,
   togglePlay,
   stepFrame,
+  onSaveFrame,
   speedOptions = defaultSpeedOptions,
   speedSliderEnabled = false,
   onSelectPlaybackRate,
@@ -268,8 +279,10 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   const showQuality = usePlayerButton("quality");
   const showSpeed = usePlayerButton("speed");
   const showCaptions = usePlayerButton("captions");
+  const showScreenshot = usePlayerButton("screenshot");
   const showPlayOn = usePlayerButton("playOn");
   const showTheater = usePlayerButton("theater");
+  const showFillWindow = usePlayerButton("fillWindow") && !isPopOut && (!isFullscreen || fillsWindow);
   const showFullscreen = usePlayerButton("fullscreen");
   const frameStepEnabled = useAppSettingsStore((s) => s.values[SETTINGS.FRAME_STEP_BUTTONS_ENABLED] === "true");
   const idleStripEnabled = useAppSettingsStore((s) => s.values[SETTINGS.IDLE_PROGRESS_STRIP_ENABLED] !== "false");
@@ -1003,6 +1016,17 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
                   onOpenChange={handleSpeedListChange}
                 />
               )}
+              {showScreenshot && (
+                <button
+                  type="button"
+                  title={getString("settings_button_screenshot")}
+                  aria-label={getString("settings_button_screenshot")}
+                  onClick={onSaveFrame}
+                  className="hidden h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10 sm:grid"
+                >
+                  <Camera size={19} />
+                </button>
+              )}
               {showCaptions && (
               <button
                 type="button"
@@ -1076,6 +1100,21 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
                   {isTheaterMode ? <Shrink size={19} /> : <Expand size={19} />}
                 </button>
               )}
+              {showFillWindow && (
+                <button
+                  type="button"
+                  title={getString("settings_button_fill_window")}
+                  aria-label={getString("settings_button_fill_window")}
+                  aria-pressed={fillsWindow}
+                  onClick={toggleFillWindow}
+                  className={cx(
+                    "grid h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10",
+                    fillsWindow && "bg-chrome-white/15"
+                  )}
+                >
+                  {fillsWindow ? <Minimize size={19} /> : <Maximize size={19} />}
+                </button>
+              )}
               {showFullscreen && (
                 <button
                   type="button"
@@ -1083,7 +1122,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
                   onClick={toggleFullscreen}
                   className="grid h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10"
                 >
-                  {isFullscreen ? <Minimize2 size={19} /> : <Maximize2 size={19} />}
+                  {isFullscreen && !fillsWindow ? <Minimize2 size={19} /> : <Maximize2 size={19} />}
                 </button>
               )}
             </div>

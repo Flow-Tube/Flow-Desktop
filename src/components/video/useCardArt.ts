@@ -4,11 +4,12 @@ import { SETTINGS } from "../../lib/settings/schema";
 import { resolveYoutubeThumbnailCandidates } from "../../lib/thumbnails";
 import { useDeArrowOverrideState } from "../../lib/useDeArrowOverride";
 import { useImageFallback } from "../../lib/useImageFallback";
+import { useThumbnailFrame } from "../../lib/thumbnailFrame";
 import { useOriginalTitle } from "../../lib/useOriginalTitle";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 import { useSettingsStore } from "../../store/useSettingsStore";
 import type { VideoSummary } from "../../types/video";
-import { cardThumbnail } from "./cardThumbnail";
+import { canShowFrame, cardThumbnail } from "./cardThumbnail";
 
 interface CardArtOptions {
   isChannel?: boolean;
@@ -39,15 +40,19 @@ export function useCardArt(
   const randomFrame = useAppSettingsStore((state) => state.values[SETTINGS.DEARROW_RANDOM_FRAME] !== "false");
   const thumbnailsOnlySetting = useAppSettingsStore((state) => state.values[SETTINGS.DEARROW_THUMBNAILS_ONLY] === "true");
   const thumbnailsOnly = dearrowEnabled && thumbnailsOnlySetting;
+  const pickedFrame = useThumbnailFrame();
+  const kind = { isShort: video.isShort, isLive, isUpcoming: video.isUpcoming, isLocalFile, isChannel };
+  const framePosition = canShowFrame(kind) ? pickedFrame : null;
   const thumbnail = cardThumbnail(
-    { isShort: video.isShort, isLive, isUpcoming: video.isUpcoming, isLocalFile, isChannel },
+    kind,
     deArrowThumbnail(video.id, override, {
-      randomFrame: randomFrame || thumbnailsOnly,
+      // A picked frame takes the place of DeArrow's random one; what people submitted still wins.
+      randomFrame: (randomFrame || thumbnailsOnly) && !framePosition,
       cardDurationSeconds: video.durationSeconds,
       liveOrUpcoming: isLive || !!video.isUpcoming,
     }),
     settled,
-    thumbnailsOnly,
+    thumbnailsOnly || framePosition !== null,
   );
 
   // Asked only once DeArrow has none to give: its title would replace this one.
@@ -59,8 +64,9 @@ export function useCardArt(
     () => thumbnail.hold ? [] : resolveYoutubeThumbnailCandidates(video.id, video.thumbnailUrl, thumbnailWidth, {
       url: thumbnail.url,
       youTubeFrames: thumbnail.youTubeFrames,
+      framePosition,
     }),
-    [thumbnailWidth, thumbnail.hold, thumbnail.url, thumbnail.youTubeFrames, video.id, video.thumbnailUrl],
+    [framePosition, thumbnailWidth, thumbnail.hold, thumbnail.url, thumbnail.youTubeFrames, video.id, video.thumbnailUrl],
   );
 
   return {

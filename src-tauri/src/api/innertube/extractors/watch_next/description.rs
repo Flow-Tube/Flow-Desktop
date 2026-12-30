@@ -42,12 +42,13 @@ pub fn description_extras(next: &Value, video_id: &str) -> DescriptionExtras {
         })
         .flatten()
         .collect();
+    let likes_shown = super::primary(next).like_count_text.is_some();
     DescriptionExtras {
         factoids: items
             .iter()
             .filter_map(|item| item["videoDescriptionHeaderRenderer"]["factoid"].as_array())
             .flatten()
-            .filter_map(factoid)
+            .filter_map(|entry| factoid(entry, likes_shown))
             .collect(),
         music: items
             .iter()
@@ -183,16 +184,20 @@ fn disclosure(section: &Value, video_id: &str) -> Option<Disclosure> {
     })
 }
 
-/// A headline number. View and upload-time factoids wrap the plain one.
-fn factoid(entry: &Value) -> Option<Factoid> {
+/// A headline number. View and upload-time factoids wrap the plain one, so a plain one without a
+/// digit is the like count of a video that hides it: a video nobody liked says "0".
+fn factoid(entry: &Value, likes_shown: bool) -> Option<Factoid> {
+    let plain = entry.get("factoidRenderer").is_some();
     let renderer = entry.get("factoidRenderer").or_else(|| {
         entry
             .as_object()?
             .values()
             .find_map(|wrapper| wrapper["factoid"].get("factoidRenderer"))
     })?;
+    let value = text_of(&renderer["value"])?;
     Some(Factoid {
-        value: text_of(&renderer["value"])?,
+        hidden: plain && !likes_shown && !value.chars().any(char::is_numeric),
+        value,
         label: text_of(&renderer["label"])?,
     })
 }
@@ -240,6 +245,37 @@ mod tests {
     }
 
     #[test]
+    fn hidden_likes_are_told_from_a_video_without_likes() {
+        let likes = |tile: &str, button: Option<&str>| {
+            let mut next = with_panel(&json!([{ "videoDescriptionHeaderRenderer": { "factoid": [
+                { "factoidRenderer": { "value": { "simpleText": tile }, "label": { "simpleText": "Likes" } } },
+                { "viewCountFactoidRenderer": { "factoid": { "factoidRenderer": {
+                    "value": { "simpleText": "No views" }, "label": { "simpleText": "Views" } } } } },
+                { "factoidRenderer": { "value": { "simpleText": "Dec 26" }, "label": { "simpleText": "2026" } } }
+            ] } }]));
+            next["contents"]["twoColumnWatchNextResults"]["results"]["results"]["contents"] = json!([
+                { "videoPrimaryInfoRenderer": { "videoActions": { "menuRenderer": { "topLevelButtons": [
+                    { "segmentedLikeDislikeButtonViewModel": { "likeButtonViewModel": { "likeButtonViewModel": {
+                        "toggleButtonViewModel": { "toggleButtonViewModel": { "defaultButtonViewModel": {
+                            "buttonViewModel": { "title": button.unwrap_or("Like") }
+                        } } }
+                    } } } }
+                ] } } } }
+            ]);
+            description_extras(&next, "v")
+                .factoids
+                .iter()
+                .map(|factoid| factoid.hidden)
+                .collect::<Vec<_>>()
+        };
+        for hidden in ["N/A", "–", "なし", "موجود نیست"] {
+            assert_eq!(likes(hidden, None), [true, false, false], "{hidden}");
+        }
+        assert_eq!(likes("0", Some("0")), [false; 3]);
+        assert_eq!(likes("19 میلیون", Some("19 میلیون")), [false; 3]);
+    }
+
+    #[test]
     fn factoids_songs_and_links_are_read_from_the_panel() {
         let next = with_panel(&json!([
             { "videoDescriptionHeaderRenderer": { "factoid": [
@@ -281,11 +317,13 @@ mod tests {
             [
                 Factoid {
                     value: "19M".into(),
-                    label: "Likes".into()
+                    label: "Likes".into(),
+                    hidden: false,
                 },
                 Factoid {
                     value: "1,829,262,761".into(),
-                    label: "Views".into()
+                    label: "Views".into(),
+                    hidden: false,
                 },
             ]
         );

@@ -983,7 +983,7 @@
   "settings_shorts_playback_mode": "Mode Pemutaran Shorts",
   "settings_show_shorts": "Tampilkan Shorts",
   "settings_show_shorts_content": "Tampilkan Shorts",
-  "settings_show_shorts_content_desc": "Sembunyikan Shorts di semua tempat. Shorts tersimpan dan riwayat tetap disimpan.",
+  "settings_show_shorts_content_desc": "Tampilkan Shorts di seluruh Flow. Saat dinonaktifkan, Shorts tersimpan dan riwayat tetap disimpan.",
   "settings_speed_per_channel": "Ingat kecepatan per channel",
   "settings_speed_per_channel_desc": "Setiap channel dimulai dengan kecepatan terakhir yang Anda pilih",
   "settings_start_paused": "Buka video dalam keadaan dijeda",

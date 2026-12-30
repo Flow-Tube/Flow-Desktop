@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SponsorBlockTracker, seekBarSegments, segmentAction, showsSkipButton, skipsAutomatically } from "./sponsorBlockPolicy";
+import { SponsorBlockTracker, seekBarSegments, segmentAction, showsSkipButton, skipReachesEnd, skipsAutomatically } from "./sponsorBlockPolicy";
 import type { SponsorBlockSegment } from "./api/foss";
 import type { SponsorBlockAction } from "../store/useSettingsStore";
 
@@ -33,6 +33,19 @@ describe("sponsorBlock actions", () => {
   it("leaves disabled categories off the seek bar and keeps ignored ones", () => {
     const list = [seg("a", "sponsor", 0, 1), seg("b", "intro", 2, 3)];
     expect(seekBarSegments(list, { sponsor: "disabled", intro: "ignore" }).map((s) => s.UUID)).toEqual(["b"]);
+  });
+});
+
+describe("skipReachesEnd", () => {
+  it("is true from a second before the end, and past it", () => {
+    expect(skipReachesEnd(1524.7, 1524.8)).toBe(true);
+    expect(skipReachesEnd(99, 100)).toBe(true);
+    expect(skipReachesEnd(101, 100)).toBe(true);
+  });
+
+  it("is false with something left to watch, or before the length is known", () => {
+    expect(skipReachesEnd(98.9, 100)).toBe(false);
+    expect(skipReachesEnd(20, 0)).toBe(false);
   });
 });
 

@@ -1197,7 +1197,7 @@
   "settings_shorts_playback_mode": "Shorts Режим репродукције",
   "settings_show_shorts": "Прикажи Shorts",
   "settings_show_shorts_content": "Прикажи Shorts",
-  "settings_show_shorts_content_desc": "Сакријте Shorts свуда. Сачувани Shorts и историја се чувају.",
+  "settings_show_shorts_content_desc": "Прикажи Shorts у целој апликацији Flow. Када је искључено, сачувани Shorts и историја се чувају.",
   "settings_speed_per_channel": "Запамтите брзину по каналу",
   "settings_speed_per_channel_desc": "Сваки канал почиње брзином коју сте последњи изабрали",
   "settings_subs_checked_count": "Проверен број видео снимака",

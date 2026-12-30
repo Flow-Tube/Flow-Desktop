@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, MoreVertical, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Loader2, MonitorDown, MoreVertical, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { MediaMenu } from "../../ui/MediaMenu";
@@ -10,11 +10,13 @@ import { ToggleSwitch } from "../../ui/ToggleSwitch";
 import { SettingItem } from "../SettingItem";
 import { SettingsGroup } from "../SettingsGroup";
 import { ProfileEditorDialog } from "../../profiles/ProfileEditorDialog";
-import type { Profile } from "../../../lib/api/profiles";
+import { createProfileShortcut, type Profile } from "../../../lib/api/profiles";
 import { confirmAction } from "../../../lib/dialogs";
 import { getString } from "../../../lib/i18n/index";
+import { IS_LINUX_RUNTIME } from "../../../lib/platform";
 import { profileDisplayName } from "../../../lib/profiles/display";
 import { profileErrorMessage } from "../../../lib/profiles/profileErrors";
+import { drawShortcutIcon } from "../../../lib/profiles/shortcutIcon";
 import { useProfilesStore } from "../../../store/useProfilesStore";
 import { useUiStore } from "../../../store/useUiStore";
 import { alignToEnd } from "../../../lib/direction";
@@ -39,6 +41,16 @@ function ProfileRow({ profile, onEdit }: { profile: Profile; onEdit: (profile: P
     switchTo(profile).catch((reason: unknown) =>
       showToast({ message: profileErrorMessage(reason, "profiles_switch_failed"), variant: "error" }),
     );
+  };
+
+  const onCreateShortcut = async () => {
+    try {
+      await createProfileShortcut(profile.id, name, await drawShortcutIcon(profile, name, view?.photos[profile.id]));
+      const done = IS_LINUX_RUNTIME ? "profiles_shortcut_created_menu" : "profiles_shortcut_created_desktop";
+      showToast({ message: getString(done, name), variant: "success" });
+    } catch (reason) {
+      showToast({ message: profileErrorMessage(reason, "profiles_shortcut_failed"), variant: "error" });
+    }
   };
 
   const onDelete = async () => {
@@ -90,6 +102,9 @@ function ProfileRow({ profile, onEdit }: { profile: Profile; onEdit: (profile: P
           onClose={() => setMenu(null)}
           actions={[
             { id: "edit", label: getString("profiles_edit"), icon: <Pencil size={18} />, group: "library", onSelect: () => onEdit(profile) },
+            ...(view?.canCreateShortcut
+              ? [{ id: "shortcut", label: getString("profiles_create_shortcut"), icon: <MonitorDown size={18} />, group: "library" as const, onSelect: onCreateShortcut }]
+              : []),
             ...(isActive
               ? [{ id: "reset", label: getString("settings_reset_profile"), icon: <RotateCcw size={18} />, group: "library" as const, danger: true, onSelect: () => void askToResetProfile() }]
               : []),

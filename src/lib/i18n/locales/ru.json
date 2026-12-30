@@ -1120,7 +1120,7 @@
   "settings_shorts_playback_mode": "Режим воспроизведения Shorts",
   "settings_show_shorts": "Показывать Shorts",
   "settings_show_shorts_content": "Показывать Shorts",
-  "settings_show_shorts_content_desc": "Спрячьте шортсы повсюду. Сохраненные короткие видео и история сохраняются.",
+  "settings_show_shorts_content_desc": "Показывать Shorts во всём приложении Flow. При отключении сохранённые Shorts и история остаются.",
   "settings_speed_per_channel": "Помните о скорости для каждого канала",
   "settings_speed_per_channel_desc": "Каждый канал запускается со скоростью, которую вы выбрали в прошлый раз",
   "settings_start_paused": "Запуск видео приостановлен",

@@ -2,11 +2,14 @@ import { Suspense, useEffect, useRef } from 'react';
 import { getString } from '../../lib/i18n/index';
 import { Topbar } from './Topbar';
 import { Sidebar } from './Sidebar';
+import { TopTabs } from './TopTabs';
+import { useShownTabLayout } from '../../lib/tabs/tabLayout';
 import { NavigationType, Outlet, useLocation } from 'react-router-dom';
 import { useUiStore } from '../../store/useUiStore';
 import { useTabsStore } from '../../store/useTabsStore';
 import { ScrollContainerContext } from '../../lib/useScrollContainer';
 import { usePageEnterMotion } from '../../lib/usePageEnterMotion';
+import { usePageKeyScroll } from '../../lib/usePageKeyScroll';
 import { SIDEBAR_MENU_BUTTON_ID } from './Topbar';
 import { PAGE_SCROLL_SCOPE, usePageScrollMemory } from '../../lib/tabs/usePageScrollMemory';
 import { useSidebarDrawer } from '../../lib/useSidebarDrawer';
@@ -21,6 +24,7 @@ export function PageWrapper() {
   const setWatchSidebarOpen = useUiStore((s) => s.setWatchSidebarOpen);
   const isWatchPage = location.pathname.startsWith('/watch/');
   const usesDrawer = useSidebarDrawer();
+  const tabBarShown = useShownTabLayout() === 'horizontal';
   const isPlaylistDetailsPage =
     location.pathname.startsWith('/playlist/') ||
     location.pathname === '/watch-later';
@@ -38,6 +42,7 @@ export function PageWrapper() {
   usePageEnterMotion(mainRef, location.pathname, !isWatchPage, historyStep);
 
   usePageScrollMemory(mainRef, PAGE_SCROLL_SCOPE);
+  usePageKeyScroll(mainRef);
 
   // Leaving by Back, search or the mini player must not leave the drawer open for the next visit,
   // nor widening the window past the point where the rail shows again.
@@ -61,6 +66,7 @@ export function PageWrapper() {
   return (
     <div className="flex h-full flex-col bg-background text-chrome-zinc-100 overflow-hidden font-sans">
       <Topbar />
+      {tabBarShown && <TopTabs />}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar />
         <main
@@ -92,7 +98,7 @@ export function PageWrapper() {
         <div
           data-open={isWatchSidebarOpen}
           inert={!isWatchSidebarOpen}
-          className={`fixed inset-x-0 bottom-0 top-[calc(var(--app-titlebar-height)+3.5rem)] z-50 flex ${
+          className={`fixed inset-x-0 bottom-0 top-[calc(var(--app-titlebar-height)+3.5rem+var(--app-tabbar-height,0px))] z-50 flex ${
             isWatchSidebarOpen ? '' : 'pointer-events-none'
           }`}
         >

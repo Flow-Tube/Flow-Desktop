@@ -1,13 +1,15 @@
 use std::sync::Arc;
 
 use sqlx::SqlitePool;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
-use crate::errors::ErrorResponse;
+use crate::errors::{AppError, AppResult, ErrorResponse};
 use crate::music_brain::store::MusicBrainStore;
-use crate::profiles::registry::{Profile, ProfileAvatar};
+use crate::profiles::registry::{NAME_MAX_UNITS, Profile, ProfileAvatar};
 use crate::services::profile_service::{NewProfile, ProfileService, ProfilesView};
+use crate::services::profile_shortcut::{self, Shortcut};
 use crate::services::recommendation_service::RecommendationService;
+use crate::services::shell_pages::LaunchRequest;
 use crate::sync::session::SyncManager;
 use crate::sync2::profile_actions;
 
@@ -77,6 +79,9 @@ pub async fn profiles_delete(
         .delete(&pool, &id)
         .await
         .map_err(ErrorResponse::from)?;
+    if let Err(error) = shortcut_task(&app, &id, Shortcut::remove).await {
+        tracing::warn!(profile = %id, ?error, "could not remove a deleted profile's shortcut");
+    }
     profile_actions::deleted(&app, &id)
         .await
         .map_err(|e| crate::commands::linked::err(&e))
@@ -86,8 +91,66 @@ pub async fn profiles_delete(
 #[tauri::command]
 pub fn profiles_take_launch_question(
     service: State<'_, ProfileService>,
+    request: State<'_, LaunchRequest>,
 ) -> Result<bool, ErrorResponse> {
-    service.take_launch_question().map_err(ErrorResponse::from)
+    service
+        .take_launch_question(request.profile())
+        .map_err(ErrorResponse::from)
+}
+
+/// The profile this launch's shortcut opens, once, unless it no longer exists.
+#[tauri::command]
+#[must_use]
+pub fn profiles_take_launch_profile(
+    service: State<'_, ProfileService>,
+    request: State<'_, LaunchRequest>,
+) -> Option<String> {
+    request
+        .take_profile()
+        .filter(|id| service.exists(id))
+        .map(ToOwned::to_owned)
+}
+
+/// Makes a shortcut that opens this profile. `name` is the profile's name as the UI shows it, and
+/// `icon` its avatar as a base64 PNG.
+#[tauri::command]
+pub async fn profiles_create_shortcut(
+    id: String,
+    name: String,
+    icon: String,
+    app: AppHandle,
+    service: State<'_, ProfileService>,
+) -> Result<(), ErrorResponse> {
+    if !service.exists(&id) {
+        return Err(AppError::ProfileNotFound(id).into());
+    }
+    let icon = profile_shortcut::decode_icon(&icon)
+        .ok_or_else(|| ErrorResponse::from(AppError::ProfilePhotoInvalid("shortcutIcon".into())))?;
+    let name: String = name.trim().chars().take(NAME_MAX_UNITS).collect();
+    let product = app.config().product_name.as_deref().unwrap_or("Flow");
+    let label = format!("{name} - {product}");
+    shortcut_task(&app, &id, move |shortcut| shortcut.create(&label, &icon))
+        .await
+        .map_err(ErrorResponse::from)
+}
+
+async fn shortcut_task(
+    app: &AppHandle,
+    id: &str,
+    task: impl FnOnce(&Shortcut) -> std::io::Result<()> + Send + 'static,
+) -> AppResult<()> {
+    let shortcut = Shortcut {
+        profile_id: id.to_string(),
+        identifier: app.config().identifier.clone(),
+        data_dir: app
+            .path()
+            .app_data_dir()
+            .map_err(|error| AppError::Internal(error.to_string()))?,
+    };
+    tokio::task::spawn_blocking(move || task(&shortcut))
+        .await
+        .map_err(|error| AppError::Internal(error.to_string()))?
+        .map_err(|error| AppError::Internal(error.to_string()))
 }
 
 #[tauri::command]

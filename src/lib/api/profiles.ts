@@ -27,6 +27,8 @@ export interface ProfilesView {
   activeId: string;
   maxProfiles: number;
   askWhosWatching: boolean;
+  /** Whether this build can make a shortcut that opens a profile. */
+  canCreateShortcut: boolean;
 }
 
 export interface CopyParts {
@@ -57,6 +59,16 @@ export function listProfiles(): Promise<ProfilesView> {
 /** Whether this launch should ask who's watching; true once per process at most. */
 export function takeLaunchProfileQuestion(): Promise<boolean> {
   return invokeBackend<boolean>("profiles_take_launch_question");
+}
+
+/** The profile whose shortcut started Flow, once. */
+export function takeLaunchProfile(): Promise<string | null> {
+  return invokeBackend<string | null>("profiles_take_launch_profile");
+}
+
+/** `icon` is a 256 px square PNG in base64. */
+export function createProfileShortcut(id: string, name: string, icon: string): Promise<void> {
+  return invokeBackend<void>("profiles_create_shortcut", { id, name, icon });
 }
 
 export function setAskWhosWatching(ask: boolean): Promise<void> {

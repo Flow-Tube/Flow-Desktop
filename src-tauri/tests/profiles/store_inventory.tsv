@@ -155,6 +155,7 @@ keychain	LASTFM_OWN_KEY	DEFAULT_ONLY	private	Legacy entry migrated into Default'
 dir_site	src/commands/diagnostics.rs	DEVICE	-	Logs folder
 dir_site	src/commands/downloads/sidecars.rs	DEVICE	-	download_covers
 dir_site	src/commands/downloads/subtitles.rs	DEVICE	-	download_subtitles
+dir_site	src/commands/profiles.rs	DEVICE	-	profile-shortcuts, the avatar icons of the shortcuts that open a profile; each goes with its profile
 dir_site	src/media_ext/download/manager.rs	DEVICE	-	title_downloads
 dir_site	src/commands/lyrics.rs	CACHE	-	lyrics cache
 dir_site	src/commands/theme.rs	DEVICE	-	custom.css

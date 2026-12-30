@@ -16,8 +16,8 @@ export type DropPlan =
   | { kind: "stack-with"; ids: string[]; targetId: string; place: MoveTarget };
 
 /** The middle half of a row means "stack with it", where that is possible; the rest means beside it. */
-export function dropZone(pointerY: number, top: number, height: number, canStackInto: boolean): DropZone {
-  const at = height > 0 ? (pointerY - top) / height : 0.5;
+export function dropZone(pointer: number, start: number, size: number, canStackInto: boolean): DropZone {
+  const at = size > 0 ? (pointer - start) / size : 0.5;
   if (!canStackInto) return at < 0.5 ? "before" : "after";
   if (at < 0.25) return "before";
   if (at > 0.75) return "after";

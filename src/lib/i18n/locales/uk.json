@@ -1091,7 +1091,7 @@
   "settings_shorts_playback_mode": "Режим відтворення Shorts",
   "settings_show_shorts": "Показувати Shorts",
   "settings_show_shorts_content": "Показувати Shorts",
-  "settings_show_shorts_content_desc": "Приховати Shorts усюди. Збережені Shorts та історія залишаться.",
+  "settings_show_shorts_content_desc": "Показувати Shorts у всьому Flow. Якщо вимкнено, збережені Shorts та історія залишаться.",
   "settings_speed_per_channel": "Пам’ятати про швидкість на канал",
   "settings_speed_per_channel_desc": "Кожен канал запускається на швидкості, яку ви вибрали востаннє",
   "settings_start_paused": "Запускати відео на паузі",

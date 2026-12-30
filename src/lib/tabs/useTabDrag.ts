@@ -10,6 +10,8 @@ import {
 import { useTabsStore } from "../../store/useTabsStore";
 import { canStackInto, dropZone, keyboardDrop, planDrop, type DragSource, type DropPlan, type DropRow, type DropZone } from "./tabDrop";
 import type { TabSelectionControls } from "./useTabSelection";
+import type { TabLayout } from "./tabLayout";
+import { isRtl } from "../direction";
 
 /** The id a rail row registers with dnd-kit, as a drag source and as a drop target. */
 export function rowKey(row: DropRow): string {
@@ -22,21 +24,40 @@ function parseRowKey(key: string): DropRow | null {
   return null;
 }
 
+type Rect = { top: number; left: number; right: number; width: number; height: number };
+
+/** A row's extent in reading order: top to bottom in the rail, inline start to end in the bar. */
+export function rowSpan(rect: Rect, layout: TabLayout): { start: number; size: number } {
+  if (layout === "vertical") return { start: rect.top, size: rect.height };
+  return { start: isRtl() ? -rect.right : rect.left, size: rect.width };
+}
+
+function rowMiddle(rect: Rect, layout: TabLayout): number {
+  const { start, size } = rowSpan(rect, layout);
+  return start + size / 2;
+}
+
 /** The row under the dragged row's middle, or the nearest one when it is between rows. */
-const rowAtMiddle: CollisionDetection = ({ collisionRect, droppableRects, droppableContainers }) => {
-  const y = collisionRect.top + collisionRect.height / 2;
+const rowAtMiddle = (layout: TabLayout): CollisionDetection => ({ collisionRect, droppableRects, droppableContainers }) => {
+  const middle = rowMiddle(collisionRect, layout);
   let best: (typeof droppableContainers)[number] | null = null;
   let bestDistance = Infinity;
   for (const container of droppableContainers) {
     const rect = droppableRects.get(container.id);
     if (!rect) continue;
-    const distance = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+    const { start, size } = rowSpan(rect, layout);
+    const distance = Math.max(start - middle, middle - start - size, 0);
     if (distance < bestDistance) {
       best = container;
       bestDistance = distance;
     }
   }
   return best ? [{ id: best.id, data: { droppableContainer: best, value: bestDistance } }] : [];
+};
+
+const COLLISION: Record<TabLayout, CollisionDetection> = {
+  vertical: rowAtMiddle("vertical"),
+  horizontal: rowAtMiddle("horizontal"),
 };
 
 export interface TabDrag {
@@ -71,8 +92,8 @@ function refocus(row: DropRow) {
   });
 }
 
-/** Drag and drop for the tab rail: reorder, stack onto a tab, add to a stack, move a stack. */
-export function useTabDrag(selection: TabSelectionControls, onStackCreated: (stackId: string) => void) {
+/** Drag and drop for the open tabs: reorder, stack onto a tab, add to a stack, move a stack. */
+export function useTabDrag(layout: TabLayout, selection: TabSelectionControls, onStackCreated: (stackId: string) => void) {
   const [drag, setDragState] = useState<TabDrag | null>(null);
   // The live drag, read by the end handler; state alone would make the drop run inside an updater.
   const dragRef = useRef<TabDrag | null>(null);
@@ -100,12 +121,12 @@ export function useTabDrag(selection: TabSelectionControls, onStackCreated: (sta
         if (current.over) setDrag({ ...current, over: null, zone: null });
         return;
       }
-      const middle = dragged.top + dragged.height / 2;
-      const zone = dropZone(middle, event.over.rect.top, event.over.rect.height, canStackInto(current.source, over));
+      const { start, size } = rowSpan(event.over.rect, layout);
+      const zone = dropZone(rowMiddle(dragged, layout), start, size, canStackInto(current.source, over));
       if (current.over && rowKey(current.over) === rowKey(over) && current.zone === zone) return;
       setDrag({ ...current, over, zone });
     },
-    [setDrag],
+    [layout, setDrag],
   );
 
   const onDragEnd = useCallback(
@@ -141,6 +162,6 @@ export function useTabDrag(selection: TabSelectionControls, onStackCreated: (sta
   return {
     drag,
     moveByKey,
-    context: { sensors, collisionDetection: rowAtMiddle, onDragStart, onDragMove, onDragEnd, onDragCancel },
+    context: { sensors, collisionDetection: COLLISION[layout], onDragStart, onDragMove, onDragEnd, onDragCancel },
   };
 }

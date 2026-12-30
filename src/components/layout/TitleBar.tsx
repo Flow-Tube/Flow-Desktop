@@ -66,6 +66,21 @@ export function TitleBar({ shown, revealable = false }: { shown: boolean; reveal
     if (!reveals) setRevealed(false);
   }, [reveals]);
 
+  useEffect(() => {
+    if (!revealed) return;
+    const hide = () => setRevealed(false);
+    // The resize edges lie over the bar, so leaving it is judged by place, not by element.
+    const onPointerOver = (event: PointerEvent) => {
+      if (event.clientY >= APP_TITLEBAR_HEIGHT) hide();
+    };
+    document.addEventListener("pointerover", onPointerOver);
+    document.documentElement.addEventListener("pointerleave", hide);
+    return () => {
+      document.removeEventListener("pointerover", onPointerOver);
+      document.documentElement.removeEventListener("pointerleave", hide);
+    };
+  }, [revealed]);
+
   // macOS draws its own bar. With the traffic lights over the top bar, a screen without one
   // keeps a strip for them to sit in and the window to be dragged by.
   if (IS_MACOS_RUNTIME) {
@@ -77,17 +92,18 @@ export function TitleBar({ shown, revealable = false }: { shown: boolean; reveal
     );
   }
 
-  // Above the video, which covers the window at z-300.
+  // Above the video, which covers the window at z-300. The strip that reveals the bar goes over the
+  // resize edges too, or they would take the pointer first.
   const layer = filled ? "z-[310]" : "z-[100]";
   return (
     <>
       {shown && <Bar className="relative" />}
       {reveals && (revealed ? (
-        <div className={cx("fixed inset-x-0 top-0", layer)} onPointerLeave={() => setRevealed(false)}>
+        <div className={cx("fixed inset-x-0 top-0", layer)}>
           <Bar className="relative" />
         </div>
       ) : (
-        <div aria-hidden="true" className={cx("fixed inset-x-0 top-0 h-1", layer)} onPointerEnter={() => setRevealed(true)} />
+        <div aria-hidden="true" className={cx("fixed inset-x-0 top-0 h-1", filled ? "z-[330]" : layer)} onPointerEnter={() => setRevealed(true)} />
       ))}
       {/* A maximized or fullscreen window can't be resized, so its edges would
           only show a resize cursor over controls that still look clickable (#75).

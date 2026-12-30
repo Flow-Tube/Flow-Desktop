@@ -39,12 +39,28 @@ describe("the title bar over a video that fills the window", () => {
   it("slides in at the top edge, and lifts the resize edges over the video", () => {
     expect(strip()).toBeNull();
     act(() => usePlayerStore.getState().setVideoFillsWindow(true));
-    expect(layers().every((name) => /z-\[3[12]0\]/.test(name))).toBe(true);
+    expect(layers().every((name) => /z-\[3[123]0\]/.test(name))).toBe(true);
     act(() => void strip()!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
     expect(host.querySelector("[data-tauri-drag-region]")).not.toBeNull();
     expect(host.querySelector('button[title="Close window"]')).not.toBeNull();
     act(() => usePlayerStore.getState().setVideoFillsWindow(false));
     expect(host.querySelector("[data-tauri-drag-region]")).toBeNull();
+  });
+
+  it("lets the pointer reach the strip before the resize edge, and hides once it is below the bar", () => {
+    act(() => usePlayerStore.getState().setVideoFillsWindow(true));
+    const layer = (element: HTMLElement) => Number(/z-\[(\d+)\]/.exec(element.className)![1]);
+    const edge = host.querySelector<HTMLElement>(".cursor-ns-resize")!;
+    expect(layer(strip()!)).toBeGreaterThan(layer(edge));
+    const over = (element: Element, clientY: number) => act(() => void element.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, clientY })));
+    over(strip()!, 1);
+    over(edge, 1);
+    expect(host.querySelector('button[title="Close window"]')).not.toBeNull();
+    over(document.body, 300);
+    expect(host.querySelector('button[title="Close window"]')).toBeNull();
+    over(strip()!, 1);
+    act(() => void document.documentElement.dispatchEvent(new PointerEvent("pointerleave")));
+    expect(host.querySelector('button[title="Close window"]')).toBeNull();
   });
 
   it("adds nothing over a video in real fullscreen", () => {

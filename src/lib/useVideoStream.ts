@@ -389,7 +389,7 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
             setStreamVideoId(currentVideo.id);
             publishCaptions(offline.captions ?? []);
             setIsPlaying(offlineHandoff.playing);
-            if (shouldRecordWatchHistory() && !isTitleTrailer(currentVideo)) {
+            if (shouldRecordWatchHistory() && !isTitleTrailer(currentVideo) && !opensPaused(currentVideo.id)) {
               void addWatchRecord({
                 videoId: currentVideo.id,
                 title: currentVideo.title,
@@ -468,7 +468,7 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
         setIsPlaying(handoff.playing);
 
         // The history write is a SQLite round trip nothing on screen waits for.
-        if (shouldRecordWatchHistory() && !isTitleTrailer(currentVideo)) {
+        if (shouldRecordWatchHistory() && !isTitleTrailer(currentVideo) && !opensPaused(currentVideo.id)) {
           void addWatchRecord({
             videoId: currentVideo.id,
             title: currentVideo.title,

@@ -80,6 +80,15 @@ export function QualityRows() {
 export function PlaybackRows() {
   return (
     <>
+      <ChoiceRow
+        setting={SETTINGS.DOWNLOADED_VIDEO_PLAYBACK}
+        title="ios_downloaded_playback"
+        summary="ios_downloaded_playback_summary"
+        options={[
+          { value: "offline", label: getString("ios_downloaded_playback_offline") },
+          { value: "stream", label: getString("ios_downloaded_playback_stream") },
+        ]}
+      />
       <SwitchRow setting={SETTINGS.TILT_FULLSCREEN} title="ios_tilt_fullscreen" summary="ios_tilt_fullscreen_summary" />
       <SwitchRow setting={SETTINGS.BRIGHTNESS_GESTURE} title="ios_brightness_gesture" summary="ios_brightness_gesture_summary" />
       <SwitchRow setting={SETTINGS.VOLUME_GESTURE} title="ios_volume_gesture" summary="ios_volume_gesture_summary" />

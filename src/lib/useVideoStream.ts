@@ -9,6 +9,10 @@ import { getLocalCover, getLocalStream } from "./api/localMedia";
 import { isLocalMediaId } from "./localMediaId";
 import { LOCAL_FORMAT_UNSUPPORTED, localPlaybackError } from "./localMedia/playability";
 import { findDownloadedRecord } from "./useDownloads";
+import {
+  setActiveVideoPlaybackSource,
+  useDownloadedVideoPlaybackMode,
+} from "./downloadedVideoPlayback";
 import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
 import { addWatchRecord } from "./api/db";
 import { isMusicVideo } from "./utils";
@@ -236,6 +240,7 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
   const captionsInStore = usePlayerStore((s) => s.captions);
   const preferredQuality = useAppSettingsStore((s) => s.values[SETTINGS.DEFAULT_QUALITY_WIFI] ?? "1080p");
   const preferredCodec = useAppSettingsStore((s) => s.values[SETTINGS.DEFAULT_VIDEO_CODEC] ?? "H.264");
+  const [downloadedPlaybackMode] = useDownloadedVideoPlaybackMode();
 
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   const [streamVideoId, setStreamVideoId] = useState<string | null>(null);
@@ -373,12 +378,10 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
           if (!isCurrentLoad()) return;
         }
 
-        // A saved video plays straight from disk — no stream resolution, no
-        // network. One progressive source, so source-mode fallback is skipped.
-        if (findDownloadedRecord(currentVideo.id, "video")) {
+        const playOfflineDownload = async (fallback: boolean): Promise<boolean> => {
           try {
             const offline = await getOfflineStream(currentVideo.id, "video");
-            if (!isCurrentLoad()) return;
+            if (!isCurrentLoad()) return true;
             streamInfoRef.current = null;
             attemptedModesRef.current = new Set(["direct"]);
             setSelectedQualityId("auto");
@@ -387,6 +390,7 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
             setSourceMode("direct");
             setStreamUrl(offline.url);
             setStreamVideoId(currentVideo.id);
+            setActiveVideoPlaybackSource(currentVideo.id, fallback ? "offline-fallback" : "offline");
             publishCaptions(offline.captions ?? []);
             setIsPlaying(offlineHandoff.playing);
             if (shouldRecordWatchHistory() && !isTitleTrailer(currentVideo)) {
@@ -401,14 +405,32 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
                 isMusic: isMusicVideo(currentVideo),
               }).catch((err) => console.warn("Failed to record watch history", err));
             }
-            return;
+            return true;
           } catch (offlineError) {
             console.warn("Offline video unavailable, falling back to stream", offlineError);
+            return false;
           }
+        };
+
+        // A saved video plays straight from disk by default — no stream resolution, no
+        // network. When the user prefers streaming online, try the network first and fall
+        // back to the downloaded file if offline.
+        const hasOfflineDownload = !!findDownloadedRecord(currentVideo.id, "video");
+        if (hasOfflineDownload && downloadedPlaybackMode === "offline") {
+          if (await playOfflineDownload(false)) return;
         }
 
-        const info = await (streamRequest ?? resolveStreamInfo(currentVideo.id));
+        let info: StreamInfo;
+        try {
+          info = await (streamRequest ?? resolveStreamInfo(currentVideo.id));
+        } catch (streamErr) {
+          if (hasOfflineDownload && downloadedPlaybackMode === "stream" && (await playOfflineDownload(true))) {
+            return;
+          }
+          throw streamErr;
+        }
         if (!isCurrentLoad()) return;
+        setActiveVideoPlaybackSource(currentVideo.id, "stream");
         streamInfoRef.current = info;
         attemptedModesRef.current = new Set();
         setStreamVariants(info.variants || []);
@@ -508,7 +530,7 @@ export function useVideoStream(videoId: string | undefined): VideoStream {
 
     void loadStream();
     return () => { ++loadTokenRef.current; };
-  }, [currentVideo?.id, videoId, setIsPlaying, publishCaptions, preferredCodec, preferredQuality, handResumeToSource, playLocalFile]);
+  }, [currentVideo?.id, videoId, setIsPlaying, publishCaptions, preferredCodec, preferredQuality, downloadedPlaybackMode, handResumeToSource, playLocalFile]);
 
   const onSelectQuality = useCallback(
     (variant: StreamVariant | "auto") => {

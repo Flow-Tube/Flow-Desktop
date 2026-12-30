@@ -35,6 +35,12 @@ export const IOS_SETTINGS: SettingEntry[] = [
     category: "appearance",
   },
   { title: "ios_grouped_quality", summary: "ios_grouped_quality_summary", keywords: ["codec", "chips"], category: "player" },
+  {
+    title: "ios_downloaded_playback",
+    summary: "ios_downloaded_playback_summary",
+    keywords: ["offline", "downloaded", "download", "stream", "streaming", "local", "heruntergeladen", "wiedergabe"],
+    category: "player",
+  },
   { title: "ios_tilt_fullscreen", summary: "ios_tilt_fullscreen_summary", keywords: ["rotate", "landscape", "sideways"], category: "player" },
   { title: "ios_brightness_gesture", summary: "ios_brightness_gesture_summary", keywords: ["swipe"], category: "player" },
   { title: "ios_volume_gesture", summary: "ios_volume_gesture_summary", keywords: ["swipe"], category: "player" },

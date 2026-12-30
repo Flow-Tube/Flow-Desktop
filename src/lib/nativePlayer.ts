@@ -2,7 +2,15 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { platform } from "@tauri-apps/plugin-os";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
+import { useDownloadsLibraryStore } from "../store/useDownloadsLibraryStore";
 import { usePlayerStore } from "../store/usePlayerStore";
+import { getOfflineStream } from "./api/downloads";
+import {
+  playbackSourceOrder,
+  readDownloadedVideoPlaybackMode,
+  setActiveVideoPlaybackSource,
+} from "./downloadedVideoPlayback";
+import { findDownloadedRecord } from "./useDownloads";
 import { dbg, playerVideo } from "./nativePip";
 import { nativeAudioChoice, onNativeAudioChoice } from "./nativeAudio";
 import { codecFamily } from "./codecHealth";
@@ -707,7 +715,7 @@ async function recover(failure: PlaybackFailure): Promise<boolean> {
   const videoId = openedVideoId;
   const refusedUrl = source?.url;
   const position = nativePlayerTime() ?? 0;
-  if (!active || !videoId || !refusedUrl || !mayRecover(recoveries, videoId, position)) return false;
+  if (!active || !videoId || !refusedUrl || !openedInfo || !mayRecover(recoveries, videoId, position)) return false;
   recoveries = recordRecovery(recoveries, videoId, position);
   recordPlayerEvent(
     `native player stopped at ${Math.round(position)}s (${failure.refused ? "refused" : "not refused"}): ` +
@@ -873,23 +881,68 @@ async function takeOver(video: HTMLVideoElement) {
     { pending: true },
   );
   let live = false;
+  let info: StreamInfo | null = null;
+  let first: Source | null = null;
   try {
-    const info = await resolveStreamInfo(current.id);
-    live = !!info.isLive;
-    if (usePlayerStore.getState().currentVideo?.id !== current.id || !isFacadePending()) {
-      giveBackPending(video, "video-changed", live);
-      return;
-    }
-    // Without a playlist of its own a video stays with the page's player.
-    if (!info.hlsManifestUrl) {
-      pageOnly.set(current.id, Date.now());
-      giveBackPending(video, "no-source", live);
-      return;
-    }
-    const { source: first } = await sourceFor(info, await planFor(current.id, info));
-    if (usePlayerStore.getState().currentVideo?.id !== current.id || !isFacadePending()) {
-      giveBackPending(video, "video-changed", live);
-      return;
+    await useDownloadsLibraryStore.getState().ensureLoaded().catch(() => undefined);
+    const hasDownload = !!findDownloadedRecord(current.id, "video");
+    const mode = readDownloadedVideoPlaybackMode();
+    const order = playbackSourceOrder(hasDownload, mode);
+
+    for (const attempt of order) {
+      if (attempt === "offline") {
+        try {
+          const offline = await getOfflineStream(current.id, "video");
+          if (usePlayerStore.getState().currentVideo?.id !== current.id || !isFacadePending()) {
+            giveBackPending(video, "video-changed", live);
+            return;
+          }
+          first = { url: offline.url, maxSize: 0 };
+          info = null;
+          live = false;
+          setActiveVideoPlaybackSource(current.id, mode === "stream" ? "offline-fallback" : "offline");
+          break;
+        } catch (offlineError) {
+          recordPlayerEvent(`native player offline open failed for ${current.id}: ${String(offlineError)}`);
+        }
+      } else {
+        try {
+          const resolved = await resolveStreamInfo(current.id);
+          live = !!resolved.isLive;
+          if (usePlayerStore.getState().currentVideo?.id !== current.id || !isFacadePending()) {
+            giveBackPending(video, "video-changed", live);
+            return;
+          }
+          if (!resolved.hlsManifestUrl) {
+            if (order[order.length - 1] === "stream") {
+              pageOnly.set(current.id, Date.now());
+              giveBackPending(video, "no-source", live);
+              return;
+            }
+            continue;
+          }
+          const { source: onlineSource } = await sourceFor(resolved, await planFor(current.id, resolved));
+          if (usePlayerStore.getState().currentVideo?.id !== current.id || !isFacadePending()) {
+            giveBackPending(video, "video-changed", live);
+            return;
+          }
+          if (!onlineSource) {
+            if (order[order.length - 1] === "stream") {
+              pageOnly.set(current.id, Date.now());
+              giveBackPending(video, "no-source", live);
+              return;
+            }
+            continue;
+          }
+          info = resolved;
+          first = onlineSource;
+          setActiveVideoPlaybackSource(current.id, "stream");
+          break;
+        } catch (streamError) {
+          recordPlayerEvent(`native player stream resolve failed for ${current.id}: ${String(streamError)}`);
+          if (attempt === order[order.length - 1]) throw streamError;
+        }
+      }
     }
     if (!first) {
       pageOnly.set(current.id, Date.now());
@@ -1270,6 +1323,17 @@ if (ON_IOS) {
   usePlayerStore.subscribe((state, previous) => {
     if (state.videoPlayerMode !== previous.videoPlayerMode) followPictureSize();
     if (state.videoPlayerMode !== previous.videoPlayerMode || state.videoFit !== previous.videoFit) applyFit();
+  });
+  // Switching between Downloaded (offline) and Stream online takes effect right away on the open downloaded video.
+  useAppSettingsStore.subscribe((state, previous) => {
+    if (state.values[SETTINGS.DOWNLOADED_VIDEO_PLAYBACK] === previous.values[SETTINGS.DOWNLOADED_VIDEO_PLAYBACK]) return;
+    if (!active || openedKind !== "video" || !openedVideoId || !findDownloadedRecord(openedVideoId, "video")) return;
+    const regularVideo = document.querySelector<HTMLVideoElement>("#flow-player-root video");
+    void closeNative("position").then(() => {
+      if (regularVideo && !opening) {
+        void takeOver(regularVideo).catch((error) => recordPlayerEvent(`native player source switch failed: ${String(error)}`));
+      }
+    });
   });
   // A pick in the audio track menu switches the active HLS audible track on AVPlayer.
   onNativeAudioChoice((choice) => {

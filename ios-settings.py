@@ -104,6 +104,7 @@ SETTINGS = [
     ("QUALITY_MENU_SIZES", "quality_menu_sizes", "quality", False, None, "device"),
     ("GROUPED_QUALITY_MENU", "grouped_quality_menu", "player", False, None, "device"),
     ("TILT_FULLSCREEN", "tilt_fullscreen_enabled", "player", True, None, "device"),
+    ("DOWNLOADED_VIDEO_PLAYBACK", "downloaded_video_playback", "player", "offline", ["offline", "stream"], "device"),
     ("BRIGHTNESS_GESTURE", "brightness_gesture_enabled", "player", True, None, "device"),
     ("VOLUME_GESTURE", "volume_gesture_enabled", "player", True, None, "device"),
     ("PINCH_ZOOM", "pinch_zoom_enabled", "player", True, None, "device"),

@@ -389,6 +389,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
       {
         title: "settings_group_playback",
         rows: [
+          "ios_downloaded_playback",
           "settings_start_paused",
           "ios_tilt_fullscreen",
           "settings_autoplay",

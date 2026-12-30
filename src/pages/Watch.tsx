@@ -11,6 +11,10 @@ import { firstPlaylistPage, loadRemainingPlaylistVideos } from "../lib/playlistP
 import { queueLaterPages } from "../lib/playlistQueue";
 import { getReturnYouTubeDislike, getDeArrowOverride } from "../lib/api/foss";
 import { useDownloadedVideoRecord, downloadRecordToVideo } from "../lib/useDownloads";
+import {
+  useActiveVideoPlaybackSource,
+  useDownloadedVideoPlaybackMode,
+} from "../lib/downloadedVideoPlayback";
 import { useWatchVideoDetails } from "../lib/useWatchVideoDetails";
 import { usePlaybackSettled } from "../lib/usePlaybackSettled";
 import { useRelatedLane } from "../lib/useRelatedLane";
@@ -62,7 +66,13 @@ export function Watch() {
   const [pageError, setPageError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
 
-  const offlineRecord = useDownloadedVideoRecord(videoId);
+  const downloadedRecord = useDownloadedVideoRecord(videoId);
+  const [downloadedPlaybackMode] = useDownloadedVideoPlaybackMode();
+  const activePlaybackSource = useActiveVideoPlaybackSource(videoId);
+  const offlineRecord =
+    downloadedRecord && (downloadedPlaybackMode === "offline" || activePlaybackSource === "offline-fallback")
+      ? downloadedRecord
+      : undefined;
   const playbackSettled = usePlaybackSettled(videoId);
   const isLocalFile = isLocalMediaId(videoId);
   const videoDetails = useWatchVideoDetails(videoId, playbackSettled && !offlineRecord && !isLocalFile, retryNonce, offlineRecord);

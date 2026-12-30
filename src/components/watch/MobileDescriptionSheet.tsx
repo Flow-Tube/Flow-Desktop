@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronRight, Copy, X } from "lucide-react";
+import { ChevronRight, Copy, HardDrive, Wifi, X } from "lucide-react";
 import { formatCount } from "../../lib/utils";
 import { getString } from "../../lib/i18n/index";
+import {
+  useActiveVideoPlaybackSource,
+  useDownloadedVideoPlaybackMode,
+} from "../../lib/downloadedVideoPlayback";
+import { useDownloadedVideoRecord } from "../../lib/useDownloads";
 import { likeCountLabel } from "../../lib/likeCount";
 import { copyText } from "../../lib/clipboard";
 import { linkifyPlain, sameWording } from "../../lib/richText";
@@ -67,6 +72,11 @@ export function MobileDescriptionTrigger({
   videoData: VideoDetails | null;
 }) {
   const openSheet = useWatchSheetStore((s) => s.openSheet);
+  const downloadedRecord = useDownloadedVideoRecord(currentVideo.id);
+  const [downloadedPlaybackMode] = useDownloadedVideoPlaybackMode();
+  const activePlaybackSource = useActiveVideoPlaybackSource(currentVideo.id);
+  const playingOffline =
+    !!downloadedRecord && (activePlaybackSource ? activePlaybackSource !== "stream" : downloadedPlaybackMode === "offline");
   const viewCount = videoData?.viewCountText || currentVideo.viewCountText || null;
   const relativeDate = videoData?.relativePublishedText || videoData?.publishedText || currentVideo.publishedText || "";
   const viewsText =
@@ -75,15 +85,39 @@ export function MobileDescriptionTrigger({
       : getString("watch_view_count", viewCount ? formatCount(viewCount) : "0");
 
   return (
-    <button
-      type="button"
-      onClick={() => openSheet("description")}
-      className="-mt-1 flex w-full flex-wrap items-baseline gap-x-1.5 text-start text-[13px] leading-snug text-chrome-neutral-400 active:opacity-75"
-    >
-      <span>{viewsText}</span>
-      {relativeDate ? <span>· {relativeDate}</span> : null}
-      <span className="font-semibold text-chrome-neutral-100">{getString("description_more")}</span>
-    </button>
+    <div className="-mt-1 flex flex-col gap-1.5">
+      <button
+        type="button"
+        onClick={() => openSheet("description")}
+        className="flex w-full flex-wrap items-baseline gap-x-1.5 text-start text-[13px] leading-snug text-chrome-neutral-400 active:opacity-75"
+      >
+        <span>{viewsText}</span>
+        {relativeDate ? <span>· {relativeDate}</span> : null}
+        <span className="font-semibold text-chrome-neutral-100">{getString("description_more")}</span>
+      </button>
+      {downloadedRecord && (
+        <button
+          type="button"
+          onClick={() => openSheet("settings")}
+          className="inline-flex w-fit items-center gap-1.5 rounded-full bg-surface-container-high px-2.5 py-1 text-[12px] font-medium text-chrome-neutral-200 active:opacity-75"
+        >
+          {playingOffline ? (
+            <HardDrive className="h-3.5 w-3.5 shrink-0 text-primary" />
+          ) : (
+            <Wifi className="h-3.5 w-3.5 shrink-0 text-primary" />
+          )}
+          <span>
+            {getString(
+              activePlaybackSource === "offline-fallback"
+                ? "ios_player_source_badge_fallback"
+                : playingOffline
+                  ? "ios_player_source_badge_offline"
+                  : "ios_player_source_badge_stream",
+            )}
+          </span>
+        </button>
+      )}
+    </div>
   );
 }
 

@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FastForward,
   Gauge,
+  HardDrive,
   Monitor,
   Moon,
   Move3d,
@@ -20,6 +21,7 @@ import {
   StickyNote,
   SunDim,
   Volume2,
+  Wifi,
   ZoomIn,
 } from "lucide-react";
 import { AmbientModeIcon } from "../ui/AmbientModeIcon";
@@ -44,6 +46,11 @@ import { LOOK_SPEEDS } from "../../lib/spherical/view";
 import { VIDEO_FITS, VIDEO_FIT_LABELS } from "../../lib/videoFit";
 import { codecQualityLabel } from "../../lib/nativeQualityMenu";
 import { nativePipPlatform, playerVideo, toggleNativePip } from "../../lib/nativePip";
+import {
+  useActiveVideoPlaybackSource,
+  useDownloadedVideoPlaybackMode,
+} from "../../lib/downloadedVideoPlayback";
+import { useDownloadedVideoRecord } from "../../lib/useDownloads";
 import { SETTINGS } from "../../lib/settings/schema";
 import { profileStorage } from "../../lib/storage/profileStorage";
 import { useEqStore } from "../../store/useEqStore";
@@ -134,6 +141,17 @@ export function MobilePlayerSettingsSheet({
 
   const currentVideo = usePlayerStore((s) => s.currentVideo);
   const currentTime = usePlayerStore((s) => Math.floor(s.currentTime));
+  const downloadedRecord = useDownloadedVideoRecord(currentVideo?.id);
+  const [downloadedPlaybackMode, setDownloadedPlaybackMode] = useDownloadedVideoPlaybackMode();
+  const activePlaybackSource = useActiveVideoPlaybackSource(currentVideo?.id);
+  const playingOffline =
+    !!downloadedRecord && (activePlaybackSource ? activePlaybackSource !== "stream" : downloadedPlaybackMode === "offline");
+  const sourceDescriptionKey =
+    activePlaybackSource === "offline-fallback"
+      ? "ios_player_source_offline_fallback_desc"
+      : playingOffline
+        ? "ios_player_source_offline_desc"
+        : "ios_player_source_stream_desc";
   const videoFit = usePlayerStore((s) => s.videoFit);
   const setVideoFit = usePlayerStore((s) => s.setVideoFit);
   const sponsorBlockSegments = usePlayerStore((s) => s.sponsorBlockSegments);
@@ -228,6 +246,43 @@ export function MobilePlayerSettingsSheet({
         <div className="flex flex-col gap-4">
           {/* Video */}
           <Section title={getString("download_mode_video")}>
+            {downloadedRecord && (
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setDownloadedPlaybackMode(downloadedPlaybackMode === "offline" ? "stream" : "offline")}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setDownloadedPlaybackMode(downloadedPlaybackMode === "offline" ? "stream" : "offline");
+                  }
+                }}
+                className="flex w-full items-start justify-between gap-3 px-4 py-3 text-start active:bg-surface-container-highest"
+              >
+                <span className="flex min-w-0 items-start gap-3.5">
+                  <span className="mt-0.5 shrink-0 text-primary">
+                    {playingOffline ? <HardDrive className="h-[19px] w-[19px]" /> : <Wifi className="h-[19px] w-[19px]" />}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-2 text-[15px] font-medium text-chrome-neutral-100">
+                      <span>{getString("ios_player_source_title")}</span>
+                      <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                        {getString(playingOffline ? "ios_downloaded_playback_offline" : "ios_downloaded_playback_stream")}
+                      </span>
+                    </span>
+                    <span className="mt-1 block text-xs leading-relaxed text-chrome-neutral-400">
+                      {getString(sourceDescriptionKey)}
+                    </span>
+                  </span>
+                </span>
+                <div className="mt-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <ToggleSwitch
+                    checked={downloadedPlaybackMode === "offline"}
+                    onChange={(preferOffline) => setDownloadedPlaybackMode(preferOffline ? "offline" : "stream")}
+                  />
+                </div>
+              </div>
+            )}
             <NavRow
               icon={<Monitor className="h-[19px] w-[19px]" />}
               label={getString("player_menu_quality")}

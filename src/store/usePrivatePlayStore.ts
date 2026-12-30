@@ -8,7 +8,8 @@ export type PlaySurface = "video" | "music";
  * Which items were started with "Play incognito" (#1135), so nothing about them is saved.
  *
  * Kept by id rather than as a switch: a player saves where an item stopped after the next one has
- * taken over, and by then a switch would already be off. In memory only.
+ * taken over, and by then a switch would already be off. Never written to disk: session storage
+ * only carries it over a page reload, which opens the same video again.
  */
 interface PrivatePlays {
   /** Oldest first. */
@@ -21,8 +22,27 @@ interface PrivatePlays {
 const MAX_IDS = 256;
 
 const NONE: PrivatePlays = { ids: [], continues: false };
+const RELOAD_KEY = "flow_private_plays";
 
-export const usePrivatePlayStore = create<Record<PlaySurface, PrivatePlays>>(() => ({ video: NONE, music: NONE }));
+function beforeReload(): Record<PlaySurface, PrivatePlays> {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(RELOAD_KEY) ?? "null") as Record<PlaySurface, PrivatePlays> | null;
+    if (saved && Array.isArray(saved.video?.ids) && Array.isArray(saved.music?.ids)) return saved;
+  } catch {
+    // Unreadable, or no session storage: nothing was private.
+  }
+  return { video: NONE, music: NONE };
+}
+
+export const usePrivatePlayStore = create<Record<PlaySurface, PrivatePlays>>(beforeReload);
+
+usePrivatePlayStore.subscribe((state) => {
+  try {
+    sessionStorage.setItem(RELOAD_KEY, JSON.stringify(state));
+  } catch {
+    // Private plays then last until the next reload.
+  }
+});
 
 export function isPrivatePlay(surface: PlaySurface, id: string | null | undefined): boolean {
   return !!id && usePrivatePlayStore.getState()[surface].ids.includes(id);

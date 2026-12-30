@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { isPrivatePlay, notePlayStarted, stopPrivatePlay, startPlay, usePrivatePlayStore } from "./usePrivatePlayStore";
 import { usePlayerStore } from "./usePlayerStore";
@@ -72,6 +72,14 @@ describe("Play incognito in the video player", () => {
     player().addToQueue(video("b"));
     player().playNext();
     expect(isPrivatePlay("video", "b")).toBe(false);
+  });
+
+  it("lasts through a page reload", async () => {
+    incognito("a");
+    vi.resetModules();
+    const reloaded = await import("./usePrivatePlayStore");
+    expect(reloaded.isPrivatePlay("video", "a")).toBe(true);
+    expect(reloaded.isPrivatePlay("video", "b")).toBe(false);
   });
 
   it("forgets the oldest past its limit", () => {

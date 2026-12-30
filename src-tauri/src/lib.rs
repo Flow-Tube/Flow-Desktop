@@ -127,7 +127,7 @@ use commands::music::{
     get_music_request_diagnostics, get_music_search_suggestions, get_music_search_summary,
     get_music_stream, get_music_trending_songs, get_music_watch_queue, image_proxy_base,
     lyrics_http_get, proxy_artwork_loop, proxy_image_url, romanize_lyrics,
-    search_music_continuation, search_music_typed,
+    search_music_continuation, search_music_typed, was_music_link_refused,
 };
 use commands::music_brain::{
     block_music_artist, dislike_music_artist, favourite_music_artist, get_blocked_music_artists,
@@ -1269,6 +1269,7 @@ pub fn run() {
             get_music_lyrics_typed,
             lyrics_http_get,
             get_music_stream,
+            was_music_link_refused,
             proxy_image_url,
             proxy_artwork_loop,
             romanize_lyrics,

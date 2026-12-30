@@ -112,6 +112,18 @@ impl RefusedStreamSwapper {
         let _ = self.resolver.set(resolver);
     }
 
+    /// Forgets the swaps of a video whose links were just resolved anew: the new links are the
+    /// newer ones, and get their own share of resolves.
+    pub fn renewed(&self, video_id: &str) {
+        if let Ok(mut videos) = self.videos.lock()
+            && let Some(video) = videos.get_mut(video_id)
+        {
+            video.links.clear();
+            video.resolves = 0;
+            video.gave_up = false;
+        }
+    }
+
     /// The link that now serves `url`'s file, when an earlier refusal swapped it.
     #[must_use]
     pub fn current(&self, video_id: &str, url: &str) -> Option<StreamLink> {
@@ -283,6 +295,20 @@ mod tests {
             assert!(swapper.replace("vid", &refused).await.is_none());
         }
         assert_eq!(calls.load(Ordering::SeqCst), MAX_RESOLVES_PER_VIDEO);
+    }
+
+    #[tokio::test]
+    async fn newly_resolved_links_win_over_an_older_swap() {
+        let calls = Arc::new(AtomicU32::new(0));
+        let swapper = swapper(vec![link("TVHTML5", 140, 7, 900)], calls.clone());
+        let refused = link("VISIONOS", 140, 7, 900);
+        for _ in 0..MAX_RESOLVES_PER_VIDEO {
+            assert!(swapper.replace("vid", &refused).await.is_some());
+            swapper.renewed("vid");
+            assert!(swapper.current("vid", &refused).is_none());
+        }
+        assert!(swapper.replace("vid", &refused).await.is_some());
+        assert_eq!(calls.load(Ordering::SeqCst), MAX_RESOLVES_PER_VIDEO + 1);
     }
 
     #[tokio::test]

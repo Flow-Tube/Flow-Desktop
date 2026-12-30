@@ -3,11 +3,15 @@ import { usePlayerStore } from "../../store/usePlayerStore";
 import { requestPopoutReturn } from "../../lib/pipHandoff";
 import { getString } from "../../lib/i18n/index";
 import { adaptivePlayerAspect } from "../../lib/adaptivePlayer";
+import { IS_ADAPTIVE_LAYOUT } from "../../lib/adaptive/runtime";
 import { SETTINGS } from "../../lib/settings/schema";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
 
 // The tabs layout's `watch-fit` sets the room the window leaves for the player (#867).
-const TALLER_MAX_HEIGHT = "var(--watch-player-max-h, calc(100vh - 160px - var(--app-tabbar-height, 0px)))";
+// On mobile portrait screens, cap vertical videos so metadata, actions, and comments remain reachable.
+const TALLER_MAX_HEIGHT = IS_ADAPTIVE_LAYOUT
+  ? "var(--watch-player-max-h, min(52dvh, calc(100dvh - 300px - var(--app-tabbar-height, 0px))))"
+  : "var(--watch-player-max-h, calc(100vh - 160px - var(--app-tabbar-height, 0px)))";
 
 export function WatchPlayerSlot() {
   const isTheaterMode = usePlayerStore((s) => s.isTheaterMode);

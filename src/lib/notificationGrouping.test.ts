@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupNotifications, notificationKindLabel, notificationRoute } from "./notificationGrouping";
+import { groupNotifications, notificationActivationRoute, notificationKindLabel, notificationRoute } from "./notificationGrouping";
 import type { NotificationRecord } from "./api/notifications";
 import { SETTINGS } from "./settings/schema";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
@@ -56,6 +56,8 @@ describe("notification kinds", () => {
 
   it("opens a Short in the Shorts player", () => {
     expect(notificationRoute({ kind: "NEW_SHORT", videoId: "s" })).toBe("/shorts/s");
+    expect(notificationActivationRoute("s", [{ kind: "NEW_SHORT", videoId: "s" }])).toBe("/shorts/s");
+    expect(notificationActivationRoute("v", [{ kind: "NEW_SHORT", videoId: "s" }])).toBe("/watch/v");
     useAppSettingsStore.setState({ values: { [SETTINGS.SHORTS_CONTENT_ENABLED]: "false" } });
     expect(notificationRoute({ kind: "NEW_SHORT", videoId: "s" })).toBe("/watch/s");
     useAppSettingsStore.setState({ values: {} });

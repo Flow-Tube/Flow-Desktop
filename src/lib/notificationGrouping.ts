@@ -83,3 +83,12 @@ export function notificationRoute(notification: Pick<NotificationRecord, "kind" 
   if (title) return title;
   return notification.kind === "NEW_SHORT" && !shortsPlayerDisabledNow() ? `/shorts/${notification.videoId}` : `/watch/${notification.videoId}`;
 }
+
+/** Resolves the route when a system notification for `videoId` is tapped. */
+export function notificationActivationRoute(
+  videoId: string,
+  notifications: readonly Pick<NotificationRecord, "kind" | "videoId">[],
+): string {
+  const match = notifications.find((item) => item.videoId === videoId);
+  return notificationRoute(match ?? { kind: "NEW_VIDEO", videoId });
+}

@@ -17,6 +17,7 @@ import { getString } from "../../lib/i18n/index";
 import {
   BUCKET_TITLES,
   groupNotifications,
+  notificationActivationRoute,
   notificationKindLabel,
   notificationRoute,
   notificationTimeLabel,
@@ -182,14 +183,25 @@ export function NotificationsBell() {
     };
   }, [loadNotifications, loadReminders, forgetReminders, prependNotifications]);
 
-  // Clicking a native system toast opens and plays that video in the app.
+  // Clicking a native system toast opens and plays that video (or Short) in the app.
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     let active = true;
     void onNotificationActivated((videoId) => {
-      const title = titleIdPath(videoId);
-      if (!title) prefetchStreamInfo(videoId);
-      navigate(title ?? `/watch/${videoId}`);
+      void (async () => {
+        const title = titleIdPath(videoId);
+        if (title) {
+          navigate(title);
+          return;
+        }
+        let list = useNotificationStore.getState().notifications;
+        if (!list.some((item) => item.videoId === videoId)) {
+          await loadNotifications();
+          list = useNotificationStore.getState().notifications;
+        }
+        prefetchStreamInfo(videoId);
+        navigate(notificationActivationRoute(videoId, list));
+      })();
     }).then((fn) => {
       if (active) unlisten = fn;
       else fn();
@@ -198,7 +210,7 @@ export function NotificationsBell() {
       active = false;
       unlisten?.();
     };
-  }, [navigate]);
+  }, [loadNotifications, navigate]);
 
   const open = anchor !== null;
 

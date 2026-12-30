@@ -83,6 +83,67 @@ export function sameWording(rich: RichText, plain: string): boolean {
 }
 
 /**
+ * YouTube's formatted description shortens long links with an ellipsis ("https://example.com/coac...")
+ * while the link keeps the full address. Put the address back so the shown and copied description
+ * keep the whole link, moving every run after it.
+ */
+export function expandTruncatedLinks(rich: RichText): RichText {
+  const expansions: { start: number; end: number; url: string }[] = [];
+  for (const span of rich.spans) {
+    if (span.target.kind !== "url") continue;
+    const start = span.start;
+    const end = start + span.length;
+    if (start < 0 || end > rich.text.length) continue;
+    const shown = rich.text.slice(start, end);
+    const match = /^(https?:\/\/\S+?)(?:\.\.\.|…)(\S*)$/i.exec(shown);
+    if (!match || !/^https?:\/\/[^/?#]+/i.test(match[1]!)) continue;
+    const url = span.target.url;
+    if (url.length <= shown.length) continue;
+    if (!url.startsWith(match[1]!) && !url.toLowerCase().startsWith(match[1]!.toLowerCase())) continue;
+    if (match[2] && !url.endsWith(match[2])) continue;
+    if (expansions.some((other) => start < other.end && end > other.start)) continue;
+    expansions.push({ start, end, url });
+  }
+  if (expansions.length === 0) return rich;
+  expansions.sort((a, b) => a.start - b.start);
+
+  let text = "";
+  let cursor = 0;
+  for (const expansion of expansions) {
+    text += rich.text.slice(cursor, expansion.start) + expansion.url;
+    cursor = expansion.end;
+  }
+  text += rich.text.slice(cursor);
+
+  const movedPast = (expansion: { start: number; end: number; url: string }) =>
+    expansion.url.length - (expansion.end - expansion.start);
+  const shift = (position: number, edge: "start" | "end") => {
+    let delta = 0;
+    for (const expansion of expansions) {
+      if (position <= expansion.start) break;
+      if (position >= expansion.end) {
+        delta += movedPast(expansion);
+      } else {
+        return expansion.start + delta + (edge === "end" ? expansion.url.length : 0);
+      }
+    }
+    return position + delta;
+  };
+  const move = <T extends { start: number; length: number }>(run: T): T => {
+    const start = shift(run.start, "start");
+    const end = shift(run.start + run.length, run.length === 0 ? "start" : "end");
+    return { ...run, start, length: end - start };
+  };
+  return {
+    text,
+    spans: rich.spans.map(move),
+    emojis: rich.emojis.map(move),
+    ...(rich.styles ? { styles: rich.styles.map(move) } : {}),
+    ...(rich.highlights ? { highlights: rich.highlights.map(move) } : {}),
+  };
+}
+
+/**
  * `rich` cut into plain, linked and emoji pieces, in order. A run overlapping an earlier one is
  * dropped. An icon YouTube inserts before or inside a link is placed where it points, splitting the
  * link around it, as Flow for Android's inline images do.

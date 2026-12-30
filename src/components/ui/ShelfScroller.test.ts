@@ -59,6 +59,18 @@ describe.each([
     expect(cards()).toBe(SHELF_CHUNK * 2);
   });
 
+  it.runIf(dir === "rtl")("waits for the row to stop before adding cards", () => {
+    const row = host.querySelector<HTMLElement>(".overflow-x-auto")!;
+    for (const left of [2400, 2450, 2500]) {
+      row.scrollLeft = -left;
+      act(() => void row.dispatchEvent(new Event("scroll")));
+      act(() => vi.advanceTimersByTime(60));
+      expect(cards()).toBe(SHELF_CHUNK);
+    }
+    settle();
+    expect(cards()).toBe(SHELF_CHUNK * 2);
+  });
+
   it("shows only the arrow toward its end while at the start", () => {
     const arrows = [...host.querySelectorAll("button")];
     expect(arrows).toHaveLength(1);

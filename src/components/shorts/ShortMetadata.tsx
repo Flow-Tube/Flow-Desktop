@@ -34,7 +34,7 @@ export function ShortMetadata({
   const channelName = short.channelName.trim() || details?.channelName || "Unknown channel";
   const viewText = formatCount(short.viewCountText ?? details?.viewCountText);
   const viewStatText = viewText ? `${viewText} views` : null;
-  const openChannel = () => short.channelId && navigate(`/channel/${short.channelId}`);
+  const openChannel = () => channelId && navigate(`/channel/${channelId}`);
   const overlay = variant === "overlay";
   const avatarClass = overlay ? "h-9 w-9" : "h-12 w-12";
 

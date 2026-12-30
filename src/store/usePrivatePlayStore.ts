@@ -1,3 +1,4 @@
+import { sessionStore } from "../lib/storage/profileStorage";
 import { create } from "zustand";
 import { shouldRecordWatchHistory } from "../lib/deepFlow";
 
@@ -26,7 +27,7 @@ const RELOAD_KEY = "flow_private_plays";
 
 function beforeReload(): Record<PlaySurface, PrivatePlays> {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(RELOAD_KEY) ?? "null") as Record<PlaySurface, PrivatePlays> | null;
+    const saved = JSON.parse(sessionStore.getItem(RELOAD_KEY) ?? "null") as Record<PlaySurface, PrivatePlays> | null;
     if (saved && Array.isArray(saved.video?.ids) && Array.isArray(saved.music?.ids)) return saved;
   } catch {
     // Unreadable, or no session storage: nothing was private.
@@ -38,7 +39,7 @@ export const usePrivatePlayStore = create<Record<PlaySurface, PrivatePlays>>(bef
 
 usePrivatePlayStore.subscribe((state) => {
   try {
-    sessionStorage.setItem(RELOAD_KEY, JSON.stringify(state));
+    sessionStore.setItem(RELOAD_KEY, JSON.stringify(state));
   } catch {
     // Private plays then last until the next reload.
   }

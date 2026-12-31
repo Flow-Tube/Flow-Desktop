@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Prevent a Swift runtime crash in `FlowChannelQuery` when widget snapshots contain duplicate channel IDs, and deduplicate `subscribedChannels` when building snapshots (#191).
 - Prevent `validateClipRange` from returning inverted or zero-length clip ranges at duration boundaries or when video duration is unknown (#185).
 
 ---

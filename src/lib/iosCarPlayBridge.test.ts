@@ -621,4 +621,20 @@ describe("iosCarPlayBridge", () => {
     handleAudioInterruptionForMusic(false, true);
     expect(playSpy).not.toHaveBeenCalled();
   });
+
+  it("deduplicates subscribedChannels by id in widget snapshots", () => {
+    useSubscriptionStore.setState({
+      subscriptions: [
+        { id: "UC1", name: "Channel One", isMusic: false },
+        { id: "UC1", name: "Channel One Duplicate", isMusic: false },
+        { id: "UC2", name: "Music Artist", isMusic: true },
+        { id: "UC3", name: "Channel Three", isMusic: false },
+      ] as never,
+    });
+    const snapshot = buildWidgetSnapshot(12345);
+    expect(snapshot.subscribedChannels).toEqual([
+      { id: "UC1", name: "Channel One", handle: null },
+      { id: "UC3", name: "Channel Three", handle: null },
+    ]);
+  });
 });

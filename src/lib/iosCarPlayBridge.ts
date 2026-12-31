@@ -263,10 +263,14 @@ function buildPlaybackSnapshot(nowMs: number): PlaybackSnapshot {
   const likes = useLikesStore.getState();
   const subscriptions = useSubscriptionStore.getState().subscriptions;
 
-  const subscribedChannels: WidgetChannelSummary[] = subscriptions
-    .filter((ch) => !ch.isMusic)
-    .slice(0, 60)
-    .map((ch) => ({ id: ch.id, name: ch.name, handle: null }));
+  const seenChannels = new Set<string>();
+  const subscribedChannels: WidgetChannelSummary[] = [];
+  for (const ch of subscriptions) {
+    if (ch.isMusic || !ch.id || seenChannels.has(ch.id)) continue;
+    seenChannels.add(ch.id);
+    subscribedChannels.push({ id: ch.id, name: ch.name, handle: null });
+    if (subscribedChannels.length >= 60) break;
+  }
 
   const surface = activeSurface();
   if (surface === "audioVideo" && audioOnly.video) {

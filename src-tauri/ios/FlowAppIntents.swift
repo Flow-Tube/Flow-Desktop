@@ -38,7 +38,7 @@ public struct FlowChannelQuery: EntityStringQuery {
 
     public func entities(for identifiers: [String]) async throws -> [FlowChannelEntity] {
         let subscribed = FlowWidgetStore.readSnapshot().subscribedChannels
-        let byID = Dictionary(uniqueKeysWithValues: subscribed.map { ($0.id, $0) })
+        let byID = Dictionary(subscribed.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         return identifiers.compactMap { id in
             if let match = byID[id] {
                 return FlowChannelEntity(id: match.id, name: match.name, handle: match.handle)

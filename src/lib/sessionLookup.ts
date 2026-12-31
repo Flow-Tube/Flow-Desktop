@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import { BoundedMap } from "./boundedMap";
+
 /**
  * A value per id, shared by every card and held for the session.
  *
@@ -19,13 +21,15 @@ interface SessionLookupOptions {
   label: string;
   /** False when the backend's null can also mean "try again later". */
   rememberAbsent: boolean;
+  /** The most answers to hold, for ids that keep coming. */
+  limit?: number;
 }
 
 export function createSessionLookup<T>(
   request: (id: string) => Promise<T | null | undefined>,
-  { label, rememberAbsent }: SessionLookupOptions,
+  { label, rememberAbsent, limit = Infinity }: SessionLookupOptions,
 ): SessionLookup<T> {
-  const cache = new Map<string, T | null>();
+  const cache = new BoundedMap<string, T | null>(limit);
   const inFlight = new Map<string, Promise<T | null>>();
 
   return {

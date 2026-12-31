@@ -50,7 +50,7 @@ export type MusicItemCardProps = BaseProps &
     | { variant: 'playlist'; item: PlaylistItem }
     | { variant: 'song'; item: SongItem }
     | { variant: 'video'; item: SongItem }
-    | { variant: 'artist'; item: ArtistItem }
+    | { variant: 'artist'; item: ArtistItem; /** Shown in place of the audience. */ note?: string }
     | { variant: 'podcast'; item: PodcastItem }
     | { variant: 'episode'; item: EpisodeItem }
     | {
@@ -827,7 +827,7 @@ export function MusicItemCard(props: MusicItemCardProps) {
       return (
         <CircleCard
           title={props.item.title}
-          subtitle={props.item.audienceText}
+          subtitle={props.note ?? props.item.audienceText}
           thumbnail={props.item.thumbnail}
           onOpen={onOpen}
           className={className}

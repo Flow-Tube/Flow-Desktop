@@ -8,7 +8,9 @@ use crate::errors::ErrorResponse;
 use crate::models::music::{Artist, SongItem};
 use crate::music_brain::mixes::{DailyMixSeed, daily_mixes};
 use crate::music_brain::model::{MusicBrain, artist_key};
-use crate::music_brain::profile::{MusicTasteProfile, artist_insights, taste_profile};
+use crate::music_brain::profile::{
+    MusicTasteProfile, artist_insights, listened_artists, taste_profile,
+};
 use crate::music_brain::rank::{
     RankInput, day_slot, heavy_rotation, rank, rediscover, time_of_day_rotation,
 };
@@ -317,6 +319,15 @@ pub async fn get_music_artist_insights(
             }
         }),
     )
+}
+
+/// Which of these artists, given as (id, name), the user listens to.
+#[tauri::command]
+pub async fn get_listened_music_artists(
+    artists: Vec<(String, String)>,
+    music_brain: State<'_, Arc<MusicBrainStore>>,
+) -> CmdResult<Vec<String>> {
+    Ok(listened_artists(&*music_brain.read().await, artists))
 }
 
 /// Like `reset_brain`, leaves the sync group first in the profile that syncs.

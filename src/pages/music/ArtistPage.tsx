@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, Check, ExternalLink, Music2, Play, Plus, Share2 } from 'lucide-react';
 
@@ -9,9 +9,13 @@ import { AlbumTrackRow } from '../../components/music/AlbumTrackRow';
 import { ArtistAiNotice } from '../../components/music/ArtistAiNotice';
 import { ArtistSkeleton } from '../../components/music/ArtistSkeleton';
 import { MusicItemCard } from '../../components/music/MusicItemCard';
+import { ArtistAboutSummary } from '../../components/music/ArtistAboutSummary';
+import { LatestReleaseCard } from '../../components/music/LatestReleaseCard';
 import { MusicShelf } from '../../components/music/MusicShelf';
 import { artistListeningLine, useArtistInsights } from '../../lib/useArtistInsights';
 import { useArtistPage, type ArtistMoreEndpoint } from '../../lib/useArtistPage';
+import { loadAlbumSongs } from '../../lib/useCollectionDownloads';
+import { useListenedArtists } from '../../lib/useListenedArtists';
 import { usePublishTitle } from '../../lib/usePublishTitle';
 import { useMusicPlayerStore } from '../../store/useMusicPlayerStore';
 import { useSubscriptionStore } from '../../store/useSubscriptionStore';
@@ -19,8 +23,9 @@ import { useUiStore } from '../../store/useUiStore';
 import { getString } from '../../lib/i18n/index';
 import { upgradeAvatarUrl } from '../../lib/thumbnails';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
-import type { MusicWatchTarget, SongItem } from '../../types/music';
+import type { AlbumItem, MusicWatchTarget, SongItem } from '../../types/music';
 import { artistMixQueue } from '../../lib/artistMix';
+import { prefersReducedMotion } from '../../lib/motion';
 import { openExternal } from '../../lib/openExternal';
 import { shuffled } from '../../lib/musicRecall';
 import { shareLink } from '../../lib/clipboard';
@@ -171,12 +176,12 @@ function ArtistHeroScaffold({
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-chrome-neutral-300">
             <span>{getString('music_role_artist')}</span>
           </div>
-          <h1 dir="auto" className="mb-4 mt-3 line-clamp-2 text-6xl font-extrabold leading-none tracking-tighter text-chrome-white lg:text-8xl">
+          <h1 dir="auto" className="mb-4 mt-3 line-clamp-2 text-6xl font-extrabold leading-none tracking-tighter text-on-surface lg:text-8xl">
             {title}
           </h1>
           {subtitle ? <p dir="auto" className="text-lg text-chrome-neutral-400">{subtitle}</p> : null}
           {listening ? (
-            <span className="mt-3 w-fit rounded-full bg-chrome-white/10 px-3 py-1 text-sm font-medium tabular-nums text-chrome-neutral-100">
+            <span className="mt-3 w-fit rounded-full bg-on-surface/10 px-3 py-1 text-sm font-medium tabular-nums text-chrome-neutral-100">
               {listening}
             </span>
           ) : null}
@@ -185,14 +190,14 @@ function ArtistHeroScaffold({
             <ArtistActionButton
               disabled={!hasSongs}
               onClick={onPlay}
-              className="bg-chrome-white px-8 py-3 text-base font-bold text-chrome-black hover:bg-chrome-neutral-200"
+              className="bg-on-surface px-8 py-3 text-base font-bold text-background hover:bg-on-surface/90"
             >
               <Play className="h-5 w-5" fill="currentColor" strokeWidth={2.4} />
               {getString('music_play')}
             </ArtistActionButton>
             <ArtistActionButton
               onClick={onToggleFollow}
-              className="bg-chrome-white/10 text-chrome-white hover:bg-chrome-white/20"
+              className="bg-on-surface/10 text-on-surface hover:bg-on-surface/20"
               aria-pressed={following}
             >
               {following ? (
@@ -205,7 +210,7 @@ function ArtistHeroScaffold({
             <ArtistActionButton
               disabled={!hasSongs}
               onClick={onShuffle}
-              className="h-12 w-12 bg-chrome-white/10 px-0 text-chrome-neutral-50 hover:bg-chrome-white/20 [&>svg]:shrink-0"
+              className="h-12 w-12 bg-on-surface/10 px-0 text-chrome-neutral-50 hover:bg-on-surface/20 [&>svg]:shrink-0"
               aria-label={getString('music_shuffle')}
               title={getString('music_shuffle')}
             >
@@ -214,7 +219,7 @@ function ArtistHeroScaffold({
             <ArtistActionButton
               disabled={!hasSongs}
               onClick={onRadio}
-              className="h-12 w-12 bg-chrome-white/10 px-0 text-chrome-neutral-50 hover:bg-chrome-white/20 [&>svg]:shrink-0"
+              className="h-12 w-12 bg-on-surface/10 px-0 text-chrome-neutral-50 hover:bg-on-surface/20 [&>svg]:shrink-0"
               aria-label={getString('music_radio')}
               title={getString('music_radio')}
             >
@@ -222,7 +227,7 @@ function ArtistHeroScaffold({
             </ArtistActionButton>
             <ArtistActionButton
               onClick={onShare}
-              className="h-12 w-12 bg-chrome-white/10 px-0 text-chrome-neutral-50 hover:bg-chrome-white/20 [&>svg]:shrink-0"
+              className="h-12 w-12 bg-on-surface/10 px-0 text-chrome-neutral-50 hover:bg-on-surface/20 [&>svg]:shrink-0"
               aria-label={getString('music_share')}
               title={getString('music_share')}
             >
@@ -248,8 +253,10 @@ export default function ArtistPage() {
 
   const followId = (data?.header.id || artistId || '').replace('channel:', '');
   const following = useSubscriptionStore((state) => state.subscriptions.some((channel) => channel.id === followId));
+  const pageRef = useRef<HTMLDivElement>(null);
   const [aboutExpanded, setAboutExpanded] = useState(false);
   const insights = useArtistInsights(followId || null, data?.header.title);
+  const listened = useListenedArtists(data?.related);
 
   if (loading && !data) return <ArtistSkeleton />;
 
@@ -278,7 +285,11 @@ export default function ArtistPage() {
     albumsMore,
     singles,
     singlesMore,
+    latest,
     videos,
+    videosMore,
+    live,
+    playlists,
     related,
     featuredOn,
     about,
@@ -314,12 +325,25 @@ export default function ArtistPage() {
     startPlayback(true);
   };
 
+  /** The whole videos playlist, or the ones on the page when it can't be read. */
+  const playAllVideos = async () => {
+    const playlistId = videosMore?.browseId?.startsWith('VL') ? videosMore.browseId.slice(2) : null;
+    const queue = playlistId ? await artistMixQueue({ playlistId, params: null }).catch(() => []) : [];
+    void playQueue(queue.length > 0 ? queue : videos, 0, header.title);
+  };
+
   const playFrom = (list: SongItem[], track: SongItem) => {
     const start = Math.max(0, list.findIndex((item) => videoIdOf(item) === videoIdOf(track)));
     void playQueue(list, start, header.title);
   };
 
   const openAlbum = (browseId: string) => navigate(`/music/album/${browseId}`);
+  const playRelease = async (release: AlbumItem) => {
+    const songs = await loadAlbumSongs(release).catch(() => []);
+    if (songs.length > 0) void playQueue(songs, 0, release.title);
+    else openAlbum(release.browseId);
+  };
+  const openPlaylist = (id: string) => navigate(`/music/playlist/${id}`);
   const openArtist = (id: string) => navigate(`/music/artist/${id}`);
 
   const share = () => {
@@ -337,9 +361,16 @@ export default function ArtistPage() {
     navigate(`/music/artist/${header.id}/items?${query.toString()}`);
   };
 
+  const showAbout = () =>
+    pageRef.current
+      ?.querySelector('[data-artist-section="about"]')
+      ?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+
   return (
-    <div className="min-h-full bg-[var(--color-background)]">
+    <div ref={pageRef} className="min-h-full bg-[var(--color-background)]">
       <ArtistHeroScaffold
+        // Starts over for another artist, so the last one's photo isn't kept while the new one loads.
+        key={header.id}
         title={header.title}
         thumbnail={header.thumbnail}
         subtitle={subtitle}
@@ -360,6 +391,19 @@ export default function ArtistPage() {
 
       <main className="mx-auto flex max-w-[1600px] flex-col gap-12 px-8 pt-8">
         <ArtistAiNotice artistId={followId} name={header.title} />
+        {latest || about ? (
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,26rem),1fr))] gap-4">
+            {latest ? (
+              <LatestReleaseCard
+                key={latest.release.browseId}
+                latest={latest}
+                onOpen={() => openAlbum(latest.release.browseId)}
+                onPlay={() => playRelease(latest.release)}
+              />
+            ) : null}
+            {about ? <ArtistAboutSummary about={about} onOpen={showAbout} /> : null}
+          </div>
+        ) : null}
         {topSongs.length > 0 ? (
           <section data-artist-section="popular">
             <SectionTitle
@@ -458,11 +502,34 @@ export default function ArtistPage() {
           <MusicShelf
             title={getString('music_artist_videos')}
             items={videos}
+            onPlayAll={() => void playAllVideos()}
             renderItem={(video) => (
               <MusicItemCard variant="video" item={video} onPlay={() => playFrom(videos, video)} />
             )}
           />
+
+          <MusicShelf
+            title={getString('music_artist_live')}
+            items={live}
+            onPlayAll={() => void playQueue(live, 0, header.title)}
+            renderItem={(video) => (
+              <MusicItemCard variant="video" item={video} onPlay={() => playFrom(live, video)} />
+            )}
+          />
         </section>
+
+        <MusicShelf
+          title={getString('music_artist_playlists_by', header.title)}
+          items={playlists}
+          renderItem={(playlist) => (
+            <MusicItemCard
+              variant="playlist"
+              item={playlist}
+              onPlay={() => openPlaylist(playlist.id)}
+              onOpen={() => openPlaylist(playlist.id)}
+            />
+          )}
+        />
 
         <MusicShelf
           title={getString('music_artist_featured_on')}
@@ -471,8 +538,8 @@ export default function ArtistPage() {
             <MusicItemCard
               variant="playlist"
               item={playlist}
-              onPlay={() => navigate(`/music/playlist/${playlist.id}`)}
-              onOpen={() => navigate(`/music/playlist/${playlist.id}`)}
+              onPlay={() => openPlaylist(playlist.id)}
+              onOpen={() => openPlaylist(playlist.id)}
             />
           )}
         />
@@ -482,7 +549,12 @@ export default function ArtistPage() {
           items={related}
           skeletonShape="circle"
           renderItem={(artist) => (
-            <MusicItemCard variant="artist" item={artist} onOpen={() => openArtist(artist.id)} />
+            <MusicItemCard
+              variant="artist"
+              item={artist}
+              note={listened.has(artist.id) ? getString('music_artist_in_rotation') : undefined}
+              onOpen={() => openArtist(artist.id)}
+            />
           )}
         />
 

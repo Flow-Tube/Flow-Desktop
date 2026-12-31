@@ -93,6 +93,8 @@ export type ArtistSectionKind =
   | 'albums'
   | 'singles'
   | 'videos'
+  | 'livePerformances'
+  | 'artistPlaylists'
   | 'featuredOn'
   | 'relatedArtists'
   | 'other';

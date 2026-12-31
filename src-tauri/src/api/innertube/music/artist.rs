@@ -299,11 +299,17 @@ fn classify(
         .map(|((mut section, _, _), release)| {
             let items = &section.items;
             let all = |test: fn(&YTItem) -> bool| !items.is_empty() && items.iter().all(test);
+            let is_own = |id: Option<&str>| id.is_some_and(|id| artist_ids.contains(&id));
             section.kind = if section.kind == ArtistSectionKind::TopSongs {
                 ArtistSectionKind::TopSongs
             } else if let Some(kind) = release {
                 kind
             } else if all(|item| matches!(item, YTItem::Song(_))) {
+                // The live shelf's "more" link opens the artist's own page; Videos opens a playlist.
+                if is_own(section.more_endpoint_browse_id.as_deref()) {
+                    section.kind = ArtistSectionKind::LivePerformances;
+                    return section;
+                }
                 song_carousels += 1;
                 if song_carousels == 1 {
                     ArtistSectionKind::Videos
@@ -312,14 +318,17 @@ fn classify(
                 }
             } else if all(|item| matches!(item, YTItem::Artist(_))) {
                 ArtistSectionKind::RelatedArtists
-            } else if all(|item| matches!(item, YTItem::Playlist(_)))
-                && section.more_endpoint_browse_id.is_none()
-                && !items.iter().any(|item| {
+            } else if all(|item| matches!(item, YTItem::Playlist(_))) {
+                if items.iter().any(|item| {
                     matches!(item, YTItem::Playlist(playlist)
-                        if playlist.author.as_ref().and_then(|author| author.id.as_deref()).is_some_and(|id| artist_ids.contains(&id)))
-                })
-            {
-                ArtistSectionKind::FeaturedOn
+                        if is_own(playlist.author.as_ref().and_then(|author| author.id.as_deref())))
+                }) {
+                    ArtistSectionKind::ArtistPlaylists
+                } else if section.more_endpoint_browse_id.is_none() {
+                    ArtistSectionKind::FeaturedOn
+                } else {
+                    ArtistSectionKind::Other
+                }
             } else {
                 ArtistSectionKind::Other
             };
@@ -423,6 +432,43 @@ mod tests {
                 ArtistSectionKind::Singles,
                 ArtistSectionKind::Albums,
                 ArtistSectionKind::FeaturedOn,
+                ArtistSectionKind::ArtistPlaylists,
+            ]
+        );
+    }
+
+    #[test]
+    fn live_performances_link_back_to_the_artist() {
+        let video = |more: Option<&str>| {
+            let song = json!({ "musicTwoRowItemRenderer": {
+                "title": { "runs": [{ "text": "Video" }] },
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "v1" } }
+            } });
+            (
+                section(
+                    vec![crate::api::innertube::music::parse::items::parse_yt_item(&song).unwrap()],
+                    more,
+                ),
+                None,
+                false,
+            )
+        };
+        let kinds: Vec<_> = classify(
+            vec![
+                video(Some("UCartist")),
+                video(Some("VLOLAK5uy")),
+                video(None),
+            ],
+            &["UCartist"],
+        )
+        .iter()
+        .map(|section| section.kind)
+        .collect();
+        assert_eq!(
+            kinds,
+            [
+                ArtistSectionKind::LivePerformances,
+                ArtistSectionKind::Videos,
                 ArtistSectionKind::Other,
             ]
         );

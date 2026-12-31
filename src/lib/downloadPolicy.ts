@@ -6,7 +6,7 @@ import type { VideoSummary } from "../types/video";
 import { pauseDownload, resumeDownload, type StartDownloadRequest } from "./api/downloads";
 import { startMusicDownload, startVideoDownload } from "./downloadActions";
 import { getString } from "./i18n/index";
-import { isOnMobileData, onNetworkChange } from "./nativeNetwork";
+import { isOnMobileData, isOnWifi, onNetworkChange } from "./nativeNetwork";
 import { SETTINGS } from "./settings/schema";
 
 const isOn = (key: typeof SETTINGS.DOWNLOAD_WIFI_ONLY | typeof SETTINGS.DOWNLOAD_ASK_EVERY_TIME, fallback: boolean) =>
@@ -37,7 +37,7 @@ function followNetwork() {
     }
     return;
   }
-  if (isOnMobileData() && isOn(SETTINGS.DOWNLOAD_WIFI_ONLY, false)) return;
+  if (isOn(SETTINGS.DOWNLOAD_WIFI_ONLY, false) && !isOnWifi()) return;
   for (const id of pausedForWifi) void resumeDownload(id).catch((error) => console.warn("Failed to carry on a download", error));
   pausedForWifi.clear();
 }

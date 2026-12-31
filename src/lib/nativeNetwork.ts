@@ -24,6 +24,11 @@ export function isOnMobileData(): boolean {
   return kind === "cellular";
 }
 
+/** Whether the phone is on Wi-Fi now. Always true off iOS. */
+export function isOnWifi(): boolean {
+  return kind === "wifi";
+}
+
 export function onNetworkChange(listener: () => void): () => void {
   listeners.add(listener);
   return () => {

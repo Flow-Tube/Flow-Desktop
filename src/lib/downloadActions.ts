@@ -61,10 +61,22 @@ export function videoSelectionFor(format: DownloadableFormat): VideoSelection {
   };
 }
 
+const DEFAULT_DOWNLOAD_THREADS = 3;
+const MIN_DOWNLOAD_THREADS = 1;
+const MAX_DOWNLOAD_THREADS = 8;
+
+function parseDownloadThreads(raw: string | undefined): number {
+  const trimmed = raw?.trim() ?? "";
+  if (!trimmed) return DEFAULT_DOWNLOAD_THREADS;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) return DEFAULT_DOWNLOAD_THREADS;
+  return Math.max(MIN_DOWNLOAD_THREADS, Math.min(MAX_DOWNLOAD_THREADS, Math.trunc(parsed)));
+}
+
 function transferOptions(values: SettingsValues) {
   return {
     parallel: values[SETTINGS.PARALLEL_DOWNLOAD_ENABLED] !== "false",
-    threads: Number(values[SETTINGS.DOWNLOAD_THREADS] ?? 3),
+    threads: parseDownloadThreads(values[SETTINGS.DOWNLOAD_THREADS]),
   };
 }
 

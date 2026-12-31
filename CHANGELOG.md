@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Keep Wi-Fi-only paused downloads held while offline instead of resuming them before Wi-Fi returns, and clamp stored download thread counts to the valid 1–8 range (#207).
 - Harden legacy JSON and FreeTube backup import parsers against null or malformed entries, invalid `timeWatched` timestamps, and query/fragment suffixes on video and channel IDs (#206).
 - Add an opt-in **Shorts tab** toggle (off by default) under **Settings → Appearance → Navigation bar** to optionally show Shorts in the iOS bottom navigation bar (#182).
 - Rebase stale iOS sandbox container paths when restoring/retrying download jobs, cleaning orphaned partial files, resolving custom download folders, and retagging or discovering earlier downloads (#187).

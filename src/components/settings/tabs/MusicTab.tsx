@@ -1,5 +1,6 @@
 import { SettingsGroup } from '../SettingsGroup';
 import { MusicTraySetting } from '../MusicTraySetting';
+import { ArtistFactsSetting } from '../music/ArtistFactsSetting';
 import { MusicAudioSettings } from '../music/MusicAudioSettings';
 import { MusicHomeSettings } from '../music/MusicHomeSettings';
 import { MusicNowPlayingSettings } from '../music/MusicNowPlayingSettings';
@@ -19,6 +20,7 @@ export function MusicTab() {
       <MusicHomeSettings />
       <SettingsGroup title={getString('settings_group_music_integrations')}>
         <MusicTraySetting />
+        <ArtistFactsSetting />
       </SettingsGroup>
       <ScrobblingSection />
     </div>

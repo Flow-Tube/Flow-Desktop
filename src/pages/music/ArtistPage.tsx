@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, Check, ExternalLink, Music2, Play, Plus, Share2 } from 'lucide-react';
+import { AlertTriangle, Check, Music2, Play, Plus, Share2 } from 'lucide-react';
 
 import { Button, type ButtonProps } from '../../components/ui/Button';
 import { ShelfActionButton } from '../../components/ui/ShelfActionButton';
@@ -9,6 +9,7 @@ import { AlbumTrackRow } from '../../components/music/AlbumTrackRow';
 import { ArtistAiNotice } from '../../components/music/ArtistAiNotice';
 import { ArtistSkeleton } from '../../components/music/ArtistSkeleton';
 import { MusicItemCard } from '../../components/music/MusicItemCard';
+import { ArtistAbout } from '../../components/music/ArtistAbout';
 import { ArtistAboutSummary } from '../../components/music/ArtistAboutSummary';
 import { LatestReleaseCard } from '../../components/music/LatestReleaseCard';
 import { MusicShelf } from '../../components/music/MusicShelf';
@@ -27,7 +28,6 @@ import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
 import type { AlbumItem, MusicWatchTarget, SongItem } from '../../types/music';
 import { artistMixQueue } from '../../lib/artistMix';
 import { prefersReducedMotion } from '../../lib/motion';
-import { openExternal } from '../../lib/openExternal';
 import { shuffled } from '../../lib/musicRecall';
 import { shareLink } from '../../lib/clipboard';
 import { youtubeMusicArtistUrl } from '../../lib/youtubeUrl';
@@ -256,7 +256,6 @@ export default function ArtistPage() {
   const followId = (data?.header.id || artistId || '').replace('channel:', '');
   const following = useSubscriptionStore((state) => state.subscriptions.some((channel) => channel.id === followId));
   const pageRef = useRef<HTMLDivElement>(null);
-  const [aboutExpanded, setAboutExpanded] = useState(false);
   const insights = useArtistInsights(followId || null, data?.header.title);
   const topSongs = usePopularSongs(data?.header, data?.topSongs);
   const [allPopular, setAllPopular] = useState(false);
@@ -298,6 +297,7 @@ export default function ArtistPage() {
     featuredOn,
     about,
     aboutLinks,
+    totalViews,
     shuffle,
     radio,
   } = data;
@@ -305,7 +305,6 @@ export default function ArtistPage() {
     .filter((part): part is string => Boolean(part?.trim()))
     .join(' / ');
   const currentTrackId = currentTrack ? videoIdOf(currentTrack) : null;
-  const aboutExpandable = Boolean(about && about.length > 240);
 
   const startPlayback = (shuffle: boolean) => {
     if (!topSongs.length) return;
@@ -573,56 +572,14 @@ export default function ArtistPage() {
           )}
         />
 
-        {about ? (
-          <section data-artist-section="about">
-            <SectionTitle title={getString('music_artist_about')} />
-            <button
-              type="button"
-              onClick={() => {
-                if (aboutExpandable) setAboutExpanded((value) => !value);
-              }}
-              aria-expanded={aboutExpanded}
-              className={cx(
-                'group relative mt-12 mb-24 w-full overflow-hidden rounded-2xl bg-surface-container-low p-6 text-start outline-none transition-colors duration-200 ease-out md:p-8 focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]',
-                aboutExpandable
-                  ? 'cursor-pointer pb-16 hover:bg-surface-container md:pb-16'
-                  : 'cursor-default',
-              )}
-            >
-              <p
-                className={cx(
-                  'whitespace-pre-line text-base leading-relaxed text-chrome-neutral-300 transition-[max-height] duration-300 ease-out',
-                  aboutExpanded || !aboutExpandable ? 'max-h-[1200px]' : 'line-clamp-4 max-h-28',
-                )}
-              >
-                {about}
-              </p>
-              {!aboutExpanded && aboutExpandable ? (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[var(--color-surface-container-low)] via-[var(--color-surface-container-low)]/95 to-transparent transition-colors duration-200 ease-out group-hover:from-[var(--color-surface-container)] group-hover:via-[var(--color-surface-container)]/95"
-                />
-              ) : null}
-              {aboutExpandable ? (
-                <span className="absolute bottom-5 start-6 z-10 text-sm font-bold text-chrome-neutral-100 md:start-8">
-                  {aboutExpanded
-                    ? getString('music_artist_read_less')
-                    : getString('music_artist_read_more')}
-                </span>
-              ) : null}
-            </button>
-            {aboutLinks.length > 0 ? (
-              <div className="-mt-20 mb-24 flex flex-wrap gap-2">
-                {aboutLinks.map((link) => (
-                  <Button key={link.url} variant="tonal" size="sm" onClick={() => void openExternal(link.url)}>
-                    <ExternalLink className="h-4 w-4" />
-                    {link.label}
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-          </section>
-        ) : null}
+        <ArtistAbout
+          key={header.id}
+          id={followId}
+          name={header.title}
+          about={about}
+          aboutLinks={aboutLinks}
+          totalViews={totalViews}
+        />
       </main>
     </div>
   );

@@ -37,6 +37,7 @@ export interface ArtistPageData {
   header: ArtistHeader;
   about: string | null;
   aboutLinks: ArtistAboutLink[];
+  totalViews: number | null;
   shuffle: MusicWatchTarget | null;
   radio: MusicWatchTarget | null;
   topSongs: SongItem[];
@@ -79,6 +80,7 @@ export function segmentArtistPage(page: ArtistPage): ArtistPageData {
     aboutLinks: (page.descriptionLinks ?? [])
       .map((link) => ({ label: (page.description ?? '').slice(link.start, link.end).trim(), url: link.url }))
       .filter((link) => link.label.length > 0),
+    totalViews: page.totalViews ?? null,
     shuffle: page.shuffle ?? null,
     radio: page.radio ?? null,
     topSongs: [],

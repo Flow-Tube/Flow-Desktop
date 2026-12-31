@@ -227,6 +227,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
     { title: "settings_open_music_player_on_play", summary: "settings_open_music_player_on_play_desc" },
     { title: "settings_pause_when_muted", summary: "settings_pause_when_muted_desc" },
     { title: "settings_music_tray" },
+    { title: "settings_music_artist_facts", summary: "settings_music_artist_facts_desc", keywords: ["last.fm", "musicbrainz", "genres", "about", "privacy"] },
     ...MUSIC_HOME_SHELVES.map((shelf) => ({ title: shelf.title, keywords: ["music home", "shelf", "section"] })),
     { title: "scrobbling_import", summary: "scrobbling_import_summary", keywords: ["last.fm", "libre.fm", "listenbrainz"] },
   ]),

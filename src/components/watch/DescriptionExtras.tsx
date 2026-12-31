@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronRight, ListVideo, Music2, ScrollText } from "lucide-react";
+import { ChevronRight, Clapperboard, ListVideo, Music2, ScrollText, SquareUserRound } from "lucide-react";
 import { useProxiedImageUrl } from "../../lib/useProxiedImageUrl";
 import { usePlayMusicCard } from "../../lib/usePlayMusicCard";
 import { useMusicEnabled } from "../../lib/useMusicContent";
 import { useRichTargetHandler } from "../../lib/useRichTargetHandler";
+import { CHANNEL_ABOUT_STATE, channelVideosState } from "../../lib/channelViewState";
 import { getPlural, getString } from "../../lib/i18n/index";
 import { requestTab } from "../../lib/chaptersPanelMemory";
 import { usePlayerStore } from "../../store/usePlayerStore";
@@ -64,6 +65,9 @@ function SectionRow({ icon, title, summary, onOpen }: { icon: ReactNode; title: 
   );
 }
 
+const CHIP =
+  "inline-flex items-center gap-2 rounded-full border border-chrome-neutral-700 px-3 py-1.5 text-sm font-medium text-chrome-neutral-200 transition-colors duration-200 ease-out hover:bg-surface-container-high focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary";
+
 function LinkChip({ link }: { link: Extras["links"][number] }) {
   const openTarget = useRichTargetHandler();
   const icon = useProxiedImageUrl(link.iconUrl ?? null);
@@ -75,7 +79,7 @@ function LinkChip({ link }: { link: Extras["links"][number] }) {
         event.stopPropagation();
         openTarget({ kind: "url", url: link.url });
       }}
-      className="inline-flex items-center gap-2 rounded-full border border-chrome-neutral-700 px-3 py-1.5 text-sm font-medium text-chrome-neutral-200 transition-colors duration-200 ease-out hover:bg-surface-container-high"
+      className={CHIP}
     >
       {icon && <img src={icon} alt="" className="h-4 w-4 shrink-0 object-contain" />}
       {link.title}
@@ -87,6 +91,15 @@ function ChannelCard({ channel, links }: { channel: NonNullable<Extras["channel"
   const openTarget = useRichTargetHandler();
   const avatar = useProxiedImageUrl(channel.avatarUrl ?? null);
   const channelId = channel.channelId;
+  const navigate = useNavigate();
+  const { videosParams, hasAbout } = channel;
+  const openPage = (state: Record<string, unknown>) => navigate(`/channel/${channelId}`, { state });
+  const pages = channelId
+    ? [
+        videosParams && { icon: Clapperboard, label: "channel_tab_videos" as const, state: channelVideosState(videosParams) },
+        hasAbout && { icon: SquareUserRound, label: "description_channel_about" as const, state: CHANNEL_ABOUT_STATE },
+      ].filter((page) => !!page)
+    : [];
   return (
     <div className="flex flex-col gap-3 rounded-2xl bg-[var(--desc-raised)] p-3">
       <button
@@ -106,8 +119,22 @@ function ChannelCard({ channel, links }: { channel: NonNullable<Extras["channel"
           {channel.subtitle && <span className="block truncate text-xs text-chrome-neutral-400">{channel.subtitle}</span>}
         </span>
       </button>
-      {links.length > 0 && (
+      {(pages.length > 0 || links.length > 0) && (
         <div className="flex flex-wrap gap-2">
+          {pages.map(({ icon: Icon, label, state }) => (
+            <button
+              key={label}
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                openPage(state);
+              }}
+              className={CHIP}
+            >
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              {getString(label)}
+            </button>
+          ))}
           {links.map((link) => <LinkChip key={link.url} link={link} />)}
         </div>
       )}

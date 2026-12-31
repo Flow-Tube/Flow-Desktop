@@ -20,6 +20,8 @@ import { showSaveFailedToast, showSaveToast } from '../../lib/saveToast';
 import { toggleSongLikeWithToast } from '../../lib/songLikeToast';
 import { useSongMenuActions } from './useSongMenuActions';
 import { useDownloadStore } from '../../store/useDownloadStore';
+import { formatTime } from '../../lib/musicFormat';
+import { useTrackDuration } from '../../lib/trackDuration';
 import { useImageFallback } from '../../lib/useImageFallback';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
 import { useMusicCardMaxPx, useMusicCardWidth } from '../../lib/useMusicCardWidth';
@@ -73,13 +75,6 @@ export type MusicItemCardProps = BaseProps &
 
 function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
-}
-
-function formatDuration(seconds?: number | null): string {
-  if (!seconds || seconds <= 0) return '';
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs.toString().padStart(2, '0')}`;
 }
 
 function artistsText(artists?: { name: string }[] | null): string {
@@ -441,6 +436,7 @@ function SquareCard({
 
 /** Variant D — 16:9 card for music videos (distinct from square album art). */
 function VideoCard16x9({
+  item,
   title,
   subtitle,
   thumbnail,
@@ -449,6 +445,7 @@ function VideoCard16x9({
   className,
   fill,
 }: {
+  item: SongItem;
   title: string;
   subtitle: string;
   thumbnail?: string | null;
@@ -459,9 +456,12 @@ function VideoCard16x9({
 }) {
   const washSrc = useProxiedImageUrl(upgradeMusicImageUrl(thumbnail, 480));
   const wash = useHoverWashColor(washSrc);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const seconds = useTrackDuration(item, cardRef);
 
   return (
     <div
+      ref={cardRef}
       role="button"
       tabIndex={0}
       {...{ [CARD_FOCUS_ATTR]: "" }}
@@ -485,6 +485,11 @@ function VideoCard16x9({
           className="h-full w-full ring-1 ring-chrome-neutral-800/50"
           iconSize="w-10 h-10"
         />
+        {seconds ? (
+          <span className="absolute bottom-2 end-2 rounded-md bg-chrome-black/80 px-1.5 py-0.5 text-xs font-medium tabular-nums text-chrome-white transition-opacity duration-200 ease-out group-hover:opacity-0">
+            {formatTime(seconds)}
+          </span>
+        ) : null}
         <button
           type="button"
           aria-label={getString('music_play')}
@@ -588,7 +593,6 @@ function ListRow({
   const trackId = videoIdOf(item);
   const title = item.title;
   const subtitle = showCount ? countedSubtitle(item) : artistsText(item.artists);
-  const duration = formatDuration(item.duration);
   const explicit = item.explicit;
   const [isHovered, setIsHovered] = useState(false);
   const songLike = useSongLike(item);
@@ -600,6 +604,8 @@ function ListRow({
   const playerIsPlaying = useMusicPlayerStore((s) => s.isPlaying);
   const songActions = useSongMenuActions(item, { onNavigate });
   const menu = useMusicContextMenu(true);
+  const seconds = useTrackDuration(item, menu.cardRef);
+  const duration = seconds ? formatTime(seconds) : '';
   const isPlayingTrack = !!currentTrack && videoIdOf(currentTrack) === trackId && playerIsPlaying;
   const isHighlighted = isHovered || isPlayingTrack;
   const activeColor = dominantColor ?? preloadedColor;
@@ -807,6 +813,7 @@ export function MusicItemCard(props: MusicItemCardProps) {
     case 'video':
       return (
         <VideoCard16x9
+          item={props.item}
           title={props.item.title}
           subtitle={labelled(countedSubtitle(props.item))}
           thumbnail={props.item.thumbnail}

@@ -1,8 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview: () => ({ setZoom: vi.fn(() => Promise.resolve()) }) }));
+const { getCurrentWebview, isTauriEnv, setZoom } = vi.hoisted(() => {
+  const setZoom = vi.fn(() => Promise.resolve());
+  return { setZoom, getCurrentWebview: vi.fn(() => ({ setZoom })), isTauriEnv: vi.fn(() => Promise.resolve(true)) };
+});
+vi.mock("@tauri-apps/api/webview", () => ({ getCurrentWebview }));
+vi.mock("./api/env", () => ({ isTauriEnv }));
 
-import { readInterfaceZoom, stepInterfaceZoom } from "./interfaceZoom";
+import { applyInterfaceZoom, readInterfaceZoom, stepInterfaceZoom } from "./interfaceZoom";
+
+afterEach(() => vi.clearAllMocks());
 
 describe("interface zoom", () => {
   it("steps through browser sizes and stops at the ends", () => {
@@ -17,5 +24,24 @@ describe("interface zoom", () => {
     expect(readInterfaceZoom("1.25")).toBe(1.25);
     expect(readInterfaceZoom("9")).toBe(1);
     expect(readInterfaceZoom(undefined)).toBe(1);
+  });
+
+  it("sizes the webview inside Tauri", async () => {
+    await applyInterfaceZoom(1.25);
+    expect(setZoom).toHaveBeenCalledWith(1.25);
+  });
+
+  it("leaves a plain browser alone, where asking for the webview throws", async () => {
+    isTauriEnv.mockResolvedValueOnce(false);
+    await applyInterfaceZoom(1.25);
+    expect(getCurrentWebview).not.toHaveBeenCalled();
+  });
+
+  it("reports a webview that refuses instead of rejecting", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    getCurrentWebview.mockImplementationOnce(() => { throw new TypeError("no metadata"); });
+    await expect(applyInterfaceZoom(1.25)).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledOnce();
+    warn.mockRestore();
   });
 });

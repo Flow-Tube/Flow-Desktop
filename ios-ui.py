@@ -97,6 +97,12 @@ replace(
     '<meta name="viewport" content="width=device-width, initial-scale=1.0" />',
     '<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />',
 )
+replace("index.html", "<title>Flow Desktop</title>", "<title>Flow for iOS</title>")
+replace(
+    "index.html",
+    'content="Flow Desktop is the privacy-first YouTube and YouTube Music companion to Flow for Android, powered by a native local recommendation engine."',
+    'content="Flow for iOS is a privacy-first YouTube and YouTube Music client, powered by a native local recommendation engine."',
+)
 
 # 5. Player fullscreen: iPadOS/iOS has no desktop window fullscreen, so switch the layout and, on
 #    phones, request landscape when entering fullscreen and portrait when leaving it.

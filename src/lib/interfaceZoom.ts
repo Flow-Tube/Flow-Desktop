@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 
+import { isTauriEnv } from "./api/env";
 import { isPopOutWindow } from "./api/pip";
 import { SETTINGS } from "./settings/schema";
 import { useAppSettingsStore } from "../store/useAppSettingsStore";
@@ -27,6 +28,15 @@ export function setInterfaceZoom(zoom: number): Promise<boolean> {
 
 export const currentInterfaceZoom = () => readInterfaceZoom(useAppSettingsStore.getState().values[SETTINGS.INTERFACE_ZOOM]);
 
+/** Sizes this window's webview. A plain browser, such as the `?adaptive=1` preview, has none to size. */
+export async function applyInterfaceZoom(zoom: number): Promise<void> {
+  try {
+    if (await isTauriEnv()) await getCurrentWebview().setZoom(zoom);
+  } catch (error) {
+    console.warn("Failed to set the interface size", error);
+  }
+}
+
 /**
  * Applies the interface size to this window's webview. The pop-out player keeps its own size, since
  * its controls are already scaled to the small window.
@@ -34,9 +44,6 @@ export const currentInterfaceZoom = () => readInterfaceZoom(useAppSettingsStore.
 export function useInterfaceZoom(): void {
   const zoom = useAppSettingsStore((state) => readInterfaceZoom(state.values[SETTINGS.INTERFACE_ZOOM]));
   useEffect(() => {
-    if (isPopOutWindow()) return;
-    void getCurrentWebview()
-      .setZoom(zoom)
-      .catch((error: unknown) => console.warn("Failed to set the interface size", error));
+    if (!isPopOutWindow()) void applyInterfaceZoom(zoom);
   }, [zoom]);
 }

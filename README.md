@@ -41,6 +41,13 @@ scripts/ios_local_build.sh device      # unsigned out/Flow-iOS.ipa
 scripts/ios_local_build.sh simulator   # Flow.app for iOS Simulator
 ```
 
+Preview the phone and tablet layout in a browser (also in a copy). Pages that need the Rust backend stay empty there:
+
+```sh
+scripts/ios_apply_port.sh
+pnpm install && pnpm dev               # http://localhost:1420/?adaptive=1
+```
+
 ## Documentation
 
 - [Plan & Roadmap](docs/plan.md)

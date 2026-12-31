@@ -55,13 +55,15 @@ describe("notification playlist actions", () => {
   it("parses valid notification actions and rejects malformed payloads", () => {
     expect(parseNotificationAction(null)).toBeNull();
     expect(parseNotificationAction("{bad")).toBeNull();
+    expect(parseNotificationAction("null")).toBeNull();
     expect(parseNotificationAction(JSON.stringify({ action: "unknown", videoId: "abc" }))).toBeNull();
+    expect(parseNotificationAction(JSON.stringify({ action: "watch_later", videoId: "   " }))).toBeNull();
     expect(
       parseNotificationAction(
         JSON.stringify({
           action: "new_playlist",
-          videoId: "abc123",
-          title: "Cool Video",
+          videoId: "  abc123  ",
+          title: "  Cool Video  ",
           channelName: "Flow Channel",
           playlistName: "Weekend",
         }),

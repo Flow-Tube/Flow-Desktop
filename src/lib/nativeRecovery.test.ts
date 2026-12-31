@@ -18,4 +18,14 @@ describe("native player recovery", () => {
     expect(mayRecover(spent, "b", 2)).toBe(true);
     expect(recordRecovery(spent, "a", 120).count).toBe(1);
   });
+
+  it("anchors recovery window to the first stop position instead of drifting on subsequent stops", () => {
+    const crept = after([["a", 2], ["a", 20], ["a", 30]]);
+    expect(crept).toEqual({ videoId: "a", position: 2, count: 3 });
+    // Still within 30s of the original stop at 2s -> blocked.
+    expect(mayRecover(crept, "a", 31)).toBe(false);
+    // >= 30s past the original stop at 2s (even though within 30s of 30s) -> starts a fresh window.
+    expect(mayRecover(crept, "a", 32)).toBe(true);
+    expect(recordRecovery(crept, "a", 32)).toEqual({ videoId: "a", position: 32, count: 1 });
+  });
 });

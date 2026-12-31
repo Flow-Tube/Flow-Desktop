@@ -72,4 +72,37 @@ describe("iosUpdates", () => {
     await triggerIosUpdateAction(tfInfo);
     expect(openExternalMock).toHaveBeenCalledWith("itms-beta://");
   });
+
+  it("does not notify or auto-install when updateAvailable is false", async () => {
+    const upToDate = {
+      ...BASE_INFO,
+      updateAvailable: false,
+      distribution: "developer" as const,
+      hasDeveloperAccount: true,
+      otaInstallUrl: "itms-services://?action=download-manifest&url=https%3A%2F%2Fexample.com%2Fmanifest.plist",
+    };
+    invokeMock.mockResolvedValueOnce(upToDate);
+    await useIosUpdateStore.getState().check({ notify: true, autoInstall: true });
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(openExternalMock).not.toHaveBeenCalled();
+    expect(useIosUpdateStore.getState().autoTriggeredTag).toBeNull();
+  });
+
+  it("does not send local update notifications for App Store builds", async () => {
+    const appStoreInfo = { ...BASE_INFO, distribution: "appstore" as const, hasDeveloperAccount: false };
+    invokeMock.mockResolvedValueOnce(appStoreInfo);
+    await useIosUpdateStore.getState().check({ notify: true, autoInstall: true });
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(openExternalMock).not.toHaveBeenCalled();
+  });
+
+  it("records error state when update check fails and falls back to releases URL when releaseUrl is empty", async () => {
+    invokeMock.mockRejectedValueOnce(new Error("rate limited"));
+    const result = await useIosUpdateStore.getState().check({ force: true });
+    expect(result).toBeNull();
+    expect(useIosUpdateStore.getState()).toMatchObject({ status: "error", error: "rate limited" });
+
+    await triggerIosUpdateAction({ ...BASE_INFO, releaseUrl: "" });
+    expect(openExternalMock).toHaveBeenCalledWith("https://github.com/redshark-dev/Flow-iOS/releases/latest");
+  });
 });

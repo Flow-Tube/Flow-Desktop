@@ -10,7 +10,15 @@ const extractChannelIdFromUrl = (url: string): string => {
   else if (url.includes("/@")) { id = url.split("/@")[1] || ""; }
   else if (url.includes("/user/")) { id = url.split("/user/")[1] || ""; }
   else { id = url; }
-  return (id.split("/")[0] || "").split("?")[0]?.trim() || "";
+  return (id.split("/")[0] || "").split("?")[0]?.split("#")[0]?.trim() || "";
+};
+
+const safeIsoDate = (raw: unknown): string => {
+  if (raw !== undefined && raw !== null && raw !== "") {
+    const d = new Date(raw as string | number);
+    if (!Number.isNaN(d.getTime())) return d.toISOString();
+  }
+  return new Date().toISOString();
 };
 
 /** Channels from a JSON subscription export (NewPipe, LibreTube, old Flow files). */
@@ -22,11 +30,13 @@ export function parseJsonSubscriptions(data: any): ParsedChannel[] {
 
   for (const item of rawSubs) {
     if (!item || typeof item !== "object") continue;
-    if (item.channelId && (item.channelName || item.name)) {
-      channels.push({ id: item.channelId.trim(), name: (item.channelName || item.name).trim() });
-    } else if (item.url && item.name) {
+    const rawId = typeof item.channelId === "string" ? item.channelId.trim() : "";
+    const rawName = typeof item.channelName === "string" ? item.channelName.trim() : typeof item.name === "string" ? item.name.trim() : "";
+    if (rawId && rawName) {
+      channels.push({ id: rawId, name: rawName });
+    } else if (typeof item.url === "string" && rawName) {
       const id = extractChannelIdFromUrl(item.url);
-      if (id) channels.push({ id, name: item.name.trim() });
+      if (id) channels.push({ id, name: rawName });
     }
   }
 
@@ -52,18 +62,48 @@ export function parseJsonSubscriptions(data: any): ParsedChannel[] {
 /** Watch history from a Takeout `watch-history.json`. */
 export function parseJsonWatchHistory(data: any): WatchHistoryRecord[] {
   if (!Array.isArray(data)) return [];
-  return data.filter((item: any) => item.titleUrl).map((item: any) => {
-    let videoId = "";
-    try { videoId = item.titleUrl.includes("v=") ? item.titleUrl.split("v=")[1]?.split("&")[0] : item.titleUrl.split("/").pop(); } catch { return null; }
-    if (!videoId || videoId.length < 10) return null;
-    return { videoId, title: item.title ? item.title.replace("Watched ", "").trim() : "Watched Video", channelName: item.subtitles?.[0]?.name || "YouTube Creator", watchDate: item.time || new Date().toISOString(), watchDurationSeconds: 0, totalDurationSeconds: 0 };
-  }).filter(Boolean) as WatchHistoryRecord[];
+  return data
+    .filter((item: any) => item && typeof item === "object" && typeof item.titleUrl === "string")
+    .map((item: any) => {
+      let videoId = "";
+      try {
+        const raw = item.titleUrl.includes("v=")
+          ? item.titleUrl.split("v=")[1]?.split("&")[0]
+          : item.titleUrl.split("/").pop();
+        videoId = (raw ?? "").split("?")[0]?.split("#")[0]?.trim() || "";
+      } catch {
+        return null;
+      }
+      if (!videoId || videoId.length < 10) return null;
+      return {
+        videoId,
+        title: typeof item.title === "string" ? item.title.replace("Watched ", "").trim() : "Watched Video",
+        channelName: item.subtitles?.[0]?.name || "YouTube Creator",
+        watchDate: typeof item.time === "string" && item.time ? item.time : new Date().toISOString(),
+        watchDurationSeconds: 0,
+        totalDurationSeconds: 0,
+      };
+    })
+    .filter(Boolean) as WatchHistoryRecord[];
 }
 
 /** Watch history from FreeTube's NDJSON export. */
 export function parseFreeTubeWatchHistory(text: string): WatchHistoryRecord[] {
   return text.split("\n").filter(l => l.trim()).map(line => {
-    try { const item = JSON.parse(line); if (!item.videoId) return null; return { videoId: item.videoId, title: item.title || "FreeTube Video", channelName: item.author || getString('settings_creator'), watchDate: item.timeWatched ? new Date(item.timeWatched).toISOString() : new Date().toISOString(), watchDurationSeconds: item.watchProgress ? Math.round((item.lengthSeconds || 0) * item.watchProgress) : 0, totalDurationSeconds: item.lengthSeconds || 0 }; } catch { return null; }
+    try {
+      const item = JSON.parse(line);
+      if (!item || typeof item !== "object" || typeof item.videoId !== "string" || !item.videoId.trim()) return null;
+      return {
+        videoId: item.videoId.trim(),
+        title: item.title || "FreeTube Video",
+        channelName: item.author || getString('settings_creator'),
+        watchDate: safeIsoDate(item.timeWatched),
+        watchDurationSeconds: item.watchProgress ? Math.round((item.lengthSeconds || 0) * item.watchProgress) : 0,
+        totalDurationSeconds: item.lengthSeconds || 0,
+      };
+    } catch {
+      return null;
+    }
   }).filter(Boolean) as WatchHistoryRecord[];
 }
 

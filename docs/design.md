@@ -5,7 +5,7 @@ Only document what no linter or test checks. Nothing here may be reversed withou
 
 ## Principles
 
-- English default, German selectable in the app; every new UI string ships in both (`ios-strings/en.json` and `ios-strings/de.json` / `de-shared.json`).
+- English default, German selectable in the app; every new UI string ships in both (`ios-strings/en.json` and `ios-strings/de.json` / `de-shared.json`). `scripts/lint_repo_rules.py` fails when a text of the app has no German one. German addresses the user as "du".
 - Use logical CSS/Tailwind directions (`start`/`end`, `ms`/`me`, `ps`/`pe`) instead of physical `left`/`right` sides so RTL layouts stay valid (`direction.test.ts` enforces this).
 - Respect iOS safe areas (status bar, Dynamic Island, home indicator, keyboard height) across portrait and landscape orientations.
 - Preserve responsive window-size-class layouts (`Compact`, `Medium`, `Expanded`) so iPad Split View and Stage Manager behave appropriately.

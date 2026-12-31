@@ -135,8 +135,8 @@ export const Onboarding: React.FC = () => {
 
       {/* Sticky Bottom Action Bar */}
       <div className="w-full bg-surface border-t border-outline-soft z-40">
-        <div className="max-w-5xl mx-auto px-8 lg:px-12 py-5 flex items-center justify-between">
-          <div className="flex items-center gap-4">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-4 px-5 py-5 sm:px-8 lg:px-12">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-start">
             {currentStep > 0 && (
               <button
                 className="text-chrome-neutral-500 hover:text-chrome-neutral-300 font-semibold text-sm transition-colors cursor-pointer flex items-center gap-2"
@@ -164,7 +164,7 @@ export const Onboarding: React.FC = () => {
           </div>
           
           <button
-            className={`px-8 py-3 rounded-full font-bold text-sm transition-all duration-300 ${
+            className={`shrink-0 px-6 py-3 sm:px-8 rounded-full font-bold text-sm transition-all duration-300 ${
               canAdvance 
                 ? "bg-primary text-chrome-white hover:bg-primary active:scale-95 cursor-pointer" 
                 : "bg-chrome-neutral-800 text-chrome-neutral-500 opacity-50 cursor-not-allowed"

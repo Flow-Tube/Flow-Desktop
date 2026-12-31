@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Translate the rest of the app into German (about 3,500 texts), check in CI that none is missing, and give the onboarding buttons room on narrow screens (#227).
 - Make only one playlist or album when Create is tapped twice, limit their names to 150 characters, and wrap long names without spaces on playlist cards (#226).
 - Fix the crash on start when the interface is opened in a plain browser (`?adaptive=1` preview) and title that page `Flow for iOS` (#225).
 - Require at least a 7-character commit prefix in `ios_updates::commit_matches` so empty or short `target_commitish` values cannot suppress update checks (#195).

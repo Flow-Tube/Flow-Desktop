@@ -80,6 +80,34 @@ def check_ios_strings(root: Path) -> list[str]:
     return violations
 
 
+def check_german_complete(root: Path) -> list[str]:
+    """Every text of the app has a German one, in its own de.json or in ios-strings/de-shared.json."""
+    locale_dir = root / "src" / "lib" / "i18n"
+    try:
+        en = json.loads((locale_dir / "strings.json").read_text(encoding="utf-8"))
+        de = json.loads((locale_dir / "locales" / "de.json").read_text(encoding="utf-8"))
+        shared = json.loads((root / "ios-strings" / "de-shared.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"i18n: failed to parse the shared strings: {exc}"]
+
+    violations = [
+        f"ios-strings/de-shared.json: no German text for '{key}' ({en[key]!r})"
+        for key in sorted(set(en) - set(de) - set(shared))
+    ]
+    violations += [
+        f"ios-strings/de-shared.json: '{key}' is not in src/lib/i18n/strings.json"
+        for key in sorted(set(shared) - set(en))
+    ]
+    for key in sorted(set(shared) & set(en)):
+        en_ph = sorted(PLACEHOLDER_RE.findall(en[key]))
+        de_ph = sorted(PLACEHOLDER_RE.findall(shared[key]))
+        if en_ph != de_ph:
+            violations.append(
+                f"ios-strings/de-shared.json: placeholder mismatch for '{key}' (en={en_ph}, de={de_ph})"
+            )
+    return violations
+
+
 def check_swift_safe_dictionaries(root: Path) -> list[str]:
     violations: list[str] = []
     ios_dir = root / "src-tauri" / "ios"
@@ -174,6 +202,7 @@ def lint_repo(root: Path) -> list[str]:
     violations: list[str] = []
     for check in (
         check_ios_strings,
+        check_german_complete,
         check_swift_safe_dictionaries,
         check_no_secret_logging,
         check_migrations,
@@ -191,7 +220,7 @@ def main() -> int:
         for item in violations:
             print(f"  - {item}", file=sys.stderr)
         return 1
-    print("Repository lint rules passed (5/5 checks).")
+    print("Repository lint rules passed (6/6 checks).")
     return 0
 
 

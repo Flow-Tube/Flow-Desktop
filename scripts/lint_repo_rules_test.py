@@ -24,6 +24,8 @@ class LintRepoRulesTest(unittest.TestCase):
         write_file(root, "ios-strings/en.json", json.dumps({"hello": "Hello {0}"}))
         write_file(root, "ios-strings/de.json", json.dumps({"hello": "Hallo {0}"}))
         write_file(root, "ios-strings/de-shared.json", json.dumps({"ok": "OK"}))
+        write_file(root, "src/lib/i18n/strings.json", json.dumps({"ok": "OK", "count": "%d videos"}))
+        write_file(root, "src/lib/i18n/locales/de.json", json.dumps({"count": "%d Videos"}))
         write_file(
             root,
             "src-tauri/ios/Safe.swift",
@@ -62,6 +64,26 @@ class LintRepoRulesTest(unittest.TestCase):
             self.assertIn("only_de", joined)
             self.assertIn("empty_key", joined)
             self.assertIn("placeholder mismatch", joined)
+
+    def test_german_rule_detects_missing_stale_and_placeholder_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            self._make_clean_repo(root)
+            write_file(
+                root,
+                "src/lib/i18n/strings.json",
+                json.dumps({"ok": "OK", "count": "%d videos", "new_text": "New", "named": "By %1$s"}),
+            )
+            write_file(
+                root,
+                "ios-strings/de-shared.json",
+                json.dumps({"ok": "OK", "gone": "Weg", "named": "Von %s"}),
+            )
+            errs = lint_repo_rules.check_german_complete(root)
+            self.assertEqual(len(errs), 3)
+            self.assertIn("no German text for 'new_text'", errs[0])
+            self.assertIn("'gone' is not in", errs[1])
+            self.assertIn("placeholder mismatch for 'named'", errs[2])
 
     def test_swift_rule_detects_unique_keys_with_values(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

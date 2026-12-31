@@ -31,9 +31,9 @@ describe("app language", () => {
   });
 
   it("uses the chosen language and leaves untranslated text in English", async () => {
-    const { APP_LOCALE, getString } = await start("de");
-    expect(APP_LOCALE).toBe("de");
-    expect(document.documentElement.lang).toBe("de");
+    const { APP_LOCALE, getString } = await start("fr");
+    expect(APP_LOCALE).toBe("fr");
+    expect(document.documentElement.lang).toBe("fr");
     expect(document.documentElement.dir).toBe("ltr");
     expect(getString("updater_download_rpm")).toBe("Download RPM");
     expect(getString("share")).not.toBe("Share");

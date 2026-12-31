@@ -198,7 +198,9 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
   const openLink = async (parsed: ParsedYoutubeUrl, raw: string) => {
     const route = routeForYoutubeUrl(parsed);
     if (route) {
-      if (parsed.kind === "video" || parsed.kind === "short") prefetchStreamInfo(parsed.videoId);
+      if (parsed.kind === "video" || parsed.kind === "short") {
+        prefetchStreamInfo(parsed.videoId, { plainLinks: parsed.kind === "short" });
+      }
       onClose();
       navigate(route);
       return;

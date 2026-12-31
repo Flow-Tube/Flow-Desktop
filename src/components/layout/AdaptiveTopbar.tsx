@@ -11,8 +11,10 @@ import { useMusicPlayerError } from "../../lib/useMusicPlayerError";
 import { useSettingsSearchStore } from "../../store/useSettingsSearchStore";
 import { usePageTitleStore } from "../../store/usePageTitleStore";
 import { useWatchSheetStore } from "../../store/useWatchSheetStore";
+import { resolveChannelId } from "../../lib/api/youtube";
+import { prefetchStreamInfo } from "../../lib/streamResolution";
 import { useRunSearch } from "../../lib/useRunSearch";
-import { parseYoutubeUrl, routeForYoutubeUrl } from "../../lib/youtubeUrl";
+import { channelRoute, parseYoutubeUrl, routeForYoutubeUrl } from "../../lib/youtubeUrl";
 import Logo from "../common/Logo";
 import { IconButton } from "../ui/IconButton";
 import { TopbarSearch } from "./TopbarSearch";
@@ -265,7 +267,16 @@ export function AdaptiveTopbar() {
       if (parsed) {
         const directRoute = routeForYoutubeUrl(parsed);
         if (directRoute) {
+          if (parsed.kind === "video" || parsed.kind === "short") {
+            prefetchStreamInfo(parsed.videoId, { plainLinks: parsed.kind === "short" });
+          }
           navigate(directRoute);
+          return;
+        }
+        if (parsed.kind === "resolveChannel") {
+          void resolveChannelId(parsed.url)
+            .then((channelId) => navigate(channelRoute(channelId, parsed.music)))
+            .catch(() => runSearch(parsed.query || trimmed));
           return;
         }
       }

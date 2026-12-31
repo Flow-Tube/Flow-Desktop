@@ -390,6 +390,25 @@ replace(
     'import { listenForShortsKeys } from "../../lib/shortsKeys";\nimport { useShortsMute } from "../../lib/shortsMute";\n',
 )
 replace(FEED, "  const [muted, setMuted] = useState(true);\n", "  const { muted, setMuted, toggle: toggleMute, toggleByKey } = useShortsMute();\n")
+replace(FEED, "  const [activeIndex, setActiveIndex] = useState(0);\n",
+    "  const [activeIndex, setActiveIndex] = useState(() => (videoId && initialQueue ? Math.max(0, initialQueue.findIndex((s) => s.id === videoId)) : 0));\n")
+replace(FEED, "  const [unavailableIds, setUnavailableIds] = useState<Set<string>>(new Set());\n",
+    "  const [unavailableIds, setUnavailableIds] = useState<Set<string>>(new Set());\n"
+    "  const [autoSkipHalted, setAutoSkipHalted] = useState(false);\n"
+    "  const consecutiveSkipsRef = useRef(0);\n")
+replace(FEED, "  const markUnavailable = useCallback((id: string) => {\n    setUnavailableIds((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));\n  }, []);\n",
+    "  const markUnavailable = useCallback((id: string) => {\n    setUnavailableIds((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));\n  }, []);\n"
+    "  const clearUnavailable = useCallback((id: string) => {\n    consecutiveSkipsRef.current = 0;\n    setAutoSkipHalted(false);\n"
+    "    setUnavailableIds((prev) => { if (!prev.has(id)) return prev; const next = new Set(prev); next.delete(id); return next; });\n  }, []);\n"
+    "  const notePlaybackStarted = useCallback(() => { consecutiveSkipsRef.current = 0; setAutoSkipHalted(false); }, []);\n")
+replace(FEED,
+    '    syncedRouteVideoIdRef.current = null;\n    setActiveIndex(0);\n    slideRefs.current[0]?.scrollIntoView({ behavior: "instant", block: "start" });\n',
+    '    syncedRouteVideoIdRef.current = null;\n'
+    '    const targetIndex = videoId && initialQueue ? Math.max(0, initialQueue.findIndex((s) => s.id === videoId)) : 0;\n'
+    '    setActiveIndex(targetIndex);\n'
+    '    slideRefs.current[targetIndex]?.scrollIntoView({ behavior: "instant", block: "start" });\n'
+    '    if (videoId) clearUnavailable(videoId);\n'
+    '    else { consecutiveSkipsRef.current = 0; setAutoSkipHalted(false); }\n')
 replace(
     FEED,
     "  // The first gesture of any kind lifts the muted start, so that same key press isn't also a toggle.\n"
@@ -417,7 +436,21 @@ replace(
     "          toggleByKey(event);\n",
 )
 replace(FEED, "    [advanceToNext, scrollToIndex],\n  );\n\n  useEffect(() => {\n    const active", "    [advanceToNext, scrollToIndex, toggleByKey],\n  );\n\n  useEffect(() => {\n    const active")
+replace(FEED,
+    "    if (activeIndex >= items.length - 1) {\n      void loadMore();\n      return;\n    }\n"
+    "    const timer = window.setTimeout(() => scrollToIndex(activeIndex + 1), 500);\n"
+    "    return () => window.clearTimeout(timer);\n  }, [activeIndex, items, unavailableIds, scrollToIndex, loadMore]);\n",
+    "    const explicitLink = Boolean(videoId && !initialQueue && active.id === videoId);\n"
+    "    if (explicitLink || consecutiveSkipsRef.current >= 2) { setAutoSkipHalted(true); return; }\n"
+    "    if (activeIndex >= items.length - 1) { setAutoSkipHalted(true); void loadMore(); return; }\n"
+    "    const timer = window.setTimeout(() => { consecutiveSkipsRef.current += 1; scrollToIndex(activeIndex + 1); }, 500);\n"
+    "    return () => window.clearTimeout(timer);\n  }, [activeIndex, initialQueue, items, unavailableIds, scrollToIndex, loadMore, videoId]);\n")
 replace(FEED, "                  onToggleMute={() => setMuted((value) => !value)}\n", "                  onToggleMute={toggleMute}\n")
+replace(FEED, "                  onUnavailable={() => markUnavailable(short.id)}\n",
+    "                  autoSkipping={!autoSkipHalted && !(Boolean(videoId && !initialQueue && short.id === videoId))}\n"
+    "                  onPlaybackStarted={notePlaybackStarted}\n"
+    "                  onClearUnavailable={() => clearUnavailable(short.id)}\n"
+    "                  onUnavailable={() => markUnavailable(short.id)}\n")
 
 SURFACE = "src/components/shorts/ShortVideoSurface.tsx"
 # Upstream now synchronizes separate video+audio startup and buffers in WKWebView (`startTogether`,
@@ -433,7 +466,8 @@ replace(
     "      if (sound) syncTimer = window.setInterval(syncSound, 1_000);\n\n      video.load();\n",
     "      if (sound) syncTimer = window.setInterval(syncSound, 1_000);\n\n"
     "      if (audio && hasSeparateAudio && audioUrlRef.current) audio.load();\n"
-    "      video.load();\n",
+    "      video.load();\n"
+    "      if (PREFERS_HLS && !hasSeparateAudio && !userPausedRef.current) playNow();\n",
 )
 replace(
     SURFACE,
@@ -468,13 +502,33 @@ replace(
     SURFACE,
     'import { noteShortEnded, noteShortProgress } from "../../lib/shortViews";\n',
     'import { noteShortEnded, noteShortProgress } from "../../lib/shortViews";\n'
+    'import { PREFERS_HLS } from "../../lib/nativeHls";\n'
     'import { closeNativeShort, SHORT_ROOT_ATTR } from "../../lib/nativePlayer";\n'
+    'import { isFacadePending, isNativePlayerActive } from "../../lib/nativeVideoFacade";\n'
     'import { consumePendingShortResume, updateActiveShortSession } from "../../lib/iosShortsSession";\n',
+)
+replace(
+    SURFACE,
+    "  onRequestAdvance?: () => void;\n"
+    "  onError?: () => void;\n",
+    "  onRequestAdvance?: () => void;\n"
+    "  onPlaybackStarted?: () => void;\n"
+    "  onError?: () => void;\n",
+)
+replace(
+    SURFACE,
+    "  onRequestAdvance,\n"
+    "  onError,\n",
+    "  onRequestAdvance,\n"
+    "  onPlaybackStarted,\n"
+    "  onError,\n",
 )
 replace(
     SURFACE,
     "  const userPausedRef = useRef(false);\n",
     "  const userPausedRef = useRef(false);\n"
+    "  const onPlaybackStartedRef = useRef(onPlaybackStarted);\n"
+    "  onPlaybackStartedRef.current = onPlaybackStarted;\n"
     "  const tearingDownRef = useRef(false);\n"
     "  const suppressNextPauseRef = useRef(false);\n",
 )
@@ -577,6 +631,7 @@ replace(
     '      if (event.type === "play" || event.type === "playing") {\n'
     "        userPausedRef.current = false;\n"
     "        setUserPaused(false);\n"
+    '        if (event.type === "playing") onPlaybackStartedRef.current?.();\n'
     "        updateActiveShortSession(videoId, { isPlaying: true, currentTime: video.currentTime || 0 });\n"
     "        return;\n"
     "      }\n"
@@ -616,6 +671,147 @@ replace(
     '  return (\n    <div className="relative h-full w-full">\n      <video\n',
     '  return (\n    <div className="relative h-full w-full" {...(active ? { [SHORT_ROOT_ATTR]: videoId } : {})}>\n      <video\n',
 )
+replace(
+    SURFACE,
+    "        onError={(e) => {\n"
+    "          const v = e.currentTarget;\n"
+    "          if (active && v.error && v.currentSrc) onError?.();\n"
+    "        }}\n",
+    "        onError={(e) => {\n"
+    "          const v = e.currentTarget;\n"
+    "          if (active && v.error && v.currentSrc && !isNativePlayerActive() && !isFacadePending()) onError?.();\n"
+    "        }}\n",
+)
+replace(
+    SURFACE,
+    "              {audioTracks.length > 1 && hasSeparateAudio && (\n",
+    "              {audioTracks.length > 1 && (hasSeparateAudio || PREFERS_HLS) && (\n",
+)
+# Retry once on Short playback errors with a forced backend refresh, and pass Retry/playback state.
+SHORT_PLAYER_FILE = "src/components/shorts/ShortPlayer.tsx"
+replace(
+    SHORT_PLAYER_FILE,
+    "  onUnavailable: () => void;\n",
+    "  autoSkipping?: boolean;\n"
+    "  onPlaybackStarted?: () => void;\n"
+    "  onClearUnavailable?: () => void;\n"
+    "  onUnavailable: () => void;\n",
+)
+replace(
+    SHORT_PLAYER_FILE,
+    "  onUnavailable,\n",
+    "  autoSkipping = true,\n"
+    "  onPlaybackStarted,\n"
+    "  onClearUnavailable,\n"
+    "  onUnavailable,\n",
+)
+replace(
+    SHORT_PLAYER_FILE,
+    "  const [activeRetryToken, setActiveRetryToken] = useState(0);\n"
+    "  const [activeRetryAttempted, setActiveRetryAttempted] = useState(false);\n",
+    "  const [activeRetryToken, setActiveRetryToken] = useState(0);\n"
+    "  const [activeRetryAttempted, setActiveRetryAttempted] = useState(false);\n"
+    "  const [surfaceFailed, setSurfaceFailed] = useState(false);\n",
+)
+replace(
+    SHORT_PLAYER_FILE,
+    "  useEffect(() => {\n"
+    "    setActiveRetryAttempted(false);\n"
+    "    setActiveRetryToken(0);\n"
+    "  }, [short.id]);\n",
+    "  useEffect(() => {\n"
+    "    setActiveRetryAttempted(false);\n"
+    "    setActiveRetryToken(0);\n"
+    "    setSurfaceFailed(false);\n"
+    "  }, [short.id]);\n",
+)
+replace(
+    SHORT_PLAYER_FILE,
+    "    onUnavailable();\n"
+    "  }, [active, activeRetryAttempted, loading, unavailable, onUnavailable]);\n",
+    "    onUnavailable();\n"
+    "  }, [active, activeRetryAttempted, loading, unavailable, onUnavailable]);\n"
+    "  const handleSurfaceError = () => {\n"
+    "    if (!activeRetryAttempted) {\n"
+    "      setActiveRetryAttempted(true);\n"
+    "      setActiveRetryToken((value) => value + 1);\n"
+    "      return;\n"
+    "    }\n"
+    "    setSurfaceFailed(true);\n"
+    "    onUnavailable();\n"
+    "  };\n"
+    "  const handleManualRetry = () => {\n"
+    "    setSurfaceFailed(false);\n"
+    "    setActiveRetryAttempted(false);\n"
+    "    onClearUnavailable?.();\n"
+    "    setActiveRetryToken((value) => value + 1);\n"
+    "  };\n"
+    "  const handlePlaybackStarted = () => {\n"
+    "    setSurfaceFailed(false);\n"
+    "    onPlaybackStarted?.();\n"
+    "  };\n",
+)
+replace(
+    SHORT_PLAYER_FILE,
+    "        unavailable={unavailable}\n",
+    "        unavailable={unavailable || surfaceFailed}\n"
+    "        autoSkipping={autoSkipping}\n"
+    "        onRetry={handleManualRetry}\n"
+    "        onPlaybackStarted={handlePlaybackStarted}\n",
+)
+replace(
+    SHORT_PLAYER_FILE,
+    "        onUnavailable={onUnavailable}\n",
+    "        onUnavailable={handleSurfaceError}\n",
+)
+replace(
+    SHORT_PLAYER_FILE,
+    "              onError={() => {\n"
+    "                console.error(`[shorts] video error ${short.id}`, dashUrl, videoUrl);\n"
+    "                onUnavailable();\n"
+    "              }}\n",
+    "              onPlaybackStarted={handlePlaybackStarted}\n"
+    "              onError={() => {\n"
+    "                console.error(`[shorts] video error ${short.id}`, dashUrl, videoUrl);\n"
+    "                handleSurfaceError();\n"
+    "              }}\n",
+)
+# Enrich bare link-seed placeholder items once the seeded Shorts feed returns real metadata.
+replace(
+    "src/lib/useShortsFeed.ts",
+    "  const seen = new Set(initial.map((item) => item.id));\n"
+    "  const fresh = items.filter((item) => !seen.has(item.id));\n"
+    "  return [...initial, ...fresh];\n",
+    "  const byId = new Map(items.map((item) => [item.id, item]));\n"
+    "  const enriched = initial.map((item) => {\n"
+    '    const match = byId.get(item.id);\n'
+    '    return match && (item.title === "Short" || !item.channelName.trim()) ? { ...item, ...match } : item;\n'
+    "  });\n"
+    "  const seen = new Set(enriched.map((item) => item.id));\n"
+    "  return [...enriched, ...items.filter((item) => !seen.has(item.id))];\n",
+)
+# Support flow://shorts?v=ID and flow://shorts/ID deep links and prefetch Shorts streams immediately.
+replace(
+    "src/lib/flowHandoff.ts",
+    '  if (action === "now-playing") return { action: "now-playing" };\n',
+    '  if (action === "now-playing") return { action: "now-playing" };\n'
+    '  if (action === "shorts") {\n'
+    '    const shortId = url.searchParams.get("v") ?? url.pathname.replace(/^\\/+/, "").split("/")[0] ?? "";\n'
+    "    if (!VIDEO_ID.test(shortId)) return null;\n"
+    '    const dest = linkDestination({ kind: "short", videoId: shortId });\n'
+    '    return dest?.kind === "page" ? { action: "page", route: dest.route } : null;\n'
+    "  }\n",
+)
+replace(
+    "src/lib/useDeepLinkHandoff.ts",
+    '      if (handoff.action === "page") {\n        navigate(handoff.route);\n        return;\n      }\n',
+    '      if (handoff.action === "page") {\n'
+    '        const shortId = handoff.route.match(/^\\/shorts\\/([A-Za-z0-9_-]{11})$/)?.[1];\n'
+    "        if (shortId) prefetchStreamInfo(shortId, { plainLinks: true });\n"
+    "        navigate(handoff.route);\n"
+    "        return;\n"
+    "      }\n",
+)
 # Forward Short quality & audio track picks (including the initial default / preferred language)
 # to native AVPlayer on iOS without reloading the `<video>`.
 SHORT_STREAM = "src/lib/useShortStream.ts"
@@ -630,6 +826,19 @@ replace(
     'import { chooseNativeAudioTrack } from "./nativeAudio";\n'
     'import { selectPreferredAudioTrackId } from "./settings/playerRuntime";\n',
 )
+replace(SHORT_STREAM, "  const adaptiveVideo = pickAdaptiveVideoVariant(info, qualityIdOrLabel);\n",
+    "  if (PREFERS_HLS && info.hlsManifestUrl) {\n"
+    "    return { dashUrl: null, videoUrl: info.hlsManifestUrl, audioUrl: null };\n"
+    "  }\n"
+    "  const adaptiveVideo = pickAdaptiveVideoVariant(info, qualityIdOrLabel);\n")
+replace(SHORT_STREAM,
+    "function fetchShortStreamInfo(videoId: string): Promise<StreamInfo> {\n"
+    "  return resolveStreamInfo(videoId, { timeoutMs: RESOLVE_TIMEOUT_MS, plainLinks: true });\n}\n",
+    "function fetchShortStreamInfo(videoId: string, refresh = false): Promise<StreamInfo> {\n"
+    "  return resolveStreamInfo(videoId, { timeoutMs: RESOLVE_TIMEOUT_MS, plainLinks: true, refresh });\n}\n")
+replace(SHORT_STREAM, "    if (retryTokenRef.current !== retryToken) {\n      retryTokenRef.current = retryToken;\n",
+    "    const isRetry = retryTokenRef.current !== retryToken;\n    if (isRetry) {\n      retryTokenRef.current = retryToken;\n")
+replace(SHORT_STREAM, "    fetchShortStreamInfo(videoId)\n", "    fetchShortStreamInfo(videoId, isRetry)\n")
 replace(
     SHORT_STREAM,
     "  const [dashUrl, setDashUrl] = useState<string | null>(null);\n",

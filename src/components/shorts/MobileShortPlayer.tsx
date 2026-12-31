@@ -81,6 +81,9 @@ interface MobileShortPlayerProps {
   onSelectQuality: (variant: StreamVariant | "auto") => void;
   loading: boolean;
   unavailable: boolean;
+  autoSkipping?: boolean;
+  onRetry?: () => void;
+  onPlaybackStarted?: () => void;
   muted: boolean;
   volume: number;
   playbackMode: string;
@@ -124,6 +127,9 @@ export function MobileShortPlayer({
   onSelectQuality,
   loading,
   unavailable,
+  autoSkipping = true,
+  onRetry,
+  onPlaybackStarted,
   muted,
   volume,
   playbackMode,
@@ -149,6 +155,8 @@ export function MobileShortPlayer({
   const [webMoreOpen, setWebMoreOpen] = useState(false);
   const [audioCardOpen, setAudioCardOpen] = useState(false);
   const [clearScreen, setClearScreen] = useShortsClearScreen();
+  const [avatarFailed, setAvatarFailed] = useState(false);
+  const [soundTileFailed, setSoundTileFailed] = useState(false);
   const moreOpenedAtRef = useRef(0);
   const [, setCarPlayTick] = useState(0);
   const isIos = nativePipPlatform();
@@ -164,6 +172,15 @@ export function MobileShortPlayer({
     (short.title.trim() && short.title !== "Short" ? short.title : details?.title?.trim() || short.title || getString("shorts_short"));
   const channelName = short.channelName.trim() || details?.channelName?.trim() || "Unknown channel";
   const resolvedThumbnailUrl = details?.thumbnailUrl ?? short.thumbnailUrl;
+  const soundTileSrc = (!avatarFailed && avatar) || thumbnail || null;
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [avatar, short.id]);
+
+  useEffect(() => {
+    setSoundTileFailed(false);
+  }, [soundTileSrc, short.id]);
 
   const { isAudioOnlyHere, switchToAudioOnly } = useShortIosSession({
     short,
@@ -434,6 +451,7 @@ export function MobileShortPlayer({
           playbackMode={playbackMode}
           autoScrollSeconds={autoScrollSeconds}
           onRequestAdvance={onRequestAdvance}
+          onPlaybackStarted={onPlaybackStarted}
           onError={() => onUnavailable()}
           hideControls={clearScreen}
           clearScreen={clearScreen}
@@ -502,8 +520,21 @@ export function MobileShortPlayer({
         </div>
       )}
       {active && unavailable && (
-        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-chrome-black/45">
-          <p className="text-sm font-medium text-chrome-white/80">{getString("shorts_skipping_unavailable_short")}</p>
+        <div className="pointer-events-none absolute inset-0 z-20 grid place-items-center bg-chrome-black/55 px-6 text-center">
+          <div className="pointer-events-auto flex flex-col items-center gap-3">
+            <p className="text-sm font-medium text-chrome-white/85">
+              {getString(autoSkipping ? "shorts_skipping_unavailable_short" : "handoff_video_unavailable")}
+            </p>
+            {!autoSkipping && onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                className="rounded-full bg-chrome-white px-5 py-2 text-sm font-semibold text-chrome-black shadow-md transition-transform active:scale-95"
+              >
+                {getString("retry")}
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -581,8 +612,13 @@ export function MobileShortPlayer({
 
             <div className="pointer-events-auto flex min-w-0 items-center gap-2.5">
               <button type="button" onClick={openChannel} className="shrink-0 active:scale-95">
-                {avatar ? (
-                  <img src={avatar} alt="" className="h-9 w-9 rounded-full object-cover ring-1 ring-chrome-white/25" />
+                {avatar && !avatarFailed ? (
+                  <img
+                    src={avatar}
+                    alt=""
+                    onError={() => setAvatarFailed(true)}
+                    className="h-9 w-9 rounded-full object-cover ring-1 ring-chrome-white/25"
+                  />
                 ) : (
                   <div className="grid h-9 w-9 place-items-center rounded-full bg-chrome-white/20 text-sm font-bold text-chrome-white backdrop-blur-sm">
                     {channelName.charAt(0).toUpperCase()}
@@ -667,8 +703,13 @@ export function MobileShortPlayer({
             onClick={openChannel}
             className="mt-0.5 h-9 w-9 overflow-hidden rounded-lg border-[1.5px] border-chrome-white/85 bg-chrome-black/50 shadow-md active:scale-90"
           >
-            {avatar || thumbnail ? (
-              <img src={avatar || thumbnail} alt="" className="h-full w-full object-cover" />
+            {soundTileSrc && !soundTileFailed ? (
+              <img
+                src={soundTileSrc}
+                alt=""
+                onError={() => setSoundTileFailed(true)}
+                className="h-full w-full object-cover"
+              />
             ) : (
               <div className="grid h-full w-full place-items-center text-chrome-white">
                 <Music2 className="h-4 w-4" />

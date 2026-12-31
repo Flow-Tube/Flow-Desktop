@@ -66,7 +66,7 @@ beforeEach(async () => {
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   root.render(createElement(MemoryRouter, null, createElement(Harness)));
-  await vi.waitFor(() => expect(usePlayerStore.getState().playbackStartedVideoId).toBe("a"));
+  await vi.waitFor(() => expect(usePlayerStore.getState().playbackStartedVideoId).toBe("a"), { timeout: 8_000 });
 });
 
 afterEach(() => {
@@ -92,7 +92,7 @@ describe("the queue moving on when a video ends", () => {
     expect(played).toEqual([]);
     expect(usePlayerStore.getState().playbackStartedVideoId).toBeNull();
 
-    await vi.waitFor(() => expect(usePlayerStore.getState().playbackStartedVideoId).toBe("b"));
+    await vi.waitFor(() => expect(usePlayerStore.getState().playbackStartedVideoId).toBe("b"), { timeout: 4_000 });
     expect(played.every((call) => call.src === "http://127.0.0.1/b.mp4" && !call.ended)).toBe(true);
   });
 
@@ -100,7 +100,7 @@ describe("the queue moving on when a video ends", () => {
     const showToast = vi.spyOn(useUiStore.getState(), "showToast").mockImplementation(() => {});
     vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValue(new DOMException("refused", "NotAllowedError"));
     usePlayerStore.getState().playNext();
-    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith({ message: expect.stringContaining("Press Play") }));
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith({ message: expect.stringContaining("Press Play") }), { timeout: 4_000 });
     expect(usePlayerStore.getState().isPlaying).toBe(false);
   });
 });

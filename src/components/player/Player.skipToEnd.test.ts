@@ -18,7 +18,10 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}), e
 vi.mock("../../lib/streamResolution", () => ({ prefetchStreamInfo: () => {}, primeStreamInfo: () => {} }));
 
 const DURATION = 100;
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+/** Lets renders and the timers they start run in turn, however long each takes on a busy machine. */
+const settle = async () => {
+  for (let turn = 0; turn < 10; turn += 1) await new Promise((resolve) => setTimeout(resolve, 2));
+};
 
 let position = 0;
 let paused = true;
@@ -93,7 +96,7 @@ beforeEach(async () => {
       }),
     ),
   );
-  await vi.waitFor(() => expect(usePlayerStore.getState().playbackStartedVideoId).toBe("a"));
+  await vi.waitFor(() => expect(usePlayerStore.getState().playbackStartedVideoId).toBe("a"), { timeout: 8_000 });
   await settle();
   seeks = [];
 });

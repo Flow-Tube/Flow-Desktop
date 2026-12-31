@@ -61,10 +61,17 @@ export function validateClipRange(
   if (endSeconds <= startSeconds) {
     return { ok: false, errorKey: "download_clip_end_after_start" };
   }
-  if (durationSeconds > 0 && endSeconds > durationSeconds + 0.5) {
-    return { ok: false, errorKey: "download_clip_exceeds_duration" };
+  if (durationSeconds > 0) {
+    if (startSeconds >= durationSeconds || endSeconds > durationSeconds + 0.5) {
+      return { ok: false, errorKey: "download_clip_exceeds_duration" };
+    }
+    const clampedEnd = Math.min(endSeconds, durationSeconds);
+    if (clampedEnd <= startSeconds) {
+      return { ok: false, errorKey: "download_clip_exceeds_duration" };
+    }
+    return { ok: true, startSeconds, endSeconds: clampedEnd };
   }
-  return { ok: true, startSeconds, endSeconds: Math.min(endSeconds, durationSeconds) };
+  return { ok: true, startSeconds, endSeconds };
 }
 
 export function estimateClipBytes(

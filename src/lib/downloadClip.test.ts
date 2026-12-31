@@ -44,6 +44,24 @@ describe("downloadClip", () => {
       ok: false,
       errorKey: "download_clip_exceeds_duration",
     });
+    expect(validateClipRange("1:40", "1:40.4", 100)).toEqual({
+      ok: false,
+      errorKey: "download_clip_exceeds_duration",
+    });
+    expect(validateClipRange("1:40.1", "1:40.5", 100)).toEqual({
+      ok: false,
+      errorKey: "download_clip_exceeds_duration",
+    });
+    expect(validateClipRange("1:30", "1:40.4", 100)).toEqual({
+      ok: true,
+      startSeconds: 90,
+      endSeconds: 100,
+    });
+    expect(validateClipRange("0:10", "0:30", 0)).toEqual({
+      ok: true,
+      startSeconds: 10,
+      endSeconds: 30,
+    });
   });
 
   it("estimates clip size proportionally", () => {

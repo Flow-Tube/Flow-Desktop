@@ -145,6 +145,22 @@ fn parse_libre(body: &Value) -> Result<(String, Option<String>), String> {
 }
 
 fn parse_mymemory(body: &Value) -> Result<(String, Option<String>), String> {
+    if body.get("quotaFinished").and_then(Value::as_bool) == Some(true) {
+        return Err("MyMemory quota exhausted".to_string());
+    }
+    if let Some(status) = body.get("responseStatus") {
+        let code = status
+            .as_u64()
+            .or_else(|| status.as_str().and_then(|s| s.trim().parse::<u64>().ok()));
+        if code != Some(200) {
+            let detail = body
+                .get("responseDetails")
+                .and_then(Value::as_str)
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or("MyMemory returned an error status");
+            return Err(format!("MyMemory error ({}): {detail}", code.unwrap_or(0)));
+        }
+    }
     let data = body
         .get("responseData")
         .ok_or_else(|| "unexpected MyMemory response".to_string())?;
@@ -385,9 +401,31 @@ mod tests {
         assert_eq!(parse_google_t(&google_t).unwrap(), ("Hallo Welt".into(), Some("en".into())));
 
         let mymemory = serde_json::json!({
+            "responseStatus": 200,
             "responseData": { "translatedText": "Hallo Welt", "detectedLanguage": "en" }
         });
         assert_eq!(parse_mymemory(&mymemory).unwrap(), ("Hallo Welt".into(), Some("en".into())));
+
+        let mymemory_429 = serde_json::json!({
+            "responseStatus": 429,
+            "responseDetails": "Quota exceeded",
+            "responseData": { "translatedText": "MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS" }
+        });
+        assert!(parse_mymemory(&mymemory_429).is_err());
+
+        let mymemory_403_str = serde_json::json!({
+            "responseStatus": "403",
+            "responseDetails": "QUERY LENGTH LIMIT EXCEEDED",
+            "responseData": { "translatedText": "QUERY LENGTH LIMIT EXCEEDED" }
+        });
+        assert!(parse_mymemory(&mymemory_403_str).is_err());
+
+        let mymemory_quota = serde_json::json!({
+            "responseStatus": 200,
+            "quotaFinished": true,
+            "responseData": { "translatedText": "MYMEMORY WARNING" }
+        });
+        assert!(parse_mymemory(&mymemory_quota).is_err());
 
         let libre = serde_json::json!({
             "translatedText": "Hallo Welt",

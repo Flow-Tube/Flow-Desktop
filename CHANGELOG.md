@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Reject MyMemory translation responses with non-200 `responseStatus` or exhausted quota so warning messages are not cached or shown as translations (#194).
 - Allow CarPlay and Siri latest-channel-video lookups to resolve by explicit `channel_id` when `channel_query` is empty (#193).
 - Mark the first successfully served HLS audio track as `DEFAULT=YES,AUTOSELECT=YES`, derive stream-inf audio codecs/bitrate from it, and escape fallback language-code names (#192).
 - Deduplicate repeated channel IDs within imported backup `subscription_channels` lists (#190).

@@ -22,6 +22,19 @@ describe("nativeAudio", () => {
       label: "English (original)",
     });
     expect(listener).toHaveBeenCalledTimes(2);
+
+    // Preloading another video does not overwrite the active video's remembered choice.
+    chooseNativeAudioTrack("vid2", { languageCode: "de-DE", label: "German (DE)" });
+    expect(nativeAudioChoice("vid1")).toEqual({
+      videoId: "vid1",
+      languageCode: "en",
+      label: "English (original)",
+    });
+    expect(nativeAudioChoice("vid2")).toEqual({
+      videoId: "vid2",
+      languageCode: "de-DE",
+      label: "German (DE)",
+    });
     unsub();
   });
 });

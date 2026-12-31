@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Hand the Short's default or preferred audio track to the native iOS player on initial load so multi-track Shorts immediately play the language shown in the Shorts audio menu instead of defaulting to English (#248).
+
 ---
 
 ## [0.1.0-beta4-ios.20261231] — 2026-12-31

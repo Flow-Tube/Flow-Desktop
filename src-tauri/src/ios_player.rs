@@ -1531,16 +1531,15 @@ fn open_on_main(url: &str, start: f64, frame: &Frame, backdrop: [f64; 3], settin
         publish_now_playing_on_main(true);
         load_now_playing_artwork_async(settings.artwork_url.clone());
 
-        if settings.audio_language.is_some() || settings.audio_label.is_some() {
-            // Defer audio-track selection until the HLS asset finishes loading asynchronously so
-            // `open_on_main` never stalls the UIKit main thread.
-            if let Ok(mut req) = audio_selection().lock() {
-                *req = AudioSelectionRequest {
-                    language_code: settings.audio_language.clone(),
-                    label: settings.audio_label.clone(),
-                    pending: true,
-                };
-            }
+        // Always reset the audio selection request for the newly opened item so a stale pending
+        // track from a previous video never leaks across opens.
+        if let Ok(mut req) = audio_selection().lock() {
+            let has_target = settings.audio_language.is_some() || settings.audio_label.is_some();
+            *req = AudioSelectionRequest {
+                language_code: settings.audio_language.clone(),
+                label: settings.audio_label.clone(),
+                pending: has_target,
+            };
         }
     }
     Ok(())

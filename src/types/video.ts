@@ -167,7 +167,15 @@ export interface DescriptionExtras {
   /** The creator's own links. */
   links: { title: string; url: string; iconUrl?: string | null }[];
   /** The channel card the panel ends with. */
-  channel?: { name: string; subtitle?: string | null; avatarUrl?: string | null; channelId?: string | null } | null;
+  channel?: {
+    name: string;
+    subtitle?: string | null;
+    avatarUrl?: string | null;
+    channelId?: string | null;
+    /** What opens the channel's Videos tab, when the card offers it. */
+    videosParams?: string | null;
+    hasAbout?: boolean;
+  } | null;
   /** "How this was made": YouTube's note on altered or synthetic content. */
   disclosure?: { title?: string | null; header?: string | null; body?: RichText | null } | null;
   /** YouTube's own AI summary of the video, which only some videos have. */

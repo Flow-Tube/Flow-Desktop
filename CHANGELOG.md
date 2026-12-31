@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Make only one playlist or album when Create is tapped twice, limit their names to 150 characters, and wrap long names without spaces on playlist cards (#226).
 - Fix the crash on start when the interface is opened in a plain browser (`?adaptive=1` preview) and title that page `Flow for iOS` (#225).
 - Require at least a 7-character commit prefix in `ios_updates::commit_matches` so empty or short `target_commitish` values cannot suppress update checks (#195).
 - Reject MyMemory translation responses with non-200 `responseStatus` or exhausted quota so warning messages are not cached or shown as translations (#194).

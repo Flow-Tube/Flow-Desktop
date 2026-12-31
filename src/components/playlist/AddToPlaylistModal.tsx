@@ -5,6 +5,8 @@ import { Button } from "../ui/Button";
 import { PlaylistChoiceCard } from "./PlaylistChoiceCard";
 import { usePlaylistModalStore } from "../../store/usePlaylistModalStore";
 import { useUiStore } from "../../store/useUiStore";
+import { PLAYLIST_NAME_MAX_LENGTH } from "../../lib/playlistNameLimit";
+import { useSingleFlight } from "../../lib/useSingleFlight";
 import { useVideoPlaylistMembership } from "../../lib/useVideoPlaylistMembership";
 
 /** The Save sheet: each row puts the video in that playlist or takes it out, and the sheet stays open (#868). */
@@ -16,6 +18,7 @@ export function AddToPlaylistModal() {
 
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
+  const [isCreating, createOnce] = useSingleFlight();
 
   const close = useCallback(() => {
     setCreating(false);
@@ -44,7 +47,7 @@ export function AddToPlaylistModal() {
     if (!name) return;
 
     try {
-      await create(name);
+      if (!await createOnce(() => create(name))) return;
       setCreating(false);
       setNewName("");
     } catch (error) {
@@ -110,6 +113,7 @@ export function AddToPlaylistModal() {
             <input
               type="text"
               autoFocus
+              maxLength={PLAYLIST_NAME_MAX_LENGTH}
               value={newName}
               onChange={(event) => setNewName(event.target.value)}
               placeholder={getString("playlist_name_placeholder")}
@@ -127,7 +131,7 @@ export function AddToPlaylistModal() {
               </Button>
               <Button
                 type="submit"
-                disabled={!newName.trim()}
+                disabled={isCreating || !newName.trim()}
                 size="sm"
                 className="px-4 text-sm"
               >

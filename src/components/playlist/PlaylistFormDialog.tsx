@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { getString } from "../../lib/i18n/index";
+import { PLAYLIST_NAME_MAX_LENGTH } from "../../lib/playlistNameLimit";
+import { useSingleFlight } from "../../lib/useSingleFlight";
 import { Button } from "../ui/Button";
 
 const FIELD_CLASS =
@@ -26,10 +28,11 @@ export function PlaylistFormDialog({
 }: PlaylistFormDialogProps) {
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
+  const [busy, submitOnce] = useSingleFlight();
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (name.trim()) void onSubmit(name, description);
+    if (name.trim()) void submitOnce(() => onSubmit(name, description));
   };
 
   return (
@@ -52,6 +55,7 @@ export function PlaylistFormDialog({
             type="text"
             required
             autoFocus
+            maxLength={PLAYLIST_NAME_MAX_LENGTH}
             value={name}
             onChange={(event) => setName(event.target.value)}
             placeholder={getString("playlist_name_placeholder")}
@@ -75,7 +79,7 @@ export function PlaylistFormDialog({
           <Button type="button" variant="outline" onClick={onCancel}>
             {getString("cancel")}
           </Button>
-          <Button type="submit" disabled={!name.trim()}>
+          <Button type="submit" disabled={busy || !name.trim()}>
             {confirmLabel}
           </Button>
         </div>

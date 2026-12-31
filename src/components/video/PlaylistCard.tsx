@@ -373,7 +373,7 @@ export function PlaylistCard({
 
       <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 dir="auto" title={playlist.title} className="line-clamp-2 text-sm font-semibold leading-tight text-chrome-zinc-100 transition-colors group-hover:text-primary">
+          <h3 dir="auto" title={playlist.title} className="line-clamp-2 wrap-anywhere text-sm font-semibold leading-tight text-chrome-zinc-100 transition-colors group-hover:text-primary">
             {playlist.title}
           </h3>
           <p className="mt-1 line-clamp-1 text-xs font-medium text-chrome-zinc-400 transition-colors">

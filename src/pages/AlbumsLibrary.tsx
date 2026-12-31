@@ -11,6 +11,8 @@ import { MusicArtwork } from "../components/music/MusicArtwork";
 import { OpenPlaylistFileButton } from "../components/playlist/OpenPlaylistFileButton";
 import { loadPlaylistViewMode, savePlaylistViewMode, type PlaylistViewMode } from "../lib/playlistCardLook";
 import { useGridStyle } from "../lib/useGridColumns";
+import { PLAYLIST_NAME_MAX_LENGTH } from "../lib/playlistNameLimit";
+import { useSingleFlight } from "../lib/useSingleFlight";
 import {
   albumDetailPath,
   storedAlbumToItem,
@@ -53,6 +55,7 @@ export const AlbumsLibrary: React.FC = () => {
   };
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
+  const [isCreating, createOnce] = useSingleFlight();
 
   useEffect(() => {
     if (!loaded) void load();
@@ -78,14 +81,16 @@ export const AlbumsLibrary: React.FC = () => {
       });
   }, [albums, filter, searchQuery, sort]);
 
-  const handleCreate = async (event: React.FormEvent) => {
+  const handleCreate = (event: React.FormEvent) => {
     event.preventDefault();
     if (!newName.trim()) return;
-    const album = await createAlbum(newName, newDesc);
-    setNewName("");
-    setNewDesc("");
-    setShowCreateModal(false);
-    navigate(albumDetailPath(album));
+    void createOnce(async () => {
+      const album = await createAlbum(newName, newDesc);
+      setNewName("");
+      setNewDesc("");
+      setShowCreateModal(false);
+      navigate(albumDetailPath(album));
+    });
   };
 
   return (
@@ -235,6 +240,7 @@ export const AlbumsLibrary: React.FC = () => {
               <input
                 type="text"
                 required
+                maxLength={PLAYLIST_NAME_MAX_LENGTH}
                 value={newName}
                 onChange={(event) => setNewName(event.target.value)}
                 placeholder={getString("albums_name_placeholder")}
@@ -259,7 +265,7 @@ export const AlbumsLibrary: React.FC = () => {
               <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>
                 {getString("cancel")}
               </Button>
-              <Button type="submit">{getString("albums_create")}</Button>
+              <Button type="submit" disabled={isCreating}>{getString("albums_create")}</Button>
             </div>
           </form>
         </div>

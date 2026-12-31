@@ -13,6 +13,7 @@ import {
   type SuggestionColumns,
   type SuggestionRow,
 } from "../../lib/searchSuggestions";
+import type { LinkPreviewState } from "../../lib/linkPreview";
 import { upgradeMusicImageUrl } from "../../lib/thumbnails";
 import { useProxiedImageUrl } from "../../lib/useProxiedImageUrl";
 import { useExitGhost } from "../../lib/useExitGhost";
@@ -28,6 +29,8 @@ type PanelProps = {
   onFill: (text: string) => void;
   onRemoveHistory: (query: string) => void;
   onClearHistory: () => void;
+  /** What is known of the pasted link, when previews are on. */
+  linkPreview: LinkPreviewState;
   /** The box holds a web address Flow can't open. */
   unsupportedLink: boolean;
 };
@@ -67,6 +70,7 @@ export function SearchSuggestionsPanel({
   onFill,
   onRemoveHistory,
   onClearHistory,
+  linkPreview,
   unsupportedLink,
 }: PanelProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -99,11 +103,19 @@ export function SearchSuggestionsPanel({
     }
     if (row.kind === "link") {
       return (
-        <div key={row.key} {...rowProps(row)} className={`${rowBase} py-1.5 ${activeClass(row)}`}>
-          <Link2 className="h-4 w-4 shrink-0 text-chrome-neutral-500" />
+        <div key={row.key} {...rowProps(row)} className={`${rowBase} h-14 ${activeClass(row)}`}>
+          {linkPreview ? (
+            <Picture src={linkPreview.preview?.image ?? null} shape={linkPreview.shape} />
+          ) : (
+            <Link2 className="h-4 w-4 shrink-0 text-chrome-neutral-500" />
+          )}
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="font-semibold text-chrome-neutral-100">{linkLabel(row.parsed)}</span>
-            <span dir="ltr" className="truncate text-start text-xs text-chrome-neutral-400">{query.trim()}</span>
+            <span dir="auto" className="truncate font-semibold text-chrome-neutral-100">{linkPreview?.preview?.title ?? linkLabel(row.parsed)}</span>
+            {linkPreview?.preview ? (
+              <span className="truncate text-xs text-chrome-neutral-400">{linkPreview.preview.line}</span>
+            ) : (
+              <span dir="ltr" className="truncate text-start text-xs text-chrome-neutral-400">{query.trim()}</span>
+            )}
           </span>
           <kbd className="shrink-0 rounded-md border border-chrome-neutral-700 px-1.5 py-0.5 font-sans text-[11px] text-chrome-neutral-500">↵</kbd>
         </div>

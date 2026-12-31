@@ -5,6 +5,7 @@ import { SearchSuggestionsPanel, suggestionOptionId } from '../search/SearchSugg
 import { resolveChannelId } from '../../lib/api/youtube';
 import { clearSearchHistoryAfterAsking } from '../../lib/clearSearchHistory';
 import { getString } from '../../lib/i18n/index';
+import { useLinkPreview } from '../../lib/linkPreview';
 import { buildSuggestionColumns, isUnsupportedLink, titleSideRows, type SuggestionRow } from '../../lib/searchSuggestions';
 import { personPath, titlePath } from '../../lib/titles/paths';
 import { isTitlesSearchPlace } from '../../lib/titles/searchScope';
@@ -84,6 +85,9 @@ export function TopbarSearch() {
     if (!titlesScope || !text.trim()) return built;
     return { main: built.main, side: titleSideRows(titleSuggestions.titles, titleSuggestions.people) };
   }, [isSettingsPage, text, history, suggestions, musicItems, isHiddenSong, ai, allHistory, titlesScope, titleSuggestions]);
+  const firstRow = columns.main[0];
+  // In the Movies & TV scope nothing typed goes to YouTube, a link included.
+  const linkPreview = useLinkPreview(firstRow?.kind === 'link' ? firstRow.parsed : null, open && suggestionsEnabled && !titlesScope);
   const rows = useMemo(() => [...columns.main, ...columns.side], [columns]);
   const panelVisible = !isSettingsPage && open && (rows.length > 0 || isUnsupportedLink(text));
   const currentValue = isSettingsPage ? settingsQuery : text;
@@ -344,6 +348,7 @@ export function TopbarSearch() {
           onFill={fill}
           onRemoveHistory={removeSearch}
           onClearHistory={() => void clearSearchHistoryAfterAsking(titlesScope ? 'titles' : 'youtube')}
+          linkPreview={linkPreview}
           unsupportedLink={isUnsupportedLink(text)}
         />
       ) : null}

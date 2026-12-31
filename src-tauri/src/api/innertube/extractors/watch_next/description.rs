@@ -161,6 +161,7 @@ fn ai_summary(section: &Value) -> Option<AiSummary> {
 }
 
 fn channel_card(section: &Value) -> Option<DescriptionChannel> {
+    let button = |name: &str| &section[name]["buttonRenderer"]["command"]["browseEndpoint"];
     Some(DescriptionChannel {
         name: text_of(&section["sectionTitle"]).filter(|name| !name.is_empty())?,
         subtitle: text_of(&section["sectionSubtitle"]).filter(|text| !text.is_empty()),
@@ -168,6 +169,10 @@ fn channel_card(section: &Value) -> Option<DescriptionChannel> {
         channel_id: section["channelEndpoint"]["browseEndpoint"]["browseId"]
             .as_str()
             .map(ToOwned::to_owned),
+        videos_params: button("creatorVideosButton")["params"]
+            .as_str()
+            .map(ToOwned::to_owned),
+        has_about: button("creatorAboutButton").is_object(),
     })
 }
 
@@ -297,6 +302,12 @@ mod tests {
                 "sectionSubtitle": { "simpleText": "4.4M subscribers" },
                 "channelAvatar": { "thumbnails": [{ "url": "https://yt3.ggpht.com/rick", "width": 88 }] },
                 "channelEndpoint": { "browseEndpoint": { "browseId": "UCuAXFkgsw1L7xaCfnd5JJOw" } },
+                "creatorVideosButton": { "buttonRenderer": { "command": {
+                    "browseEndpoint": { "browseId": "UCuAXFkgsw1L7xaCfnd5JJOw", "params": "EgZ2" }
+                } } },
+                "creatorAboutButton": { "buttonRenderer": { "command": {
+                    "browseEndpoint": { "browseId": "UCuAXFkgsw1L7xaCfnd5JJOw", "params": "EgVh" }
+                } } },
                 "creatorCustomUrlButtons": [
                     { "buttonViewModel": { "title": "Instagram",
                         "iconImage": { "sources": [{ "url": "https://e/ig.png" }] },
@@ -348,6 +359,8 @@ mod tests {
                 subtitle: Some("4.4M subscribers".into()),
                 avatar_url: Some("https://yt3.ggpht.com/rick".into()),
                 channel_id: Some("UCuAXFkgsw1L7xaCfnd5JJOw".into()),
+                videos_params: Some("EgZ2".into()),
+                has_about: true,
             })
         );
         let disclosure = extras.disclosure.expect("disclosure");

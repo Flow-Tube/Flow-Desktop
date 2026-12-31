@@ -399,6 +399,7 @@ mod tests {
             thumbnail: None,
             channel_id: None,
             is_profile: false,
+            audience_text: None,
         })
     }
 

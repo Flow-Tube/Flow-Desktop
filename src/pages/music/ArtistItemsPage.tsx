@@ -126,6 +126,7 @@ export default function ArtistItemsPage() {
                 key={videoIdOf(song)}
                 variant="track-list"
                 item={song}
+                showCount
                 onPlay={() => playFrom(song)}
               />
             ))}

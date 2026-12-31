@@ -49,7 +49,7 @@ export function AllResults({ search, visible, actions, onPlayVideo, onAddToQueue
               />
               <div className="flex flex-col gap-1">
                 {r.songs.slice(0, 4).map((song) => (
-                  <MusicItemCard key={song.id} variant="track-list" item={song} onPlay={() => actions.playSong(song)} />
+                  <MusicItemCard key={song.id} variant="track-list" item={song} showCount onPlay={() => actions.playSong(song)} />
                 ))}
               </div>
             </section>

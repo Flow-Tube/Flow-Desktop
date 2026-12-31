@@ -12,7 +12,8 @@ use super::endpoint::{
     row_video_type, video_id,
 };
 use super::runs::{
-    flex_text, looks_like_play_count, parse_artists_and_year, parse_song_meta, runs_text,
+    byline_duration, count_text, flex_text, last_figure, parse_artists_and_year, parse_song_meta,
+    runs_text,
 };
 use super::thumbnail::thumbnail_url;
 use crate::api::innertube::music::endpoints;
@@ -54,8 +55,19 @@ fn song_from_responsive(r: &Value, title: String, thumbnail: Option<String>) -> 
             .as_str()
             .map(ToOwned::to_owned),
         params: None,
-        views_text: None,
+        views_text: row_count(r),
     }))
+}
+
+/// A song row's play or view count, from the columns after its title.
+fn row_count(r: &Value) -> Option<String> {
+    let columns = r["flexColumns"].as_array().map_or(0, Vec::len);
+    let lines: Vec<&[Value]> = (1..columns).map(|column| column_runs(r, column)).collect();
+    count_text(&lines)
+}
+
+fn runs_of(text: &Value) -> &[Value] {
+    text["runs"].as_array().map_or(&[], Vec::as_slice)
 }
 
 const EPISODE_VIDEO_TYPE: &str = "MUSIC_VIDEO_TYPE_PODCAST_EPISODE";
@@ -106,7 +118,7 @@ fn plain_byline(r: &Value) -> Vec<String> {
 
 /// The count part of a playlist's byline ("99 songs", "3K views"), never its
 /// type label or its author.
-fn count_text(parts: Vec<String>) -> Option<String> {
+fn item_count_text(parts: Vec<String>) -> Option<String> {
     parts
         .into_iter()
         .rev()
@@ -159,6 +171,7 @@ pub fn parse_responsive_list_item(r: &Value) -> Option<YTItem> {
                 thumbnail,
                 channel_id: Some(id),
                 is_profile: pt.contains("USER_CHANNEL"),
+                audience_text: last_figure(column_runs(r, 1)),
             }))
         }
         Some(pt) if pt.contains("ALBUM") || pt.contains("AUDIOBOOK") => {
@@ -193,7 +206,7 @@ pub fn parse_responsive_list_item(r: &Value) -> Option<YTItem> {
                 id,
                 title,
                 author: parse_song_meta(r).0.into_iter().next(),
-                song_count_text: count_text(plain_byline(r)),
+                song_count_text: item_count_text(plain_byline(r)),
                 thumbnail,
             }))
         }
@@ -207,6 +220,7 @@ pub fn parse_responsive_list_item(r: &Value) -> Option<YTItem> {
                 thumbnail,
                 channel_id: Some(id),
                 is_profile: false,
+                audience_text: last_figure(column_runs(r, 1)),
             }))
         }
         _ => song_from_responsive(r, title, thumbnail),
@@ -257,7 +271,7 @@ pub fn parse_two_row_item(r: &Value) -> Option<YTItem> {
                 .as_str()
                 .map(ToOwned::to_owned),
             params: None,
-            views_text: None,
+            views_text: count_text(&[runs_of(subtitle)]),
         }));
     }
 
@@ -270,6 +284,7 @@ pub fn parse_two_row_item(r: &Value) -> Option<YTItem> {
                 thumbnail,
                 channel_id: Some(id),
                 is_profile: pt.contains("USER_CHANNEL"),
+                audience_text: last_figure(runs_of(subtitle)),
             }))
         }
         Some(pt) if pt.contains("ALBUM") || pt.contains("AUDIOBOOK") => {
@@ -314,7 +329,7 @@ pub fn parse_two_row_item(r: &Value) -> Option<YTItem> {
                 id,
                 title,
                 author: parse_artists_and_year(subtitle).0.into_iter().next(),
-                song_count_text: count_text(
+                song_count_text: item_count_text(
                     subtitle["runs"]
                         .as_array()
                         .into_iter()
@@ -389,14 +404,14 @@ pub fn parse_card_shelf(card: &Value) -> Option<YTItem> {
             title,
             artists,
             album: album_from_menu(card),
-            duration: None,
+            duration: byline_duration(runs_of(subtitle)),
             music_video_type: music_video_type(on_tap),
             thumbnail: thumbnail.unwrap_or_default(),
             explicit: has_explicit(card),
             video_id: Some(vid.to_string()),
             playlist_id: None,
             params: None,
-            views_text: None,
+            views_text: count_text(&[runs_of(subtitle)]),
         }));
     }
 
@@ -409,6 +424,7 @@ pub fn parse_card_shelf(card: &Value) -> Option<YTItem> {
                 thumbnail,
                 channel_id: Some(id),
                 is_profile: pt.contains("USER_CHANNEL"),
+                audience_text: last_figure(runs_of(subtitle)),
             }))
         }
         Some(pt) if pt.contains("ALBUM") || pt.contains("AUDIOBOOK") => {
@@ -432,10 +448,6 @@ pub fn parse_card_shelf(card: &Value) -> Option<YTItem> {
         })),
         _ => None,
     }
-}
-
-fn album_track_plays(r: &Value) -> Option<String> {
-    (1..4).find_map(|col| flex_text(r, col).filter(|t| looks_like_play_count(t)))
 }
 
 /// Album rows carry no per-track artist or cover art (both live only in the album
@@ -477,7 +489,12 @@ pub fn album_track(r: &Value, ctx: Option<&AlbumTrackCtx>) -> Option<SongItem> {
         video_id: Some(vid),
         playlist_id: None,
         params: None,
-        views_text: album_track_plays(r),
+        // An album row leaves the artist column empty and puts its plays in the next one.
+        views_text: if ctx.is_some() {
+            last_figure(column_runs(r, 2))
+        } else {
+            row_count(r)
+        },
     })
 }
 

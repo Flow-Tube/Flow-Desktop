@@ -135,6 +135,7 @@ export function musicItemSubtitle(item: SuggestedMusicItem): string {
       parts.push(kind);
       // A video with no uploader in its byline ("Video • 6.1M views") reads its type label as the artist.
       parts.push(item.artists.map((artist) => artist.name).filter((name) => lower(name) !== lower(kind)).join(", "));
+      if (item.viewsText) parts.push(item.viewsText);
       break;
     }
     case "album":
@@ -144,6 +145,7 @@ export function musicItemSubtitle(item: SuggestedMusicItem): string {
       break;
     case "artist":
       parts.push(getString(item.isProfile ? "search_kind_profile" : "search_kind_artist"));
+      if (item.audienceText) parts.push(item.audienceText);
       break;
     case "playlist":
       parts.push(getString("search_kind_playlist"));

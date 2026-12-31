@@ -7,6 +7,10 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+---
+
+## [0.1.0-beta4-ios.20261231.2] — 2026-12-31
+
 - Play Shorts via HLS directly into the native iOS player, retry failed Short streams with a fresh link resolve instead of entering a black-screen 500 ms auto-skip loop, and improve opening Shorts from links and Subscriptions (#255).
 - Hand the Short's default or preferred audio track to the native iOS player on initial load so multi-track Shorts immediately play the language shown in the Shorts audio menu instead of defaulting to English (#248).
 - Start widget music playback (such as Daily Mix) straight in the native iOS player on a cold background launch, fall back when WebKit audio stays silent, and prevent paused tracks from restarting when a pending `play()` resolves (#249).

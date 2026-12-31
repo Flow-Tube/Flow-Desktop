@@ -207,17 +207,21 @@ function LoadingAnimationRow() {
 
 export function AppearanceRows() {
   const [homeTab, setHomeTab] = useBoolPref(SETTINGS.HOME_NAV_TAB_ENABLED, true);
+  const [shortsContent] = useBoolPref(SETTINGS.SHORTS_CONTENT_ENABLED, true);
+  const [shortsTab, setShortsTab] = useBoolPref(SETTINGS.SHORTS_NAV_TAB_ENABLED, false);
   const [musicContent] = useBoolPref(SETTINGS.MUSIC_CONTENT_ENABLED, true);
   const [musicTab] = useBoolPref(SETTINGS.MUSIC_NAVIGATION_ENABLED, true);
   const [subsTab, setSubsTab] = useBoolPref(SETTINGS.SUBSCRIPTIONS_NAV_TAB_ENABLED, true);
   const [libraryTab, setLibraryTab] = useBoolPref(SETTINGS.LIBRARY_NAV_TAB_ENABLED, true);
   const tabFlags = {
     home: homeTab,
+    shorts: shortsContent && shortsTab,
     music: musicContent && musicTab,
     subscriptions: subsTab,
     library: libraryTab,
   };
   const homeLocked = isLastVisibleBottomTab(tabFlags, "home");
+  const shortsLocked = isLastVisibleBottomTab(tabFlags, "shorts");
   const subsLocked = isLastVisibleBottomTab(tabFlags, "subscriptions");
   const libraryLocked = isLastVisibleBottomTab(tabFlags, "library");
 
@@ -230,6 +234,14 @@ export function AppearanceRows() {
         disabled={homeLocked}
       >
         <ToggleSwitch checked={homeTab} onChange={setHomeTab} disabled={homeLocked} />
+      </SettingItem>
+      <SettingItem
+        rowId="ios_tab_shorts"
+        title={getString("ios_tab_shorts")}
+        description={getString(shortsLocked ? "ios_tab_last_required" : "ios_tab_shorts_summary")}
+        disabled={!shortsContent || shortsLocked}
+      >
+        <ToggleSwitch checked={shortsTab} onChange={setShortsTab} disabled={!shortsContent || shortsLocked} />
       </SettingItem>
       <SettingItem
         rowId="ios_tab_subscriptions"

@@ -139,6 +139,7 @@ SETTINGS = [
     ("HAPTICS", "haptics_enabled", "appearance", True, None, "device"),
     ("TAB_LABELS", "tab_labels_enabled", "appearance", True, None, "device"),
     ("HOME_NAV_TAB_ENABLED", "home_nav_tab_enabled", "appearance", True, None, "device"),
+    ("SHORTS_NAV_TAB_ENABLED", "shorts_nav_tab_enabled", "appearance", False, None, "device"),
     ("SUBSCRIPTIONS_NAV_TAB_ENABLED", "subscriptions_nav_tab_enabled", "appearance", True, None, "device"),
     ("LIBRARY_NAV_TAB_ENABLED", "library_nav_tab_enabled", "appearance", True, None, "device"),
     ("HIDE_NAV_ON_SCROLL", "hide_nav_on_scroll", "appearance", True, None, "device"),
@@ -766,14 +767,15 @@ replace(
     "  const [startPage, setStartPage] = usePreference(SETTINGS.DEFAULT_NAV_TAB_INDEX);\n"
     "  const startPageVisibility = { shorts: shortsContent && shortsNav, music: musicContent && musicNav, explore: categoriesTab };\n",
     "  const [homeNav] = useBoolPref(SETTINGS.HOME_NAV_TAB_ENABLED, true);\n"
+    "  const [shortsBarNav] = useBoolPref(SETTINGS.SHORTS_NAV_TAB_ENABLED, false);\n"
     "  const [subsNav] = useBoolPref(SETTINGS.SUBSCRIPTIONS_NAV_TAB_ENABLED, true);\n"
     "  const [libraryNav] = useBoolPref(SETTINGS.LIBRARY_NAV_TAB_ENABLED, true);\n"
     "  const [musicNav, setMusicNav] = useBoolPref(SETTINGS.MUSIC_NAVIGATION_ENABLED, true);\n"
     "  const [musicContent, setMusicContent] = useBoolPref(SETTINGS.MUSIC_CONTENT_ENABLED, true);\n"
     "  const [categoriesTab, setCategoriesTab] = useBoolPref(SETTINGS.CATEGORIES_NAV_TAB_ENABLED, false);\n"
     "  const [startPage, setStartPage] = usePreference(SETTINGS.DEFAULT_NAV_TAB_INDEX);\n"
-    "  const musicTabLocked = isLastVisibleBottomTab({ home: homeNav, music: musicContent && musicNav, subscriptions: subsNav, library: libraryNav }, 'music');\n"
-    "  const startPageVisibility = { home: homeNav, shorts: shortsContent && shortsNav, music: musicContent && musicNav, subscriptions: subsNav, library: libraryNav, explore: categoriesTab };\n",
+    "  const musicTabLocked = isLastVisibleBottomTab({ home: homeNav, shorts: shortsContent && shortsBarNav, music: musicContent && musicNav, subscriptions: subsNav, library: libraryNav }, 'music');\n"
+    "  const startPageVisibility = { home: homeNav, shorts: shortsContent && shortsBarNav, music: musicContent && musicNav, subscriptions: subsNav, library: libraryNav, explore: categoriesTab };\n",
 )
 replace(
     CONTENT_TAB,
@@ -799,12 +801,12 @@ replace(
     "    music: musicContent !== \"false\" && musicNav !== \"false\",\n"
     "    explore: explore !== \"false\",\n"
     "  });\n",
-    "  const [page, homeNav, shortsContent, shortsNav, musicContent, musicNav, subsNav, libraryNav, explore] = await Promise.all(\n"
+    "  const [page, homeNav, shortsContent, shortsBarNav, musicContent, musicNav, subsNav, libraryNav, explore] = await Promise.all(\n"
     "    [\n"
     "      SETTINGS.DEFAULT_NAV_TAB_INDEX,\n"
     "      SETTINGS.HOME_NAV_TAB_ENABLED,\n"
     "      SETTINGS.SHORTS_CONTENT_ENABLED,\n"
-    "      SETTINGS.SHORTS_NAVIGATION_ENABLED,\n"
+    "      SETTINGS.SHORTS_NAV_TAB_ENABLED,\n"
     "      SETTINGS.MUSIC_CONTENT_ENABLED,\n"
     "      SETTINGS.MUSIC_NAVIGATION_ENABLED,\n"
     "      SETTINGS.SUBSCRIPTIONS_NAV_TAB_ENABLED,\n"
@@ -814,7 +816,7 @@ replace(
     "  );\n"
     "  return startPagePath(page, {\n"
     "    home: homeNav !== \"false\",\n"
-    "    shorts: shortsContent !== \"false\" && shortsNav !== \"false\",\n"
+    "    shorts: shortsContent !== \"false\" && shortsBarNav === \"true\",\n"
     "    music: musicContent !== \"false\" && musicNav !== \"false\",\n"
     "    subscriptions: subsNav !== \"false\",\n"
     "    library: libraryNav !== \"false\",\n"

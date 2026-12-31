@@ -293,6 +293,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         title: "settings_group_nav_tabs",
         rows: [
           "ios_tab_home",
+          "ios_tab_shorts",
           "settings_music_tab",
           "ios_tab_subscriptions",
           "ios_tab_library",

@@ -1,20 +1,21 @@
-export type BottomTabId = "home" | "music" | "subscriptions" | "library";
+export type BottomTabId = "home" | "shorts" | "music" | "subscriptions" | "library";
 
 export interface BottomTabFlags {
   home: boolean;
+  shorts?: boolean;
   music: boolean;
   subscriptions: boolean;
   library: boolean;
 }
 
-const BOTTOM_TAB_ORDER: readonly BottomTabId[] = ["home", "music", "subscriptions", "library"];
+const BOTTOM_TAB_ORDER: readonly BottomTabId[] = ["home", "shorts", "music", "subscriptions", "library"];
 
 /**
  * Visible iOS bottom-bar tabs in fixed order. Guarantees at least one tab stays visible
  * (falling back to `"home"`) even if synced/stored settings turn every tab off.
  */
 export function visibleBottomTabIds(flags: BottomTabFlags): BottomTabId[] {
-  const shown = BOTTOM_TAB_ORDER.filter((id) => flags[id]);
+  const shown = BOTTOM_TAB_ORDER.filter((id) => Boolean(flags[id]));
   return shown.length > 0 ? shown : ["home"];
 }
 

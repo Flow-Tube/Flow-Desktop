@@ -355,6 +355,8 @@
   "ios_tab_last_required": "Mindestens ein Tab muss sichtbar bleiben",
   "ios_tab_library": "Mediathek-Tab",
   "ios_tab_library_summary": "Mediathek in der Navigationsleiste anzeigen",
+  "ios_tab_shorts": "Shorts-Tab",
+  "ios_tab_shorts_summary": "Shorts in der Navigationsleiste anzeigen",
   "ios_tab_subscriptions": "Abos-Tab",
   "ios_tab_subscriptions_summary": "Abos in der Navigationsleiste anzeigen",
   "ios_thumbnail_size": "Vorschaubild-Größe",

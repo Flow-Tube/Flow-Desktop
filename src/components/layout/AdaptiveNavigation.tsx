@@ -91,7 +91,7 @@ export function useNavTabs(): NavTab[] {
   const location = useLocation();
   const homeNavEnabled = useAppSettingsStore((s) => s.values[SETTINGS.HOME_NAV_TAB_ENABLED] !== "false");
   const shortsEnabled = useShortsEnabled();
-  const shortsNavEnabled = useAppSettingsStore((s) => s.values[SETTINGS.SHORTS_NAVIGATION_ENABLED] !== "false");
+  const shortsBarTabEnabled = useAppSettingsStore((s) => s.values[SETTINGS.SHORTS_NAV_TAB_ENABLED] === "true");
   const musicEnabled = useMusicEnabled();
   const musicNavEnabled = useAppSettingsStore((s) => s.values[SETTINGS.MUSIC_NAVIGATION_ENABLED] !== "false");
   const subscriptionsNavEnabled = useAppSettingsStore((s) => s.values[SETTINGS.SUBSCRIPTIONS_NAV_TAB_ENABLED] !== "false");
@@ -101,6 +101,7 @@ export function useNavTabs(): NavTab[] {
   const visiblePrimary = new Set(
     visibleBottomTabIds({
       home: homeNavEnabled,
+      shorts: shortsEnabled && shortsBarTabEnabled,
       music: musicEnabled && musicNavEnabled,
       subscriptions: subscriptionsNavEnabled,
       library: libraryNavEnabled,
@@ -120,7 +121,7 @@ export function useNavTabs(): NavTab[] {
       },
     });
   }
-  if (shortsEnabled && shortsNavEnabled) {
+  if (visiblePrimary.has("shorts")) {
     tabs.push({
       id: "shorts",
       to: "/shorts",
@@ -256,9 +257,9 @@ export function NavigationBar() {
   useEffect(() => revealBar(), [location.pathname]);
 
   const routeHidden = navigationHiddenOn(location.pathname);
-  // Bottom floating bar stays focused: Home, Music, Subs, Library (no Shorts, no Explore, no More).
-  // Explore lives in the Home category chips row; Shorts opens from Home/Search/Drawer.
-  const barTabs = useMemo(() => tabs.filter((tab) => tab.id !== "shorts" && tab.id !== "explore"), [tabs]);
+  // Bottom floating bar shows enabled primary tabs (Home, optional Shorts, Music, Subs, Library).
+  // Explore lives in the Home category chips row; Shorts is opt-in (off by default).
+  const barTabs = useMemo(() => tabs.filter((tab) => tab.id !== "explore"), [tabs]);
   const selected = selectedTabOf(barTabs, location.pathname);
   const { shown, overflow } = splitTabsForOverflow(barTabs, MAX_BAR_TABS);
   const conciseMoreLabel = getString("player_menu_more");

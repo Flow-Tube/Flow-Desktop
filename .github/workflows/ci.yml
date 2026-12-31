@@ -22,3 +22,67 @@ jobs:
           persist-credentials: false
       - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b
       - run: nix develop -c ./check
+
+  rust-check:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check whether Rust or iOS overlay files changed
+        id: filter
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          base_ref="${{ github.base_ref }}"
+          if git diff --name-only "origin/${base_ref}...HEAD" | grep -Eq '^(src-tauri/|ios-.*\.py|\.github/workflows/ci\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No Rust or iOS overlay changes; skipping cargo check/test."
+          fi
+
+      - name: Install Linux system dependencies
+        if: steps.filter.outputs.run == 'true'
+        uses: ./.github/actions/apt-install
+        with:
+          cache-key: build-deps-ubuntu-22.04-x64
+          packages: |
+            build-essential
+            curl
+            file
+            libayatana-appindicator3-dev
+            libgtk-3-dev
+            librsvg2-dev
+            libssl-dev
+            libwebkit2gtk-4.1-dev
+            libxdo-dev
+            pkg-config
+
+      - name: Install Rust
+        if: steps.filter.outputs.run == 'true'
+        uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
+        with:
+          toolchain: stable
+
+      - name: Cache Rust build data
+        if: steps.filter.outputs.run == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Compile and run Rust unit tests
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          mkdir -p dist
+          cd src-tauri
+          cargo check --lib --tests
+          cargo test --lib

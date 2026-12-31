@@ -5,7 +5,7 @@ import { SearchInput } from "../components/ui/SearchInput";
 import { Select } from "../components/ui/Select";
 import { ShortCard } from "../components/shorts/ShortCard";
 import { ShortsIcon } from "../components/ui/ShortsIcon";
-import { getString } from "../lib/i18n/index";
+import { getString, type StringKey } from "../lib/i18n/index";
 import { useGridStyle } from "../lib/useGridColumns";
 import {
   loadSavedShorts,
@@ -17,7 +17,9 @@ type ShortsFilter = "All" | "Channels";
 type ShortsSort = "Recently Saved" | "A-Z";
 
 const FILTERS: ShortsFilter[] = ["All", "Channels"];
+const FILTER_LABELS: Record<ShortsFilter, StringKey> = { All: "home_chip_all", Channels: "search_cat_channels" };
 const SORTS: ShortsSort[] = ["Recently Saved", "A-Z"];
+const SORT_LABELS: Record<ShortsSort, StringKey> = { "Recently Saved": "ios_sort_recently_saved", "A-Z": "playlists_sort_name" };
 
 export const SavedShorts: React.FC = () => {
   const gridStyle = useGridStyle({ density: "dense" });
@@ -86,12 +88,13 @@ export const SavedShorts: React.FC = () => {
           <Select
             value={sort}
             onChange={(value) => setSort(value as ShortsSort)}
-            options={SORTS.map((option) => ({ value: option, label: option }))}
+            options={SORTS.map((option) => ({ value: option, label: getString(SORT_LABELS[option]) }))}
             className="w-full md:w-52"
           />
 
           <CategoryChips
             categories={FILTERS}
+            labelOf={(category) => getString(FILTER_LABELS[category as ShortsFilter])}
             activeCategory={filter}
             onCategoryChange={(category) => {
               if (FILTERS.includes(category as ShortsFilter)) {

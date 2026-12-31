@@ -1,4 +1,4 @@
-import { getString } from "../lib/i18n/index";
+import { getString, type StringKey } from "../lib/i18n/index";
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
@@ -44,6 +44,7 @@ type PlaylistFilter = "All" | "Owned" | "Saved";
 type LocalPlaylist = StoredPlaylist;
 
 const FILTERS: PlaylistFilter[] = ["All", "Owned", "Saved"];
+const FILTER_LABELS: Record<PlaylistFilter, StringKey> = { All: "home_chip_all", Owned: "ios_filter_owned", Saved: "watch_saved" };
 
 function DraggablePlaylist({ id, children }: { id: string; children: React.ReactNode }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
@@ -161,7 +162,7 @@ export const Playlists: React.FC<PlaylistsProps> = ({ onPlay: _onPlay }) => {
             <div>
               <h1 className="text-3xl font-bold tracking-tight text-chrome-neutral-100">{getString('library_playlists_label')}</h1>
               <p className="mt-1 text-sm text-chrome-neutral-400">
-                Manage owned and saved media collections from one dashboard.
+                {getString("ios_playlists_subtitle")}
               </p>
             </div>
 
@@ -175,7 +176,7 @@ export const Playlists: React.FC<PlaylistsProps> = ({ onPlay: _onPlay }) => {
               <OpenPlaylistFileButton />
               <Button onClick={() => setShowCreateModal(true)} className="shrink-0">
                 <Plus size={16} />
-                Create Playlist
+                {getString("ios_playlists_create")}
               </Button>
             </div>
           </div>
@@ -190,6 +191,7 @@ export const Playlists: React.FC<PlaylistsProps> = ({ onPlay: _onPlay }) => {
 
             <CategoryChips
               categories={FILTERS}
+              labelOf={(category) => getString(FILTER_LABELS[category as PlaylistFilter])}
               activeCategory={filter}
               onCategoryChange={(category) => {
                 if (FILTERS.includes(category as PlaylistFilter)) {
@@ -236,7 +238,7 @@ export const Playlists: React.FC<PlaylistsProps> = ({ onPlay: _onPlay }) => {
               <ListVideo className="mb-4 text-chrome-neutral-600" size={48} />
               <h3 className="font-medium text-chrome-neutral-200">{getString('playlists_no_playlists_yet')}</h3>
               <p className="mt-1 max-w-sm text-sm text-chrome-neutral-500">
-                Create a playlist to start building a media collection.
+                {getString("ios_playlists_empty_body")}
               </p>
             </div>
           ) : visiblePlaylists.length === 0 ? (
@@ -244,7 +246,7 @@ export const Playlists: React.FC<PlaylistsProps> = ({ onPlay: _onPlay }) => {
               <ListVideo className="mb-4 text-chrome-neutral-600" size={44} />
               <h3 className="font-medium text-chrome-neutral-200">{getString('playlists_no_matching_playlists')}</h3>
               <p className="mt-1 max-w-sm text-sm text-chrome-neutral-500">
-                Try a different search, filter, or sort option.
+                {getString("albums_no_match_body")}
               </p>
             </div>
           ) : (

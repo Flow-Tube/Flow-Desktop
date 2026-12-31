@@ -118,7 +118,7 @@ export const SubtitleCustomizer: React.FC = () => {
             boxShadow: "0 10px 25px -5px color-mix(in srgb, var(--color-chrome-black) 50%, transparent)",
           }}
         >
-          Preview Subtitle
+          {getString("ios_subtitle_preview")}
         </div>
       </div>
 
@@ -284,7 +284,7 @@ export const SubtitleCustomizer: React.FC = () => {
         className="mt-2 flex h-9 items-center justify-center gap-2 rounded-md border border-chrome-white/10 bg-chrome-white/5 text-xs font-bold text-chrome-zinc-200 transition-colors hover:bg-chrome-white/10 hover:text-chrome-white"
       >
         <Undo2 size={14} />
-        Reset to Default
+        {getString("ios_subtitle_reset")}
       </button>
     </div>
   );

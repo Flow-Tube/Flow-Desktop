@@ -155,7 +155,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
       .catch((err) => {
         console.error("[Chapters/Transcript] Error fetching subtitles:", err);
         if (!cancelled) {
-          setTranscriptError("Failed to load transcript.");
+          setTranscriptError(getString("ios_transcript_failed"));
           setLoadingTranscript(false);
           setTranscriptCues([]);
         }
@@ -208,7 +208,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
     seekTo(chapter.startSeconds);
     showToast({
       variant: "info",
-      message: `Looping chapter: ${chapter.title}`,
+      message: getString("ios_chapter_looping", chapter.title),
     });
   };
 
@@ -217,7 +217,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between border-b border-outline-soft px-4 py-3.5 shrink-0">
         <h2 className="text-base font-bold tracking-tight text-chrome-zinc-100 flex items-center gap-2">
-          In this video
+          {getString("ios_chapters_panel_title")}
         </h2>
         <button
           type="button"
@@ -241,7 +241,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
               : "border-transparent text-chrome-zinc-600 cursor-not-allowed"
           }`}
         >
-          Chapters
+          {getString("description_chapters")}
         </button>
         <button
           type="button"
@@ -254,7 +254,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
               : "border-transparent text-chrome-zinc-600 cursor-not-allowed"
           }`}
         >
-          Transcript
+          {getString("description_transcript")}
         </button>
       </div>
 
@@ -393,7 +393,7 @@ export const Chapters: React.FC<ChaptersProps> = ({
               )}
               {!loadingTranscript && !transcriptError && transcriptCues.length === 0 && (
                 <div className="text-center py-16 text-chrome-zinc-500 text-xs font-semibold uppercase tracking-wider">
-                  No transcript available.
+                  {getString("ios_transcript_none")}
                 </div>
               )}
               {!loadingTranscript && !transcriptError && transcriptCues.length > 0 && shownCues.length === 0 && (

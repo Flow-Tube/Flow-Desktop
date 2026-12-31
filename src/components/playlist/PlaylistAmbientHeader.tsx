@@ -22,6 +22,7 @@ import { SoftBackdrop } from "../ui/SoftBackdrop";
 import { AnchoredPortalMenu, type MenuAnchor } from "../ui/AnchoredPortalMenu";
 import { getString } from "../../lib/i18n/index";
 import type { PlaylistDetailsMeta } from "../../lib/usePlaylistDetails";
+import { videoCountLabel } from "../../lib/playlistLibrary";
 import { useVideoThumbnail } from "../../lib/useVideoThumbnail";
 import { alignToEnd } from "../../lib/direction";
 import { joinIsolated } from "../../lib/direction";
@@ -138,7 +139,7 @@ export function PlaylistAmbientHeader({
 
   const statsParts = [
     getString("download_playlist_label"),
-    meta.videoCountText,
+    videoCountLabel(meta.videoCountText),
     meta.viewCountText,
     meta.updatedLabel,
   ].filter((part): part is string => Boolean(part?.trim()));

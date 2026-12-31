@@ -74,11 +74,11 @@ export function SponsorBlockSubmitDialog({
     const start = parseTimestamp(startTime);
     const end = parseTimestamp(endTime);
     if (start === null) {
-      setError("Enter a valid start time, e.g. 1:30.");
+      setError(getString("ios_segment_bad_start"));
       return;
     }
     if (end === null || end <= start) {
-      setError("End time must be after the start time.");
+      setError(getString("ios_segment_bad_end"));
       return;
     }
 
@@ -171,14 +171,14 @@ export function SponsorBlockSubmitDialog({
 
         <div className="mt-6 flex items-center justify-between gap-3">
           <p className="text-[11px] leading-tight text-chrome-neutral-500">
-            Submitted publicly to the SponsorBlock database.
+            {getString("ios_segment_public")}
           </p>
           <div className="flex items-center gap-2">
             <Button variant="ghost" onClick={onClose} disabled={submitting}>
-              Cancel
+              {getString("cancel")}
             </Button>
             <Button onClick={handleSubmit} disabled={submitting} className="min-w-20">
-              {submitting ? <Loader2 size={16} className="animate-spin" /> : "Submit"}
+              {submitting ? <Loader2 size={16} className="animate-spin" /> : getString("ios_segment_submit")}
             </Button>
           </div>
         </div>

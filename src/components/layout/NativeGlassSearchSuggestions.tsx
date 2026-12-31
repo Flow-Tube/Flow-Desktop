@@ -8,6 +8,7 @@ import { clearSearchHistoryAfterAsking } from "../../lib/clearSearchHistory";
 import { dismissNativeKeyboard, NATIVE_KEYBOARD_HEIGHT_VAR, readCssPxVar } from "../../lib/nativeGlass";
 import { buildSuggestionColumns, isUnsupportedLink, titleSideRows, type SuggestionRow } from "../../lib/searchSuggestions";
 import { personPath, titlePath } from "../../lib/titles/paths";
+import { getString } from "../../lib/i18n/index";
 import { isTitlesSearchPlace } from "../../lib/titles/searchScope";
 import { useTitleSuggestions } from "../../lib/titles/useTitleSearch";
 import { useTitlesEnabled } from "../../lib/titles/useTitlesEnabled";
@@ -267,7 +268,7 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
     >
       <button
         type="button"
-        aria-label="Close search"
+        aria-label={getString("ios_search_close")}
         onClick={onClose}
         className="absolute inset-0 bg-chrome-black/60 backdrop-blur-xl"
       />

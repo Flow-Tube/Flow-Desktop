@@ -144,7 +144,7 @@ export function useNavTabs(): NavTab[] {
     tabs.push({
       id: "subscriptions",
       to: "/subscriptions",
-      label: "Subs",
+      label: getString("ios_nav_subs"),
       ...pair("subscriptions"),
       owns: (path) => startsWithAny(path, ["/subscriptions", "/channel"]),
     });
@@ -153,7 +153,7 @@ export function useNavTabs(): NavTab[] {
     tabs.push({
       id: "library",
       to: "/library",
-      label: "Library",
+      label: getString("library"),
       ...pair("you"),
       owns: (path) => startsWithAny(path, LIBRARY_PATHS),
     });

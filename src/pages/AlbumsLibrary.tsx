@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Disc3, LayoutGrid, List, Plus } from "lucide-react";
-import { getString } from "../lib/i18n/index";
+import { getString, type StringKey } from "../lib/i18n/index";
 import { Button } from "../components/ui/Button";
 import { Select } from "../components/ui/Select";
 import { SearchInput } from "../components/ui/SearchInput";
@@ -24,7 +24,9 @@ type AlbumFilter = "All" | "Owned" | "Saved";
 type AlbumSort = "Recently Added" | "Oldest" | "A-Z";
 
 const FILTERS: AlbumFilter[] = ["All", "Owned", "Saved"];
+const FILTER_LABELS: Record<AlbumFilter, StringKey> = { All: "home_chip_all", Owned: "ios_filter_owned", Saved: "watch_saved" };
 const SORTS: AlbumSort[] = ["Recently Added", "Oldest", "A-Z"];
+const SORT_LABELS: Record<AlbumSort, StringKey> = { "Recently Added": "playlists_sort_newest", Oldest: "playlists_sort_oldest", "A-Z": "playlists_sort_name" };
 
 const albumTimestamp = (album: StoredAlbum): number => {
   if (album.createdAt) {
@@ -125,12 +127,13 @@ export const AlbumsLibrary: React.FC = () => {
           <Select
             value={sort}
             onChange={(value) => setSort(value as AlbumSort)}
-            options={SORTS.map((s) => ({ value: s, label: s }))}
+            options={SORTS.map((s) => ({ value: s, label: getString(SORT_LABELS[s]) }))}
             className="w-full md:w-52"
           />
 
           <CategoryChips
             categories={FILTERS}
+            labelOf={(category) => getString(FILTER_LABELS[category as AlbumFilter])}
             activeCategory={filter}
             onCategoryChange={(category) => {
               if (FILTERS.includes(category as AlbumFilter)) {

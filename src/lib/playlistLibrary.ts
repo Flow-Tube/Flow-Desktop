@@ -1,5 +1,6 @@
 import { getSetting, setSetting } from "./api/db";
 import { getPlaylistDetails } from "./api/youtube";
+import { getPlural, getString } from "./i18n/index";
 import { loadRemainingPlaylistVideos } from "./playlistPages";
 import { moveAfterId } from "./listOrder";
 import { withPublishedAt } from "./publishedDate";
@@ -74,6 +75,16 @@ export const formatVideoCountText = (count: number) => (
   `${count} ${count === 1 ? "video" : "videos"}`
 );
 
+/** A stored count such as "12 videos" in the app's language. Stored texts stay English: other devices read them too. */
+export const videoCountLabel = (text: string) => {
+  const count = parseVideoCountFromText(text);
+  return count === null ? text : getPlural("playlist_card_videos", count);
+};
+
+/** The card's title; the one playlist every library has is called the same everywhere in the app. */
+export const playlistTitleLabel = (playlistId: string, title: string) =>
+  playlistId === WATCH_LATER_PLAYLIST_ID ? getString("watch_later") : title;
+
 export const getStoredPlaylistVideoCount = (playlist: StoredPlaylist) => {
   if ((playlist.tracks ?? []).length > 0) return playlist.tracks.length;
   if (typeof playlist.videoCount === "number" && playlist.videoCount > 0) {
@@ -95,16 +106,17 @@ export const storedPlaylistToCardSummary = (playlist: StoredPlaylist): PlaylistS
 
   const description = playlist.description
     && !/^\d+[\d,]*\s+videos?$/i.test(playlist.description.trim())
+    && playlist.description !== WATCH_LATER_PLAYLIST_DEFAULTS.description
     ? playlist.description
-    : "View full playlist";
+    : null;
 
   return {
     type: "playlist",
     id: playlist.id,
-    title: resolvePlaylistTitle(playlist.sourceTitle, playlist.name),
+    title: playlistTitleLabel(playlist.id, resolvePlaylistTitle(playlist.sourceTitle, playlist.name)),
     thumbnailUrl,
     videoCount,
-    videoCountText: playlist.videoCountText ?? formatVideoCountText(videoCount),
+    videoCountText: videoCountLabel(playlist.videoCountText ?? formatVideoCountText(videoCount)),
     description,
     isProtected: playlist.isProtected || isProtectedPlaylistId(playlist.id),
   };

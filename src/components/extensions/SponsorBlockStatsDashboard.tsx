@@ -230,7 +230,7 @@ export function SponsorBlockStatsDashboard({
 
       <div className="col-span-2 flex justify-end lg:col-span-4">
         <Button variant="secondary" size="sm" onClick={onReset}>
-          Reset stats
+          {getString("ios_reset_stats")}
         </Button>
       </div>
     </div>

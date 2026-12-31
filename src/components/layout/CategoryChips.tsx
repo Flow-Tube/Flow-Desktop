@@ -4,6 +4,8 @@ import { ChipRow } from '../ui/ChipRow';
 
 interface CategoryChipsProps {
   categories: string[];
+  /** What a category is called on its chip, when that isn't its own value. */
+  labelOf?: (category: string) => string;
   activeCategory?: string;
   onCategoryChange?: (category: string) => void;
   sticky?: boolean;
@@ -16,6 +18,7 @@ interface CategoryChipsProps {
 
 export function CategoryChips({
   categories,
+  labelOf = (category) => category,
   activeCategory,
   onCategoryChange,
   sticky = true,
@@ -43,7 +46,7 @@ export function CategoryChips({
             active={active === cat} 
             onClick={() => handleChange(cat)}
           >
-            {cat}
+            {labelOf(cat)}
           </Chip>
         ))}
         {trailing}

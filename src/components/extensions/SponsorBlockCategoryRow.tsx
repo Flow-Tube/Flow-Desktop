@@ -89,7 +89,7 @@ export function SponsorBlockCategoryRow({
         >
           <div className="mb-2.5 flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-widest text-chrome-neutral-500">
-              Segment color
+              {getString("ios_segment_color")}
             </span>
             <button
               type="button"
@@ -100,7 +100,7 @@ export function SponsorBlockCategoryRow({
               className="flex items-center gap-1 text-xs font-medium text-[var(--color-primary)] transition-opacity duration-200 ease-out hover:opacity-80"
             >
               <RotateCcw size={11} />
-              Reset
+              {getString("reset")}
             </button>
           </div>
           <div className="grid grid-cols-6 gap-2">

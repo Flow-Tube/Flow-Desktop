@@ -300,7 +300,7 @@ export function MobilePlayerSettingsSheet({
             {nativePipPlatform() && (
               <NavRow
                 icon={<PictureInPicture2 className="h-[19px] w-[19px]" />}
-                label="Picture in Picture"
+                label={getString("player_picture_in_picture")}
                 onClick={() => {
                   const video = playerVideo();
                   closeSheet();
@@ -391,7 +391,7 @@ export function MobilePlayerSettingsSheet({
             )}
             <ToggleRow
               icon={<FastForward className="h-[19px] w-[19px]" />}
-              label="Skip Silence"
+              label={getString("ios_skip_silence")}
               checked={skipSilence}
               onChange={toggleSkipSilence}
             />

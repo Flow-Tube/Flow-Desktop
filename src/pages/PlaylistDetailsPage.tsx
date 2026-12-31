@@ -253,7 +253,7 @@ export function PlaylistDetailsPage({
       setSavedInLibrary(true);
       showToast({
         variant: "success",
-        message: `Saved "${meta.title}" to library`,
+        message: getString("ios_playlist_saved_to_library", meta.title),
       });
     } catch (saveError) {
       console.error("Failed to save playlist to library", saveError);
@@ -326,13 +326,13 @@ export function PlaylistDetailsPage({
   if (error || !meta) {
     return (
       <div className="mx-auto flex h-full max-w-3xl flex-col items-center justify-center px-6 text-center">
-        <p className="text-sm text-chrome-neutral-400">{error ?? "Playlist not found."}</p>
+        <p className="text-sm text-chrome-neutral-400">{error ?? getString("ios_playlist_not_found")}</p>
         <button
           type="button"
           onClick={() => navigate(-1)}
           className="mt-4 text-sm font-medium text-[var(--color-primary)] transition-colors hover:opacity-90"
         >
-          Go back
+          {getString("watch_go_back")}
         </button>
       </div>
     );

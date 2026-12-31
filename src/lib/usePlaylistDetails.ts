@@ -6,10 +6,12 @@ import {
   isProtectedPlaylistId,
   normalizePlaylist,
   PLAYLIST_LIBRARY_UPDATED_EVENT,
+  playlistTitleLabel,
   resolvePlaylistTitle,
   updateStoredPlaylistTracks,
   type StoredPlaylist,
 } from "./playlistLibrary";
+import { getString } from "./i18n/index";
 import { appendUniqueVideos, firstPlaylistPage, walkRemainingPlaylistPages } from "./playlistPages";
 import {
   applyVideoMetadata,
@@ -55,7 +57,7 @@ export function usePlaylistDetails(playlistId: string | undefined) {
   const load = useCallback(async () => {
     if (!playlistId) {
       setLoading(false);
-      setError("Playlist not found");
+      setError(getString("ios_playlist_not_found"));
       return;
     }
 
@@ -161,7 +163,7 @@ export function usePlaylistDetails(playlistId: string | undefined) {
 
       setMeta({
         id: playlistId,
-        title,
+        title: playlistTitleLabel(playlistId, title),
         description: normalizedStored?.description ?? remoteDescription,
         channelName: resolvedOwner,
         viewCountText: remoteViewCountText,
@@ -174,7 +176,7 @@ export function usePlaylistDetails(playlistId: string | undefined) {
       });
     } catch (loadError) {
       console.error("Failed to load playlist details", loadError);
-      setError("Could not load this playlist.");
+      setError(getString("ios_playlist_load_failed"));
       setMeta(null);
       setVideos([]);
     } finally {

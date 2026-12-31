@@ -66,6 +66,7 @@ export function artistFigures(totalViews: number | null, facts: ArtistFacts | nu
 
 const SITE_NAMES: Record<string, string> = {
   'bandcamp.com': 'Bandcamp',
+  'creativecommons.org': 'Creative Commons',
   'facebook.com': 'Facebook',
   'instagram.com': 'Instagram',
   'soundcloud.com': 'SoundCloud',
@@ -74,6 +75,7 @@ const SITE_NAMES: Record<string, string> = {
   'twitter.com': 'X',
   'vk.com': 'VK',
   'weibo.com': 'Weibo',
+  'wikipedia.org': 'Wikipedia',
   'x.com': 'X',
 };
 

@@ -26,7 +26,8 @@ export function ArtistAbout({ id, name, about, aboutLinks, totalViews }: ArtistA
   const figures = artistFigures(totalViews, facts);
   const genres = facts?.genres ?? [];
   const links = [
-    ...aboutLinks,
+    // The bio names its sources by their address.
+    ...aboutLinks.map((link) => ({ ...link, label: /^https?:/.test(link.label) ? siteName(link.url) : link.label })),
     ...(facts?.links ?? []).map((link) => ({
       url: link.url,
       label: link.officialSite ? getString('music_artist_official_site') : siteName(link.url),

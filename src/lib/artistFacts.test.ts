@@ -36,6 +36,7 @@ describe('siteName', () => {
   it('names the sites it knows and falls back to the address', () => {
     expect(siteName('https://www.instagram.com/a')).toBe('Instagram');
     expect(siteName('https://artist.bandcamp.com/')).toBe('Bandcamp');
+    expect(siteName('https://en.wikipedia.org/wiki/A')).toBe('Wikipedia');
     expect(siteName('https://notx.com/a')).toBe('notx.com');
     expect(siteName('nonsense')).toBe('nonsense');
   });

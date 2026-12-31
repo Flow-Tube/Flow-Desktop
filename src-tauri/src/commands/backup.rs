@@ -217,19 +217,10 @@ pub async fn export_backup(pool: &SqlitePool, scope: &str) -> Result<BackupExpor
     })
 }
 
-/// Union-merge the flat subscribed-channel list by channel `id` (local entries win).
-async fn import_channel_list(
-    pool: &SqlitePool,
-    incoming: &[Value],
-) -> Result<CollectionImportSummary, SyncError> {
+fn merge_channel_list(local: &mut Vec<Value>, incoming: &[Value]) -> CollectionImportSummary {
     let mut summary = CollectionImportSummary {
         collection: SUBSCRIPTION_CHANNELS_KEY.to_string(),
         ..Default::default()
-    };
-
-    let mut local: Vec<Value> = match get_setting_value(pool, SUBSCRIPTIONS_SETTING_KEY).await? {
-        Some(raw) => serde_json::from_str::<Vec<Value>>(&raw).unwrap_or_default(),
-        None => Vec::new(),
     };
     let channel_id = |v: &Value| -> Option<String> {
         v.get("id")
@@ -237,18 +228,32 @@ async fn import_channel_list(
             .filter(|s| !s.is_empty())
             .map(str::to_string)
     };
-    let existing: std::collections::BTreeSet<String> =
-        local.iter().filter_map(|v| channel_id(v)).collect();
+    let mut existing: std::collections::BTreeSet<String> =
+        local.iter().filter_map(&channel_id).collect();
 
     for record in incoming {
-        match channel_id(record) {
-            Some(id) if !existing.contains(&id) => {
-                local.push(record.clone());
-                summary.added += 1;
-            }
-            _ => summary.skipped += 1,
+        if let Some(id) = channel_id(record)
+            && existing.insert(id)
+        {
+            local.push(record.clone());
+            summary.added += 1;
+        } else {
+            summary.skipped += 1;
         }
     }
+    summary
+}
+
+/// Union-merge the flat subscribed-channel list by channel `id` (local entries win).
+async fn import_channel_list(
+    pool: &SqlitePool,
+    incoming: &[Value],
+) -> Result<CollectionImportSummary, SyncError> {
+    let mut local: Vec<Value> = match get_setting_value(pool, SUBSCRIPTIONS_SETTING_KEY).await? {
+        Some(raw) => serde_json::from_str::<Vec<Value>>(&raw).unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let summary = merge_channel_list(&mut local, incoming);
 
     if summary.added > 0 {
         set_setting_value(
@@ -527,5 +532,25 @@ mod tests {
         assert!(scope_includes_channel_list("MASTER"));
         assert!(scope_includes_channel_list("APP_DATA"));
         assert!(!scope_includes_channel_list("BRAIN"));
+    }
+
+    #[test]
+    fn merge_channel_list_deduplicates_within_incoming_batch() {
+        let mut local = vec![serde_json::json!({ "id": "UC_existing", "name": "Existing" })];
+        let incoming = vec![
+            serde_json::json!({ "id": "UC_new", "name": "New First" }),
+            serde_json::json!({ "id": "UC_new", "name": "New Duplicate" }),
+            serde_json::json!({ "id": "UC_existing", "name": "Existing Duplicate" }),
+            serde_json::json!({ "id": "", "name": "Empty ID" }),
+        ];
+        let summary = merge_channel_list(&mut local, &incoming);
+        assert_eq!(summary.collection, SUBSCRIPTION_CHANNELS_KEY);
+        assert_eq!(summary.added, 1);
+        assert_eq!(summary.skipped, 3);
+        let ids: Vec<&str> = local
+            .iter()
+            .filter_map(|v| v.get("id").and_then(Value::as_str))
+            .collect();
+        assert_eq!(ids, vec!["UC_existing", "UC_new"]);
     }
 }

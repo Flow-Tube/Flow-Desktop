@@ -7,6 +7,10 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+---
+
+## [0.1.0-beta4-ios.20261231] — 2026-12-31
+
 - Correct about 340 more wrong German texts from Flow Desktop, such as `Wohnung` for the flat equalizer preset, and draw symbols for **Audio only** and **Play incognito** in the native menus (#243).
 - Bring in Flow Desktop up to `a9bb22b2`: play a video or song **incognito** from its menu (also when only its sound plays), choose a frame of the video as its thumbnail under **Settings → Appearance → Cards**, carry on when YouTube refuses a song's link, and show long rows in right-to-left languages completely (#234).
 - Show the last hard-coded English texts in German too: the `Subs` and `Library` tabs, the playlist, album and saved Shorts pages, chapters, subtitles and SponsorBlock dialogs (#227).
@@ -29,11 +33,6 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 - Prevent cancelled audio downloads or failed audio clip trims from silently saving the raw untrimmed stream as a completed download (#184).
 - Prevent a Swift runtime crash in `FlowChannelQuery` when widget snapshots contain duplicate channel IDs, and deduplicate `subscribedChannels` when building snapshots (#191).
 - Prevent `validateClipRange` from returning inverted or zero-length clip ranges at duration boundaries or when video duration is unknown (#185).
-
----
-
-## [0.1.0-beta4-ios.20261230] — 2026-12-30
-
 - Stack `Go to channel` and `Subscribe` below the channel name row in `SearchCreatorCard` on narrow mobile viewports so the channel name is never hidden behind the buttons, and add German `Zum Kanal` translation (#175).
 - Route tapped Short system notifications to the dedicated Shorts player (`/shorts/:id`) instead of `/watch/:id`, and cap vertical video player height on mobile Watch pages so metadata, action buttons, and comments remain reachable (#174).
 - Add **Add to playlist** action and native iOS long-press context menu to in-app notifications so notified videos can be added to Watch Later, any existing playlist, or a new playlist (#164).

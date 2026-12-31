@@ -3,12 +3,18 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-echo "== Python syntax check (iOS port & build scripts)"
+echo "== Python syntax check (iOS port, lint & build scripts)"
 python3 -c '
 import ast, pathlib, sys
 for path in sys.argv[1:]:
     ast.parse(pathlib.Path(path).read_text(encoding="utf-8"), filename=path)
-' ios-*.py scripts/ios_*.py scripts/upstream_watch.py
+' ios-*.py scripts/ios_*.py scripts/upstream_watch.py scripts/lint_repo_rules.py scripts/*_test.py
+
+echo "== Run repository lint rules"
+python3 scripts/lint_repo_rules.py
+
+echo "== Run Python unit tests"
+python3 -m unittest discover -s scripts -p '*_test.py'
 
 echo "== Install frontend dependencies"
 if [ ! -d node_modules ]; then

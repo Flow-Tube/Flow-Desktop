@@ -20,8 +20,6 @@ import { useListenedArtists } from '../../lib/useListenedArtists';
 import { usePopularSongs } from '../../lib/popularSongs';
 import { usePublishTitle } from '../../lib/usePublishTitle';
 import { useMusicPlayerStore } from '../../store/useMusicPlayerStore';
-import { useSubscriptionStore } from '../../store/useSubscriptionStore';
-import { useUiStore } from '../../store/useUiStore';
 import { getString } from '../../lib/i18n/index';
 import { upgradeAvatarUrl } from '../../lib/thumbnails';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
@@ -29,8 +27,7 @@ import type { AlbumItem, MusicWatchTarget, SongItem } from '../../types/music';
 import { artistMixQueue } from '../../lib/artistMix';
 import { prefersReducedMotion } from '../../lib/motion';
 import { shuffled } from '../../lib/musicRecall';
-import { shareLink } from '../../lib/clipboard';
-import { youtubeMusicArtistUrl } from '../../lib/youtubeUrl';
+import { shareArtist, useArtistFollow } from '../../lib/artistActions';
 import { useBackOnline } from '../../lib/useBackOnline';
 
 const videoIdOf = (track: SongItem) => track.videoId ?? track.id;
@@ -254,7 +251,8 @@ export default function ArtistPage() {
   usePublishTitle(data?.header?.title);
 
   const followId = (data?.header.id || artistId || '').replace('channel:', '');
-  const following = useSubscriptionStore((state) => state.subscriptions.some((channel) => channel.id === followId));
+  const artistRef = { id: followId, title: data?.header.title ?? '', thumbnail: data?.header.thumbnail };
+  const { following, toggle: toggleFollow } = useArtistFollow(artistRef);
   const pageRef = useRef<HTMLDivElement>(null);
   const insights = useArtistInsights(followId || null, data?.header.title);
   const topSongs = usePopularSongs(data?.header, data?.topSongs);
@@ -349,14 +347,6 @@ export default function ArtistPage() {
   const openPlaylist = (id: string) => navigate(`/music/playlist/${id}`);
   const openArtist = (id: string) => navigate(`/music/artist/${id}`);
 
-  const share = () => {
-    void shareLink(header.title, youtubeMusicArtistUrl(followId)).then((result) => {
-      const { showToast } = useUiStore.getState();
-      if (result === 'copied') showToast({ variant: 'success', message: getString('share_link_copied') });
-      if (result === 'failed') showToast({ variant: 'error', message: getString('share_link_copy_failed') });
-    });
-  };
-
   const seeAll = (kind: 'songs' | 'albums', more: ArtistMoreEndpoint | null, sectionTitle: string) => {
     if (!more?.browseId) return;
     const query = new URLSearchParams({ browseId: more.browseId, kind, title: sectionTitle });
@@ -383,13 +373,8 @@ export default function ArtistPage() {
         onPlay={() => startPlayback(false)}
         onShuffle={() => void startMix(shuffle)}
         onRadio={() => void startMix(radio)}
-        onToggleFollow={() => {
-          if (!followId) return;
-          const { subscribe, unsubscribe } = useSubscriptionStore.getState();
-          if (following) void unsubscribe(followId);
-          else void subscribe(followId, header.title, header.thumbnail ?? undefined, { isMusic: true });
-        }}
-        onShare={share}
+        onToggleFollow={toggleFollow}
+        onShare={() => void shareArtist(artistRef)}
       />
 
       <main className="mx-auto flex max-w-[1600px] flex-col gap-12 px-8 pt-8">

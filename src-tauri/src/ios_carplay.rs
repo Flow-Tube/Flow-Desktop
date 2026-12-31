@@ -413,6 +413,27 @@ async fn load_stored_subscriptions(pool: &SqlitePool) -> Vec<StoredSubscription>
     serde_json::from_str::<Vec<StoredSubscription>>(&raw).unwrap_or_default()
 }
 
+/// Validates the inputs for channel resolution: an explicit valid `channel_id` takes precedence
+/// and allows `channel_query` to be empty; otherwise a non-empty sanitized query is required.
+fn validate_channel_lookup(
+    channel_query: &str,
+    channel_id: Option<&str>,
+) -> Result<(Option<String>, Option<String>), AppError> {
+    let explicit_id = channel_id
+        .map(str::trim)
+        .filter(|id| validate_channel_id(id).is_ok())
+        .map(str::to_string);
+    let clean_query = if channel_query.trim().is_empty() {
+        if explicit_id.is_none() {
+            return Err(search_query(channel_query, MAX_SEARCH_CHARS).unwrap_err());
+        }
+        None
+    } else {
+        Some(search_query(channel_query, MAX_SEARCH_CHARS)?)
+    };
+    Ok((explicit_id, clean_query))
+}
+
 /// Resolves the newest playable video for a spoken/requested YouTube channel (e.g. "Fireship").
 ///
 /// Lookup order:
@@ -427,13 +448,10 @@ pub async fn ios_carplay_resolve_channel_latest(
     youtube_service: State<'_, YoutubeService>,
     pool: State<'_, SqlitePool>,
 ) -> Result<ResolvedVideoTarget, ErrorResponse> {
-    let clean_query = search_query(&channel_query, MAX_SEARCH_CHARS).map_err(ErrorResponse::from)?;
-
-    let mut resolved_id: Option<String> = channel_id
-        .as_deref()
-        .map(str::trim)
-        .filter(|id| validate_channel_id(id).is_ok())
-        .map(str::to_string);
+    let (mut resolved_id, clean_query_opt) =
+        validate_channel_lookup(&channel_query, channel_id.as_deref())
+            .map_err(ErrorResponse::from)?;
+    let clean_query = clean_query_opt.unwrap_or_default();
     let mut resolved_name: Option<String> = None;
 
     if resolved_id.is_none() {
@@ -996,6 +1014,20 @@ mod tests {
         assert_eq!(artwork_filename_for("dQw4w9WgXcQ"), "dQw4w9WgXcQ.jpg");
         assert_eq!(artwork_filename_for("local:track/1"), "local_track_1.jpg");
         assert_eq!(artwork_filename_for(""), "current.jpg");
+    }
+
+    #[test]
+    fn validate_channel_lookup_allows_empty_query_with_explicit_channel_id() {
+        let (id, query) = validate_channel_lookup("", Some("UCsBjURrdU234nU351gVEfTA")).unwrap();
+        assert_eq!(id.as_deref(), Some("UCsBjURrdU234nU351gVEfTA"));
+        assert_eq!(query, None);
+
+        let (id2, query2) = validate_channel_lookup("  Fireship  ", None).unwrap();
+        assert_eq!(id2, None);
+        assert_eq!(query2.as_deref(), Some("Fireship"));
+
+        assert!(validate_channel_lookup("   ", None).is_err());
+        assert!(validate_channel_lookup("", Some("   ")).is_err());
     }
 
     #[test]

@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Reject MKV clip downloads whose start timestamp is past the end of the video track instead of silently saving the final GOP (#189).
 - Fix SRT millisecond formatting for short WebVTT fractional timestamps (`.5` -> `,500`) and prevent UTF-8 panics on non-ASCII cue lines (#188).
 - Add mobile Shorts **Clear screen** mode (long-press center ~1s to open Shorts menu and hide/restore all overlays) and lockable edge **2x speed** (long-press left/right edge for 2x and slide down to lock until unlocked or switching Shorts) (#180).
 - Keep Wi-Fi-only paused downloads held while offline instead of resuming them before Wi-Fi returns, and clamp stored download thread counts to the valid 1–8 range (#207).

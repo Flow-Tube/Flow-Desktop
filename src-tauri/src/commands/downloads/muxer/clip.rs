@@ -161,7 +161,11 @@ pub(super) fn trim_matroska_packets(
             kept.push(packet);
         }
 
-        if !started && !current_gop.is_empty() {
+        if !started
+            && current_gop
+                .last()
+                .is_some_and(|packet| packet.timestamp_ns == start_ns && packet.timestamp_ns < end_ns)
+        {
             anchor_ns = current_gop.first().map(|packet| packet.timestamp_ns);
             kept = current_gop;
         }
@@ -354,6 +358,41 @@ mod tests {
                 (4_000_000_000, 7, false),
             ]
         );
+    }
+
+    #[test]
+    fn trim_matroska_packets_rejects_range_past_track_end() {
+        let packets: Vec<MatroskaPacket> = (0..10)
+            .map(|i| MatroskaPacket {
+                timestamp_ns: i * 1_000_000_000,
+                data: vec![i as u8],
+                lacing: None,
+                invisible: false,
+                discardable: false,
+                keyframe: i % 3 == 0,
+            })
+            .collect();
+        let err = trim_matroska_packets(
+            PacketSource::Buffered(packets.clone().into_iter()),
+            20_000_000_000,
+            25_000_000_000,
+            true,
+        )
+        .err();
+        assert_eq!(err.as_deref(), Some("Clip range contains no media packets"));
+
+        // A clip starting right on the final packet's timestamp still succeeds.
+        let (mut source, anchor) = trim_matroska_packets(
+            PacketSource::Buffered(packets.into_iter()),
+            9_000_000_000,
+            10_000_000_000,
+            true,
+        )
+        .unwrap();
+        assert_eq!(anchor, 9_000_000_000);
+        let first = source.next_packet().unwrap().unwrap();
+        assert_eq!(first.timestamp_ns, 0);
+        assert_eq!(first.data[0], 9);
     }
 
     #[test]

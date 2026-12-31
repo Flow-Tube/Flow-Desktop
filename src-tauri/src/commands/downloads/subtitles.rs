@@ -168,6 +168,18 @@ pub fn trim_vtt(vtt: &str, start_seconds: f64, end_seconds: f64) -> String {
     out
 }
 
+fn parse_vtt_millis(millis: &str) -> Option<u64> {
+    if millis.is_empty() || !millis.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let digits = &millis[..millis.len().min(3)];
+    let mut ms = digits.parse::<u64>().ok()?;
+    for _ in digits.len()..3 {
+        ms *= 10;
+    }
+    Some(ms)
+}
+
 fn parse_vtt_ms(value: &str) -> Option<u64> {
     let (clock, millis) = value.split_once('.')?;
     let parts: Vec<&str> = clock.split(':').collect();
@@ -180,11 +192,7 @@ fn parse_vtt_ms(value: &str) -> Option<u64> {
         ),
         _ => return None,
     };
-    let ms_str = &millis[..millis.len().min(3)];
-    let mut ms = ms_str.parse::<u64>().ok()?;
-    for _ in ms_str.len()..3 {
-        ms *= 10;
-    }
+    let ms = parse_vtt_millis(millis)?;
     Some(((hours * 3600 + minutes * 60 + seconds) * 1000) + ms)
 }
 
@@ -245,7 +253,7 @@ fn srt_time(value: &str) -> Option<String> {
         number(hours)?,
         number(minutes)?,
         number(seconds)?,
-        number(&millis[..millis.len().min(3)])?
+        parse_vtt_millis(millis)?
     ))
 }
 
@@ -323,6 +331,19 @@ mod tests {
         assert_eq!(
             vtt_to_srt(vtt),
             "1\n00:00:01,000 --> 00:00:02,500\nHello there\n\n2\n00:01:02,000 --> 00:01:03,250\nA & B\nline two\n\n"
+        );
+    }
+
+    #[test]
+    fn right_pads_short_vtt_milliseconds_and_ignores_non_ascii_cue_lines() {
+        let vtt = "WEBVTT\n\n00:00:01.5 --> 00:00:02.25\nShort fractions\n\n00:00:03.5€ --> 00:00:04.éé\nNon-ASCII millis\n\n";
+        assert_eq!(
+            vtt_to_srt(vtt),
+            "1\n00:00:01,500 --> 00:00:02,250\nShort fractions\n\n"
+        );
+        assert_eq!(
+            trim_vtt(vtt, 1.0, 5.0),
+            "WEBVTT\n\n00:00:00.500 --> 00:00:01.250\nShort fractions\n\n"
         );
     }
 

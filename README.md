@@ -72,7 +72,7 @@ The Control Center lets you inspect topic weights, time-based patterns, channel 
 - Media is relayed through a tokenized loopback-only proxy instead of exposing a public local server.
 - BotGuard and PO-token handling run through a native hidden WebView, with a packaged Node script retained only as a compatibility fallback.
 
-Flow still contacts YouTube and optional services such as SponsorBlock, DeArrow, Return YouTube Dislike, and configured lyrics providers when their features are used.
+Flow still contacts YouTube and optional services such as SponsorBlock, DeArrow, Return YouTube Dislike, MusicBrainz, Last.fm, and configured lyrics providers when their features are used.
 
 ---
 

@@ -7,6 +7,7 @@ import { invokeBackend } from "./errors";
 import type {
   AlbumItem,
   AlbumPage,
+  ArtistFacts,
   ArtistItem,
   ArtistPage,
   CachedMusicHomePage,
@@ -147,6 +148,11 @@ export function getMusicArtistPage(browseId: string, options: MusicPageOptions =
 /** Up to 20 popular songs. `knownIds` are the ones the artist page listed, to recognise the right list. */
 export function getMusicArtistPopularSongs(browseId: string, knownIds: string[]): Promise<SongItem[]> {
   return invokeBackend<SongItem[]>("get_music_artist_popular_songs", { browseId, knownIds });
+}
+
+/** Sends the artist's channel and name to MusicBrainz, and the name to Last.fm. */
+export function getMusicArtistFacts(channelId: string, name: string): Promise<ArtistFacts> {
+  return invokeBackend<ArtistFacts>("get_music_artist_facts", { channelId, name });
 }
 
 export function getMusicPlaylistPage(

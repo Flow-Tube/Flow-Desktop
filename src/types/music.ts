@@ -132,6 +132,19 @@ export interface ArtistPage {
   subscriberCountText: string | null;
   monthlyListenerCount: string | null;
   isSubscribed: boolean;
+  totalViews?: number | null;
+}
+
+/** What MusicBrainz and Last.fm know about an artist. */
+export interface ArtistFacts {
+  isPerson: boolean;
+  place: string | null;
+  /** A full date, a month or only a year. */
+  beginDate: string | null;
+  genres: string[];
+  links: { url: string; officialSite: boolean }[];
+  listeners: number | null;
+  scrobbles: number | null;
 }
 
 export interface MoodAndGenreItem {

@@ -126,6 +126,8 @@ pub enum ArtistSectionKind {
     Albums,
     Singles,
     Videos,
+    LivePerformances,
+    ArtistPlaylists,
     FeaturedOn,
     RelatedArtists,
     #[default]

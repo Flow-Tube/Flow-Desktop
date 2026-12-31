@@ -1184,17 +1184,37 @@ replace_optional(
 )
 replace_optional(
     "src/components/layout/ToastHost.tsx",
+    'import { useCallback, useState } from "react";\n',
+    'import { useCallback, useRef, useState } from "react";\n'
+    'import { useToastPipBottom } from "../../lib/adaptive/toastPipAvoidance";\n',
+    "import useToastPipBottom in ToastHost",
+)
+replace_optional(
+    "src/components/layout/ToastHost.tsx",
     'const ABOVE_BARS = `max(24px, var(${BOTTOM_INSET_VAR}, 0px))`;\n',
     'const ABOVE_BARS = `calc(max(12px, var(--ios-tabbar-height, 0px), var(--ios-mini-player-height, 0px), var(${BOTTOM_INSET_VAR}, 0px), env(safe-area-inset-bottom, 0px)) + 12px)`;\n',
     "ToastHost dock cleanly above native iOS tab bar and music mini-player",
 )
 replace_optional(
     "src/components/layout/ToastHost.tsx",
+    "  const reduceMotion = useReducedMotion();\n"
+    "\n"
+    "  return (\n"
+    "    <div\n"
+    '      aria-live="polite"\n'
     '      className="pointer-events-none fixed end-6 z-[100] w-[360px] max-w-[calc(100vw-3rem)] transition-[bottom] duration-200 ease-out"\n'
     "      style={{ bottom: fullPlayerOpen ? 24 : ABOVE_BARS }}\n",
+    "  const reduceMotion = useReducedMotion();\n"
+    "  const hostRef = useRef<HTMLDivElement | null>(null);\n"
+    "  const pipBottom = useToastPipBottom(!fullPlayerOpen && Boolean(toast), hostRef);\n"
+    "\n"
+    "  return (\n"
+    "    <div\n"
+    "      ref={hostRef}\n"
+    '      aria-live="polite"\n'
     '      className="pointer-events-none fixed inset-x-4 z-[125] mx-auto w-auto max-w-[390px] transition-[bottom] duration-200 ease-out sm:inset-x-auto sm:end-6 sm:mx-0 sm:w-[360px]"\n'
-    '      style={{ bottom: fullPlayerOpen ? "calc(env(safe-area-inset-bottom, 0px) + 78px)" : ABOVE_BARS }}\n',
-    "ToastHost centered phone layout with safe-area bottom",
+    '      style={{ bottom: fullPlayerOpen ? "calc(env(safe-area-inset-bottom, 0px) + 78px)" : pipBottom !== null ? `${pipBottom}px` : ABOVE_BARS }}\n',
+    "ToastHost centered phone layout with safe-area bottom and PiP avoidance",
 )
 replace_optional(
     "src/components/ui/Toast.tsx",

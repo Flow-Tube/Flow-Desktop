@@ -399,7 +399,7 @@ replace_optional(
 )
 replace_optional(
     "src/components/shorts/ShortVideoSurface.tsx",
-    '      {active && (\n'
+    '      {active && !hideControls && (\n'
     '        <div className="absolute start-4 top-4 z-30 flex gap-2">\n'
     '          <button\n'
     '            type="button"\n'
@@ -438,7 +438,7 @@ replace_optional(
     '      {settingsOpen && (\n'
     '        <div\n'
     '          className="absolute start-4 top-16 z-40 w-[min(82vw,320px)] overflow-hidden rounded-xl border border-chrome-white/10 bg-chrome-popover p-2 text-chrome-white"\n',
-    '      {active && (\n'
+    '      {active && !hideControls && (\n'
     '        <div className={IS_ADAPTIVE_LAYOUT ? "absolute end-3 top-[max(0.75rem,calc(env(safe-area-inset-top,0px)+6px))] z-30 flex flex-row-reverse gap-1.5" : "absolute start-4 top-4 z-30 flex gap-2"}>\n'
     '          <button\n'
     '            type="button"\n'

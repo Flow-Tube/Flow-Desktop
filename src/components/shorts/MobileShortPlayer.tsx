@@ -6,6 +6,8 @@ import {
   Bookmark,
   ChevronLeft,
   Download,
+  Eye,
+  EyeOff,
   FileText,
   Headphones,
   Link2,
@@ -55,6 +57,7 @@ import { youtubeShortsUrl } from "../../lib/youtubeUrl";
 import { SubscribeButton } from "../ui/SubscribeButton";
 import { ShortVideoSurface } from "./ShortVideoSurface";
 import { ShortSidePanel } from "./ShortSidePanel";
+import { useShortsClearScreen } from "../../lib/shortTouchGesture";
 import type { ShortItem, ShortsPanelState } from "../../types/shorts";
 import type { AudioTrack, CaptionTrack, ShortVideoSummary, StreamVariant, VideoDetails, VideoSummary } from "../../types/video";
 import type { RydData } from "../../lib/api/foss";
@@ -145,6 +148,8 @@ export function MobileShortPlayer({
   const [savedToLibrary, setSavedToLibrary] = useState(false);
   const [webMoreOpen, setWebMoreOpen] = useState(false);
   const [audioCardOpen, setAudioCardOpen] = useState(false);
+  const [clearScreen, setClearScreen] = useShortsClearScreen();
+  const moreOpenedAtRef = useRef(0);
   const [, setCarPlayTick] = useState(0);
   const isIos = nativePipPlatform();
 
@@ -329,6 +334,12 @@ export function MobileShortPlayer({
   const runMoreAction = (actionId: string) => {
     setWebMoreOpen(false);
     switch (actionId) {
+      case "clearScreen": {
+        const next = !clearScreen;
+        setClearScreen(next);
+        if (next) onRequestPanel("none");
+        break;
+      }
       case "pip":
         triggerPictureInPicture();
         break;
@@ -384,7 +395,19 @@ export function MobileShortPlayer({
   };
 
   const openMoreMenu = () => {
+    moreOpenedAtRef.current = 0;
     setWebMoreOpen(true);
+  };
+
+  const openMoreMenuFromLongPress = () => {
+    moreOpenedAtRef.current = performance.now();
+    setWebMoreOpen(true);
+  };
+
+  const toggleClearScreen = () => {
+    const next = !clearScreen;
+    setClearScreen(next);
+    if (next) onRequestPanel("none");
   };
 
   return (
@@ -412,6 +435,10 @@ export function MobileShortPlayer({
           autoScrollSeconds={autoScrollSeconds}
           onRequestAdvance={onRequestAdvance}
           onError={() => onUnavailable()}
+          hideControls={clearScreen}
+          clearScreen={clearScreen}
+          onToggleClearScreen={toggleClearScreen}
+          onLongPressMenu={openMoreMenuFromLongPress}
         />
       </div>
 
@@ -424,7 +451,7 @@ export function MobileShortPlayer({
       )}
 
       {/* Inline Audio-Only status card while listening to this Short in CarPlay or Audio-Only mode */}
-      {active && isAudioOnlyHere && (
+      {active && !clearScreen && isAudioOnlyHere && (
         <div className="pointer-events-none absolute inset-x-0 top-1/2 z-25 flex -translate-y-1/2 justify-start ps-4 pe-[78px]">
           <div className="pointer-events-auto flex w-full max-w-[280px] items-center gap-2 rounded-2xl border border-chrome-white/15 bg-chrome-black/75 p-2 text-chrome-white shadow-2xl backdrop-blur-xl">
             <button
@@ -481,7 +508,7 @@ export function MobileShortPlayer({
       )}
 
       {/* Minimal YouTube-style top gradient bar: Back + "Shorts" on left, Search + Mute on right */}
-      {active && (
+      {active && !clearScreen && (
         <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-chrome-black/65 via-chrome-black/25 to-transparent px-3 pb-8 pt-[max(0.75rem,calc(env(safe-area-inset-top,0px)+6px))]">
           <div className="pointer-events-auto flex items-center gap-2.5">
             <button
@@ -535,7 +562,7 @@ export function MobileShortPlayer({
       )}
 
       {/* Bottom scrim + YouTube-exact bottom-left metadata (linked video, avatar + handle + Subscribe, 2-line title, sound) */}
-      {active && (
+      {active && !clearScreen && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-chrome-black/85 via-chrome-black/40 to-transparent ps-4 pe-[78px] pb-[calc(env(safe-area-inset-bottom,0px)+20px)] pt-28">
           <div className="flex flex-col gap-2.5">
             {short.linkedVideoId && (
@@ -599,7 +626,7 @@ export function MobileShortPlayer({
       )}
 
       {/* YouTube-exact right vertical action rail */}
-      {active && (
+      {active && !clearScreen && (
         <div className="absolute end-2.5 bottom-[calc(env(safe-area-inset-bottom,0px)+20px)] z-20 flex flex-col items-center gap-4">
           <RailAction
             ariaLabel={getString("like")}
@@ -662,7 +689,10 @@ export function MobileShortPlayer({
             transition={{ duration: 0.18 }}
             data-flow-overlay="true"
             className="fixed inset-0 z-[135] flex items-end bg-chrome-black/60 backdrop-blur-[2px]"
-            onClick={() => setWebMoreOpen(false)}
+            onClick={() => {
+              if (performance.now() - moreOpenedAtRef.current < 350) return;
+              setWebMoreOpen(false);
+            }}
           >
             <motion.div
               role="dialog"
@@ -700,6 +730,11 @@ export function MobileShortPlayer({
                 <div className="flex flex-col gap-3">
                   <div className="overflow-hidden rounded-2xl bg-surface-container-high divide-y divide-outline-soft/50">
                     {[
+                      {
+                        id: "clearScreen",
+                        label: getString((clearScreen ? "ios_shorts_show_overlay" : "ios_shorts_clear_screen") as Parameters<typeof getString>[0]),
+                        icon: clearScreen ? <Eye className="h-5 w-5" /> : <EyeOff className="h-5 w-5" />,
+                      },
                       ...(isIos && !isAudioOnlyHere
                         ? [{ id: "pip", label: getString("ios_shorts_pip" as Parameters<typeof getString>[0]), icon: <PictureInPicture2 className="h-5 w-5" /> }]
                         : []),

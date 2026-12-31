@@ -3,14 +3,18 @@ import * as dashjs from "dashjs";
 import { createShortDashPlayer, selectShortDashTracks, shortDashCodecs, type ShortDashTracks } from "../../lib/shortDash";
 import { IS_LINUX_RUNTIME, IS_MACOS_RUNTIME } from "../../lib/platform";
 import {
+  ArrowDown,
   AudioLines,
   Bug,
   Captions,
   Check,
   ChevronLeft,
+  Eye,
+  EyeOff,
   Gauge,
   Info,
   Link,
+  Lock,
   Monitor,
   Pause,
   PictureInPicture2,
@@ -18,6 +22,7 @@ import {
   Settings,
   SlidersHorizontal,
   ThumbsUp,
+  X,
 } from "lucide-react";
 import type { PlaybackRate } from "../../store/usePlayerStore";
 import { SETTINGS } from "../../lib/settings/schema";
@@ -36,6 +41,15 @@ import {
   shortsSpeedRule,
 } from "../../lib/settings/playerRuntime";
 import { LONG_PRESS_MS, longPressRate } from "../../lib/pointerGesture";
+import {
+  SHORT_HOLD_BOOST_MS,
+  SHORT_HOLD_MENU_MS,
+  SHORT_SPEED_LOCK_DRAG_PX,
+  classifyShortHoldZone,
+  didDragDownToLockSpeed,
+  didExceedHoldCancelDistance,
+  type ShortHoldZone,
+} from "../../lib/shortTouchGesture";
 import {
   AUDIO_HOLD_RELEASE_DRIFT_SECONDS,
   decideExternalAudioSync,
@@ -78,6 +92,16 @@ interface ShortVideoSurfaceProps {
   autoScrollSeconds: number;
   onRequestAdvance?: () => void;
   onError?: () => void;
+  /** Hides on-video chrome (settings, captions, scrubber) for mobile Clear screen mode. */
+  hideControls?: boolean;
+  /** Mirrors Clear screen state inside the gear settings sheet. */
+  clearScreen?: boolean;
+  onToggleClearScreen?: () => void;
+  /**
+   * When set (mobile Shorts), splits long-press into center (~0.8s -> open Shorts menu)
+   * and left/right edges (~0.65s -> 2x speed, slide down to lock).
+   */
+  onLongPressMenu?: () => void;
 }
 
 type SettingsPane = "root" | "speed" | "quality" | "captions" | "audio";
@@ -135,6 +159,10 @@ export function ShortVideoSurface({
   autoScrollSeconds,
   onRequestAdvance,
   onError,
+  hideControls = false,
+  clearScreen = false,
+  onToggleClearScreen,
+  onLongPressMenu,
 }: ShortVideoSurfaceProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
@@ -180,6 +208,13 @@ export function ShortVideoSurface({
   const [copiedLabel, setCopiedLabel] = useState<string | null>(null);
   const [statsVisible, setStatsVisible] = useState(false);
   const [isBoosting, setIsBoosting] = useState(false);
+  const [speedLocked, setSpeedLocked] = useState(false);
+  const [speedLockProgress, setSpeedLockProgress] = useState(0);
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const speedLockedRef = useRef(false);
+  const menuTriggeredRef = useRef(false);
+  const lockedReturnRateRef = useRef<PlaybackRate | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number; zone: ShortHoldZone } | null>(null);
 
   const rememberPlaybackSpeed = useAppSettingsStore((state) => state.values[SETTINGS.REMEMBER_PLAYBACK_SPEED] === "true");
   const playbackSpeedSetting = useAppSettingsStore((state) => state.values[SETTINGS.PLAYBACK_SPEED] ?? "1.0");
@@ -272,8 +307,24 @@ export function ShortVideoSurface({
       setSettingsOpen(false);
       setContextMenu(null);
       setStatsVisible(false);
+      if (longPressTimerRef.current) {
+        clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      longPressActiveRef.current = false;
+      menuTriggeredRef.current = false;
+      pointerStartRef.current = null;
+      setIsBoosting(false);
+      setSpeedLockProgress(0);
+      if (speedLockedRef.current) {
+        const returnRate = lockedReturnRateRef.current ?? defaultPlaybackRate;
+        speedLockedRef.current = false;
+        lockedReturnRateRef.current = null;
+        setSpeedLocked(false);
+        setPlaybackRate(returnRate);
+      }
     }
-  }, [active]);
+  }, [active, defaultPlaybackRate]);
 
   useEffect(() => {
     autoAdvanceFiredRef.current = false;
@@ -735,6 +786,10 @@ export function ShortVideoSurface({
   const selectPlaybackRate = useCallback(
     (nextRate: number) => {
       const normalized = normalizePlaybackRate(nextRate);
+      speedLockedRef.current = false;
+      lockedReturnRateRef.current = null;
+      setSpeedLocked(false);
+      setSpeedLockProgress(0);
       setPlaybackRate(normalized);
       if (pickedSpeedSavesTo === "shorts") {
         void setSettingValue(SETTINGS.SHORTS_PLAYBACK_SPEED, formatPlaybackRate(normalized));
@@ -745,22 +800,36 @@ export function ShortVideoSurface({
     [pickedSpeedSavesTo, setPlaybackRate],
   );
 
+  const unlockSpeed = useCallback(() => {
+    const returnRate = lockedReturnRateRef.current ?? defaultPlaybackRate;
+    lockedReturnRateRef.current = null;
+    speedLockedRef.current = false;
+    setSpeedLocked(false);
+    setSpeedLockProgress(0);
+    setPlaybackRate(returnRate);
+  }, [defaultPlaybackRate]);
+
   const restorePlaybackRate = useCallback(() => {
     if (longPressTimerRef.current) {
       clearTimeout(longPressTimerRef.current);
       longPressTimerRef.current = null;
     }
-    if (longPressActiveRef.current && previousRateRef.current !== null) {
-      setPlaybackRate(previousRateRef.current);
+    pointerStartRef.current = null;
+    if (longPressActiveRef.current || menuTriggeredRef.current) {
+      if (longPressActiveRef.current && !speedLockedRef.current && previousRateRef.current !== null) {
+        setPlaybackRate(previousRateRef.current);
+      }
       suppressClickRef.current = true;
       window.setTimeout(() => {
         suppressClickRef.current = false;
-      }, 0);
+      }, onLongPressMenu ? 250 : 0);
     }
     longPressActiveRef.current = false;
+    menuTriggeredRef.current = false;
     previousRateRef.current = null;
     setIsBoosting(false);
-  }, [setPlaybackRate]);
+    setSpeedLockProgress(0);
+  }, [onLongPressMenu, setPlaybackRate]);
 
   const showCopied = useCallback((label: string) => {
     setCopiedLabel(label);
@@ -768,10 +837,121 @@ export function ShortVideoSurface({
     copiedTimerRef.current = setTimeout(() => setCopiedLabel(null), 1400);
   }, []);
 
+  const handlePointerMoveCoords = useCallback(
+    (clientX: number, clientY: number) => {
+      const start = pointerStartRef.current;
+      if (!start) return;
+      const dx = clientX - start.x;
+      const dy = clientY - start.y;
+      if (!longPressActiveRef.current) {
+        if (didExceedHoldCancelDistance(dx, dy)) {
+          if (longPressTimerRef.current) {
+            clearTimeout(longPressTimerRef.current);
+            longPressTimerRef.current = null;
+          }
+          pointerStartRef.current = null;
+        }
+        return;
+      }
+      if (!onLongPressMenu || speedLockedRef.current || start.zone !== "edge") return;
+      setSpeedLockProgress(clamp(dy / SHORT_SPEED_LOCK_DRAG_PX, 0, 1));
+      if (didDragDownToLockSpeed(dy)) {
+        speedLockedRef.current = true;
+        lockedReturnRateRef.current = previousRateRef.current ?? defaultPlaybackRate;
+        previousRateRef.current = null;
+        setSpeedLocked(true);
+        setIsBoosting(false);
+        setSpeedLockProgress(1);
+      }
+    },
+    [defaultPlaybackRate, onLongPressMenu],
+  );
+
+  useEffect(() => {
+    const surface = surfaceRef.current;
+    if (!surface || !onLongPressMenu) return;
+    const onTouchMove = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (!touch) return;
+      if (longPressActiveRef.current) {
+        // Keep vertical ShortsFeed scroll from firing while sliding down to lock 2x speed.
+        event.preventDefault();
+      }
+      handlePointerMoveCoords(touch.clientX, touch.clientY);
+    };
+    surface.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => surface.removeEventListener("touchmove", onTouchMove);
+  }, [handlePointerMoveCoords, onLongPressMenu]);
+
+  const beginMobileHold = useCallback(
+    (clientX: number, clientY: number, rect: DOMRect) => {
+      if (!active || !onLongPressMenu) return;
+      setContextMenu(null);
+      if (longPressTimerRef.current) {
+        clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
+      const zone = classifyShortHoldZone(clientX - rect.left, rect.width);
+      pointerStartRef.current = { x: clientX, y: clientY, zone };
+
+      if (zone === "center") {
+        longPressTimerRef.current = setTimeout(() => {
+          longPressTimerRef.current = null;
+          pointerStartRef.current = null;
+          menuTriggeredRef.current = true;
+          suppressClickRef.current = true;
+          onLongPressMenu();
+        }, SHORT_HOLD_MENU_MS);
+        return;
+      }
+
+      if (longPressPlaybackRate === null) return;
+      longPressTimerRef.current = setTimeout(() => {
+        longPressTimerRef.current = null;
+        if (speedLockedRef.current) {
+          longPressActiveRef.current = true;
+          return;
+        }
+        previousRateRef.current = playbackRate;
+        longPressActiveRef.current = true;
+        setIsBoosting(true);
+        setSpeedLockProgress(0);
+        setPlaybackRate(longPressPlaybackRate);
+      }, SHORT_HOLD_BOOST_MS);
+    },
+    [active, longPressPlaybackRate, onLongPressMenu, playbackRate, setPlaybackRate],
+  );
+
+  const handleTouchStart = useCallback(
+    (event: React.TouchEvent<HTMLDivElement>) => {
+      if (!onLongPressMenu) return;
+      if (event.touches.length !== 1) {
+        restorePlaybackRate();
+        return;
+      }
+      const touch = event.touches[0]!;
+      beginMobileHold(touch.clientX, touch.clientY, event.currentTarget.getBoundingClientRect());
+    },
+    [beginMobileHold, onLongPressMenu, restorePlaybackRate],
+  );
+
   const handlePointerDown = useCallback(
     (event: React.PointerEvent<HTMLDivElement>) => {
       if (!active || event.button !== 0) return;
+      if (onLongPressMenu) {
+        // Touch holds use touchstart/touchend so WKWebView's ~500ms pointercancel cannot abort them.
+        if (event.pointerType === "touch") return;
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {}
+        beginMobileHold(event.clientX, event.clientY, event.currentTarget.getBoundingClientRect());
+        return;
+      }
       setContextMenu(null);
+      if (longPressTimerRef.current) {
+        clearTimeout(longPressTimerRef.current);
+        longPressTimerRef.current = null;
+      }
       event.currentTarget.setPointerCapture(event.pointerId);
       if (longPressPlaybackRate === null) return;
       longPressTimerRef.current = setTimeout(() => {
@@ -781,7 +961,15 @@ export function ShortVideoSurface({
         setPlaybackRate(longPressPlaybackRate);
       }, LONG_PRESS_MS);
     },
-    [active, longPressPlaybackRate, playbackRate, setPlaybackRate],
+    [active, beginMobileHold, longPressPlaybackRate, onLongPressMenu, playbackRate, setPlaybackRate],
+  );
+
+  const handlePointerMove = useCallback(
+    (event: React.PointerEvent<HTMLDivElement>) => {
+      if (!onLongPressMenu || event.pointerType === "touch") return;
+      handlePointerMoveCoords(event.clientX, event.clientY);
+    },
+    [handlePointerMoveCoords, onLongPressMenu],
   );
 
   const handleSurfaceClick = useCallback(
@@ -816,6 +1004,9 @@ export function ShortVideoSurface({
   const handleContextMenu = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
       event.preventDefault();
+      // On mobile Shorts, WKWebView fires `contextmenu` around ~500ms during a touch hold;
+      // keep the hold timer alive instead of opening the desktop right-click menu.
+      if (onLongPressMenu) return;
       restorePlaybackRate();
       const rect = event.currentTarget.getBoundingClientRect();
       const menuWidth = 326;
@@ -825,7 +1016,7 @@ export function ShortVideoSurface({
         y: clamp(event.clientY - rect.top, 12, Math.max(12, rect.height - menuHeight - 12)),
       });
     },
-    [restorePlaybackRate],
+    [onLongPressMenu, restorePlaybackRate],
   );
 
   // A Shorts link can't carry a time, so the timed link opens the short as a regular video.
@@ -933,16 +1124,33 @@ export function ShortVideoSurface({
         }}
       />
       <div
-        className="absolute inset-0 z-10 cursor-default"
+        ref={surfaceRef}
+        className="absolute inset-0 z-10 cursor-default select-none [-webkit-touch-callout:none]"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={() => {
+          if (onLongPressMenu) restorePlaybackRate();
+        }}
+        onTouchCancel={() => {
+          if (onLongPressMenu) restorePlaybackRate();
+        }}
         onPointerDown={handlePointerDown}
-        onPointerUp={restorePlaybackRate}
-        onPointerCancel={restorePlaybackRate}
-        onPointerLeave={restorePlaybackRate}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(event) => {
+          if (onLongPressMenu && event.pointerType === "touch") return;
+          restorePlaybackRate();
+        }}
+        onPointerCancel={(event) => {
+          if (onLongPressMenu && event.pointerType === "touch") return;
+          restorePlaybackRate();
+        }}
+        onPointerLeave={(event) => {
+          if (event.pointerType !== "touch") restorePlaybackRate();
+        }}
         onClick={handleSurfaceClick}
         onDoubleClick={handleSurfaceDoubleClick}
         onContextMenu={handleContextMenu}
       />
-      {active && (
+      {active && !hideControls && (
         <div className="absolute start-4 top-4 z-30 flex gap-2">
           <button
             type="button"
@@ -1027,6 +1235,17 @@ export function ShortVideoSurface({
                   label={getString("player_menu_audio")}
                   value={selectedAudioTrack?.label ?? getString("player_menu_audio_original")}
                   onClick={() => setSettingsPane("audio")}
+                />
+              )}
+              {onToggleClearScreen && (
+                <SettingsRow
+                  icon={clearScreen ? <Eye size={18} /> : <EyeOff size={18} />}
+                  label={getString((clearScreen ? "ios_shorts_show_overlay" : "ios_shorts_clear_screen") as Parameters<typeof getString>[0])}
+                  value=""
+                  onClick={() => {
+                    setSettingsOpen(false);
+                    onToggleClearScreen();
+                  }}
                 />
               )}
               {eqEditorHosted && (
@@ -1165,10 +1384,50 @@ export function ShortVideoSurface({
           </span>
         </div>
       )}
-      {isBoosting && (
-        <div className="pointer-events-none absolute left-1/2 top-8 z-30 -translate-x-1/2 rounded-full bg-chrome-black/80 px-5 py-2 text-sm font-bold text-chrome-white">
-          {longPressPlaybackRate}x
+      {isBoosting && !speedLocked && (
+        <div
+          className={cx(
+            "pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 rounded-full bg-chrome-black/80 text-chrome-white backdrop-blur-md",
+            onLongPressMenu
+              ? hideControls
+                ? "top-[max(1rem,calc(env(safe-area-inset-top,0px)+12px))] flex items-center gap-2 border border-chrome-white/15 px-4 py-2 text-xs font-semibold shadow-xl"
+                : "top-[max(4.25rem,calc(env(safe-area-inset-top,0px)+58px))] flex items-center gap-2 border border-chrome-white/15 px-4 py-2 text-xs font-semibold shadow-xl"
+              : "top-8 px-5 py-2 text-sm font-bold",
+          )}
+          style={onLongPressMenu ? { transform: `translate(-50%, ${Math.round(speedLockProgress * 14)}px)` } : undefined}
+        >
+          <span className="font-bold tabular-nums">{longPressPlaybackRate}x</span>
+          {onLongPressMenu && (
+            <>
+              <span className="text-chrome-white/40">·</span>
+              <span className="inline-flex items-center gap-1 whitespace-nowrap text-chrome-white/90">
+                <ArrowDown className="h-3.5 w-3.5 shrink-0" />
+                {getString("ios_shorts_speed_slide_to_lock" as Parameters<typeof getString>[0])}
+              </span>
+            </>
+          )}
         </div>
+      )}
+      {active && speedLocked && longPressPlaybackRate !== null && (
+        <button
+          type="button"
+          aria-label={getString("ios_shorts_speed_unlock" as Parameters<typeof getString>[0], longPressPlaybackRate)}
+          onClick={(event) => {
+            event.stopPropagation();
+            unlockSpeed();
+          }}
+          className={cx(
+            "absolute left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-chrome-white/20 bg-chrome-black/75 px-3.5 py-1.5 text-xs font-semibold text-chrome-white shadow-xl backdrop-blur-md transition-transform active:scale-95",
+            hideControls
+              ? "top-[max(1rem,calc(env(safe-area-inset-top,0px)+12px))]"
+              : "top-[max(4.25rem,calc(env(safe-area-inset-top,0px)+58px))]",
+          )}
+        >
+          <Lock className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <span className="tabular-nums">{longPressPlaybackRate}x</span>
+          <span className="text-chrome-white/75">{getString("ios_shorts_speed_locked" as Parameters<typeof getString>[0])}</span>
+          <X className="ms-0.5 h-3.5 w-3.5 shrink-0 text-chrome-white/70" />
+        </button>
       )}
       {userPaused && (
         <button
@@ -1182,7 +1441,7 @@ export function ShortVideoSurface({
           </span>
         </button>
       )}
-      {active && duration > 0 && (
+      {active && !hideControls && duration > 0 && (
         <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-chrome-black/55 to-transparent px-3 pb-2 pt-6">
           <ShortScrubber
             videoRef={videoRef}

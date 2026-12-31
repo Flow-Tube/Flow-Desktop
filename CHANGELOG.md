@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Add mobile Shorts **Clear screen** mode (long-press center ~1s to open Shorts menu and hide/restore all overlays) and lockable edge **2x speed** (long-press left/right edge for 2x and slide down to lock until unlocked or switching Shorts) (#180).
 - Keep Wi-Fi-only paused downloads held while offline instead of resuming them before Wi-Fi returns, and clamp stored download thread counts to the valid 1–8 range (#207).
 - Harden legacy JSON and FreeTube backup import parsers against null or malformed entries, invalid `timeWatched` timestamps, and query/fragment suffixes on video and channel IDs (#206).
 - Add an opt-in **Shorts tab** toggle (off by default) under **Settings → Appearance → Navigation bar** to optionally show Shorts in the iOS bottom navigation bar (#182).

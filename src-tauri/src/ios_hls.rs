@@ -203,42 +203,37 @@ pub async fn native_codec_playlist(
     Ok(serve_master(&manager, &videos, &audio_tracks).await)
 }
 
-/// Serves a master playlist over `videos` and the AAC tracks among `tracks`.
-async fn serve_master(
-    manager: &StreamingManager,
+/// Builds the master playlist text from already-served audio and video media playlists.
+/// Returns `(playlist, video_levels, audio_entries)` or `None` when either side has no entries.
+fn build_master_playlist(
+    audios: &[&AudioTrack],
+    audio_urls: Vec<Option<String>>,
     videos: &[&StreamVariant],
-    tracks: &[AudioTrack],
-) -> Option<String> {
-    let audios = distinct_aac_tracks(tracks);
-    let primary_audio = *audios.first()?;
-    if videos.is_empty() {
-        return None;
-    }
+    video_urls: Vec<Option<(String, String)>>,
+) -> Option<(String, usize, usize)> {
+    let served_audios: Vec<(&AudioTrack, String)> = audios
+        .iter()
+        .copied()
+        .zip(audio_urls)
+        .filter_map(|(track, url)| url.map(|u| (track, u)))
+        .collect();
+    let (primary_audio, _) = served_audios.first()?;
     let audio_codecs =
         codecs(primary_audio.mime_type.as_deref().unwrap_or_default()).unwrap_or("mp4a.40.2");
     let audio_bitrate = primary_audio.bitrate.unwrap_or(128_000);
-    let (audio_urls, video_urls) = futures_util::join!(
-        join_all(
-            audios
-                .iter()
-                .map(|a| media_playlist(manager, &a.local_url, a.index_range_end))
-        ),
-        join_all(videos.iter().map(|v| video_playlist(manager, v)))
-    );
 
     let mut master = String::from("#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-INDEPENDENT-SEGMENTS\n");
-    let mut audio_entries = 0usize;
     let mut used_names: Vec<String> = Vec::new();
-    for (index, (track, url)) in audios.iter().zip(audio_urls).enumerate() {
-        let Some(url) = url else { continue };
-        let is_default = audio_entries == 0 && (track.is_default || index == 0);
+    for (index, (track, url)) in served_audios.iter().enumerate() {
+        let is_default = index == 0;
         let base_name = if track.label.trim().is_empty() {
             track
                 .language_code
                 .as_deref()
                 .filter(|s| !s.trim().is_empty())
-                .unwrap_or("Audio")
-                .to_string()
+                .map(hls_attr)
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "Audio".to_string())
         } else {
             hls_attr(&track.label)
         };
@@ -262,11 +257,6 @@ async fn serve_master(
             master,
             ",DEFAULT={default_str},AUTOSELECT={default_str},URI=\"{url}\""
         );
-        audio_entries += 1;
-    }
-    if audio_entries == 0 {
-        tracing::warn!("[ios-hls] the audio has no fragment index; playing the files directly");
-        return None;
     }
 
     let mut levels = 0;
@@ -290,9 +280,35 @@ async fn serve_master(
         levels += 1;
     }
     if levels == 0 {
-        tracing::warn!("[ios-hls] no video has a fragment index; playing the files directly");
         return None;
     }
+    Some((master, levels, served_audios.len()))
+}
+
+/// Serves a master playlist over `videos` and the AAC tracks among `tracks`.
+async fn serve_master(
+    manager: &StreamingManager,
+    videos: &[&StreamVariant],
+    tracks: &[AudioTrack],
+) -> Option<String> {
+    let audios = distinct_aac_tracks(tracks);
+    if audios.is_empty() || videos.is_empty() {
+        return None;
+    }
+    let (audio_urls, video_urls) = futures_util::join!(
+        join_all(
+            audios
+                .iter()
+                .map(|a| media_playlist(manager, &a.local_url, a.index_range_end))
+        ),
+        join_all(videos.iter().map(|v| video_playlist(manager, v)))
+    );
+    let Some((master, levels, audio_entries)) =
+        build_master_playlist(&audios, audio_urls, videos, video_urls)
+    else {
+        tracing::warn!("[ios-hls] missing audio or video fragment index; playing the files directly");
+        return None;
+    };
     tracing::info!(levels, audio_entries, "[ios-hls] serving the video as HLS");
     Some(serve(manager, master))
 }
@@ -364,5 +380,43 @@ mod tests {
     fn takes_the_path_of_a_loopback_url() {
         assert_eq!(proxy_path("http://127.0.0.1:4000/stream/abc", 4000), Some("/stream/abc"));
         assert_eq!(proxy_path("http://127.0.0.1:4001/stream/abc", 4000), None);
+    }
+
+    fn audio(label: &str, lang: Option<&str>, is_default: bool, mime: &str, bitrate: u64) -> AudioTrack {
+        serde_json::from_value(serde_json::json!({
+            "id": format!("a-{label}"),
+            "label": label,
+            "languageCode": lang,
+            "isDefault": is_default,
+            "isAutoDubbed": false,
+            "available": true,
+            "localUrl": "http://127.0.0.1:4000/stream/a",
+            "mimeType": mime,
+            "bitrate": bitrate,
+            "contentLength": null,
+            "initRangeStart": null,
+            "initRangeEnd": null,
+            "indexRangeStart": null,
+            "indexRangeEnd": null
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn marks_first_served_audio_as_default_and_escapes_fallback_language_name() {
+        let primary = audio("English", Some("en"), true, r#"audio/mp4; codecs="mp4a.40.5""#, 64_000);
+        let fallback = audio("", Some("de\"\n"), false, r#"audio/mp4; codecs="mp4a.40.2""#, 128_000);
+        let video = variant(r#"video/mp4; codecs="avc1.640028""#, true);
+        let (playlist, levels, audio_entries) = build_master_playlist(
+            &[&primary, &fallback],
+            vec![None, Some("http://127.0.0.1:4000/stream/de".into())],
+            &[&video],
+            vec![Some(("http://127.0.0.1:4000/stream/v".into(), "avc1.640028".into()))],
+        )
+        .expect("should still build master playlist from second audio track");
+        assert_eq!(levels, 1);
+        assert_eq!(audio_entries, 1);
+        assert!(playlist.contains("NAME=\"de'\",LANGUAGE=\"de'\",DEFAULT=YES,AUTOSELECT=YES"));
+        assert!(playlist.contains("BANDWIDTH=128001,CODECS=\"avc1.640028,mp4a.40.2\""));
     }
 }

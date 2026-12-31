@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Mark the first successfully served HLS audio track as `DEFAULT=YES,AUTOSELECT=YES`, derive stream-inf audio codecs/bitrate from it, and escape fallback language-code names (#192).
 - Deduplicate repeated channel IDs within imported backup `subscription_channels` lists (#190).
 - Reject MKV clip downloads whose start timestamp is past the end of the video track instead of silently saving the final GOP (#189).
 - Fix SRT millisecond formatting for short WebVTT fractional timestamps (`.5` -> `,500`) and prevent UTF-8 panics on non-ASCII cue lines (#188).

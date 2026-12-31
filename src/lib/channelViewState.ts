@@ -34,6 +34,24 @@ export function withChannelView(state: unknown, kept: KeptChannelView): Record<s
   return { ...rest, channelView: kept };
 }
 
+/** History state that opens a channel page on its Videos tab. */
+export function channelVideosState(params: string): Record<string, unknown> {
+  return withChannelView(null, { view: { kind: "videos", request: { key: `p:${params}`, params } }, search: "" });
+}
+
+/** History state that opens a channel page with its About on top, once. */
+export const CHANNEL_ABOUT_STATE = { channelAbout: true };
+
+export function aboutInState(state: unknown): boolean {
+  return typeof state === "object" && state !== null && (state as { channelAbout?: unknown }).channelAbout === true;
+}
+
+/** `state` with its About used up, so Back and a reload don't open it again. */
+export function withoutAbout(state: unknown): Record<string, unknown> {
+  const { channelAbout: _used, ...rest } = state as Record<string, unknown>;
+  return rest;
+}
+
 export function sameChannelView(a: KeptChannelView, b: KeptChannelView): boolean {
   return a.search === b.search && a.view.kind === b.view.kind && (a.view.request?.key ?? null) === (b.view.request?.key ?? null);
 }

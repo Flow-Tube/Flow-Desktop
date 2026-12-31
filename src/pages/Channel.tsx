@@ -19,7 +19,15 @@ import { VideoGrid } from "../components/video/VideoGrid";
 import { getString } from "../lib/i18n/index";
 import { itemsOfLayout, layoutForKind, tabForSection, visibleTabs, type ChannelLayout } from "../lib/channelPage";
 import { useChannelFeed, type ChannelFeedRequest } from "../lib/useChannelFeed";
-import { CHANNEL_HOME as HOME, channelViewInState, sameChannelView, withChannelView, type ChannelView } from "../lib/channelViewState";
+import {
+  CHANNEL_HOME as HOME,
+  aboutInState,
+  channelViewInState,
+  sameChannelView,
+  withChannelView,
+  withoutAbout,
+  type ChannelView,
+} from "../lib/channelViewState";
 import { useChannelPage } from "../lib/useChannelPage";
 import { useChannelWatched } from "../lib/useChannelWatched";
 import { useInfiniteScroll } from "../lib/useInfiniteScroll";
@@ -110,7 +118,7 @@ export const Channel: React.FC<ChannelProps> = ({ onPlay, onAddToQueue }) => {
   const [view, setView] = useState<ChannelView>(() => channelViewInState(location.state).view);
   const [searchQuery, setSearchQuery] = useState(() => channelViewInState(location.state).search);
   const [activeSearch, setActiveSearch] = useState(() => channelViewInState(location.state).search);
-  const [aboutOpen, setAboutOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(() => aboutInState(location.state));
 
   const shownChannelRef = useRef(channelId);
   useEffect(() => {
@@ -120,7 +128,13 @@ export const Channel: React.FC<ChannelProps> = ({ onPlay, onAddToQueue }) => {
     setView(kept.view);
     setSearchQuery(kept.search);
     setActiveSearch(kept.search);
-    setAboutOpen(false);
+    setAboutOpen(aboutInState(locationRef.current.state));
+  }, [channelId]);
+
+  // About opens once per visit: used up here, so Back and a reload show the channel.
+  useEffect(() => {
+    const { pathname, search, state } = locationRef.current;
+    if (aboutInState(state)) navigateRef.current({ pathname, search }, { replace: true, state: withoutAbout(state) });
   }, [channelId]);
 
   // A new channel's entry is read above, never written over with the last channel's tab.

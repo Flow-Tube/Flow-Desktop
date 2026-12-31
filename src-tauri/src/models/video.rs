@@ -183,6 +183,12 @@ pub struct DescriptionChannel {
     pub subtitle: Option<String>,
     pub avatar_url: Option<String>,
     pub channel_id: Option<String>,
+    /// What opens the channel's Videos tab, when the card offers it.
+    #[serde(default)]
+    pub videos_params: Option<String>,
+    /// The card offers the channel's About.
+    #[serde(default)]
+    pub has_about: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

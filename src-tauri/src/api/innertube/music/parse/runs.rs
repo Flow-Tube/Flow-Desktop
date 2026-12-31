@@ -47,13 +47,69 @@ fn looks_like_duration(text: &str) -> bool {
     t.contains(':') && t.chars().all(|c| c.is_ascii_digit() || c == ':')
 }
 
-/// Whether a run is a play/view count (`3.4B plays`) — used for the Streams column.
-/// The digit prefix + `plays`/`views` suffix avoids catching artists like `50 Cent`.
-pub(super) fn looks_like_play_count(text: &str) -> bool {
-    let t = text.trim();
-    let lower = t.to_ascii_lowercase();
-    (lower.ends_with("plays") || lower.ends_with("views"))
-        && t.chars().next().is_some_and(|c| c.is_ascii_digit())
+/// The parts of a byline between its `•` separators.
+fn byline_parts(runs: &[Value]) -> impl Iterator<Item = &[Value]> {
+    runs.split(|run| matches!(run["text"].as_str().map(str::trim), Some("•" | "·")))
+        .filter(|part| !part.is_empty())
+}
+
+/// A byline part as text, when it is one run that links nowhere and holds a number
+/// that is neither a length nor a year.
+fn figure(part: &[Value]) -> Option<&str> {
+    let [run] = part else { return None };
+    if run.get("navigationEndpoint").is_some() {
+        return None;
+    }
+    let text = run["text"].as_str()?.trim();
+    (text.chars().any(char::is_numeric)
+        && !text.starts_with('@')
+        && !looks_like_duration(text)
+        && parse_year(text).is_none())
+    .then_some(text)
+}
+
+/// How often a song was played or a video watched, in the service's own words
+/// ("3.7B plays"). Found by its place, not its words, which come in the content
+/// language: the last figure after the byline's first part.
+pub(super) fn count_text(lines: &[&[Value]]) -> Option<String> {
+    lines
+        .iter()
+        .flat_map(|runs| byline_parts(runs))
+        .skip(1)
+        .filter_map(figure)
+        .last()
+        .map(ToOwned::to_owned)
+}
+
+/// A byline's last figure, after a type label or alone, such as an artist's audience
+/// ("Artist • 1.92M monthly audience").
+pub(super) fn last_figure(runs: &[Value]) -> Option<String> {
+    byline_parts(runs)
+        .filter_map(figure)
+        .last()
+        .map(ToOwned::to_owned)
+}
+
+/// The length among a byline's parts ("Song • Eminem • 4:51").
+pub(super) fn byline_duration(runs: &[Value]) -> Option<u64> {
+    runs.iter()
+        .filter_map(|run| run["text"].as_str())
+        .find(|text| looks_like_duration(text))
+        .and_then(parse_duration)
+}
+
+/// A year as the content language writes it: "2025", "2025年", "2025년".
+fn parse_year(text: &str) -> Option<i32> {
+    let text = text.trim();
+    let digits = text.get(..4)?;
+    let suffix = &text[4..];
+    if suffix.chars().count() > 1 || suffix.is_ascii() && !suffix.is_empty() {
+        return None;
+    }
+    digits
+        .parse::<i32>()
+        .ok()
+        .filter(|year| (1900..2100).contains(year))
 }
 
 /// Extract (artists, album, duration) from a song's flex-column byline.
@@ -154,11 +210,7 @@ pub fn parse_artists_and_year(v: &Value) -> (Vec<Artist>, Option<i32>) {
                     continue;
                 }
             }
-            if let Ok(y) = text.trim().parse::<i32>() {
-                if (1900..2100).contains(&y) {
-                    year = Some(y);
-                }
-            }
+            year = parse_year(text).or(year);
         }
     }
     (artists, year)
@@ -167,14 +219,65 @@ pub fn parse_artists_and_year(v: &Value) -> (Vec<Artist>, Option<i32>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    fn runs(texts: &[&str]) -> Vec<Value> {
+        texts.iter().map(|text| json!({ "text": text })).collect()
+    }
 
     #[test]
-    fn play_counts_are_recognized_and_artists_are_not() {
-        assert!(looks_like_play_count("3.4B plays"));
-        assert!(looks_like_play_count("1,234 views"));
-        // A digit-leading band name must not be mistaken for a play count.
-        assert!(!looks_like_play_count("12 Stones"));
-        assert!(!looks_like_play_count("Coldplay"));
-        assert!(!looks_like_play_count("2:47"));
+    fn counts_are_found_by_place_in_every_language() {
+        for count in [
+            "2.6B plays",
+            "2,6 Mrd. Wiedergaben",
+            "2.6 مليار عملية تشغيل",
+            "再生回数 26億 回",
+        ] {
+            let artist = runs(&["Eminem"]);
+            let plays = runs(&[count]);
+            assert_eq!(count_text(&[&artist, &plays]).as_deref(), Some(count));
+        }
+    }
+
+    #[test]
+    fn a_count_is_never_an_artist_a_length_a_year_or_a_link() {
+        let byline = runs(&["Song", " • ", "Adele", " • ", "2015", " • ", "4:51"]);
+        assert_eq!(count_text(&[&byline]), None);
+        assert_eq!(count_text(&[&runs(&["12 Stones"])]), None);
+        let mut linked = runs(&["Adele", " • ", "Album 25"]);
+        linked[2]["navigationEndpoint"] = json!({});
+        assert_eq!(count_text(&[&linked]), None);
+    }
+
+    #[test]
+    fn an_audience_stands_alone_or_after_a_type() {
+        assert_eq!(
+            last_figure(&runs(&["Artist", " • ", "256M monthly audience"])).as_deref(),
+            Some("256M monthly audience")
+        );
+        assert_eq!(
+            last_figure(&runs(&["2.39M subscribers"])).as_deref(),
+            Some("2.39M subscribers")
+        );
+        assert_eq!(last_figure(&runs(&["Artist"])), None);
+        assert_eq!(last_figure(&runs(&["Profile", " • ", "@fan99"])), None);
+    }
+
+    #[test]
+    fn a_byline_gives_its_length() {
+        let byline = runs(&["Song", " • ", "Eminem", " • ", "4:51"]);
+        assert_eq!(byline_duration(&byline), Some(291));
+        assert_eq!(byline_duration(&runs(&["Song", " • ", "Eminem"])), None);
+    }
+
+    #[test]
+    fn years_read_with_their_suffix() {
+        for text in ["2025", "2025年", "2025년", " 2025 "] {
+            let subtitle = json!({ "runs": runs(&["シングル", " • ", text]) });
+            assert_eq!(parse_artists_and_year(&subtitle).1, Some(2025), "{text}");
+        }
+        for text in ["20256", "2025 plays", "2025回再生", "3000", "年"] {
+            assert_eq!(parse_year(text), None, "{text}");
+        }
     }
 }

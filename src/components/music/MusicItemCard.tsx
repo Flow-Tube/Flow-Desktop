@@ -62,6 +62,8 @@ export type MusicItemCardProps = BaseProps &
         position?: number;
         /** Adds an album column, for a table with a header. */
         showAlbum?: boolean;
+        /** Adds the play count after the artist. */
+        showCount?: boolean;
         /** Set when the row around it already has the cover's colour. */
         plain?: boolean;
       }
@@ -83,6 +85,11 @@ function formatDuration(seconds?: number | null): string {
 function artistsText(artists?: { name: string }[] | null): string {
   if (!artists?.length) return '';
   return artists.map((a) => a.name).filter(Boolean).join(', ');
+}
+
+/** "Eminem • 2.6B plays" */
+function countedSubtitle(item: SongItem): string {
+  return joinIsolated([artistsText(item.artists), item.viewsText]);
 }
 
 function videoIdOf(track: SongItem): string {
@@ -501,12 +508,14 @@ function VideoCard16x9({
 /** Variant B — circular card for artists. */
 function CircleCard({
   title,
+  subtitle,
   thumbnail,
   onOpen,
   className,
   fill,
 }: {
   title: string;
+  subtitle?: string | null;
   thumbnail?: string | null;
   onOpen?: () => void;
   className?: string;
@@ -542,7 +551,10 @@ function CircleCard({
           drawnPx={fill ? undefined : 160}
         />
       </div>
-      <span dir="auto" title={title} className="line-clamp-2 text-center font-medium text-chrome-neutral-100">{title}</span>
+      <div className="flex max-w-full flex-col gap-0.5">
+        <span dir="auto" title={title} className="line-clamp-2 text-center font-medium text-chrome-neutral-100">{title}</span>
+        {subtitle && <span dir="auto" className="line-clamp-1 text-sm tabular-nums text-chrome-neutral-400">{subtitle}</span>}
+      </div>
     </div>
   );
 }
@@ -558,12 +570,14 @@ function ListRow({
   suspectedAi,
   position,
   showAlbum = false,
+  showCount = false,
   plain = false,
 }: {
   item: SongItem;
   suspectedAi: boolean;
   position?: number;
   showAlbum?: boolean;
+  showCount?: boolean;
   plain?: boolean;
   onPlay?: () => void;
   onNavigate?: () => void;
@@ -573,7 +587,7 @@ function ListRow({
 }) {
   const trackId = videoIdOf(item);
   const title = item.title;
-  const subtitle = artistsText(item.artists);
+  const subtitle = showCount ? countedSubtitle(item) : artistsText(item.artists);
   const duration = formatDuration(item.duration);
   const explicit = item.explicit;
   const [isHovered, setIsHovered] = useState(false);
@@ -782,7 +796,7 @@ export function MusicItemCard(props: MusicItemCardProps) {
           item={props.item}
           menuKind="track"
           title={props.item.title}
-          subtitle={labelled(artistsText(props.item.artists))}
+          subtitle={labelled(countedSubtitle(props.item))}
           thumbnail={props.item.thumbnail}
           onPlay={onPlay}
           onOpen={onOpen ?? onPlay}
@@ -794,7 +808,7 @@ export function MusicItemCard(props: MusicItemCardProps) {
       return (
         <VideoCard16x9
           title={props.item.title}
-          subtitle={labelled(artistsText(props.item.artists))}
+          subtitle={labelled(countedSubtitle(props.item))}
           thumbnail={props.item.thumbnail}
           onPlay={onPlay}
           onOpen={onOpen}
@@ -806,6 +820,7 @@ export function MusicItemCard(props: MusicItemCardProps) {
       return (
         <CircleCard
           title={props.item.title}
+          subtitle={props.item.audienceText}
           thumbnail={props.item.thumbnail}
           onOpen={onOpen}
           className={className}
@@ -847,6 +862,7 @@ export function MusicItemCard(props: MusicItemCardProps) {
           menuActions={props.menuActions}
           position={props.position}
           showAlbum={props.showAlbum}
+          showCount={props.showCount}
           plain={props.plain}
           className={className}
         />

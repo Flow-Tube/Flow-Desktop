@@ -87,6 +87,7 @@ pub fn parse_artist_page(browse_id: &str, res: &Value) -> ArtistPage {
             thumbnail,
             channel_id: Some(browse_id.to_string()),
             is_profile: false,
+            audience_text: None,
         },
         sections: classify(sections, &artist_ids),
         description,

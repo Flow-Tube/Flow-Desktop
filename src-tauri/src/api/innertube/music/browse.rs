@@ -413,6 +413,7 @@ mod chart_tests {
                 thumbnail: None,
                 channel_id: None,
                 is_profile: false,
+                audience_text: None,
             })],
         };
         assert_eq!(

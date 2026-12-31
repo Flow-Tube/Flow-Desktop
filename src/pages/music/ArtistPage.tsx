@@ -404,6 +404,7 @@ export default function ArtistPage() {
                     isCurrent={isCurrentSong}
                     isPlaying={isPlaying}
                     showArtwork
+                    streamsText={song.viewsText}
                     showStreamsColumn={false}
                     compactActions
                     onPlay={() => playFrom(topSongs, song)}

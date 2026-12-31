@@ -19,7 +19,7 @@ pub fn resolve_destination_directory(
         .map(str::trim)
         .filter(|value| !value.is_empty())
     {
-        let path = PathBuf::from(custom);
+        let path = PathBuf::from(super::rebase_stored_path(custom));
         if !path.is_absolute() {
             return Err(download_error(
                 "The custom download folder must be absolute",

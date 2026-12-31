@@ -119,13 +119,20 @@ fn record_from_tags(
 /// delete its file.
 pub async fn find_earlier_downloads(pool: &SqlitePool, folders: Vec<PathBuf>) -> AppResult<usize> {
     let existing = crate::db::downloads::list_downloads(pool).await?;
-    let listed_paths: HashSet<String> = existing.iter().map(|r| r.file_path.clone()).collect();
+    let mut listed_paths: HashSet<String> = HashSet::with_capacity(existing.len() * 2);
+    for r in &existing {
+        listed_paths.insert(r.file_path.clone());
+        listed_paths.insert(super::resolve_stored_path(&r.file_path));
+    }
 
     let (records, mut listed_items) = tokio::task::spawn_blocking(move || {
         // A row whose file has gone holds no place, so the moved file can take it over.
         let listed_items: HashSet<(String, String)> = existing
             .iter()
-            .filter(|r| r.collection_db_id.is_none() && Path::new(&r.file_path).is_file())
+            .filter(|r| {
+                r.collection_db_id.is_none()
+                    && Path::new(&super::resolve_stored_path(&r.file_path)).is_file()
+            })
             .filter_map(|r| Some((r.video_id.clone()?, r.media_kind.clone())))
             .collect();
         let mut files = Vec::new();
@@ -202,7 +209,8 @@ pub struct RetagResult {
 /// Tags one download if it needs it: `Some(true)` tagged, `Some(false)` could not be, `None` had
 /// its tags already. Only MP4 and M4A can be changed in place.
 fn retag_file(record: &DownloadRecord) -> Option<bool> {
-    let path = Path::new(&record.file_path);
+    let resolved_path = super::resolve_stored_path(&record.file_path);
+    let path = Path::new(&resolved_path);
     if !path.is_file() || !extension(path).is_some_and(|ext| is_mp4_extension(&ext)) {
         return Some(false);
     }
@@ -218,7 +226,7 @@ fn retag_file(record: &DownloadRecord) -> Option<bool> {
     let cover = record
         .cover_path
         .as_deref()
-        .and_then(|cover| std::fs::read(cover).ok());
+        .and_then(|cover| std::fs::read(super::resolve_stored_path(cover)).ok());
     let metadata = EmbeddedMetadata {
         tags,
         cover,

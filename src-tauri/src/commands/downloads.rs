@@ -532,7 +532,7 @@ fn spawn_job(app: &AppHandle, manager: &DownloadManager, pool: &SqlitePool, job:
 /// Rebuilds a job from its saved row. `None` when another task is already running it.
 fn job_from_row(manager: &DownloadManager, row: &DownloadJobRow) -> Option<DownloadJob> {
     let request: StartDownloadRequest = serde_json::from_str(&row.request_json).ok()?;
-    let file_path = PathBuf::from(&row.file_path);
+    let file_path = PathBuf::from(rebase_stored_path(&row.file_path));
     let control = manager.register(&row.id, &file_path)?;
     Some(DownloadJob {
         id: row.id.clone(),
@@ -691,7 +691,11 @@ async fn remove_orphaned_partials(app: &AppHandle, pool: &SqlitePool, rows: &[Do
     let owned: HashSet<&str> = rows.iter().map(|row| row.id.as_str()).collect();
     let mut folders: HashSet<PathBuf> = rows
         .iter()
-        .filter_map(|row| Path::new(&row.file_path).parent().map(Path::to_path_buf))
+        .filter_map(|row| {
+            Path::new(&rebase_stored_path(&row.file_path))
+                .parent()
+                .map(Path::to_path_buf)
+        })
         .collect();
     for kind in [DownloadMediaKind::Video, DownloadMediaKind::Music] {
         if let Ok(folder) = naming::resolve_destination_directory(app, kind, None) {
@@ -702,14 +706,14 @@ async fn remove_orphaned_partials(app: &AppHandle, pool: &SqlitePool, rows: &[Do
         if let Ok(Some(custom)) = crate::db::settings::get_setting(pool, key).await
             && !custom.trim().is_empty()
         {
-            folders.insert(PathBuf::from(custom.trim()));
+            folders.insert(PathBuf::from(rebase_stored_path(custom.trim())));
         }
     }
     if let Ok(collections) = crate::db::download_collections::list_collections(pool).await {
         folders.extend(
             collections
                 .into_iter()
-                .map(|collection| PathBuf::from(collection.folder_path)),
+                .map(|collection| PathBuf::from(rebase_stored_path(&collection.folder_path))),
         );
     }
     for folder in folders {
@@ -1266,7 +1270,7 @@ pub(crate) fn resolve_stored_path(stored: &str) -> String {
     resolve_ios_sandbox_path(stored, container.as_deref())
 }
 
-fn rebase_stored_path(stored: &str) -> String {
+pub(crate) fn rebase_stored_path(stored: &str) -> String {
     let container = current_ios_container();
     if Path::new(stored).exists() {
         return stored.to_string();
@@ -1407,6 +1411,18 @@ mod tests {
             video_file.to_string_lossy()
         );
         assert_eq!(resolve_ios_sandbox_path(old_video, None), old_video);
+
+        // Non-existent paths (e.g. restored/retried job destinations or custom download folders)
+        // must still rebase onto the current container UUID.
+        let expected_rebased = new_container.join("Documents/Flow/Videos/missing.mp4");
+        assert_eq!(
+            super::rebase_ios_sandbox_path(missing, Some(&new_container)),
+            Some(expected_rebased)
+        );
+        assert_eq!(
+            super::rebase_ios_sandbox_path("/tmp/not-ios/demo.mp4", Some(&new_container)),
+            None
+        );
 
         let _ = fs::remove_dir_all(&base);
     }

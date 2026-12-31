@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Rebase stale iOS sandbox container paths when restoring/retrying download jobs, cleaning orphaned partial files, resolving custom download folders, and retagging or discovering earlier downloads (#187).
 - Prevent cancelled audio downloads or failed audio clip trims from silently saving the raw untrimmed stream as a completed download (#184).
 - Prevent a Swift runtime crash in `FlowChannelQuery` when widget snapshots contain duplicate channel IDs, and deduplicate `subscribedChannels` when building snapshots (#191).
 - Prevent `validateClipRange` from returning inverted or zero-length clip ranges at duration boundaries or when video duration is unknown (#185).

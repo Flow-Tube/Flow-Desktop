@@ -1,12 +1,10 @@
 import { useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { IS_ADAPTIVE_LAYOUT } from "./runtime";
 import {
-  feedGridLayoutFor,
   playerLayoutModeFor,
   railIsExpandable,
   usesNavigationRail,
   windowSizeClassOf,
-  type FeedGridLayout,
   type PlayerLayoutMode,
   type WindowSizeClass,
 } from "./windowSizeClass";
@@ -105,12 +103,6 @@ export function usePlayerLayoutMode(opts: { isFullscreen?: boolean; isPip?: bool
   return playerLayoutModeFor(sc, opts);
 }
 
-export function useFeedGridLayout(options: { fixedColumns?: number | null; maxAutoColumns?: number } = {}): FeedGridLayout {
-  const { width } = useWindowSize();
-  const { fixedColumns = null, maxAutoColumns } = options;
-  return useMemo(() => feedGridLayoutFor(width, { fixedColumns, maxAutoColumns }), [width, fixedColumns, maxAutoColumns]);
-}
-
 // ---------------------------------------------------------------------------
 // Content width
 // ---------------------------------------------------------------------------
@@ -137,18 +129,12 @@ function subscribeContent(listener: () => void) {
   };
 }
 
-/** The width of the page area, falling back to the window until the page has been measured. */
-export function useContentWidth(): number {
-  const measured = useSyncExternalStore(subscribeContent, () => contentWidth, () => 0);
-  const { width } = useWindowSize();
-  return measured > 0 ? measured : width;
-}
-
 const subscribeNothing = () => () => {};
 
 /**
- * `useContentWidth` for code shared with desktop: where the adaptive layouts are off it never
- * subscribes, so a desktop window resize does not re-render every grid.
+ * The width of the page area (falling back to the window until measured) for code shared with
+ * desktop: where the adaptive layouts are off it never subscribes, so a desktop window resize
+ * does not re-render every grid.
  */
 export function useAdaptiveContentWidth(): number | null {
   const measured = useSyncExternalStore(IS_ADAPTIVE_LAYOUT ? subscribeContent : subscribeNothing, () => contentWidth, () => 0);

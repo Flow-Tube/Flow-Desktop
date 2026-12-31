@@ -24,7 +24,6 @@ export function isPlayerBackgroundStyle(value: string): value is PlayerBackgroun
   return (PLAYER_BACKGROUND_STYLES as readonly string[]).includes(value);
 }
 export type PlainControlColors = "monochrome" | "app_theme";
-export const PLAIN_CONTROL_COLORS: readonly PlainControlColors[] = ["monochrome", "app_theme"];
 
 const WHITE: Rgb = { r: 255, g: 255, b: 255 };
 const BLACK: Rgb = { r: 0, g: 0, b: 0 };

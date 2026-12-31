@@ -1,4 +1,3 @@
-import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 
@@ -34,10 +33,6 @@ export function onNetworkChange(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
   };
-}
-
-export function useIsOnMobileData(): boolean {
-  return useSyncExternalStore(onNetworkChange, isOnMobileData);
 }
 
 if (isNativeGlassEnabled()) {

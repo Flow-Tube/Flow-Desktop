@@ -129,31 +129,6 @@ export function pickDirectVariant(info: StreamInfo, qualityIdOrLabel = "auto"): 
   return selectPlayableVariant(muxed, qualityIdOrLabel);
 }
 
-export function pickAdaptiveVideoUrlLegacy(info: StreamInfo): string | null {
-  const variants = (info.variants || [])
-    .filter(
-      (variant) =>
-        variant.isPlayable &&
-        variant.isVideoOnly &&
-        !!variant.localUrl &&
-        canPlayMime(variant.mimeType),
-    )
-    .sort((a, b) => {
-      const aHeight = a.height ?? 0;
-      const bHeight = b.height ?? 0;
-      const aOver = aHeight > TARGET_SHORT_HEIGHT ? 1 : 0;
-      const bOver = bHeight > TARGET_SHORT_HEIGHT ? 1 : 0;
-      return (
-        aOver - bOver ||
-        codecRank(a.mimeType) - codecRank(b.mimeType) ||
-        Number(isMp4(b.mimeType)) - Number(isMp4(a.mimeType)) ||
-        Math.abs(aHeight - TARGET_SHORT_HEIGHT) - Math.abs(bHeight - TARGET_SHORT_HEIGHT) ||
-        (b.bitrate ?? 0) - (a.bitrate ?? 0)
-      );
-    });
-  return variants[0]?.localUrl ?? null;
-}
-
 const playableAudioTracks = (info: StreamInfo): AudioTrack[] =>
   (info.audioTracks || []).filter((track) => track.available && !!track.localUrl && canPlayMime(track.mimeType));
 

@@ -5,6 +5,7 @@ import { getString } from '../../../lib/i18n/index';
 import { upgradeAvatarUrl, upgradeMusicImageUrl } from '../../../lib/thumbnails';
 import { useProxiedImageUrl } from '../../../lib/useProxiedImageUrl';
 import { useOriginalTitle } from '../../../lib/useOriginalTitle';
+import { formatTime } from '../../../lib/musicFormat';
 import { joinIsolated } from '../../../lib/direction';
 import type { TopResult } from '../../../lib/useCombinedSearch';
 import type { VideoSummary } from '../../../types/video';
@@ -73,7 +74,11 @@ export function TopResultHero({
     case 'song':
       thumb = top.item.thumbnail;
       title = top.item.title;
-      subtitle = artistsText(top.item.artists);
+      subtitle = joinIsolated([
+        artistsText(top.item.artists),
+        top.item.viewsText,
+        top.item.duration ? formatTime(top.item.duration) : null,
+      ]);
       open = () => actions.playSong(top.item);
       buttons = primary(getString('search_action_play'), open, true);
       break;
@@ -95,7 +100,10 @@ export function TopResultHero({
       const artist = top.item;
       thumb = artist.thumbnail;
       title = artist.title;
-      subtitle = getString(artist.isProfile ? 'search_role_profile' : 'search_role_artist');
+      subtitle = joinIsolated([
+        getString(artist.isProfile ? 'search_role_profile' : 'search_role_artist'),
+        artist.audienceText,
+      ]);
       open = () => actions.openArtist(artist);
       buttons = artist.isProfile ? (
         primary(getString('search_action_view_channel'), open)

@@ -36,6 +36,7 @@ interface AlbumTrackRowProps {
   index: number;
   isCurrent: boolean;
   isPlaying: boolean;
+  /** The play count: in the Streams column, or after the artist without one. */
   streamsText?: string | null;
   showArtwork?: boolean;
   showStreamsColumn?: boolean;
@@ -124,6 +125,7 @@ export function AlbumTrackRow({
   const artistLabel = artistsText(track.artists);
   const suspectedAi = useAiMusicVerdict(track.artists.map((artist) => artist.id)) === 'warn';
   const duration = track.duration == null ? '' : formatTime(track.duration);
+  const inlineStreams = showStreamsColumn ? null : streamsText;
   const showEq = isCurrent && isPlaying;
   const [isHovered, setIsHovered] = useState(false);
   const songLike = useSongLike(track);
@@ -282,19 +284,21 @@ export function AlbumTrackRow({
         <span dir="auto" className={`line-clamp-1 font-medium ${isCurrent ? 'text-[var(--color-primary)]' : 'text-chrome-neutral-100'}`}>
           {track.title}
         </span>
-        {((showArtist && artistLabel) || track.explicit || suspectedAi) && (
+        {((showArtist && artistLabel) || inlineStreams || track.explicit || suspectedAi) && (
           <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-chrome-neutral-400 transition-colors duration-200 ease-out group-hover:text-chrome-neutral-300">
             {track.explicit ? <ExplicitBadge /> : null}
             {suspectedAi ? <SuspectedAiTag /> : null}
             {showArtist && artistLabel ? (
               <ArtistLinks artists={track.artists} plain={Boolean(selection)} className="line-clamp-1" />
             ) : null}
+            {showArtist && artistLabel && inlineStreams ? <span aria-hidden="true">•</span> : null}
+            {inlineStreams ? <span dir="auto" className="shrink-0 tabular-nums">{inlineStreams}</span> : null}
           </span>
         )}
       </div>
 
       {showStreamsColumn ? (
-        <span className="hidden w-32 shrink-0 text-end font-mono text-sm tabular-nums text-chrome-neutral-500 lg:block">
+        <span dir="auto" className="hidden w-44 shrink-0 text-end text-sm tabular-nums text-chrome-neutral-500 lg:block">
           {streamsText ?? ''}
         </span>
       ) : null}

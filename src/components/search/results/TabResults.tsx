@@ -119,7 +119,7 @@ export function TabResults({ search, visible, actions, sentinelRef, layout, onPl
             </div>
             {r.songs.map((song, index) => (
               <div role="listitem" key={song.id}>
-                <MusicItemCard variant="track-list" item={song} position={index + 1} showAlbum onPlay={() => actions.playSong(song)} />
+                <MusicItemCard variant="track-list" item={song} position={index + 1} showAlbum showCount onPlay={() => actions.playSong(song)} />
               </div>
             ))}
           </div>

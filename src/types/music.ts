@@ -23,6 +23,7 @@ export interface SongItem {
   videoId: string | null;
   playlistId: string | null;
   params: string | null;
+  /** Play or view count, in YouTube's own words. */
   viewsText?: string | null;
 }
 
@@ -51,6 +52,8 @@ export interface ArtistItem {
   channelId: string | null;
   /** A plain channel ("Profile"): it opens a channel page, not an artist page. */
   isProfile?: boolean;
+  /** Monthly audience or subscribers, in YouTube's own words. */
+  audienceText?: string | null;
 }
 
 export interface EpisodeItem {

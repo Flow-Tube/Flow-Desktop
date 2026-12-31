@@ -299,6 +299,69 @@ describe("iosCarPlayBridge", () => {
     );
   });
 
+  it("starts Daily Mix straight in the native player on a cold background launch (#249)", async () => {
+    const origPlayQueueAudioOnly = useAudioOnlyVideoStore.getState().playQueueAudioOnly;
+    const playQueueAudioOnlySpy = vi.fn().mockResolvedValue(undefined);
+    const playQueueSpy = vi.fn().mockResolvedValue(undefined);
+    useAudioOnlyVideoStore.setState({ playQueueAudioOnly: playQueueAudioOnlySpy });
+    useMusicPlayerStore.setState({ playQueue: playQueueSpy });
+    writeCachedDailyMix("Cold Background Mix", [sampleSong], localDayKey());
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "ios_carplay_is_cold_background" ? Promise.resolve(true) : Promise.resolve(undefined),
+    );
+
+    try {
+      await executeCarPlayCommand({ id: "cmd-cold-bg", type: "playDailyMix" });
+    } finally {
+      useAudioOnlyVideoStore.setState({ playQueueAudioOnly: origPlayQueueAudioOnly });
+    }
+
+    expect(playQueueSpy).not.toHaveBeenCalled();
+    expect(playQueueAudioOnlySpy).toHaveBeenCalledWith(
+      [expect.objectContaining({ videoId: "song-1", title: "Midnight City" })],
+      0,
+    );
+  });
+
+  it("falls back to the native player when WebKit play() hangs without sound (#249)", async () => {
+    vi.useFakeTimers();
+    const origPlayQueueAudioOnly = useAudioOnlyVideoStore.getState().playQueueAudioOnly;
+    const origDismiss = useMusicPlayerStore.getState().dismiss;
+    const playQueueAudioOnlySpy = vi.fn().mockResolvedValue(undefined);
+    const dismissSpy = vi.fn();
+    // Simulate playQueue hanging on an unsettled HTMLAudioElement.play() after stream resolve.
+    const playQueueSpy = vi.fn(() => {
+      useMusicPlayerStore.setState({
+        currentTrack: sampleSong,
+        isPlaying: true,
+        loadingStreamId: null,
+      });
+      return new Promise<void>(() => {});
+    });
+    const fakeAudio = document.createElement("audio");
+    const activeElSpy = vi.spyOn(musicAudioEngine, "getActiveElement").mockReturnValue(fakeAudio);
+    useAudioOnlyVideoStore.setState({ playQueueAudioOnly: playQueueAudioOnlySpy });
+    useMusicPlayerStore.setState({ playQueue: playQueueSpy, dismiss: dismissSpy });
+    writeCachedDailyMix("Hung Mix", [sampleSong], localDayKey());
+
+    try {
+      const run = executeCarPlayCommand({ id: "cmd-hung-play", type: "playDailyMix" });
+      await vi.advanceTimersByTimeAsync(2_600);
+      await run;
+    } finally {
+      vi.useRealTimers();
+      activeElSpy.mockRestore();
+      useAudioOnlyVideoStore.setState({ playQueueAudioOnly: origPlayQueueAudioOnly });
+      useMusicPlayerStore.setState({ dismiss: origDismiss });
+    }
+
+    expect(dismissSpy).toHaveBeenCalledTimes(1);
+    expect(playQueueAudioOnlySpy).toHaveBeenCalledWith(
+      [expect.objectContaining({ videoId: "song-1", title: "Midnight City" })],
+      0,
+    );
+  });
+
   it("converts downloaded audio records to SongItem and plays offline queue", async () => {
     const record: DownloadRecord = {
       id: 1,

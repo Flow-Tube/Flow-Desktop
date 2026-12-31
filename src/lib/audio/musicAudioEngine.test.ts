@@ -284,4 +284,39 @@ describe("mobile background playback resilience", () => {
     expect(pair[0].play).toHaveBeenCalledTimes(2);
     expect(musicAudioEngine.wasLastPlayBlocked()).toBe(false);
   });
+
+  it("does not start a song that was paused while its play() promise was still pending", async () => {
+    let resolvePlay!: () => void;
+    pair[0].play = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePlay = resolve;
+        }),
+    );
+    const pauseSpy = vi.spyOn(pair[0], "pause");
+
+    const playPromise = musicAudioEngine.play();
+    musicAudioEngine.pause();
+    resolvePlay();
+    await playPromise;
+
+    // pause() ran once explicitly, and a second time when the stale play() resolved.
+    expect(pauseSpy).toHaveBeenCalledTimes(2);
+    expect(musicAudioEngine.wasLastPlayBlocked()).toBe(false);
+  });
+
+  it("cancels a pending mobile play() retry when paused during the backoff delay", async () => {
+    vi.useFakeTimers();
+    runtime.mobile = true;
+    pair[0].play = vi.fn(() => Promise.reject(new Error("transient")));
+
+    const playPromise = musicAudioEngine.play();
+    await Promise.resolve();
+    musicAudioEngine.pause();
+    await vi.advanceTimersByTimeAsync(300);
+    await playPromise;
+
+    expect(pair[0].play).toHaveBeenCalledTimes(1);
+    expect(musicAudioEngine.wasLastPlayBlocked()).toBe(false);
+  });
 });

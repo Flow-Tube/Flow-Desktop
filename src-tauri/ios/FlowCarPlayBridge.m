@@ -284,10 +284,39 @@ static void FlowDarwinCommandCallback(
     });
 }
 
+static BOOL gHasBeenActive = NO;
+
+BOOL flow_carplay_is_cold_background(void) {
+    __block BOOL coldBackground = NO;
+    void (^check)(void) = ^{
+        if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+            gHasBeenActive = YES;
+        }
+        coldBackground = !gHasBeenActive && UIApplication.sharedApplication.applicationState != UIApplicationStateActive;
+    };
+    if ([NSThread isMainThread]) {
+        check();
+    } else {
+        dispatch_sync(dispatch_get_main_queue(), check);
+    }
+    return coldBackground;
+}
+
 void flow_carplay_start_observing(void) {
     flow_playback_start_audio_observers();
     if (gObservingDarwin) return;
     gObservingDarwin = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) {
+            gHasBeenActive = YES;
+        }
+    });
+    [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification
+                                                    object:nil
+                                                     queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *note) {
+                                                    gHasBeenActive = YES;
+                                                }];
     // The car can take over while the app is in the background, where no route change reaches it.
     [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationWillEnterForegroundNotification
                                                     object:nil

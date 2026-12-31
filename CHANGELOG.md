@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Start widget music playback (such as Daily Mix) straight in the native iOS player on a cold background launch, fall back when WebKit audio stays silent, and prevent paused tracks from restarting when a pending `play()` resolves (#249).
+
 ---
 
 ## [0.1.0-beta4-ios.20261231] — 2026-12-31

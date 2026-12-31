@@ -9,9 +9,12 @@ import { AlbumTrackRow } from '../../components/music/AlbumTrackRow';
 import { ArtistAiNotice } from '../../components/music/ArtistAiNotice';
 import { ArtistSkeleton } from '../../components/music/ArtistSkeleton';
 import { MusicItemCard } from '../../components/music/MusicItemCard';
+import { LatestReleaseCard } from '../../components/music/LatestReleaseCard';
 import { MusicShelf } from '../../components/music/MusicShelf';
 import { artistListeningLine, useArtistInsights } from '../../lib/useArtistInsights';
 import { useArtistPage, type ArtistMoreEndpoint } from '../../lib/useArtistPage';
+import { loadAlbumSongs } from '../../lib/useCollectionDownloads';
+import { useListenedArtists } from '../../lib/useListenedArtists';
 import { usePublishTitle } from '../../lib/usePublishTitle';
 import { useMusicPlayerStore } from '../../store/useMusicPlayerStore';
 import { useSubscriptionStore } from '../../store/useSubscriptionStore';
@@ -19,7 +22,7 @@ import { useUiStore } from '../../store/useUiStore';
 import { getString } from '../../lib/i18n/index';
 import { upgradeAvatarUrl } from '../../lib/thumbnails';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
-import type { MusicWatchTarget, SongItem } from '../../types/music';
+import type { AlbumItem, MusicWatchTarget, SongItem } from '../../types/music';
 import { artistMixQueue } from '../../lib/artistMix';
 import { openExternal } from '../../lib/openExternal';
 import { shuffled } from '../../lib/musicRecall';
@@ -250,6 +253,7 @@ export default function ArtistPage() {
   const following = useSubscriptionStore((state) => state.subscriptions.some((channel) => channel.id === followId));
   const [aboutExpanded, setAboutExpanded] = useState(false);
   const insights = useArtistInsights(followId || null, data?.header.title);
+  const listened = useListenedArtists(data?.related);
 
   if (loading && !data) return <ArtistSkeleton />;
 
@@ -278,7 +282,11 @@ export default function ArtistPage() {
     albumsMore,
     singles,
     singlesMore,
+    latest,
     videos,
+    videosMore,
+    live,
+    playlists,
     related,
     featuredOn,
     about,
@@ -314,12 +322,25 @@ export default function ArtistPage() {
     startPlayback(true);
   };
 
+  /** The whole videos playlist, or the ones on the page when it can't be read. */
+  const playAllVideos = async () => {
+    const playlistId = videosMore?.browseId?.startsWith('VL') ? videosMore.browseId.slice(2) : null;
+    const queue = playlistId ? await artistMixQueue({ playlistId, params: null }).catch(() => []) : [];
+    void playQueue(queue.length > 0 ? queue : videos, 0, header.title);
+  };
+
   const playFrom = (list: SongItem[], track: SongItem) => {
     const start = Math.max(0, list.findIndex((item) => videoIdOf(item) === videoIdOf(track)));
     void playQueue(list, start, header.title);
   };
 
   const openAlbum = (browseId: string) => navigate(`/music/album/${browseId}`);
+  const playRelease = async (release: AlbumItem) => {
+    const songs = await loadAlbumSongs(release).catch(() => []);
+    if (songs.length > 0) void playQueue(songs, 0, release.title);
+    else openAlbum(release.browseId);
+  };
+  const openPlaylist = (id: string) => navigate(`/music/playlist/${id}`);
   const openArtist = (id: string) => navigate(`/music/artist/${id}`);
 
   const share = () => {
@@ -360,6 +381,13 @@ export default function ArtistPage() {
 
       <main className="mx-auto flex max-w-[1600px] flex-col gap-12 px-8 pt-8">
         <ArtistAiNotice artistId={followId} name={header.title} />
+        {latest ? (
+          <LatestReleaseCard
+            latest={latest}
+            onOpen={() => openAlbum(latest.release.browseId)}
+            onPlay={() => playRelease(latest.release)}
+          />
+        ) : null}
         {topSongs.length > 0 ? (
           <section data-artist-section="popular">
             <SectionTitle
@@ -458,11 +486,34 @@ export default function ArtistPage() {
           <MusicShelf
             title={getString('music_artist_videos')}
             items={videos}
+            onPlayAll={() => void playAllVideos()}
             renderItem={(video) => (
               <MusicItemCard variant="video" item={video} onPlay={() => playFrom(videos, video)} />
             )}
           />
+
+          <MusicShelf
+            title={getString('music_artist_live')}
+            items={live}
+            onPlayAll={() => void playQueue(live, 0, header.title)}
+            renderItem={(video) => (
+              <MusicItemCard variant="video" item={video} onPlay={() => playFrom(live, video)} />
+            )}
+          />
         </section>
+
+        <MusicShelf
+          title={getString('music_artist_playlists_by', header.title)}
+          items={playlists}
+          renderItem={(playlist) => (
+            <MusicItemCard
+              variant="playlist"
+              item={playlist}
+              onPlay={() => openPlaylist(playlist.id)}
+              onOpen={() => openPlaylist(playlist.id)}
+            />
+          )}
+        />
 
         <MusicShelf
           title={getString('music_artist_featured_on')}
@@ -471,8 +522,8 @@ export default function ArtistPage() {
             <MusicItemCard
               variant="playlist"
               item={playlist}
-              onPlay={() => navigate(`/music/playlist/${playlist.id}`)}
-              onOpen={() => navigate(`/music/playlist/${playlist.id}`)}
+              onPlay={() => openPlaylist(playlist.id)}
+              onOpen={() => openPlaylist(playlist.id)}
             />
           )}
         />
@@ -482,7 +533,12 @@ export default function ArtistPage() {
           items={related}
           skeletonShape="circle"
           renderItem={(artist) => (
-            <MusicItemCard variant="artist" item={artist} onOpen={() => openArtist(artist.id)} />
+            <MusicItemCard
+              variant="artist"
+              item={artist}
+              note={listened.has(artist.id) ? getString('music_artist_in_rotation') : undefined}
+              onOpen={() => openArtist(artist.id)}
+            />
           )}
         />
 

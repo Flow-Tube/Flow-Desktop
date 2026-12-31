@@ -427,6 +427,126 @@ function songToAudioOnlyTarget(song: SongItem): ResolvedVideoTarget {
 }
 
 /** What is listened to goes on until there is music to replace it. */
+const WIDGET_SOUND_FALLBACK_MS = 2_500;
+
+function isAudioElementAudible(el: HTMLAudioElement): boolean {
+  return (
+    !el.paused &&
+    !el.ended &&
+    (el.currentTime > 0 || el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
+  );
+}
+
+/**
+ * Waits briefly for WebKit's `<audio>` element to actually produce sound after a widget/Siri
+ * playback command. On iOS, `HTMLAudioElement.play()` can hang without rejecting when invoked
+ * from the background; if no sound begins within `timeoutMs`, returns `"fallback"` so callers
+ * can switch to native `AVPlayer` instead of leaving the player spinning silently.
+ */
+export async function waitForWebMusicAudio(
+  playPromise: Promise<void>,
+  firstTrackId: string | undefined,
+  timeoutMs = WIDGET_SOUND_FALLBACK_MS,
+): Promise<"playing" | "fallback" | "cancelled"> {
+  const el = musicAudioEngine.getActiveElement();
+  if (!el) {
+    await playPromise;
+    return musicAudioEngine.wasLastPlayBlocked() ? "fallback" : "playing";
+  }
+
+  let settled = false;
+  let sawTrackActive = false;
+
+  return new Promise<"playing" | "fallback" | "cancelled">((resolve) => {
+    let done = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let unsubscribeStore: (() => void) | null = null;
+
+    const finish = (outcome: "playing" | "fallback" | "cancelled") => {
+      if (done) return;
+      done = true;
+      if (fallbackTimer !== null) clearTimeout(fallbackTimer);
+      unsubscribeStore?.();
+      el.removeEventListener("playing", onPlaying);
+      el.removeEventListener("timeupdate", onTimeUpdate);
+      resolve(outcome);
+    };
+
+    const isSameTrack = () => {
+      const current = useMusicPlayerStore.getState().currentTrack;
+      if (!firstTrackId || !current) return !sawTrackActive;
+      const id = current.videoId || current.id;
+      return id === firstTrackId;
+    };
+
+    const armFallbackTimer = () => {
+      if (fallbackTimer !== null || done) return;
+      fallbackTimer = setTimeout(() => {
+        if (isAudioElementAudible(el)) {
+          finish("playing");
+        } else if (sawTrackActive && !useMusicPlayerStore.getState().isPlaying && !musicAudioEngine.wasLastPlayBlocked()) {
+          finish("cancelled");
+        } else {
+          finish("fallback");
+        }
+      }, timeoutMs);
+    };
+
+    const checkState = () => {
+      if (done) return;
+      const state = useMusicPlayerStore.getState();
+      if (state.currentTrack && firstTrackId) {
+        const id = state.currentTrack.videoId || state.currentTrack.id;
+        if (id === firstTrackId) sawTrackActive = true;
+      }
+      if (!isSameTrack()) {
+        finish("cancelled");
+        return;
+      }
+      if (musicAudioEngine.wasLastPlayBlocked()) {
+        finish("fallback");
+        return;
+      }
+      if (isAudioElementAudible(el)) {
+        finish("playing");
+        return;
+      }
+      if (sawTrackActive && !state.isPlaying && state.loadingStreamId === null) {
+        finish("cancelled");
+        return;
+      }
+      // Once the stream URL is resolved (or playQueue returned), start the silence timeout so
+      // a hung `el.play()` cannot stall the widget command forever.
+      if (settled || (sawTrackActive && state.loadingStreamId === null)) {
+        armFallbackTimer();
+      }
+    };
+
+    const onPlaying = () => finish("playing");
+    const onTimeUpdate = () => {
+      if (!el.paused && !el.ended && el.currentTime > 0) finish("playing");
+    };
+
+    el.addEventListener("playing", onPlaying);
+    el.addEventListener("timeupdate", onTimeUpdate);
+    unsubscribeStore = useMusicPlayerStore.subscribe(checkState);
+
+    void playPromise.then(
+      () => {
+        settled = true;
+        checkState();
+        if (!done) armFallbackTimer();
+      },
+      () => {
+        settled = true;
+        finish("fallback");
+      },
+    );
+
+    checkState();
+  });
+}
+
 async function startMusic(songs: SongItem[], label: string): Promise<void> {
   if (songs.length === 0) throw new NothingToPlayError();
   useAudioOnlyVideoStore.getState().stop();
@@ -434,16 +554,33 @@ async function startMusic(songs: SongItem[], label: string): Promise<void> {
   if (video.isPlaying) video.setIsPlaying(false);
 
   const ios = isIosRuntime();
-  if (ios && typeof document !== "undefined" && document.querySelector("audio")) {
-    // On cold start, wait briefly for GlobalMusicAudio to attach its <audio> elements before loading.
-    await musicAudioEngine.whenAttached(1_500);
+  if (ios) {
+    // When iOS cold-launches Flow in the background for a Widget/Siri intent and the app has
+    // never been active on screen yet, WKWebView's `<audio>.play()` hangs silently. Start
+    // straight in native AVPlayer so audio begins immediately.
+    const coldBackground = await invoke<boolean>("ios_carplay_is_cold_background").catch(() => false);
+    if (coldBackground) {
+      await useAudioOnlyVideoStore.getState().playQueueAudioOnly(songs.map(songToAudioOnlyTarget), 0);
+      return;
+    }
+    if (typeof document !== "undefined" && document.querySelector("audio")) {
+      // On cold start, wait briefly for GlobalMusicAudio to attach its <audio> elements before loading.
+      await musicAudioEngine.whenAttached(1_500);
+    }
   }
-  await useMusicPlayerStore.getState().playQueue(songs, 0, label);
 
-  // On an iOS cold background start from a Widget/Siri intent, WKWebView can reject HTMLAudioElement.play()
-  // due to missing user gesture. Fall back immediately to native AVPlayer so audio begins right away
-  // instead of leaving the player paused/spinning until the user opens the app.
-  if (ios && musicAudioEngine.wasLastPlayBlocked()) {
+  const playPromise = useMusicPlayerStore.getState().playQueue(songs, 0, label);
+  if (!ios) {
+    await playPromise;
+    return;
+  }
+
+  const firstTrackId = songs[0]?.videoId || songs[0]?.id;
+  const outcome = await waitForWebMusicAudio(playPromise, firstTrackId);
+  if (outcome === "fallback") {
+    // Stop and clear the stuck WebView player so a late-resolving `play()` never double-plays
+    // when the user later opens the app, then play immediately via native AVPlayer.
+    useMusicPlayerStore.getState().dismiss();
     await useAudioOnlyVideoStore.getState().playQueueAudioOnly(songs.map(songToAudioOnlyTarget), 0);
   }
 }

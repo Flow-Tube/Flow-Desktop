@@ -17,6 +17,10 @@ void flow_carplay_emit_remote_command(const char *command);
 /// Starts listening for Darwin notifications posted by the Widget Extension or Siri AppIntents.
 void flow_carplay_start_observing(void);
 
+/// YES while the app was launched in the background (e.g. from a Widget or Siri AppIntent) and
+/// has not yet been active on screen. WKWebView audio cannot reliably start in that state.
+BOOL flow_carplay_is_cold_background(void);
+
 /// Writes the full widget snapshot JSON into the shared App Group container and reloads WidgetKit timelines.
 void flow_carplay_write_snapshot(const char *json);
 

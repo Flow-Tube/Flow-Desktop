@@ -8,6 +8,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 ## [Unreleased]
 
 - Hand the Short's default or preferred audio track to the native iOS player on initial load so multi-track Shorts immediately play the language shown in the Shorts audio menu instead of defaulting to English (#248).
+- Start widget music playback (such as Daily Mix) straight in the native iOS player on a cold background launch, fall back when WebKit audio stays silent, and prevent paused tracks from restarting when a pending `play()` resolves (#249).
 
 ---
 

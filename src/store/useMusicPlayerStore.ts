@@ -525,8 +525,9 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
       keepBackgroundMusicAwake(20);
     }
     const start = async () => {
-      if (!autoplay) return;
+      if (!autoplay || userPaused || get().currentTrack !== track) return;
       await musicAudioEngine.play();
+      if (userPaused || get().currentTrack !== track) return;
       if (musicAudioEngine.wasLastPlayBlocked?.() && get().currentTrack === track) {
         const el = musicAudioEngine.getActiveElement();
         if (!el || el.paused) {

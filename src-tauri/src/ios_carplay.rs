@@ -43,6 +43,7 @@ const SUBSCRIPTIONS_SETTING_KEY: &str = "subscriptions";
 unsafe extern "C" {
     fn flow_carplay_set_callback(cb: extern "C" fn(*const c_char));
     fn flow_carplay_start_observing();
+    fn flow_carplay_is_cold_background() -> Bool;
     fn flow_carplay_write_snapshot(json: *const c_char);
     fn flow_carplay_cache_artwork(url: *const c_char, item_id: *const c_char);
     fn flow_carplay_drain_commands() -> *mut c_char;
@@ -709,6 +710,14 @@ pub fn ios_carplay_init(app: AppHandle) {
     ensure_registered(&app);
 }
 
+/// Whether the app was cold-launched in the background and has never been active on screen yet.
+#[cfg(target_os = "ios")]
+#[tauri::command]
+pub fn ios_carplay_is_cold_background() -> bool {
+    // SAFETY: dispatches safely to the main queue inside Objective-C.
+    unsafe { flow_carplay_is_cold_background().as_bool() }
+}
+
 /// Fetches the picture for the widgets and says which file it will be.
 #[cfg(target_os = "ios")]
 fn cache_artwork(url: &str, item_id: &str) -> Option<String> {
@@ -876,6 +885,12 @@ pub async fn ios_carplay_audio_only_state() -> Result<AudioOnlyState, String> {
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]
 pub fn ios_carplay_init() {}
+
+#[cfg(not(target_os = "ios"))]
+#[tauri::command]
+pub fn ios_carplay_is_cold_background() -> bool {
+    false
+}
 
 #[cfg(not(target_os = "ios"))]
 #[tauri::command]

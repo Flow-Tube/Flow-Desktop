@@ -107,6 +107,7 @@ class MusicAudioEngine {
   private quickFadeIn = false;
   /** Bumped by every load, so a fade-in waiting for one song never starts on a later one. */
   private loadToken = 0;
+  private playToken = 0;
   private preloadAfterFade: (() => void) | null = null;
   private attachWaiters: Array<() => void> = [];
   private lastPlayBlocked = false;
@@ -560,27 +561,45 @@ class MusicAudioEngine {
       return;
     }
     const token = this.loadToken;
+    const playId = ++this.playToken;
+    const isStale = () =>
+      this.playToken !== playId || this.active.el !== el || this.loadToken !== token;
     if (this.needsGraph()) this.ensureGraph();
     if (this.ctx) await resumeWithin(this.ctx);
+    if (isStale()) return;
     try {
       await el.play();
+      if (isStale()) {
+        // Paused, stopped, or replaced while `el.play()` was still pending: keep it paused.
+        el.pause();
+        return;
+      }
       this.lastPlayBlocked = false;
       return;
     } catch (err) {
+      if (isStale()) return;
       // On iOS background track transitions or immediately after an AVAudioSession interruption,
       // WebKit can transiently reject the first play() call before the audio route finishes
       // reactivating. Retry once briefly before marking playback blocked.
       if (IS_MOBILE_RUNTIME) {
         await new Promise((resolve) => setTimeout(resolve, MusicAudioEngine.MOBILE_PLAY_RETRY_MS));
-        if (this.active.el === el && this.loadToken === token) {
+        if (!isStale()) {
           if (this.ctx) await resumeWithin(this.ctx);
+          if (isStale()) return;
           try {
             await el.play();
+            if (isStale()) {
+              el.pause();
+              return;
+            }
             this.lastPlayBlocked = false;
             return;
           } catch (retryErr) {
+            if (isStale()) return;
             console.warn("[musicAudioEngine] play() retry rejected", retryErr);
           }
+        } else {
+          return;
         }
       }
       this.lastPlayBlocked = true;
@@ -594,6 +613,7 @@ class MusicAudioEngine {
   }
 
   pause(): void {
+    this.playToken += 1;
     this.lastPlayBlocked = false;
     this.finishFade();
     this.dropHeld();
@@ -603,6 +623,8 @@ class MusicAudioEngine {
   }
 
   stop(): void {
+    this.playToken += 1;
+    this.lastPlayBlocked = false;
     this.finishFade();
     this.dropHeld();
     this.quickFadeIn = false;

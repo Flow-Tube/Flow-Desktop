@@ -1750,7 +1750,6 @@ dependencies = [
  "aes 0.9.3",
  "aes-gcm",
  "apple-native-keyring-store",
- "async-trait",
  "base64 0.23.1",
  "bip39",
  "block2",

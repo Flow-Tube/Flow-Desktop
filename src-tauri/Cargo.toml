@@ -55,7 +55,6 @@ dirs = "7"
 
 # Error Handling & Observability
 thiserror = "2"
-async-trait = "0.1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Persist logs to a rolling file in the app data dir so failures stay diagnosable

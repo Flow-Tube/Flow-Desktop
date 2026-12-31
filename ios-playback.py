@@ -616,15 +616,72 @@ replace(
     '  return (\n    <div className="relative h-full w-full">\n      <video\n',
     '  return (\n    <div className="relative h-full w-full" {...(active ? { [SHORT_ROOT_ATTR]: videoId } : {})}>\n      <video\n',
 )
-# Forward Short quality & audio track picks to native AVPlayer on iOS without reloading the `<video>`.
+# Forward Short quality & audio track picks (including the initial default / preferred language)
+# to native AVPlayer on iOS without reloading the `<video>`.
 SHORT_STREAM = "src/lib/useShortStream.ts"
 replace(
     SHORT_STREAM,
     'import { codecRank } from "./codecPreference";\n',
     'import { codecRank } from "./codecPreference";\n'
+    'import { SETTINGS } from "./settings/schema";\n'
+    'import { useAppSettingsStore } from "../store/useAppSettingsStore";\n'
     'import { PREFERS_HLS } from "./nativeHls";\n'
     'import { chooseNativeQuality } from "./nativeQuality";\n'
-    'import { chooseNativeAudioTrack } from "./nativeAudio";\n',
+    'import { chooseNativeAudioTrack } from "./nativeAudio";\n'
+    'import { selectPreferredAudioTrackId } from "./settings/playerRuntime";\n',
+)
+replace(
+    SHORT_STREAM,
+    "  const [dashUrl, setDashUrl] = useState<string | null>(null);\n",
+    '  const preferredAudioLanguage = useAppSettingsStore((s) => s.values[SETTINGS.PREFERRED_AUDIO_LANGUAGE] ?? "original");\n'
+    "  const preferredAudioLanguageRef = useRef(preferredAudioLanguage);\n"
+    "  preferredAudioLanguageRef.current = preferredAudioLanguage;\n"
+    "  const [dashUrl, setDashUrl] = useState<string | null>(null);\n",
+)
+replace(
+    SHORT_STREAM,
+    "  const applyStreamInfo = useCallback((info: StreamInfo, qualityIdOrLabel: string, audioTrackId?: string | null) => {\n"
+    "    streamInfoRef.current = info;\n"
+    "    qualityRef.current = qualityIdOrLabel;\n"
+    "    setVariants(visibleShortQualities(info.variants || []));\n"
+    "    setCaptions(info.captions || []);\n"
+    "    setAudioTracks(shortAudioChoices(info));\n"
+    "    const source = selectShortPlaybackSource(info, qualityIdOrLabel, audioTrackId);\n",
+    "  const applyStreamInfo = useCallback((info: StreamInfo, qualityIdOrLabel: string, audioTrackId?: string | null) => {\n"
+    "    streamInfoRef.current = info;\n"
+    "    qualityRef.current = qualityIdOrLabel;\n"
+    "    setVariants(visibleShortQualities(info.variants || []));\n"
+    "    setCaptions(info.captions || []);\n"
+    "    const choices = shortAudioChoices(info);\n"
+    "    setAudioTracks(choices);\n"
+    "    const effectiveAudioId =\n"
+    "      audioTrackId ?? selectPreferredAudioTrackId(choices, preferredAudioLanguageRef.current);\n"
+    "    if (audioTrackId == null && effectiveAudioId !== selectedAudioRef.current) {\n"
+    "      selectedAudioRef.current = effectiveAudioId;\n"
+    "      setSelectedAudioTrackId(effectiveAudioId);\n"
+    "    }\n"
+    "    const effectiveTrack =\n"
+    "      (effectiveAudioId ? choices.find((track) => track.id === effectiveAudioId) : undefined) ??\n"
+    "      choices.find((track) => track.isDefault) ??\n"
+    "      choices[0];\n"
+    "    if (choices.length > 1 && effectiveTrack) {\n"
+    "      chooseNativeAudioTrack(videoId, {\n"
+    "        languageCode: effectiveTrack.languageCode,\n"
+    "        label: effectiveTrack.label,\n"
+    "      });\n"
+    "    }\n"
+    "    const source = selectShortPlaybackSource(info, qualityIdOrLabel, effectiveAudioId);\n",
+)
+replace(
+    SHORT_STREAM,
+    "    if (qualityIdOrLabel === \"Auto\") {\n"
+    "      setSelectedQualityId(\"auto\");\n"
+    "    }\n"
+    "  }, []);\n",
+    "    if (qualityIdOrLabel === \"Auto\") {\n"
+    "      setSelectedQualityId(\"auto\");\n"
+    "    }\n"
+    "  }, [videoId]);\n",
 )
 replace(
     SHORT_STREAM,

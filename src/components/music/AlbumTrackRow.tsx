@@ -6,6 +6,7 @@ import { artistsText, formatTime } from '../../lib/musicFormat';
 import { upgradeMusicImageUrl } from '../../lib/thumbnails';
 import { extractDominantColorFromImage, useDominantColor } from '../../lib/useDominantColor';
 import { ColorWash, COLOR_WASH_HOST } from '../ui/ColorWash';
+import { useTrackDuration } from '../../lib/trackDuration';
 import { useImageFallback } from '../../lib/useImageFallback';
 import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
 import { youtubeMusicWatchUrl } from '../../lib/youtubeUrl';
@@ -124,7 +125,6 @@ export function AlbumTrackRow({
 }: AlbumTrackRowProps) {
   const artistLabel = artistsText(track.artists);
   const suspectedAi = useAiMusicVerdict(track.artists.map((artist) => artist.id)) === 'warn';
-  const duration = track.duration == null ? '' : formatTime(track.duration);
   const inlineStreams = showStreamsColumn ? null : streamsText;
   const showEq = isCurrent && isPlaying;
   const [isHovered, setIsHovered] = useState(false);
@@ -135,6 +135,8 @@ export function AlbumTrackRow({
   const preloadedColor = useDominantColor(colorImageSrc);
   const playNextInQueue = useMusicPlayerStore((s) => s.playNextInQueue);
   const menu = useMusicContextMenu(true);
+  const seconds = useTrackDuration(track, menu.cardRef);
+  const duration = seconds == null ? '' : formatTime(seconds);
   const navActions = useTrackNavActions(track);
   const radioActions = useTrackRadioAction(track);
   const downloadActions = useTrackDownloadAction(track);

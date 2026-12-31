@@ -1,19 +1,21 @@
 //! Windows: the shortcuts that start Flow, in the Start menu, on the desktop and pinned to the
 //! taskbar, show the picked icon from an .ico in Flow's data folder. Shortcuts of other programs
-//! are only read.
+//! are only read, and a profile's own shortcut keeps its avatar.
 
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-    CoUninitialize, IPersistFile, STGM_READWRITE,
+    CoUninitialize, IPersistFile, STGM_READ, STGM_READWRITE,
 };
 use windows::Win32::UI::Shell::{
     IShellLinkW, SHCNE_ASSOCCHANGED, SHCNE_UPDATEITEM, SHCNF_IDLIST, SHCNF_PATHW, SHChangeNotify,
     ShellLink,
 };
 use windows::core::{HSTRING, Interface, PCWSTR, Result};
+
+use crate::services::shell_pages::opens_a_profile;
 
 /// Points Flow's shortcuts at `icon`, or back at Flow's own icon for `None`. Returns how many
 /// changed. Runs on a thread of its own, since COM needs an apartment.
@@ -88,13 +90,38 @@ fn shortcuts() -> Vec<PathBuf> {
     found
 }
 
-fn is_shortcut(path: &Path) -> bool {
+pub fn is_shortcut(path: &Path) -> bool {
     path.extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("lnk"))
 }
 
-/// Gives `shortcut` the icon when it starts `exe`; false when it starts something else or
-/// already shows it.
+/// The arguments `shortcut` starts `exe` with, or `None` when it starts something else.
+pub unsafe fn starts_with_arguments(shortcut: &Path, exe: &Path) -> Result<Option<String>> {
+    // SAFETY: the caller initialised COM on this thread.
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
+        let path = HSTRING::from(shortcut.as_os_str());
+        link.cast::<IPersistFile>()?.Load(&path, STGM_READ)?;
+        arguments_for(&link, exe)
+    }
+}
+
+unsafe fn arguments_for(link: &IShellLinkW, exe: &Path) -> Result<Option<String>> {
+    // SAFETY: the caller initialised COM on this thread and loaded `link`.
+    unsafe {
+        let mut target = [0u16; 1024];
+        link.GetPath(&mut target, std::ptr::null_mut(), 0)?;
+        if !same_path(&from_wide(&target), &exe.to_string_lossy()) {
+            return Ok(None);
+        }
+        let mut arguments = [0u16; 1024];
+        link.GetArguments(&mut arguments)?;
+        Ok(Some(from_wide(&arguments)))
+    }
+}
+
+/// Gives `shortcut` the icon when it starts `exe`; false when it starts something else,
+/// opens one profile or already shows it.
 unsafe fn point(shortcut: &Path, exe: &Path, icon: Option<&Path>) -> Result<bool> {
     // SAFETY: the caller initialised COM on this thread.
     unsafe {
@@ -103,9 +130,7 @@ unsafe fn point(shortcut: &Path, exe: &Path, icon: Option<&Path>) -> Result<bool
         let path = HSTRING::from(shortcut.as_os_str());
         file.Load(&path, STGM_READWRITE)?;
 
-        let mut target = [0u16; 1024];
-        link.GetPath(&mut target, std::ptr::null_mut(), 0)?;
-        if !same_path(&from_wide(&target), &exe.to_string_lossy()) {
+        if arguments_for(&link, exe)?.is_none_or(|arguments| opens_a_profile(&arguments)) {
             return Ok(false);
         }
         let mut current = [0u16; 1024];

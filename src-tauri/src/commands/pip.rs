@@ -38,6 +38,9 @@ pub struct PipSession {
     pub playing: bool,
     #[serde(default = "normal_speed")]
     pub playback_rate: f64,
+    /// Stable volume picked for this video, or `None` to follow the setting.
+    #[serde(default)]
+    pub stable_volume: Option<bool>,
     pub always_on_top: bool,
     /// Settings snapshot and the already-resolved stream, both passed through so
     /// the pop-out can start playing without re-reading SQLite or re-running the
@@ -45,6 +48,9 @@ pub struct PipSession {
     pub settings: serde_json::Value,
     pub stream: Option<serde_json::Value>,
     pub silent_until_takeover: bool,
+    /// Played incognito, so the pop-out records nothing about it.
+    #[serde(default)]
+    pub incognito: bool,
     /// The Flow window the video came from, which gets it back. Set here from
     /// the calling window, never taken from the frontend.
     #[serde(default)]

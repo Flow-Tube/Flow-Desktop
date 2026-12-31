@@ -34,6 +34,7 @@ describe("ProfileEditorDialog", () => {
         activeId: "default",
         maxProfiles: 6,
         askWhosWatching: false,
+        canCreateShortcut: false,
       },
       switchingTo: null,
     });

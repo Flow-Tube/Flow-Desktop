@@ -1,4 +1,4 @@
-import { Disc3, ListPlus, Play, Share2 } from 'lucide-react';
+import { Disc3, HatGlasses, ListPlus, Play, Share2 } from 'lucide-react';
 
 import { shareLink } from '../../lib/clipboard';
 import { isLocalMediaId } from '../../lib/localMediaId';
@@ -6,6 +6,8 @@ import { getString } from '../../lib/i18n/index';
 import { youtubeMusicWatchUrl } from '../../lib/youtubeUrl';
 import { useAlbumLibraryStore } from '../../store/useAlbumLibraryStore';
 import { useMusicPlayerStore } from '../../store/useMusicPlayerStore';
+import { startPlay } from '../../store/usePrivatePlayStore';
+import { remoteControl } from '../../store/useRemoteControlStore';
 import type { SongItem } from '../../types/music';
 import type { MusicMenuAction } from './MusicCardMenu';
 import { useTrackBlockActions } from './useTrackBlockActions';
@@ -19,6 +21,7 @@ export function useSongMenuActions(
   song: SongItem | null,
   options?: { onNavigate?: () => void },
 ): MusicMenuAction[] {
+  const playTrack = useMusicPlayerStore((s) => s.playTrack);
   const addToQueue = useMusicPlayerStore((s) => s.addToQueue);
   const playNextInQueue = useMusicPlayerStore((s) => s.playNextInQueue);
   const openAddToAlbum = useAlbumLibraryStore((s) => s.openAddToAlbum);
@@ -53,6 +56,18 @@ export function useSongMenuActions(
       ? []
       : [
           ...radioActions,
+          // Another device being controlled does the playing and the recording, and wouldn't know.
+          ...(remoteControl()
+            ? []
+            : [
+                {
+                  id: 'play-incognito',
+                  label: getString('menu_play_incognito'),
+                  icon: <HatGlasses size={16} />,
+                  group: 'library' as const,
+                  onSelect: () => startPlay('music', true, () => void playTrack(song)),
+                },
+              ]),
           ...downloadActions,
           {
             id: 'add-to-album',

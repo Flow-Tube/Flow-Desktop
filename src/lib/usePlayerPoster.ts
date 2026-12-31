@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { proxiedImage } from "./imageProxy";
 import { isUnavailableYoutubeThumbnail, isYoutubeVideoId, thumbnailVideoId } from "./thumbnails";
-import { posterSources } from "./thumbnailTiers";
+import { type FramePosition, posterFrameSources, posterSources } from "./thumbnailTiers";
 import { useImageProxyStore } from "../store/useImageProxyStore";
 
 /** Loads `url`, resolving with the image once it has decoded its size, or null when it fails. */
@@ -29,15 +29,17 @@ export function clearResolvedPosters() {
 /**
  * The files to try for the player's poster, best first: DeArrow's image when it has one, then
  * YouTube's full-size files, then the card's own URL. A video that isn't on YouTube keeps its own.
+ * With a frame picked for thumbnails, that frame takes the place of YouTube's files.
  */
 export function playerPosterCandidates(
   videoId: string | null | undefined,
   cardUrl: string | null | undefined,
   overrideUrl?: string | null,
+  frame?: FramePosition | null,
 ): string[] {
   const card = cardUrl?.trim();
   const id = isYoutubeVideoId(videoId) ? videoId : thumbnailVideoId(card);
-  const candidates = [overrideUrl?.trim(), ...(id ? posterSources(id) : []), card];
+  const candidates = [overrideUrl?.trim(), ...(id ? (frame ? posterFrameSources(id, frame) : posterSources(id)) : []), card];
   return [...new Set(candidates.filter((url): url is string => Boolean(url)))];
 }
 
@@ -78,11 +80,12 @@ export function usePlayerPoster(
   videoId: string | null | undefined,
   cardUrl: string | null | undefined,
   overrideUrl?: string | null,
+  frame?: FramePosition | null,
 ): string | undefined {
   const proxyBase = useImageProxyStore((state) => state.base);
   const candidates = useMemo(
-    () => playerPosterCandidates(videoId, cardUrl, overrideUrl).map((url) => proxiedImage(url, proxyBase)),
-    [cardUrl, overrideUrl, proxyBase, videoId],
+    () => playerPosterCandidates(videoId, cardUrl, overrideUrl, frame).map((url) => proxiedImage(url, proxyBase)),
+    [cardUrl, frame, overrideUrl, proxyBase, videoId],
   );
   const key = candidates.join("\n");
   const [best, setBest] = useState<{ key: string; url: string } | null>(null);
@@ -100,7 +103,8 @@ export function usePlayerPoster(
     };
   }, [key]);
 
-  const fallback = overrideUrl?.trim() || cardUrl?.trim();
+  // The uploader's image must not flash before a picked frame, so nothing stands in for that one.
+  const fallback = overrideUrl?.trim() || (frame ? undefined : cardUrl?.trim());
   const shown = resolved.get(key) ?? (best?.key === key ? best.url : undefined);
   return shown ?? (fallback ? proxiedImage(fallback, proxyBase) : undefined);
 }

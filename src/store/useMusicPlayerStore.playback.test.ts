@@ -17,7 +17,7 @@ const song = (id: string): SongItem => ({
 });
 
 const calls: string[] = [];
-const { engine, resolveMusicStream, getMusicWatchQueue, lastMusicStreamSource, platformState } = vi.hoisted(() => ({
+const { engine, resolveMusicStream, getMusicWatchQueue, lastMusicStreamSource, wasMusicLinkRefused, platformState } = vi.hoisted(() => ({
   platformState: { mobile: false },
   engine: {
     activatePreloaded: vi.fn(() => false),
@@ -46,6 +46,7 @@ const { engine, resolveMusicStream, getMusicWatchQueue, lastMusicStreamSource, p
   resolveMusicStream: vi.fn(),
   lastMusicStreamSource: vi.fn<(videoId: string) => { usedClient: string; itag: number; mimeType: string } | null>(() => null),
   getMusicWatchQueue: vi.fn(),
+  wasMusicLinkRefused: vi.fn(async (_videoId: string) => false),
 }));
 
 vi.mock("../lib/platform", () => ({
@@ -71,6 +72,7 @@ vi.mock("./useDownloadsLibraryStore", () => ({
 }));
 vi.mock("../lib/api/music", () => ({
   getMusicWatchQueue,
+  wasMusicLinkRefused,
   getMusicQueueContinuation: vi.fn(),
   rankMusicCandidates: (items: SongItem[]) => Promise.resolve(items),
 }));
@@ -207,6 +209,7 @@ describe("Open the full player for new songs", () => {
 describe("recovering from a playback error", () => {
   const MEDIA_ERR_NETWORK = 2;
   const MEDIA_ERR_DECODE = 3;
+  const MEDIA_ERR_SRC_NOT_SUPPORTED = 4;
   const store = () => useMusicPlayerStore.getState();
   const fail = async (code: number | null) => {
     engine.getErrorCode.mockReturnValue(code);
@@ -269,7 +272,34 @@ describe("recovering from a playback error", () => {
     await vi.waitFor(() => expect(store().loadingStreamId).toBeNull());
 
     await fail(MEDIA_ERR_DECODE);
-    expect(store().streamErrorKind).toBe("mediaDecode");
+    await vi.waitFor(() => expect(store().streamErrorKind).toBe("mediaDecode"));
+  });
+
+  it("asks for a fresh link in the same format when YouTube refused the last one", async () => {
+    wasMusicLinkRefused.mockResolvedValue(true);
+    await store().playTrack(song("refused"));
+    for (let i = 0; i < 3; i++) {
+      const lookups = resolveMusicStream.mock.calls.length;
+      await fail(MEDIA_ERR_SRC_NOT_SUPPORTED);
+      await vi.waitFor(() => expect(resolveMusicStream.mock.calls.length).toBe(lookups + 1));
+      expect(resolveMusicStream.mock.lastCall?.[2]?.codec ?? null).toBeNull();
+      await vi.waitFor(() => expect(store().loadingStreamId).toBeNull());
+    }
+    await fail(MEDIA_ERR_SRC_NOT_SUPPORTED);
+    await vi.waitFor(() => expect(store().streamErrorKind).toBe("streamExpired"));
+    wasMusicLinkRefused.mockResolvedValue(false);
+  });
+
+  it("leaves the next song alone when the answer comes after a skip", async () => {
+    let answer = (_refused: boolean) => {};
+    wasMusicLinkRefused.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    await store().playQueue([song("skipped"), song("after-skip")], 0);
+    await fail(MEDIA_ERR_DECODE);
+    await store().playTrack(song("after-skip"));
+    const lookups = resolveMusicStream.mock.calls.length;
+    answer(false);
+    await Promise.resolve();
+    expect(resolveMusicStream.mock.calls.length).toBe(lookups);
   });
 
   it("asks for Opus when the AAC link is the one that could not be decoded", async () => {

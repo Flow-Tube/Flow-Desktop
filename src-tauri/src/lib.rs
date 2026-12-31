@@ -24,10 +24,10 @@ mod linux_nvidia;
 #[cfg(any(target_os = "linux", all(test, unix)))]
 mod linux_open_files;
 #[cfg(any(target_os = "linux", test))]
-mod linux_page_height;
-#[cfg(any(target_os = "linux", test))]
 mod linux_startup;
 mod linux_system;
+#[cfg(any(target_os = "linux", test))]
+mod linux_wheel;
 mod local_media;
 #[cfg(target_os = "macos")]
 mod macos_dock;
@@ -39,6 +39,7 @@ mod macos_window;
 pub mod media_ext;
 pub mod models;
 mod music_brain;
+mod page_snapshot;
 mod portable;
 pub mod profiles;
 mod recap;
@@ -126,7 +127,7 @@ use commands::music::{
     get_music_request_diagnostics, get_music_search_suggestions, get_music_search_summary,
     get_music_stream, get_music_trending_songs, get_music_watch_queue, image_proxy_base,
     lyrics_http_get, proxy_artwork_loop, proxy_image_url, romanize_lyrics,
-    search_music_continuation, search_music_typed,
+    search_music_continuation, search_music_typed, was_music_link_refused,
 };
 use commands::music_brain::{
     block_music_artist, dislike_music_artist, favourite_music_artist, get_blocked_music_artists,
@@ -155,10 +156,11 @@ use commands::pip::{
 use commands::portable::{portable_info, portable_remove_traces, portable_reveal_folder};
 use commands::process::relaunch_app;
 use commands::profiles::{
-    profiles_cancel_switch, profiles_create, profiles_delete, profiles_hold_link, profiles_list,
-    profiles_prepare_switch, profiles_rename, profiles_reset, profiles_set_ask_whos_watching,
-    profiles_set_look, profiles_set_photo, profiles_switch, profiles_take_held_link,
-    profiles_take_launch_question, profiles_take_reset_outcome,
+    profiles_cancel_switch, profiles_create, profiles_create_shortcut, profiles_delete,
+    profiles_hold_link, profiles_list, profiles_prepare_switch, profiles_rename, profiles_reset,
+    profiles_set_ask_whos_watching, profiles_set_look, profiles_set_photo, profiles_switch,
+    profiles_take_held_link, profiles_take_launch_profile, profiles_take_launch_question,
+    profiles_take_reset_outcome,
 };
 use commands::recommendation::{
     add_blocked_topic, add_preferred_topic, block_channel, bootstrap_from_history,
@@ -408,6 +410,14 @@ pub fn run() {
                         tracing::warn!(error = ?error, "Could not open a window for --new-window");
                     }
                 });
+                return;
+            }
+            if let Some(id) = services::shell_pages::profile_from_args(argv.iter())
+                && app
+                    .try_state::<services::profile_service::ProfileService>()
+                    .is_some_and(|service| service.exists(&id))
+            {
+                services::shell_pages::open_profile(app, &id);
                 return;
             }
             if let Some(route) = services::shell_pages::route_from_args(argv.iter()) {
@@ -805,7 +815,7 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             if let Some(main_window) = app.get_webview_window("main") {
                 web_process::watch(&main_window);
-                linux_page_height::watch(&main_window);
+                linux_wheel::watch(&main_window);
             }
             #[cfg(target_os = "linux")]
             linux_startup::watch_trial(app.handle().clone());
@@ -894,6 +904,8 @@ pub fn run() {
             profiles_take_reset_outcome,
             profiles_hold_link,
             profiles_take_held_link,
+            profiles_create_shortcut,
+            profiles_take_launch_profile,
             profiles_take_launch_question,
             profiles_set_ask_whos_watching,
             relaunch_app,
@@ -1204,6 +1216,7 @@ pub fn run() {
             window_chrome::window_buttons_at_launch,
             commands::window::set_window_background,
             commands::gestures::haptic_tick,
+            commands::window::page_snapshot,
             commands::app_font::save_custom_font,
             commands::app_font::read_custom_font,
             commands::theme::theme_file_state,
@@ -1256,6 +1269,7 @@ pub fn run() {
             get_music_lyrics_typed,
             lyrics_http_get,
             get_music_stream,
+            was_music_link_refused,
             proxy_image_url,
             proxy_artwork_loop,
             romanize_lyrics,

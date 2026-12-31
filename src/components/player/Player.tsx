@@ -9,7 +9,7 @@ import { BufferStallTracker } from "../../lib/bufferDiagnostics";
 import { isNativePlayerActive as isNativePlaybackActive } from "../../lib/nativeVideoFacade";
 import { getString } from "../../lib/i18n/index";
 import { toggledLoop } from "../../lib/videoLoop";
-import { SUBTITLE_FONT_SCALES, usePlayerStore } from "../../store/usePlayerStore";
+import { stableVolumeFor, SUBTITLE_FONT_SCALES, usePlayerStore, videoFillsScreen, videoFillsWindow } from "../../store/usePlayerStore";
 import { useShallow } from "zustand/react/shallow";
 import { useSettingsStore, type SponsorBlockCategory } from "../../store/useSettingsStore";
 import type {
@@ -70,6 +70,7 @@ import { useSpeedFeedback } from "../../lib/useSpeedFeedback";
 import { useSeekFeedback } from "../../lib/useSeekFeedback";
 import type { SponsorBlockSegment } from "../../lib/api/foss";
 import { recapSponsorSkip } from "../../lib/recap/recapQueue";
+import { isPrivatePlay } from "../../store/usePrivatePlayStore";
 import { longPressRate } from "../../lib/pointerGesture";
 import { useHoldToSpeed } from "../../lib/useHoldToSpeed";
 import { useKeyHoldSpeed } from "../../lib/useKeyHoldSpeed";
@@ -130,6 +131,7 @@ import {
   selectPreferredCaptionId,
 } from "../../lib/settings/playerRuntime";
 import { hlsAudioChoice } from "../../lib/hlsAudioTrack";
+import { audioInVolume } from "../../lib/audioVolume";
 import { setSettingValue, useAppSettingsStore } from "../../store/useAppSettingsStore";
 import {
   clearLiveTiming,
@@ -476,6 +478,8 @@ export const Player: React.FC<PlayerProps> = ({
     expandVideoPlayer,
     isFullscreen,
     setIsFullscreen,
+    fillsWindow,
+    setFillsWindow,
     setIsVideoFullscreenTransitioning,
   } = usePlayerStore(
     useShallow((state) => ({
@@ -500,6 +504,8 @@ export const Player: React.FC<PlayerProps> = ({
       expandVideoPlayer: state.expandVideoPlayer,
       isFullscreen: state.isVideoFullscreen,
       setIsFullscreen: state.setIsVideoFullscreen,
+      fillsWindow: videoFillsWindow(state),
+      setFillsWindow: state.setVideoFillsWindow,
       setIsVideoFullscreenTransitioning: state.setIsVideoFullscreenTransitioning,
     })),
   );
@@ -707,10 +713,15 @@ export const Player: React.FC<PlayerProps> = ({
   const dashStartChoiceRef = useRef<StreamVariant | null>(null);
   dashStartChoiceRef.current = selectedQualityId && selectedQualityId !== "auto" ? selectedQuality : null;
 
-  const selectedAudioTrack = audioTracks.find((track) => track.id === selectedAudioTrackId)
+  const chosenAudioTrack = audioTracks.find((track) => track.id === selectedAudioTrackId)
     || audioTracks.find((track) => track.isDefault)
     || audioTracks[0]
     || null;
+  const stableVolumeSetting = useAppSettingsStore((state) => state.values[SETTINGS.STABLE_VOLUME_ENABLED] === "true");
+  const stableVolumeChoice = usePlayerStore((state) => stableVolumeFor(state, currentVideoId));
+  const stableVolume = stableVolumeChoice ?? stableVolumeSetting;
+  // HLS playlists only carry the normal copy.
+  const selectedAudioTrack = isHlsPlayback ? chosenAudioTrack : audioInVolume(chosenAudioTrack, stableVolume);
   const selectedAudioTrackRef = useRef(selectedAudioTrack);
   selectedAudioTrackRef.current = selectedAudioTrack;
 
@@ -722,6 +733,18 @@ export const Player: React.FC<PlayerProps> = ({
     !isDashPlayback &&
     !isHlsPlayback &&
     (hasSelectedAlternateAudio || (!!selectedQuality && !selectedQuality.hasAudio));
+
+  const canChangeStableVolume = !!chosenAudioTrack?.otherVolume && (isDashPlayback || usesExternalAudio);
+  const stableVolumeMenu = useMemo(
+    () => ({
+      on: canChangeStableVolume ? stableVolume : Boolean(selectedAudioTrack?.isStable),
+      available: canChangeStableVolume,
+      onToggle: (on: boolean) => {
+        if (currentVideoId) usePlayerStore.getState().setStableVolumeChoice(currentVideoId, on);
+      },
+    }),
+    [canChangeStableVolume, currentVideoId, selectedAudioTrack?.isStable, stableVolume],
+  );
 
   const { level: volumeLevelNow, maxLevel, setLevel: setVolumeLevel, gain: boostGain } = useVolumeLevel();
   // The same steps as the wheel over the volume slider: up is louder, and up from muted unmutes.
@@ -1093,7 +1116,8 @@ export const Player: React.FC<PlayerProps> = ({
         .toLowerCase();
 
     const targetTrack = selectedAudioTrack
-      ? dashAudioTracks.find((track) => String(track.id || "").toLowerCase().includes(normalizedSelectedId))
+      ? dashAudioTracks.find((track) => String(track.id || "").toLowerCase() === `audio-${normalizedSelectedId}`)
+        || dashAudioTracks.find((track) => String(track.id || "").toLowerCase().includes(normalizedSelectedId))
         || dashAudioTracks.find((track) => normalizedSelectedLang && String(track.lang || "").toLowerCase() === normalizedSelectedLang)
         || dashAudioTracks.find((track) => normalizedSelectedLabel && trackLabel(track).includes(normalizedSelectedLabel))
       : dashAudioTracks.find((track) => (track.roles || []).some((role) => role.value === "main"))
@@ -1468,7 +1492,8 @@ export const Player: React.FC<PlayerProps> = ({
     if (!sbTrackerRef.current.countsOnce(segment.UUID)) return;
     const [start, end] = segment.segment;
     void incrementStats(segment.category as SponsorBlockCategory, Math.max(0, end - start));
-    recapSponsorSkip(usePlayerStore.getState().currentVideo ?? {}, segment.category, Math.max(0, end - start) * 1000);
+    const video = usePlayerStore.getState().currentVideo;
+    if (!isPrivatePlay("video", video?.id)) recapSponsorSkip(video ?? {}, segment.category, Math.max(0, end - start) * 1000);
   }, [incrementStats]);
 
   // A seek let go of inside a segment that skips automatically lands at its end, as on Android.
@@ -1695,7 +1720,8 @@ export const Player: React.FC<PlayerProps> = ({
     let unlisten: (() => void) | null = null;
     watchNativeFullscreen(
       controller,
-      () => usePlayerStore.getState().isVideoFullscreen,
+      // A video that only fills the window stays while the window is resized or tiled (#1143).
+      () => videoFillsScreen(usePlayerStore.getState()),
       () => usePlayerStore.getState().setIsVideoFullscreen(false),
     )
       .then((dispose) => {
@@ -1713,19 +1739,31 @@ export const Player: React.FC<PlayerProps> = ({
     };
   }, []);
 
-  const toggleFullscreen = useCallback(() => {
-    const active = !isFullscreen;
+  /** Moves the window in or out of the screen's fullscreen, then lets `apply` change the layout. */
+  const changeNativeFullscreen = useCallback((active: boolean, apply: () => void) => {
     // The layout follows the native window rather than leading it: flipping the
     // CSS first showed the video stretched across the pre-transition viewport,
     // and on Windows the unmaximize step of the transition flashed a restored
     // window through it. The cover hides the resize either way.
     setIsVideoFullscreenTransitioning(true);
     void syncNativeFullscreen(active).then((applied) => {
-      if (applied) setIsFullscreen(active);
+      if (applied) apply();
     }).finally(() => {
       setTimeout(() => setIsVideoFullscreenTransitioning(false), FULLSCREEN_SETTLE_MS);
     });
-  }, [isFullscreen, setIsFullscreen, setIsVideoFullscreenTransitioning, syncNativeFullscreen]);
+  }, [setIsVideoFullscreenTransitioning, syncNativeFullscreen]);
+
+  const toggleFullscreen = useCallback(() => {
+    const active = !isFullscreen || fillsWindow;
+    changeNativeFullscreen(active, () => setIsFullscreen(active));
+  }, [changeNativeFullscreen, fillsWindow, isFullscreen, setIsFullscreen]);
+
+  const toggleFillWindow = useCallback(() => {
+    // The pop-out's video already fills its window.
+    if (isPopOut) return;
+    if (isFullscreen && !fillsWindow) changeNativeFullscreen(false, () => setFillsWindow(true));
+    else setFillsWindow(!fillsWindow);
+  }, [changeNativeFullscreen, fillsWindow, isFullscreen, isPopOut, setFillsWindow]);
 
   const togglePictureInPicture = useCallback(() => {
     if (videoPlayerMode === "pip") {
@@ -1735,7 +1773,7 @@ export const Player: React.FC<PlayerProps> = ({
     }
     if (isFullscreen) {
       setIsFullscreen(false);
-      void syncNativeFullscreen(false);
+      if (!fillsWindow) void syncNativeFullscreen(false);
     }
     if (popoutPipEnabled) {
       // Falls back to the in-app mini player if the OS window cannot be opened,
@@ -1749,6 +1787,7 @@ export const Player: React.FC<PlayerProps> = ({
   }, [
     enterVideoPip,
     expandVideoPlayer,
+    fillsWindow,
     isFullscreen,
     popoutPipEnabled,
     setIsFullscreen,
@@ -1961,6 +2000,9 @@ export const Player: React.FC<PlayerProps> = ({
         player.updateSettings({ streaming: { abr: { initialBitrate: { video: start.bitrateKbps } } } });
       }
       if (start.setId) player.setInitialMediaSettingsFor("video", { id: start.setId });
+      // The manifest opens on the main copy, so another one picked before would be fetched second.
+      const audio = selectedAudioTrackRef.current;
+      if (audio) player.setInitialMediaSettingsFor("audio", { id: `audio-${audio.id}` });
       logPlayerEventRef.current("dash-start-quality", { ...start, speedKbps });
     };
     const onPlaybackWaiting = () => {
@@ -2643,7 +2685,7 @@ export const Player: React.FC<PlayerProps> = ({
 
   useEffect(() => () => {
     const controller = windowFullscreenControllerRef.current;
-    const ownsFullscreen = usePlayerStore.getState().isVideoFullscreen || controller?.isTransitioning();
+    const ownsFullscreen = videoFillsScreen(usePlayerStore.getState()) || controller?.isTransitioning();
     setIsFullscreen(false);
     if (ownsFullscreen) void syncNativeFullscreen(false);
   }, [setIsFullscreen, syncNativeFullscreen]);
@@ -2718,7 +2760,8 @@ export const Player: React.FC<PlayerProps> = ({
         case "exit-fullscreen":
           if (isFullscreen && !event.defaultPrevented) {
             event.preventDefault();
-            toggleFullscreen();
+            if (fillsWindow) toggleFillWindow();
+            else toggleFullscreen();
           }
           break;
         case "toggle-fullscreen":
@@ -2726,6 +2769,9 @@ export const Player: React.FC<PlayerProps> = ({
           break;
         case "toggle-theater":
           if (!isFullscreen) setIsTheaterMode(!isTheaterMode);
+          break;
+        case "toggle-fill-window":
+          toggleFillWindow();
           break;
         case "toggle-pip":
           togglePictureInPicture();
@@ -2858,6 +2904,8 @@ export const Player: React.FC<PlayerProps> = ({
     stepPlaybackRate,
     toggleCaptions,
     toggleFullscreen,
+    fillsWindow,
+    toggleFillWindow,
     togglePictureInPicture,
     togglePlay,
     volume,
@@ -3406,6 +3454,8 @@ export const Player: React.FC<PlayerProps> = ({
         setMuted={setMuted}
         isFullscreen={isFullscreen}
         toggleFullscreen={toggleFullscreen}
+        fillsWindow={fillsWindow}
+        toggleFillWindow={toggleFillWindow}
         isPip={isPip}
         togglePictureInPicture={togglePictureInPicture}
         showPipButton={manualPipButtonEnabled}
@@ -3420,6 +3470,7 @@ export const Player: React.FC<PlayerProps> = ({
         onSelectPlaybackRate={selectPlaybackRate}
         spherical={sphericalMenu}
         loop={loopMenu}
+        stableVolume={stableVolumeMenu}
         resize={resizeMenu}
         settingsOpen={settingsOpen}
         setSettingsOpen={setSettingsOpen}

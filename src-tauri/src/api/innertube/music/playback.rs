@@ -64,6 +64,7 @@ impl InnertubeClient {
 
         // Bulk metadata lookups wait while a track is being resolved.
         let _priority = playback_priority().start_stream();
+        self.renew_walled_identity().await;
         let mut visitor = self.fetch_visitor_data().await;
         let mut identity_refreshed = false;
         let mut reported: Option<Refusal> = None;

@@ -1,5 +1,5 @@
 use futures_util::StreamExt;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -59,11 +59,14 @@ pub struct StreamingManager {
     sabr: SabrSessionManager,
     swapper: Arc<RefusedStreamSwapper>,
     fill_ahead: Arc<FillAhead>,
+    /// Songs whose newest link googlevideo refused, until a newer one is registered.
+    refused_songs: Arc<Mutex<HashSet<String>>>,
 }
 
 const MAX_CACHED_RESPONSE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_TOTAL_CACHE_BYTES: usize = 192 * 1024 * 1024;
 const CACHE_TTL_SECONDS: u64 = 30 * 60;
+const MAX_REFUSED_SONGS: usize = 64;
 const MAX_UPSTREAM_RECOVERIES: u32 = 6;
 const MAX_HEADER_BYTES: usize = 32 * 1024;
 const LOCAL_FILE_CHUNK_BYTES: usize = 256 * 1024;
@@ -166,6 +169,7 @@ impl StreamingManager {
             sabr: SabrSessionManager::new(),
             swapper: Arc::new(RefusedStreamSwapper::default()),
             fill_ahead: Arc::default(),
+            refused_songs: Arc::default(),
         };
 
         (manager, listeners)
@@ -196,16 +200,36 @@ impl StreamingManager {
         self.register_remote_session(token, remote_url, content_type, user_agent, None);
     }
 
-    /// A song's audio, which the proxy fetches ahead of the player in bounded ranges.
+    /// A song's audio, which the proxy fetches ahead of the player in bounded ranges and
+    /// continues on another client's link when googlevideo refuses it.
     pub fn register_music_stream(
         &self,
+        video_id: &str,
         token: String,
         remote_url: String,
         content_type: String,
         user_agent: String,
     ) {
         self.fill_ahead.allow(token.clone());
-        self.register_session(token, remote_url, content_type, user_agent);
+        self.refused_songs.lock().unwrap().remove(video_id);
+        self.register_video_stream(video_id, token, remote_url, content_type, user_agent);
+    }
+
+    /// Whether a request for the song's newest link ended in googlevideo's refusal.
+    pub fn was_music_refused(&self, video_id: &str) -> bool {
+        self.refused_songs.lock().unwrap().contains(video_id)
+    }
+
+    fn note_refused_song(&self, session: &StreamSession, token: &str) {
+        if let Some(video_id) = &session.video_id
+            && self.fill_ahead.allows(token)
+        {
+            let mut refused = self.refused_songs.lock().unwrap();
+            if refused.len() >= MAX_REFUSED_SONGS {
+                refused.clear();
+            }
+            refused.insert(video_id.clone());
+        }
     }
 
     /// A media link of `video_id`, which the proxy swaps for the same file from another client
@@ -218,6 +242,7 @@ impl StreamingManager {
         content_type: String,
         user_agent: String,
     ) {
+        self.swapper.renewed(video_id);
         self.register_remote_session(
             token,
             remote_url,
@@ -804,10 +829,13 @@ async fn handle_connection(
     });
 
     if fill_ahead {
-        let upstream = || fill_ahead::Upstream {
-            client: client.clone(),
-            url: target_url.clone(),
-            user_agent: user_agent_for_media_url(&target_url, &session.user_agent),
+        let upstream = || {
+            fill_ahead::Upstream::new(
+                client.clone(),
+                target_url.clone(),
+                user_agent_for_media_url(&target_url, &session.user_agent),
+                relinker(manager.clone(), session.clone()),
+            )
         };
         let range = head.range.as_deref();
         if fill_ahead::serve(
@@ -967,7 +995,7 @@ async fn relay_local_file(
 
 /// For testing recovery: with `FLOW_DEBUG_REFUSE_AFTER_BYTES=N` set, media past
 /// byte N is refused as googlevideo refuses a walled client.
-fn debug_refusal_due(offset: u64) -> bool {
+pub(super) fn debug_refusal_due(offset: u64) -> bool {
     static AFTER: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
     AFTER
         .get_or_init(|| {
@@ -989,6 +1017,14 @@ async fn on_refused(
     crate::api::innertube::core::gate_tracker::record_refused_url(url, link_age);
     let video_id = session.video_id.as_deref()?;
     manager.swapper.replace(video_id, url).await
+}
+
+/// [`on_refused`] for the fetcher that runs ahead of the player.
+fn relinker(manager: StreamingManager, session: StreamSession) -> fill_ahead::Relinker {
+    Arc::new(move |url, swapped_at| {
+        let (manager, session) = (manager.clone(), session.clone());
+        Box::pin(async move { on_refused(&manager, &session, &url, swapped_at).await })
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1034,6 +1070,11 @@ async fn relay_remote(
         1
     } else {
         MAX_UPSTREAM_RECOVERIES
+    };
+    let note_refusal = || {
+        if let Some(token) = path.strip_prefix("/stream/") {
+            manager.note_refused_song(session, token);
+        }
     };
     let mut headers_written = false;
     let mut bytes_relayed: u64 = 0;
@@ -1101,6 +1142,7 @@ async fn relay_remote(
                     (link.url, link.user_agent, Some(link.issued_at));
                 continue;
             }
+            note_refusal();
             if headers_written {
                 return Ok(());
             }
@@ -1136,6 +1178,9 @@ async fn relay_remote(
             (target_url, upstream_user_agent, swapped_at) =
                 (link.url, link.user_agent, Some(link.issued_at));
             continue;
+        }
+        if matches!(status.as_u16(), 401 | 403 | 410) {
+            note_refusal();
         }
         if headers_written {
             let end = (content_length_value > 0)

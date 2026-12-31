@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 
 import { usePlayerStore } from "../store/usePlayerStore";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
+import { isPrivatePlay, useIsPrivatePlay } from "../store/usePrivatePlayStore";
 import { useSettingsStore, type DiscordRpcMode } from "../store/useSettingsStore";
 import { isNonYoutubeId } from "./titleId";
 import { youtubeMusicWatchUrl, youtubeWatchUrl } from "./youtubeUrl";
@@ -59,6 +60,8 @@ export function useDiscordPresence(): void {
   const videoPlaying = usePlayerStore((s) => s.isPlaying);
   const currentTrack = useMusicPlayerStore((s) => s.currentTrack);
   const musicPlaying = useMusicPlayerStore((s) => s.isPlaying);
+  const videoPrivate = useIsPrivatePlay("video", currentVideo?.id);
+  const musicPrivate = useIsPrivatePlay("music", currentTrack?.videoId ?? currentTrack?.id);
 
   const lastSent = useRef<{ key: string; sentAt: number; elapsed: number } | null>(null);
   const liveWatchStart = useRef<{ id: string; at: number } | null>(null);
@@ -71,8 +74,8 @@ export function useDiscordPresence(): void {
 
     const chosen = chooseDiscordSurface(
       mode,
-      { present: !!m.currentTrack, playing: m.isPlaying },
-      { present: !!v.currentVideo, playing: v.isPlaying },
+      { present: !!m.currentTrack && !isPrivatePlay("music", m.currentTrack.videoId ?? m.currentTrack.id), playing: m.isPlaying },
+      { present: !!v.currentVideo && !isPrivatePlay("video", v.currentVideo.id), playing: v.isPlaying },
     );
 
     if (!chosen) {
@@ -145,7 +148,7 @@ export function useDiscordPresence(): void {
   // Reconcile promptly on any identity/pause/mode change.
   useEffect(() => {
     reconcile();
-  }, [reconcile, discordMode, currentVideo, videoPlaying, currentTrack, musicPlaying]);
+  }, [reconcile, discordMode, currentVideo, videoPlaying, videoPrivate, currentTrack, musicPlaying, musicPrivate]);
 
   // Backstop for seeks, which don't change any subscribed value. A paused item is sent without
   // its position, so there is nothing to catch up on until it plays.

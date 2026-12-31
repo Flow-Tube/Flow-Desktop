@@ -1,5 +1,7 @@
+import { HatGlasses } from "lucide-react";
 import { getString } from "../../../lib/i18n/index";
 import { useMusicPlayerStore } from "../../../store/useMusicPlayerStore";
+import { useIsPrivatePlay } from "../../../store/usePrivatePlayStore";
 import { DeviceKindIcon } from "../../playon/DeviceKindIcon";
 import { MusicArtwork } from "../MusicArtwork";
 import { MusicCardMenu } from "../MusicCardMenu";
@@ -15,6 +17,8 @@ import type { DockModel } from "./dockModel";
 export function DockTrackInfo({ model, round }: { model: DockModel; round: boolean }) {
   const openOverlay = useMusicPlayerStore((s) => s.openOverlay);
   const { shown, away, playing, busy, menu, menuActions, look } = model;
+  const isPrivate = useIsPrivatePlay("music", model.track?.videoId ?? model.track?.id);
+  const incognito = isPrivate && !away;
   const shape = round ? "rounded-full" : "rounded-xl";
   // The Pill's own options; Classic keeps its fixed look.
   const ring = round && !away && look.coverRing;
@@ -55,8 +59,11 @@ export function DockTrackInfo({ model, round }: { model: DockModel; round: boole
           {ring && <CoverRing />}
         </div>
         <div className="min-w-0 flex-1">
-          <div dir="auto" className="line-clamp-1 text-[15px] font-semibold tracking-tight text-chrome-neutral-100">
-            {shown.title}
+          <div className="flex min-w-0 items-center gap-1.5 text-[15px] font-semibold tracking-tight text-chrome-neutral-100">
+            {incognito && (
+              <HatGlasses role="img" aria-label={getString("incognito_label")} className="h-4 w-4 shrink-0 text-chrome-neutral-300" />
+            )}
+            <span dir="auto" className="line-clamp-1">{shown.title}</span>
           </div>
           {away ? (
             <div className="mt-0.5 flex items-center gap-1.5 text-[13px] font-medium text-[var(--color-primary)]">

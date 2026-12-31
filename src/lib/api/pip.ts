@@ -31,6 +31,8 @@ export interface PipSession {
   playing: boolean;
   /** The speed the main window was playing at, so the pop-out does not restart at the default. */
   playbackRate: number;
+  /** Stable volume picked for this video in the player's menu, or null to follow the setting. */
+  stableVolume: boolean | null;
   alwaysOnTop: boolean;
   /** Settings the main window already read from SQLite. Carried so the pop-out
    * can pick a quality and buffer profile without one round trip per setting. */
@@ -41,6 +43,8 @@ export interface PipSession {
   /** True when the main window is still playing and will hand over on cue: the
    * pop-out warms up silently rather than doubling the audio. */
   silentUntilTakeover: boolean;
+  /** Played incognito: the pop-out records nothing either. */
+  incognito: boolean;
 }
 
 /** Pop-out → main: playback state, so the watch page stays in step. */
@@ -66,6 +70,7 @@ export interface PipHandbackPayload {
   volume: number;
   muted: boolean;
   playbackRate: number;
+  stableVolume: boolean | null;
   /** True when the user asked to return to the full player rather than just closing. */
   expand: boolean;
 }

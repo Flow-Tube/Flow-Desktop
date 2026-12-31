@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { onBeforeProfileSwitch } from "./profiles/beforeSwitch";
 
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
+import { isPrivatePlay } from "../store/usePrivatePlayStore";
 import { getSettingValue, useAppSettingsStore } from "../store/useAppSettingsStore";
 import { clearMusicQueueState, loadMusicQueueState, saveMusicQueueState } from "./api/musicQueue";
 import { parseSavedQueue, serializeQueue } from "./musicQueuePersistence";
@@ -30,6 +31,7 @@ const settingsLoaded = (): Promise<void> =>
 function writeNow(): Promise<void> | undefined {
   if (!restoreEnabled()) return undefined;
   const state = useMusicPlayerStore.getState();
+  if (state.queue.some((track) => isPrivatePlay("music", track.videoId ?? track.id))) return undefined;
   const request =
     state.queue.length === 0
       ? clearMusicQueueState()

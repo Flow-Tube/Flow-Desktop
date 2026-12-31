@@ -7,6 +7,17 @@ export function nearScrollEnd(fromStart: number, travel: number, clientWidth: nu
   return travel - fromStart <= clientWidth;
 }
 
+/** A row that hasn't moved for this long has finished scrolling. */
+const RTL_SETTLE_MS = 120;
+
+/**
+ * How far a row is scrolled, from its left side for the arrows and from its start for `nearScrollEnd`.
+ * A right-to-left row starts at its right edge, where scrollLeft is 0, and goes negative.
+ */
+export function scrollOffsets(scrollLeft: number, travel: number, rtl: boolean): { fromLeft: number; fromStart: number } {
+  return rtl ? { fromLeft: scrollLeft + travel, fromStart: -scrollLeft } : { fromLeft: scrollLeft, fromStart: scrollLeft };
+}
+
 /**
  * Which physical sides of a horizontal scroller still hide something, and a way to page toward them.
  * `watchWidth` is for arrows that always show: the row can change width without a render or a
@@ -19,17 +30,23 @@ export function useHorizontalScroll<T extends HTMLElement>({ onNearEnd, watchWid
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
+  const settledRef = useRef<number | undefined>(undefined);
+
   const measure = useCallback(() => {
+    window.clearTimeout(settledRef.current);
     const element = scrollRef.current;
     if (!element) return;
     const { scrollLeft, scrollWidth, clientWidth } = element;
     const travel = scrollWidth - clientWidth;
-    // A right-to-left row starts at its right edge, where scrollLeft is 0, and goes negative.
-    const fromLeft = isRtl() ? scrollLeft + travel : scrollLeft;
+    const rtl = isRtl();
+    const { fromLeft, fromStart } = scrollOffsets(scrollLeft, travel, rtl);
     setCanScrollLeft(fromLeft > 2);
     // 2px of slack so sub-pixel rounding cannot strand the right-hand arrow.
     setCanScrollRight(fromLeft < travel - 2);
-    if (clientWidth > 0 && nearScrollEnd(fromLeft, travel, clientWidth)) onNearEndRef.current?.();
+    if (clientWidth <= 0 || !nearScrollEnd(fromStart, travel, clientWidth)) return;
+    // WebKit throws a right-to-left row far ahead when it grows during a smooth scroll.
+    if (rtl) settledRef.current = window.setTimeout(() => onNearEndRef.current?.(), RTL_SETTLE_MS);
+    else onNearEndRef.current?.();
   }, []);
 
   /*
@@ -46,7 +63,10 @@ export function useHorizontalScroll<T extends HTMLElement>({ onNearEnd, watchWid
   const scheduler = schedulerRef.current;
   const scheduleMeasure = useCallback(() => scheduler.schedule(), [scheduler]);
 
-  useEffect(() => () => scheduler.cancel(), [scheduler]);
+  useEffect(() => () => {
+    scheduler.cancel();
+    window.clearTimeout(settledRef.current);
+  }, [scheduler]);
 
   // No dependency list: re-measuring after every render is what keeps the arrows
   // right when items are added or removed.

@@ -170,17 +170,15 @@ after("src-tauri/src/api/lyrics_http.rs", '    "artwork.boidu.dev",\n', '    "la
 # 5. A song WebKit calls undecodable has a dead link more often than a wrong format.
 after(ENGINE, "  getErrorCode(): number | null {\n    return this.active.el?.error?.code ?? null;\n  }\n", "\n  /** The address of the song that plays, for asking the server what is wrong with it. */\n  currentUrl(): string | null {\n    return this.active.el?.currentSrc || null;\n  }\n")
 after(MUSIC, 'import { pauseMusic, playMusic } from "../lib/audio/pauseFade";\n', 'import { isDeadLink } from "../lib/musicLinkCheck";\n')
-replace(MUSIC, "  _onPlaybackError: () => {\n", "  _onPlaybackError: async () => {\n")
 replace(
     MUSIC,
-    "    const failure = classifyMediaFailure(code, navigator.onLine);\n    const source = lastMusicStreamSource(videoId);\n",
-    "    const source = lastMusicStreamSource(videoId);\n"
-    "    let failure = classifyMediaFailure(code, navigator.onLine);\n"
-    "    if (IS_MOBILE_RUNTIME && failure === \"decode\" && (await isDeadLink(videoId, musicAudioEngine.currentUrl(), source?.mimeType ?? null))) {\n"
-    '      failure = "link";\n'
-    "    }\n"
-    "    // Another song may have been picked while the server was asked.\n"
-    "    if (get().currentTrack !== currentTrack || get().loadingStreamId !== null) return;\n",
+    "      void wasMusicLinkRefused(videoId)\n        .catch(() => false)\n",
+    "      const refusal = wasMusicLinkRefused(videoId).catch(() => false);\n"
+    "      const link = lastMusicStreamSource(videoId);\n"
+    "      void (IS_MOBILE_RUNTIME\n"
+    "        ? Promise.all([refusal, isDeadLink(videoId, musicAudioEngine.currentUrl(), link?.mimeType ?? null)]).then((answers) => answers.includes(true))\n"
+    "        : refusal)\n"
+    "        .catch(() => false)\n",
 )
 LIB = "src-tauri/src/lib.rs"
 after(LIB, "mod errors;\n", "mod ios_live_radio;\nmod ios_music_clients;\n")

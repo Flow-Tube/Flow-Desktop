@@ -254,7 +254,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
       },
       {
         title: "ios_section_cards",
-        rows: ["ios_card_feedback", "ios_playlist_card_color", "settings_show_watch_progress", "ios_thumbnail_size", "settings_video_title_lines"],
+        rows: ["ios_card_feedback", "ios_playlist_card_color", "settings_show_watch_progress", "ios_thumbnail_size", "settings_video_thumbnails", "settings_video_title_lines"],
       },
       {
         title: "player_menu_more",
@@ -789,6 +789,7 @@ export const NOT_ON_IOS: ReadonlySet<StringKey> = new Set<StringKey>([
   "settings_button_chapters",
   "settings_button_screenshot",
   "settings_button_theater",
+  "settings_button_fill_window",
   "settings_button_fullscreen",
   "settings_global_media_keys",
   "settings_trackpad_gestures",

@@ -114,9 +114,8 @@ replace(
 )
 replace(
     "src/components/player/Player.tsx",
-    "    const active = !isFullscreen;\n"
-    "    // The layout follows the native window rather than leading it: flipping the\n",
-    "    const active = !isFullscreen;\n"
+    "    const active = !isFullscreen || fillsWindow;\n",
+    "    const active = !isFullscreen || fillsWindow;\n"
     "    if (IS_MOBILE_RUNTIME) {\n"
     "      setIsFullscreen(active);\n"
     "      if (Math.min(window.innerWidth, window.innerHeight) < 600) {\n"
@@ -132,8 +131,7 @@ replace(
     "        }\n"
     "      }\n"
     "      return;\n"
-    "    }\n"
-    "    // The layout follows the native window rather than leading it: flipping the\n",
+    "    }\n",
 )
 replace(
     "src/components/player/Player.tsx",

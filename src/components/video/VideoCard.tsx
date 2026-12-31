@@ -4,7 +4,7 @@ import { useBlockedKeywordMatch, useFeedActionsStore } from '../../store/useFeed
 import { useBlockedRevealStore } from '../../lib/blockedContent';
 import { BlockedVideoCard } from './BlockedVideoCard';
 import { useLiveStore } from '../../store/useLiveStore';
-import { Plus, Ban, Bell, BellRing, Check, Info, ListStart, MoreVertical, Trash2, GripHorizontal, ThumbsUp, Eye, EyeOff, Clock, ListPlus, ListVideo, Download, User, Share2 } from 'lucide-react';
+import { Plus, Ban, Bell, BellRing, Check, Info, ListStart, MoreVertical, Trash2, GripHorizontal, ThumbsUp, Eye, EyeOff, Clock, ListPlus, ListVideo, Download, User, Share2, HatGlasses } from 'lucide-react';
 import type { VideoSummary } from '../../types/video';
 import { Button } from '../ui/Button';
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
@@ -48,6 +48,7 @@ import { CardByline, CardPills, ChannelLabel, CollabAvatars, UpcomingBadge } fro
 import { collaboratorsByline } from "../../lib/collaborators";
 import { backgroundTabClickProps, cardKeyboardProps, openedInBackgroundTab, routeForVideo } from '../../lib/openTarget';
 import { openActions } from '../common/openActions';
+import { canPlayIncognito, playVideoIncognito } from '../../lib/playVideoIncognito';
 import { isNonYoutubeId } from '../../lib/titleId';
 import { alignToEnd, growFromPoint } from "../../lib/direction";
 import { VideoHoverPreview } from './VideoHoverPreview';
@@ -475,6 +476,18 @@ function VideoCardComponent({
       group: "library",
       onSelect: handlePlayNext,
     },
+    ...(canPlayIncognito(video)
+      ? [{
+        id: "play-incognito",
+        label: getString("menu_play_incognito"),
+        icon: <HatGlasses size={16} />,
+        group: "library" as const,
+        onSelect: () => {
+          playVideoIncognito(video);
+          navigate(route);
+        },
+      }]
+      : []),
     {
       id: "queue",
       label: getString("music_add_to_queue"),

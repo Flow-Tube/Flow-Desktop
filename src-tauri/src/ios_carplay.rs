@@ -591,6 +591,7 @@ async fn local_audio(info: &MusicStreamInfo, streaming_manager: &StreamingManage
         .unwrap_or("audio/mp4")
         .to_string();
     streaming_manager.register_music_stream(
+        &info.video_id,
         token.clone(),
         info.audio_url.clone(),
         content_type,

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 
 import { getSettingValue } from "../store/useAppSettingsStore";
 import { usePlayerStore } from "../store/usePlayerStore";
+import { isPrivatePlay } from "../store/usePrivatePlayStore";
 import { clearVideoQueueState, saveVideoQueueState } from "./api/videoQueue";
 import { isDeepFlowCurrentlyActive } from "./deepFlow";
 import { isMissingLaterPages } from "./playlistQueue";
@@ -20,7 +21,7 @@ const saves = () =>
 function write(state: VideoQueueSnapshot): Promise<void> | undefined {
   const { playlistContext, queue, currentIndex } = state;
   const videoId = queue[currentIndex]?.id;
-  if (!videoId || !saves()) return undefined;
+  if (!videoId || !saves() || queue.some((video) => isPrivatePlay("video", video.id))) return undefined;
   const json = serializeVideoQueue(state, playlistContext !== null && isMissingLaterPages(playlistContext));
   const request = json === null ? clearVideoQueueState(videoId) : saveVideoQueueState(videoQueueKey(state), videoId, json);
   return request.catch((error) => console.warn("Failed to save the video queue", error));

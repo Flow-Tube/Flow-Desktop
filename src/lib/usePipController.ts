@@ -95,6 +95,7 @@ export function usePipController() {
         }
 
         store.setPipHandoff(video.id, payload.positionSeconds, payload.playing, payload.playbackRate);
+        if (payload.stableVolume !== null) store.setStableVolumeChoice(video.id, payload.stableVolume);
         store.setCurrentTime(payload.positionSeconds);
         if (Number.isFinite(payload.volume)) store.setVolume(payload.volume);
         store.setMuted(payload.muted);

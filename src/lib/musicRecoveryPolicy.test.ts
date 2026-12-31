@@ -17,6 +17,9 @@ describe("classifyMediaFailure", () => {
     expect(classifyMediaFailure(2, true)).toBe("link");
     expect(classifyMediaFailure(1, true)).toBe("link");
     expect(classifyMediaFailure(null, true)).toBe("link");
+    // WebKitGTK reports a refused link as an unsupported format.
+    expect(classifyMediaFailure(4, true, true)).toBe("link");
+    expect(classifyMediaFailure(4, false, true)).toBe("offline");
   });
 
   it("names each failure with its own error kind", () => {

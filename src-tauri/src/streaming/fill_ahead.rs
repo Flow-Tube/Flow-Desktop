@@ -11,14 +11,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
+use futures_util::future::BoxFuture;
 use futures_util::stream::FuturesOrdered;
 use tokio::io::AsyncWriteExt;
 use tokio::net::TcpStream;
 use tokio::sync::watch;
 use tracing::{debug, warn};
 
-use super::proxy::{CORS_HEADERS, MEDIA_STALL_TIMEOUT, parse_range_spec};
+use super::proxy::{CORS_HEADERS, MEDIA_STALL_TIMEOUT, debug_refusal_due, parse_range_spec};
 use super::range::parse_content_range;
+use super::swap::StreamLink;
 
 /// Holds the start of a song with 20 s clusters (about 390 KB) in one quick request.
 const FIRST_CHUNK: u64 = 512 * 1024;
@@ -30,6 +32,8 @@ const MAX_AHEAD: u64 = 8 * 1024 * 1024;
 const MAX_FILL_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 96 * 1024 * 1024;
 const MAX_CHUNK_ATTEMPTS: u32 = 4;
+/// Links one range may move through before the song is left to the direct relay.
+const MAX_CHUNK_MOVES: u32 = 3;
 /// A request this far past the fetched bytes is a seek, which a direct range answers sooner.
 const SEEK_DISTANCE: u64 = 2 * 1024 * 1024;
 const FIRST_CHUNK_WAIT: Duration = Duration::from_secs(30);
@@ -111,12 +115,63 @@ impl Fill {
     }
 }
 
-/// Where a song's bytes come from.
+/// Another link to the same file as the refused one, given with when it was swapped in (`None`
+/// for the link the session was registered with).
+pub(super) type Relinker =
+    Arc<dyn Fn(String, Option<Instant>) -> BoxFuture<'static, Option<StreamLink>> + Send + Sync>;
+
 #[derive(Clone)]
+struct Link {
+    url: String,
+    user_agent: String,
+    swapped_at: Option<Instant>,
+}
+
+/// Where a song's bytes come from.
 pub(super) struct Upstream {
-    pub client: reqwest::Client,
-    pub url: String,
-    pub user_agent: String,
+    client: reqwest::Client,
+    link: Mutex<Link>,
+    relink: Relinker,
+}
+
+impl Upstream {
+    pub(super) fn new(
+        client: reqwest::Client,
+        url: String,
+        user_agent: String,
+        relink: Relinker,
+    ) -> Self {
+        Self {
+            client,
+            link: Mutex::new(Link {
+                url,
+                user_agent,
+                swapped_at: None,
+            }),
+            relink,
+        }
+    }
+
+    fn link(&self) -> Link {
+        self.link.lock().unwrap().clone()
+    }
+
+    /// Moves on from `refused`, and says whether there is another link to ask.
+    async fn move_on(&self, refused: &Link) -> bool {
+        // The other range in flight may have met the refusal first.
+        if self.link().url != refused.url {
+            return true;
+        }
+        let Some(link) = (self.relink)(refused.url.clone(), refused.swapped_at).await else {
+            return false;
+        };
+        *self.link.lock().unwrap() = Link {
+            url: link.url,
+            user_agent: link.user_agent,
+            swapped_at: Some(link.issued_at),
+        };
+        true
+    }
 }
 
 /// The music sessions that may be filled ahead, and their fills.
@@ -286,14 +341,17 @@ struct Chunk {
 enum ChunkError {
     /// A dropped, stalled or cut-short response, or a server error: worth asking again.
     Network,
-    /// Refused, or answered without the range asked for.
+    /// The link was refused: worth asking another link to the same file.
+    Refused,
+    /// Answered without the range asked for.
     Status,
     WrongRange,
 }
 
 async fn fetch(shared: Arc<Shared>, mut wanted: watch::Receiver<u64>, upstream: Upstream) {
+    let upstream = &upstream;
     let started = Instant::now();
-    let first = match fetch_chunk(&upstream, 0, FIRST_CHUNK - 1).await {
+    let first = match fetch_chunk(upstream, 0, FIRST_CHUNK - 1).await {
         Ok(first) => first,
         Err(error) => {
             debug!(?error, "fill_ahead_unavailable");
@@ -321,8 +379,7 @@ async fn fetch(shared: Arc<Shared>, mut wanted: watch::Receiver<u64>, upstream: 
         }
         while in_flight.len() < IN_FLIGHT && next < total && next < *wanted.borrow() {
             let last = (next + CHUNK).min(total) - 1;
-            let upstream = upstream.clone();
-            in_flight.push_back(async move { fetch_chunk(&upstream, next, last).await });
+            in_flight.push_back(async move { fetch_chunk(upstream, next, last).await });
             next = last + 1;
         }
         let Some(result) = in_flight.next().await else {
@@ -355,9 +412,17 @@ async fn fetch(shared: Arc<Shared>, mut wanted: watch::Receiver<u64>, upstream: 
 
 async fn fetch_chunk(upstream: &Upstream, first: u64, last: u64) -> Result<Chunk, ChunkError> {
     let mut attempt = 0;
+    let mut moves = 0;
     loop {
+        let link = upstream.link();
         attempt += 1;
-        match try_chunk(upstream, first, last).await {
+        match try_chunk(&upstream.client, &link, first, last).await {
+            Err(ChunkError::Refused)
+                if moves < MAX_CHUNK_MOVES && upstream.move_on(&link).await =>
+            {
+                moves += 1;
+                attempt = 0;
+            }
             Err(ChunkError::Network) if attempt < MAX_CHUNK_ATTEMPTS => {
                 tokio::time::sleep(Duration::from_millis(150 * u64::from(attempt))).await;
             }
@@ -366,11 +431,19 @@ async fn fetch_chunk(upstream: &Upstream, first: u64, last: u64) -> Result<Chunk
     }
 }
 
-async fn try_chunk(upstream: &Upstream, first: u64, last: u64) -> Result<Chunk, ChunkError> {
-    let response = upstream
-        .client
-        .get(&upstream.url)
-        .header("User-Agent", &upstream.user_agent)
+async fn try_chunk(
+    client: &reqwest::Client,
+    link: &Link,
+    first: u64,
+    last: u64,
+) -> Result<Chunk, ChunkError> {
+    // As in the relay, only the links first handed out are refused for testing.
+    if link.swapped_at.is_none() && debug_refusal_due(first) {
+        return Err(ChunkError::Refused);
+    }
+    let response = client
+        .get(&link.url)
+        .header("User-Agent", &link.user_agent)
         .header("Accept-Encoding", "identity")
         .header("Range", format!("bytes={first}-{last}"))
         .send()
@@ -379,6 +452,9 @@ async fn try_chunk(upstream: &Upstream, first: u64, last: u64) -> Result<Chunk, 
     let status = response.status().as_u16();
     if status >= 500 {
         return Err(ChunkError::Network);
+    }
+    if matches!(status, 401 | 403) {
+        return Err(ChunkError::Refused);
     }
     if status != 206 {
         debug!(status, "fill_ahead_chunk_refused");
@@ -426,8 +502,8 @@ async fn try_chunk(upstream: &Upstream, first: u64, last: u64) -> Result<Chunk, 
 
 #[cfg(test)]
 mod tests {
-    use super::{CHUNK, FIRST_CHUNK, FillAhead, MAX_AHEAD, Progress, Upstream, serve};
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use super::{CHUNK, FIRST_CHUNK, FillAhead, MAX_AHEAD, Progress, StreamLink, Upstream, serve};
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -500,11 +576,109 @@ mod tests {
 
     fn upstream(url: &str) -> impl FnOnce() -> Upstream + use<> {
         let url = url.to_string();
-        move || Upstream {
-            client: reqwest::Client::new(),
-            url,
-            user_agent: "test".into(),
+        move || {
+            Upstream::new(
+                reqwest::Client::new(),
+                url,
+                "test".into(),
+                Arc::new(|_, _| Box::pin(async { None })),
+            )
         }
+    }
+
+    /// Serves a song until byte `refuse_from`, then refuses as googlevideo does a walled client.
+    async fn walled(total: u64, refuse_from: u64) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/walled", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut head = Vec::new();
+                while !head.windows(4).any(|part| part == b"\r\n\r\n") {
+                    let mut bytes = [0; 1024];
+                    let count = socket.read(&mut bytes).await.unwrap();
+                    head.extend_from_slice(&bytes[..count]);
+                }
+                let head = String::from_utf8_lossy(&head).to_lowercase();
+                let (first, last) = head
+                    .lines()
+                    .find_map(|line| line.strip_prefix("range: bytes=")?.split_once('-'))
+                    .map(|(first, last)| {
+                        (first.parse::<u64>().unwrap(), last.parse::<u64>().unwrap())
+                    })
+                    .unwrap();
+                if first >= refuse_from {
+                    let _ = socket
+                        .write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+                        .await;
+                    continue;
+                }
+                let last = last.min(total - 1);
+                let head = format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\nContent-Range: bytes {first}-{last}/{total}\r\n\r\n",
+                    last - first + 1
+                );
+                let _ = socket.write_all(head.as_bytes()).await;
+                let _ = socket.write_all(&expected(first, last)).await;
+            }
+        });
+        url
+    }
+
+    /// The fill of a song whose link is refused from `refuse_from`, and how often it asked for
+    /// another link.
+    async fn refused_fill(total: u64, refuse_from: u64, twin: Option<String>) -> (Vec<u8>, u32) {
+        let asked = Arc::new(AtomicU32::new(0));
+        let count = Arc::clone(&asked);
+        let url = walled(total, refuse_from).await;
+        let fills = allowed();
+        let fill = fills.get_or_start("song", || {
+            Upstream::new(
+                reqwest::Client::new(),
+                url,
+                "test".into(),
+                Arc::new(move |_, _| {
+                    count.fetch_add(1, Ordering::SeqCst);
+                    let link = twin.clone().map(|url| StreamLink::new(url, "twin".into()));
+                    Box::pin(async move { link })
+                }),
+            )
+        });
+        let mut progress = fill.shared.progress.subscribe();
+        let _ = progress
+            .wait_for(|progress| match progress {
+                Progress::Filling { filled, .. } => *filled == total,
+                Progress::Starting => false,
+                Progress::Failed => true,
+            })
+            .await;
+        let data = fill.shared.data.lock().unwrap().clone();
+        (data, asked.load(Ordering::SeqCst))
+    }
+
+    #[tokio::test]
+    async fn a_refused_song_goes_on_from_another_link_at_the_same_byte() {
+        let total = 3 * CHUNK;
+        for refuse_from in [0, FIRST_CHUNK] {
+            let twin = server(total, None, Duration::ZERO).await;
+            let (data, asked) = refused_fill(total, refuse_from, Some(twin.url)).await;
+            assert_eq!(data, expected(0, total - 1));
+            assert!((1..=2).contains(&asked), "asked {asked} times");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_refused_song_with_no_other_link_keeps_what_it_has() {
+        let (data, _) = refused_fill(3 * CHUNK, FIRST_CHUNK, None).await;
+        assert_eq!(data, expected(0, FIRST_CHUNK - 1));
+    }
+
+    #[tokio::test]
+    async fn a_song_that_every_link_refuses_stops_asking() {
+        let twin = walled(3 * CHUNK, 0).await;
+        let (data, asked) = refused_fill(3 * CHUNK, 0, Some(twin)).await;
+        assert!(data.is_empty());
+        assert!(asked <= super::MAX_CHUNK_MOVES, "asked {asked} times");
     }
 
     /// One request through `serve`, as the element makes it: status line and body.

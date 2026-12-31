@@ -1,10 +1,11 @@
+import { notePlayReached, notePlayStarted } from "./usePrivatePlayStore";
 import { queueWith, remoteControl } from "./useRemoteControlStore";
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
 import { profileStorage } from "../lib/storage/profileStorage";
 
 import type { MusicStreamInfo, SongItem } from "../types/music";
-import type { MusicAudioQuality } from "../lib/api/music";
+import { wasMusicLinkRefused, type MusicAudioQuality } from "../lib/api/music";
 import { getOfflineStream } from "../lib/api/downloads";
 import {
   invalidateMusicStream,
@@ -50,7 +51,7 @@ import { IS_MOBILE_RUNTIME } from "../lib/platform";
 import { SETTINGS } from "../lib/settings/schema";
 import { getSettingValue } from "./useAppSettingsStore";
 import { shouldSkipUnplayable } from "../lib/musicSkip";
-import { MEDIA_FAILURE_KIND, RecoveryLedger, classifyMediaFailure, codecOfMime } from "../lib/musicRecoveryPolicy";
+import { MEDIA_FAILURE_KIND, RecoveryLedger, classifyMediaFailure, codecOfMime, mayBeDecodeFailure } from "../lib/musicRecoveryPolicy";
 
 export type MusicViewState = "dock" | "full" | "queue" | "lyrics";
 export type MusicRepeatMode = QueueRepeatMode;
@@ -422,6 +423,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
   playTrack: async (track) => {
     const remote = remoteControl();
     if (remote) return remote.play([videoIdOf(track)], 0, true);
+    notePlayStarted("music", videoIdOf(track));
     resetRadioSession([videoIdOf(track)]);
     set({
       ...freshQueue([track], get().isShuffle ? [track] : null),
@@ -438,6 +440,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
     if (remote) return remote.play(tracks.map(videoIdOf), startIndex, true);
     resetRadioSession(tracks.map(videoIdOf));
     const first = Math.max(0, Math.min(startIndex, tracks.length - 1));
+    notePlayStarted("music", videoIdOf(tracks[first]!));
     const shuffled = get().isShuffle;
     set({
       ...freshQueue(shuffled ? shuffleFrom(tracks, first) : tracks, shuffled ? tracks : null),
@@ -914,6 +917,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
   startRadio: async (seed) => {
     const base = seed ?? get().currentTrack;
     if (!base) return;
+    notePlayStarted("music", videoIdOf(base));
     resetRadioSession([videoIdOf(base)]);
     set({
       ...freshQueue([base], get().isShuffle ? [base] : null),
@@ -1139,7 +1143,7 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
 
   _onPlaybackError: () => {
     if (get().loadingStreamId !== null) return;
-    const { currentTrack, currentIndex, progress } = get();
+    const { currentTrack, currentIndex } = get();
     if (!currentTrack) return;
     stopStallWatch();
     const videoId = videoIdOf(currentTrack);
@@ -1155,51 +1159,72 @@ export const useMusicPlayerStore = create<MusicPlayerState>((set, get) => ({
       });
       return;
     }
-    const failure = classifyMediaFailure(code, navigator.onLine);
-    const source = lastMusicStreamSource(videoId);
-    const reason = musicAudioEngine.getErrorMessage();
-    const from = source ? ` from ${source.usedClient}, itag ${source.itag}, ${source.mimeType}` : "";
-    recordPlayerEvent(`music playback error (media element ${code ?? "stall"}, ${failure})${from}${reason ? `: ${reason}` : ""}`);
-    void logToBackend("warn", "music playback error", {
-      videoId,
-      code,
-      failure,
-      client: source?.usedClient ?? null,
-      itag: source?.itag ?? null,
-      mimeType: source?.mimeType ?? null,
-      reason,
-    });
-    // The element rejected the URL it was given, so drop it rather than let any
-    // later attempt be served the same dead one from cache.
-    invalidateMusicStream(videoId);
-    // Pick up from the same position, and only play if the user had not paused.
-    const entry = get().queue[currentIndex];
-    const reload = () => {
-      const s = get();
-      if (!entry || s.queue[s.currentIndex] !== entry) return;
-      void s._loadIndex(s.currentIndex, { resumeAt: progress, autoplay: !userPaused });
-    };
-    const decision = recovery.decide(videoId, failure, Date.now(), source ? codecOfMime(source.mimeType) : null);
-    const shown = {
-      isPlaying: false,
-      isBuffering: false,
-      streamError: `media element error ${code ?? "stall"} (${failure})`,
-      streamErrorKind: MEDIA_FAILURE_KIND[failure],
-    };
-    if (decision === "waitForNetwork") {
-      set(shown);
-      waitForNetwork(reload);
+    if (navigator.onLine && mayBeDecodeFailure(code)) {
+      const entry = get().queue[currentIndex];
+      void wasMusicLinkRefused(videoId)
+        .catch(() => false)
+        .then((refused) => {
+          // The song may have been changed or reloaded while the proxy was asked.
+          const s = get();
+          if (s.loadingStreamId !== null || s.queue[s.currentIndex] !== entry) return;
+          recoverFromMediaFailure(code, refused);
+        });
       return;
     }
-    if (decision === "retry") {
-      if (!userPaused) keepBackgroundMusicAwake(20);
-      recordPlayerEvent(`music playback recovery: ${videoId} at ${Math.round(progress)}s`);
-      reload();
-      return;
-    }
-    set(shown);
+    recoverFromMediaFailure(code, false);
   },
 }));
+
+/** Counts the failure of the current song's link and loads another one, or shows why it stopped. */
+function recoverFromMediaFailure(code: number | null, refused: boolean) {
+  const { getState: get, setState: set } = useMusicPlayerStore;
+  const { currentTrack, currentIndex, progress } = get();
+  if (!currentTrack) return;
+  const videoId = videoIdOf(currentTrack);
+  const failure = classifyMediaFailure(code, navigator.onLine, refused);
+  const source = lastMusicStreamSource(videoId);
+  const reason = musicAudioEngine.getErrorMessage();
+  const from = source ? ` from ${source.usedClient}, itag ${source.itag}, ${source.mimeType}` : "";
+  recordPlayerEvent(`music playback error (media element ${code ?? "stall"}, ${failure})${from}${reason ? `: ${reason}` : ""}`);
+  void logToBackend("warn", "music playback error", {
+    videoId,
+    code,
+    failure,
+    client: source?.usedClient ?? null,
+    itag: source?.itag ?? null,
+    mimeType: source?.mimeType ?? null,
+    reason,
+  });
+  // The element rejected the URL it was given, so drop it rather than let any
+  // later attempt be served the same dead one from cache.
+  invalidateMusicStream(videoId);
+  // Pick up from the same position, and only play if the user had not paused.
+  const entry = get().queue[currentIndex];
+  const reload = () => {
+    const s = get();
+    if (!entry || s.queue[s.currentIndex] !== entry) return;
+    void s._loadIndex(s.currentIndex, { resumeAt: progress, autoplay: !userPaused });
+  };
+  const decision = recovery.decide(videoId, failure, Date.now(), source ? codecOfMime(source.mimeType) : null);
+  const shown = {
+    isPlaying: false,
+    isBuffering: false,
+    streamError: `media element error ${code ?? "stall"} (${failure})`,
+    streamErrorKind: MEDIA_FAILURE_KIND[failure],
+  };
+  if (decision === "waitForNetwork") {
+    set(shown);
+    waitForNetwork(reload);
+    return;
+  }
+  if (decision === "retry") {
+    if (!userPaused) keepBackgroundMusicAwake(20);
+    recordPlayerEvent(`music playback recovery: ${videoId} at ${Math.round(progress)}s`);
+    reload();
+    return;
+  }
+  set(shown);
+}
 
 // Radio additions, queue edits and reorders all change what plays next, so warm
 // its link whenever the queue does. A queue restored at launch warms nothing
@@ -1210,3 +1235,8 @@ useMusicPlayerStore.subscribe((state, previous) => {
   }
 });
 
+// Every way the player moves to another song, before anything can record it.
+useMusicPlayerStore.subscribe((state, previous) => {
+  const id = state.currentTrack ? videoIdOf(state.currentTrack) : null;
+  if (id !== (previous.currentTrack ? videoIdOf(previous.currentTrack) : null)) notePlayReached("music", id);
+});

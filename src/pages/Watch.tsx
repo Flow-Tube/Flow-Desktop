@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { NavigationType, useParams, useNavigate } from "react-router-dom";
 import { usePlayerStore } from "../store/usePlayerStore";
 import { isLocalMediaId } from "../lib/localMediaId";
 import { LocalWatchMetadata } from "../components/localMedia/LocalWatchMetadata";
@@ -36,6 +36,8 @@ import type { RelatedContentItem, VideoSummary } from "../types/video";
 import { configuredProxyUrl } from "../lib/settings/appProxy";
 import { SETTINGS } from "../lib/settings/schema";
 import { isTitleTrailer } from "../lib/titles/trailerOrigin";
+import { useTabsStore } from "../store/useTabsStore";
+import { isPrivatePlay, startPlay, useIsPrivatePlay } from "../store/usePrivatePlayStore";
 
 const CommentsSection = lazy(() => import("../components/watch/CommentsSection"));
 
@@ -99,11 +101,15 @@ export function Watch() {
       hasOfflineRecord: !!offlineRecord,
     });
 
+    // Back, Forward and switching tabs return to a video; anything else starts it anew.
+    const returning = useTabsStore.getState().action === NavigationType.Pop;
+    const start = (video: VideoSummary) =>
+      startPlay("video", returning && isPrivatePlay("video", video.id), () => setQueue([video], 0));
     if (action.kind === "play-queued") {
       playQueueItem(action.index);
     } else if (action.kind === "play-offline" && offlineRecord) {
       setPageError(null);
-      setQueue([downloadRecordToVideo(offlineRecord)], 0);
+      start(downloadRecordToVideo(offlineRecord));
     } else if (action.kind === "play-stub" && videoId) {
       // A cold open — a deep link, a reload, a notification — knows the id and
       // nothing else. Playback needs only the id, so the player is handed a stub
@@ -111,7 +117,7 @@ export function Watch() {
       // the details request below once it answers. The old order made every cold
       // open pay for metadata before the first byte.
       setPageError(null);
-      setQueue([{ id: videoId, title: "", channelName: "" }], 0);
+      start({ id: videoId, title: "", channelName: "" });
     }
   }, [videoId, currentVideo, playQueueItem, setQueue, retryNonce, offlineRecord]);
 
@@ -192,6 +198,7 @@ export function Watch() {
   const autoplayVideoId = offlineRecord ? null : videoDetails?.autoplayVideoId;
   // A trailer from Movies & TV ends there rather than running on into YouTube's suggestions.
   const trailer = isTitleTrailer(currentVideo);
+  const isPrivate = useIsPrivatePlay("video", currentVideo?.id);
   useEffect(() => {
     setAutoplayCandidates(trailer ? [] : autoplayCandidates(visibleRelated, autoplayVideoId));
   }, [visibleRelated, autoplayVideoId, setAutoplayCandidates, trailer]);
@@ -284,7 +291,7 @@ export function Watch() {
       onLoadMore={relatedLane.loadMore}
       onSelect={handleRelatedClick}
       onAddToQueue={addToQueue}
-      countSeen={!trailer}
+      countSeen={!trailer && !isPrivate}
     />
   ) : null;
   const sidePanels = (

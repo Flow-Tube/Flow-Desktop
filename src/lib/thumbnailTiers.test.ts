@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { imageSizeStep, pickThumbnailTier, squareCropTier, thumbnailSources } from "./thumbnailTiers";
+import { frameSources, imageSizeStep, pickThumbnailTier, squareCropTier, THUMBNAIL_TIERS, thumbnailSources } from "./thumbnailTiers";
 
 const ID = "dQw4w9WgXcQ";
 const tier = (cssWidth: number | undefined, pixelRatio: number) => pickThumbnailTier(cssWidth, pixelRatio).name;
@@ -58,6 +58,21 @@ describe("thumbnailSources", () => {
       `https://i.ytimg.com/vi_webp/${ID}/hqdefault.webp`,
       `https://i.ytimg.com/vi/${ID}/hqdefault.jpg`,
     ]);
+  });
+});
+
+describe("frameSources", () => {
+  const names = (urls: string[]) => urls.filter((url) => url.endsWith(".jpg")).map((url) => url.split("/").pop());
+  const [mq, , , hq720] = THUMBNAIL_TIERS;
+
+  it("keeps to the middle frame unless a place is picked", () => {
+    expect(names(frameSources("id", hq720))).toEqual(["maxres2.jpg", "sd2.jpg", "hq2.jpg", "hqdefault.jpg"]);
+    expect(names(frameSources("id", mq))).toEqual(["mq2.jpg", "hq2.jpg", "hqdefault.jpg"]);
+  });
+
+  it("asks for the picked frame at every size", () => {
+    expect(names(frameSources("id", hq720, "start"))).toEqual(["maxres1.jpg", "sd1.jpg", "hq1.jpg", "hqdefault.jpg"]);
+    expect(names(frameSources("id", mq, "end"))).toEqual(["mq3.jpg", "hq3.jpg", "hqdefault.jpg"]);
   });
 });
 

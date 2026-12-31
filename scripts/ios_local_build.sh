@@ -42,7 +42,8 @@ export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 CA
 export IPHONEOS_DEPLOYMENT_TARGET=15.0
 # Panic messages name source files: without the home folder, which says who built the app.
 (cd src-tauri && cargo build --lib --release --target $triple --features tauri/custom-protocol \
-  --config "build.rustflags=['--remap-path-prefix=$HOME=/build']" 2>&1 | grep -vE '^\s*(Compiling|Checking|Fresh|Downloaded|Downloading)' | tail -60)
+  --config "build.rustflags=['--remap-path-prefix=$HOME=/build']" > $root/rust.log 2>&1) \
+  || { sed $'s/\x1b\\[[0-9;]*m//g' rust.log | grep -E '^error' -A12 | head -120; exit 1; }
 mkdir -p src-tauri/gen/apple/Externals/arm64/release
 cp src-tauri/target/$triple/release/libflow_desktop_lib.a src-tauri/gen/apple/Externals/arm64/release/libapp.a
 

@@ -2968,7 +2968,7 @@
   "settings_speed_values": "Hız Değerleri",
   "settings_speed_values_desc": "Virgülle ayrılmış (örn. 0.5,1.0,1.5,2.0)",
   "settings_stable_volume": "Sabit Ses Düzeyi",
-  "settings_stable_volume_desc": "Videoda mevcut olduğunda YouTube'un sabit ses özelliğini kullanarak bir video içindeki yüksek ve kısık sesli kısımları dengeler. Bundan sonra açacağın videolar için geçerlidir.",
+  "settings_stable_volume_desc": "Videoda mevcut olduğunda YouTube'un sabit ses özelliğini kullanarak bir video içindeki yüksek ve kısık sesli kısımları dengeler.",
   "settings_start_page": "Başlangıç sayfası",
   "settings_start_page_desc": "Flow'un açıldığı sayfa. Son oturumdan açık kalan sekmeler yine de önce geri yüklenir.",
   "settings_start_paused": "Videoları duraklatılmış başlat",

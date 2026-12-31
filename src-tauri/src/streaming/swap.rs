@@ -47,6 +47,8 @@ const MAX_VIDEOS: usize = 64;
 struct FileKey {
     itag: String,
     lmt: u64,
+    /// The stable-volume copy, which can share the rest with the normal one.
+    stable_volume: bool,
 }
 
 struct LinkFile {
@@ -66,6 +68,8 @@ impl LinkFile {
             key: FileKey {
                 itag: value("itag").filter(|itag| !itag.is_empty())?,
                 lmt: value("lmt")?.parse().ok()?,
+                stable_volume: value("xtags")
+                    .is_some_and(|tags| tags.split(':').any(|tag| tag == "drc=1")),
             },
             length: value("clen").and_then(|clen| clen.parse().ok()),
         })
@@ -106,6 +110,18 @@ pub struct RefusedStreamSwapper {
 impl RefusedStreamSwapper {
     pub fn set_resolver(&self, resolver: LinkResolver) {
         let _ = self.resolver.set(resolver);
+    }
+
+    /// Forgets the swaps of a video whose links were just resolved anew: the new links are the
+    /// newer ones, and get their own share of resolves.
+    pub fn renewed(&self, video_id: &str) {
+        if let Ok(mut videos) = self.videos.lock()
+            && let Some(video) = videos.get_mut(video_id)
+        {
+            video.links.clear();
+            video.resolves = 0;
+            video.gave_up = false;
+        }
     }
 
     /// The link that now serves `url`'s file, when an earlier refusal swapped it.
@@ -236,6 +252,23 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 1);
     }
 
+    /// Both volumes of a track can share an itag, a timestamp and a length (#1187).
+    #[tokio::test]
+    async fn never_swaps_to_the_other_volume_of_a_track() {
+        let stable = |client| {
+            let tags = "&xtags=acont%3Doriginal%3Adrc%3D1%3Alang%3Den";
+            format!("{}{tags}", link(client, 140, 8, 50))
+        };
+        let swapper = swapper(
+            vec![stable("TVHTML5"), link("TVHTML5", 140, 8, 50)],
+            Arc::new(AtomicU32::new(0)),
+        );
+        let normal = swapper.replace("vid", &link("VISIONOS", 140, 8, 50)).await;
+        assert_eq!(normal.unwrap().url, link("TVHTML5", 140, 8, 50));
+        let other = swapper.replace("vid", &stable("VISIONOS")).await;
+        assert_eq!(other.unwrap().url, stable("TVHTML5"));
+    }
+
     #[tokio::test]
     async fn never_swaps_to_a_different_encode() {
         let calls = Arc::new(AtomicU32::new(0));
@@ -262,6 +295,20 @@ mod tests {
             assert!(swapper.replace("vid", &refused).await.is_none());
         }
         assert_eq!(calls.load(Ordering::SeqCst), MAX_RESOLVES_PER_VIDEO);
+    }
+
+    #[tokio::test]
+    async fn newly_resolved_links_win_over_an_older_swap() {
+        let calls = Arc::new(AtomicU32::new(0));
+        let swapper = swapper(vec![link("TVHTML5", 140, 7, 900)], calls.clone());
+        let refused = link("VISIONOS", 140, 7, 900);
+        for _ in 0..MAX_RESOLVES_PER_VIDEO {
+            assert!(swapper.replace("vid", &refused).await.is_some());
+            swapper.renewed("vid");
+            assert!(swapper.current("vid", &refused).is_none());
+        }
+        assert!(swapper.replace("vid", &refused).await.is_some());
+        assert_eq!(calls.load(Ordering::SeqCst), MAX_RESOLVES_PER_VIDEO + 1);
     }
 
     #[tokio::test]

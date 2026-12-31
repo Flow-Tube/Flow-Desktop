@@ -16,6 +16,7 @@ vi.mock("./api/videoQueue", () => ({
 vi.mock("./deepFlow", async (original) => ({ ...(await original<object>()), isDeepFlowCurrentlyActive: () => deepFlow }));
 
 const { usePlayerStore } = await import("../store/usePlayerStore");
+const { startPlay } = await import("../store/usePrivatePlayStore");
 const { useVideoQueuePersistence } = await import("./useVideoQueuePersistence");
 const { useAppSettingsStore } = await import("../store/useAppSettingsStore");
 const { SETTINGS } = await import("./settings/schema");
@@ -129,6 +130,16 @@ describe("useVideoQueuePersistence", () => {
     }
     expect(saveVideoQueueState).toHaveBeenCalledTimes(2);
     expect(lastSaved()).toEqual(["video:a", "b"]);
+  });
+
+  it("saves nothing for a video played incognito", () => {
+    startPlay("video", true, () => player().setQueue([video("a")], 0));
+    player().addToQueue(video("b"));
+    vi.advanceTimersByTime(5_000);
+    expect(saveVideoQueueState).not.toHaveBeenCalled();
+    player().setQueue(["c", "d"].map(video), 0);
+    vi.advanceTimersByTime(5_000);
+    expect(lastSaved()).toEqual(["video:c", "c"]);
   });
 
   it("saves nothing during Deep Flow", () => {

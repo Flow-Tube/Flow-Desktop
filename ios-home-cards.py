@@ -123,8 +123,8 @@ GROUPS = [
         "src/components/video/VideoCard.tsx",
         [
             (
-                "Download, User, Share2 } from 'lucide-react';",
-                "Download, User, Share2, X } from 'lucide-react';",
+                "Download, User, Share2, HatGlasses } from 'lucide-react';",
+                "Download, User, Share2, HatGlasses, X } from 'lucide-react';",
             ),
             # Two title lines whatever the desktop setting says, as Android's titleMedium.
             (

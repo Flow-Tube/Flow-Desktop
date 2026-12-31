@@ -393,6 +393,10 @@ export interface AudioTrack {
   indexRangeStart?: number | null;
   indexRangeEnd?: number | null;
   approxDurationMs?: number | null;
+  /** YouTube's stable-volume copy, not the normal one. */
+  isStable?: boolean;
+  /** The same audio in the other volume, where the video has both. */
+  otherVolume?: AudioTrack | null;
 }
 
 export type SearchFeature =

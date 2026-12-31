@@ -15,6 +15,7 @@ export type VideoPlayerKeyAction =
   | { kind: "toggle-fullscreen" }
   | { kind: "exit-fullscreen" }
   | { kind: "toggle-theater" }
+  | { kind: "toggle-fill-window" }
   | { kind: "toggle-pip" }
   | { kind: "toggle-captions" }
   | { kind: "captions-larger" }
@@ -65,6 +66,7 @@ export const VIDEO_COMMANDS: readonly VideoCommand[] = [
   // Menus take Escape first, so it can't move to another key.
   video("exit-fullscreen", "keyboard_shortcut_exit_fullscreen", ["Escape"], () => ({ kind: "exit-fullscreen" }), true),
   video("theater", "keyboard_shortcut_theater", ["T"], () => ({ kind: "toggle-theater" })),
+  video("fill-window", "keyboard_shortcut_fill_window", ["Shift+F"], () => ({ kind: "toggle-fill-window" })),
   video("mini-player", "keyboard_shortcut_pip", ["I"], () => ({ kind: "toggle-pip" })),
   video("captions", "keyboard_shortcut_captions", ["C"], () => ({ kind: "toggle-captions" })),
   video("captions-larger", "keyboard_shortcut_captions_larger", ["Plus", "="], () => ({ kind: "captions-larger" })),

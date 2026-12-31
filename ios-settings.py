@@ -681,6 +681,8 @@ after(
     '            <WandSparkles size={16} />\n'
     '          </span>\n'
     '        )}\n'
+    "        {/* Turning it off here wouldn't reach the pop-out window, which does the recording then. */}\n"
+    '        <IncognitoPill surface="video" id={currentVideo.id} canTurnOff={!isPoppedOut} />\n'
     '      </div>\n',
     '      {primaryTitle && <TitleTranslation title={primaryTitle} />}\n',
 )
@@ -707,12 +709,8 @@ after(
 )
 replace(
     DOCK_INFO,
-    '          <div dir="auto" className="line-clamp-1 text-[15px] font-semibold tracking-tight text-chrome-neutral-100">\n'
-    '            {shown.title}\n'
-    '          </div>\n',
-    '          <MarqueeText as="div" className="text-[15px] font-semibold tracking-tight text-chrome-neutral-100">\n'
-    '            {shown.title}\n'
-    '          </MarqueeText>\n',
+    '            <span dir="auto" className="line-clamp-1">{shown.title}</span>\n',
+    '            <MarqueeText as="div" className="min-w-0 flex-1">{shown.title}</MarqueeText>\n',
 )
 replace(
     DOCK_INFO,

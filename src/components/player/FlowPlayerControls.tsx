@@ -6,7 +6,9 @@ import {
   ChevronRight,
   Expand,
   ListVideo,
+  Maximize,
   Maximize2,
+  Minimize,
   MessageSquareText,
   MessagesSquare,
   Minimize2,
@@ -102,6 +104,9 @@ export interface FlowPlayerControlsProps {
 
   isFullscreen: boolean;
   toggleFullscreen: () => void;
+  /** The video fills Flow's window rather than the screen; `isFullscreen` is true for both. */
+  fillsWindow?: boolean;
+  toggleFillWindow?: () => void;
 
   isPip: boolean;
   togglePictureInPicture: () => void;
@@ -122,6 +127,8 @@ export interface FlowPlayerControlsProps {
   spherical?: { shown: boolean; onToggle: (shown: boolean) => void } | null;
   /** The player's session loop; null where a video can't loop (live streams). */
   loop?: { on: boolean; onToggle: () => void } | null;
+  /** Stable volume for the playing video; not available where YouTube has no second copy of the audio. */
+  stableVolume?: { on: boolean; available: boolean; onToggle: (on: boolean) => void } | null;
   /** What the Resize pane needs from the frame; null in the mini player, which always fits. */
   resize?: ResizeMenu | null;
 
@@ -185,6 +192,8 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   setMuted,
   isFullscreen,
   toggleFullscreen,
+  fillsWindow = false,
+  toggleFillWindow,
   isPip,
   togglePictureInPicture,
   showPipButton = true,
@@ -200,6 +209,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   spherical = null,
   resize = null,
   loop = null,
+  stableVolume = null,
   settingsOpen,
   setSettingsOpen,
   onQuickMenuChange,
@@ -275,6 +285,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
   const showScreenshot = usePlayerButton("screenshot");
   const showPlayOn = usePlayerButton("playOn");
   const showTheater = usePlayerButton("theater");
+  const showFillWindow = usePlayerButton("fillWindow") && !isPopOut && (!isFullscreen || fillsWindow);
   const showFullscreen = usePlayerButton("fullscreen");
   const frameStepEnabled = useAppSettingsStore((s) => s.values[SETTINGS.FRAME_STEP_BUTTONS_ENABLED] === "true");
   const idleStripEnabled = useAppSettingsStore((s) => s.values[SETTINGS.IDLE_PROGRESS_STRIP_ENABLED] !== "false");
@@ -1092,6 +1103,21 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
                   {isTheaterMode ? <Shrink size={19} /> : <Expand size={19} />}
                 </button>
               )}
+              {showFillWindow && (
+                <button
+                  type="button"
+                  title={getString("settings_button_fill_window")}
+                  aria-label={getString("settings_button_fill_window")}
+                  aria-pressed={fillsWindow}
+                  onClick={toggleFillWindow}
+                  className={cx(
+                    "grid h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10",
+                    fillsWindow && "bg-chrome-white/15"
+                  )}
+                >
+                  {fillsWindow ? <Minimize size={19} /> : <Maximize size={19} />}
+                </button>
+              )}
               {showFullscreen && (
                 <button
                   type="button"
@@ -1099,7 +1125,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
                   onClick={toggleFullscreen}
                   className="grid h-7 w-7 place-items-center rounded-full hover:bg-chrome-white/10"
                 >
-                  {isFullscreen ? <Minimize2 size={19} /> : <Maximize2 size={19} />}
+                  {isFullscreen && !fillsWindow ? <Minimize2 size={19} /> : <Maximize2 size={19} />}
                 </button>
               )}
             </div>
@@ -1129,6 +1155,7 @@ export const FlowPlayerControls: React.FC<FlowPlayerControlsProps> = ({
         onSelectPlaybackRate={selectPlaybackRate}
         spherical={spherical}
         loop={loop}
+        stableVolume={stableVolume}
         resize={resize}
       />
 

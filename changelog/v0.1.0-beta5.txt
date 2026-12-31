@@ -63,7 +63,7 @@ SUBSCRIPTIONS AND CHANNELS
 
 CARDS
 - DeArrow thumbnails show again, and DeArrow picks titles and thumbnails the way its own extension does (#817). When its video frame isn't ready, cards show YouTube's own frame from the middle of the video.
-- DeArrow thumbnails only, on the Extensions page, never shows the uploader's thumbnail.
+- DeArrow thumbnails only, on the Extensions page, never shows the uploader's thumbnail. Video thumbnails, in Settings > Content & UI, can show a frame from near the start, middle or end of a video instead, with or without DeArrow (#1144).
 - DeArrow now starts off, as on Flow for Android, so cards show the uploader's own titles and thumbnails. If you never changed it, turn it back on in Extensions (#928).
 - Thumbnails, channel pictures and music artwork load at the size they are drawn, and as WebP where YouTube has it, so pages load less. Video cards start loading them two rows before they scroll into view, so rows no longer arrive empty, and thumbnails no longer go blank for a moment when you scroll back to them on a HiDPI screen (#660).
 - Playlist and mix cards have a new stack tinted with the cover's colour, as on Flow for Android, old playlists no longer show a broken cover, and square covers show whole (#929).
@@ -81,6 +81,9 @@ PLAYER
 - The category the uploader chose shows next to the hashtags under the player (#1190). Video category in Settings > Content & UI turns it off.
 - Tabs beside the player, a new watch page layout in Settings > Content & UI, puts the Queue, Info with the full description, Chapters, Live chat, Comments and Related in tabs next to the player, and opens the Queue when a playlist starts (#819, #884, #919).
 - Zoom into a video from 1x to 6x with a pinch, Ctrl or Cmd and the wheel, or Z and Shift+Z, and drag to move around it (#700). Wheel over the video can scroll the page, change the volume or zoom.
+- Play incognito in the menu of a video or song plays it, and what autoplay or its radio brings after it, without adding anything to your history, recommendations, Recap, Discord or scrobbling accounts (#1135). An Incognito label in the player turns it off.
+- Fill the whole Flow window with the video without going full screen, with Shift+F or a Fill window button you can turn on in Settings > Player > Player buttons (#1143). The window can still be moved, resized and tiled.
+- Turn Stable Volume on or off for one video from the player's settings menu (#1187). The switch in Settings now also changes the video that is playing.
 - Swipe sideways with two fingers over a video to seek, and in full screen or the pop-out player turn the wheel over the seek bar to move by the seek step. In a window the wheel scrolls the page (#1048).
 - Copy frame and Save frame in the right-click menu keep the picture at the video's own resolution (#658). A Screenshot button for the player bar, off by default in Settings > Player > Player buttons, saves the frame too (#1142).
 - When the controls hide, the seek bar slides to the bottom edge across the whole video. The shade behind the controls is lighter and only covers their band, and Shade behind the controls picks Standard, Light or Off (#719).
@@ -180,11 +183,12 @@ SYNC
 
 DESKTOP
 - A portable Windows zip runs Flow from any folder, such as a USB drive, and keeps its data and downloads in that folder (#326). Settings > About can remove the keys and notification entry it leaves on a computer.
-- Tabs can be grouped into named, coloured stacks (#844), dragged into order, and searched with Search tabs (Ctrl+Shift+A). Tab layout in Settings > Content & UI can show them in a row under the top bar instead of the side rail (#1189). Close duplicate tabs closes repeats with Undo (#845), and background tabs show their name right away.
+- Tabs can be grouped into named, coloured stacks (#844), dragged into order, and searched with Search tabs (Ctrl+Shift+A). Tab layout in Settings > Content & UI can show them in a row under the top bar instead of the side rail, where pointing at a tab shows its full title and a preview of its page (#1189). Close duplicate tabs closes repeats with Undo (#845), and background tabs show their name right away.
 - The update dialog is redesigned like Flow for Android's and lists only what changed since your version.
 - YouTube links open in Flow from the browser extension (#777) or from an Open in Flow bookmark in Safari and other browsers, starting at the link's time.
 - App icon offers every launcher icon from Flow for Android, also on the Dock, Start menu and app menu shortcuts (#802). Flow Nightly has its own icon with a moon badge, and on macOS 26 the icon sits on a white square.
 - On Linux and Windows, Window buttons can move the window buttons into the top bar, hide them, or switch to the system's own title bar (#931). On macOS it can put the close, minimize and full screen buttons at the start of Flow's top bar, for a window with no title bar.
+- Create shortcut, in a profile's menu in Settings > Profiles, adds a shortcut with the profile's avatar that opens Flow in that profile: on the desktop on Windows, in the app menu on Linux.
 - Profile in the top bar and Deep Flow button switches in Settings > Content (#783).
 - The watch page uses the width of wide windows (#783), and every page leaves room at its end for the music bar (#794).
 - Cards and panels drop their outline for a lighter look.
@@ -212,6 +216,7 @@ MOVIES AND TV
 - Everything stays on this computer and goes into master backups. None of it is synced.
 
 FIXES
+- Pages no longer turn blurry after scrolling with a mouse wheel on Linux (#1005).
 - Shorts show their view counts again in lists and search, after YouTube moved them.
 - A video or Short whose uploader hides the likes no longer shows 0 likes (#1191).
 - Flow no longer slows down or grows in memory over long sessions: helper windows close, old stream links are let go, and covers no longer turn into placeholders after about six hours.
@@ -220,7 +225,7 @@ FIXES
 - Reset Brain no longer opens the first-time setup again (#1087).
 - Fixed a possible freeze after hours of use when Flow was started by a launcher.
 - Extension settings such as Discord, SponsorBlock and DeArrow start with their saved values (#763).
-- A song that can't be decoded tries the other format (AAC or Opus) instead of the same one, Retry tries it again instead of failing at once, High quality prefers Opus over AAC at about the same bitrate, and music never picks a surround track the app can't play (#972).
+- A song that can't be decoded tries the other format (AAC or Opus) instead of the same one, Retry tries it again instead of failing at once, High quality prefers Opus over AAC at about the same bitrate, and music never picks a surround track the app can't play (#972). When YouTube refuses a song's link, Flow carries on from another one instead of stopping.
 - Changing the content country builds Home again in the new country (#786), and Explore reloads with it. Changing the proxy starts a new visitor identity.
 - Reporting an AI channel works for one- and two-character handles.
 - The chapters and transcript panel is readable in light themes: the open tab, the loop and share buttons and the playing chapter no longer show in white.

@@ -3,6 +3,7 @@ import { onBeforeProfileSwitch } from "./profiles/beforeSwitch";
 
 import { useLocalMediaStore } from "../store/useLocalMediaStore";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
+import { isPrivatePlay, usePrivatePlayStore } from "../store/usePrivatePlayStore";
 import { shouldRecordWatchHistory } from "./deepFlow";
 import { isNonYoutubeId } from "./titleId";
 import { MusicListenTracker } from "./musicListenTracker";
@@ -17,12 +18,14 @@ export const musicListens = new MusicListenTracker({
   // A library file keeps its own history: as on Android, it teaches MusicBrain nothing and
   // stays out of the shared history that syncs.
   recordListen: (track, listenedSeconds, durationSeconds) => {
-    if (isNonYoutubeId(track.videoId ?? track.id)) return;
+    const id = track.videoId ?? track.id;
+    if (isNonYoutubeId(id) || isPrivatePlay("music", id)) return;
     void recordSongHistory(track, listenedSeconds, durationSeconds);
     recapListening.note(track, listenedSeconds, durationSeconds);
   },
   recordPosition: (track, positionSeconds, durationSeconds) => {
     const id = track.videoId ?? track.id;
+    if (isPrivatePlay("music", id)) return;
     if (!isNonYoutubeId(id)) rememberResumePosition(track, positionSeconds, durationSeconds);
     else if (shouldRecordWatchHistory()) {
       useLocalMediaStore.getState().notePlayback(id, positionSeconds, durationSeconds);
@@ -38,6 +41,15 @@ export function useMusicListenHistory() {
   useEffect(() => {
     musicListens.switchTo(useMusicPlayerStore.getState().currentTrack, Date.now());
   }, [currentId]);
+
+  // Turning incognito off, or playing the same song normally, mustn't save what was heard before.
+  useEffect(() => {
+    return usePrivatePlayStore.subscribe((state, previous) => {
+      const track = useMusicPlayerStore.getState().currentTrack;
+      const id = track ? (track.videoId ?? track.id) : null;
+      if (id && state.music.ids.includes(id) !== previous.music.ids.includes(id)) musicListens.restart();
+    });
+  }, []);
 
   useEffect(() => {
     const flush = () => musicListens.flush();

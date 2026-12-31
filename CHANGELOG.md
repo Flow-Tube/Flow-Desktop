@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Bring in Flow Desktop up to `a9bb22b2`: play a video or song **incognito** from its menu (also when only its sound plays), choose a frame of the video as its thumbnail under **Settings → Appearance → Cards**, carry on when YouTube refuses a song's link, and show long rows in right-to-left languages completely (#234).
 - Show the last hard-coded English texts in German too: the `Subs` and `Library` tabs, the playlist, album and saved Shorts pages, chapters, subtitles and SponsorBlock dialogs (#227).
 - Correct 160 wrong or formal German texts that came from Flow Desktop, such as `Sie werden unbeliebt sein` for a removed like (#239).
 - Translate the rest of the app into German (about 3,500 texts), check in CI that none is missing, and give the onboarding buttons room on narrow screens (#227).

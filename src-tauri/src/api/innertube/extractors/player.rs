@@ -29,6 +29,7 @@ use crate::models::video::{
 };
 use crate::streaming::sabr::{Renewal, SabrSessionDescriptor};
 use serde_json::Value;
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -742,7 +743,8 @@ pub fn collect_audio_tracks_preferring(
     user_agent: &str,
     stable_volume: bool,
 ) -> Vec<AudioTrack> {
-    let mut candidates_by_key: HashMap<String, AudioCandidate> = HashMap::new();
+    // Keyed by identity and volume, so a stable-volume copy never costs its normal twin.
+    let mut candidates_by_key: HashMap<(String, bool), AudioCandidate> = HashMap::new();
 
     if let Some(adaptive_formats) = streaming_data["adaptiveFormats"].as_array() {
         for format in adaptive_formats {
@@ -824,6 +826,8 @@ pub fn collect_audio_tracks_preferring(
                     index_range_end,
                     approx_duration_ms: parse_approx_duration_ms(format),
                     user_agent: Some(user_agent.to_string()),
+                    is_stable: is_drc,
+                    other_volume: None,
                 },
                 declared_default,
                 is_auto_dubbed,
@@ -831,6 +835,7 @@ pub fn collect_audio_tracks_preferring(
                 has_xtags,
             };
 
+            let track_key = (track_key, is_drc);
             match candidates_by_key.get(&track_key) {
                 Some(existing) if existing.rank(stable_volume) >= candidate.rank(stable_volume) => {
                 }
@@ -841,7 +846,25 @@ pub fn collect_audio_tracks_preferring(
         }
     }
 
-    let mut candidates: Vec<AudioCandidate> = candidates_by_key.into_values().collect();
+    let (preferred, others): (HashMap<_, _>, HashMap<_, _>) = candidates_by_key
+        .into_iter()
+        .partition(|((_, is_drc), _)| *is_drc == stable_volume);
+    let mut candidates_by_identity: HashMap<String, AudioCandidate> = preferred
+        .into_iter()
+        .map(|((identity, _), candidate)| (identity, candidate))
+        .collect();
+    for ((identity, _), other) in others {
+        match candidates_by_identity.entry(identity) {
+            Entry::Occupied(mut preferred) => {
+                preferred.get_mut().track.other_volume = Some(Box::new(other.track));
+            }
+            Entry::Vacant(only_copy) => {
+                only_copy.insert(other);
+            }
+        }
+    }
+
+    let mut candidates: Vec<AudioCandidate> = candidates_by_identity.into_values().collect();
     candidates.sort_by_key(|candidate| std::cmp::Reverse(candidate.rank(stable_volume)));
 
     // Many responses never flag a default at all — VISIONOS omits `audioTrack`
@@ -864,6 +887,9 @@ pub fn collect_audio_tracks_preferring(
         .into_iter()
         .map(|candidate| candidate.track)
         .collect();
+    for track in &mut tracks {
+        track.name_other_volume();
+    }
     tracks.sort_by(|a, b| {
         b.is_default
             .cmp(&a.is_default)
@@ -903,9 +929,14 @@ pub fn select_playable_audio_tracks(tracks: &[AudioTrack]) -> Vec<AudioTrack> {
         let in_preferred_container = preferred_container
             .as_ref()
             .is_none_or(|preferred| container(track) == *preferred);
-        // (container matches, bitrate) — a language that cannot offer the shared
-        // container still gets its best format rather than vanishing from the menu.
-        let rank = (in_preferred_container, track.bitrate.unwrap_or(0));
+        // (container matches, default, bitrate) — a language that cannot offer the shared
+        // container still gets its best format rather than vanishing from the menu. The default
+        // goes before bitrate, or a bigger surround copy would leave the list without one.
+        let rank = (
+            in_preferred_container,
+            track.is_default,
+            track.bitrate.unwrap_or(0),
+        );
 
         match by_language
             .iter_mut()
@@ -916,6 +947,7 @@ pub fn select_playable_audio_tracks(tracks: &[AudioTrack]) -> Vec<AudioTrack> {
                     preferred_container
                         .as_ref()
                         .is_none_or(|preferred| container(existing) == *preferred),
+                    existing.is_default,
                     existing.bitrate.unwrap_or(0),
                 );
                 if rank > existing_rank {
@@ -930,6 +962,27 @@ pub fn select_playable_audio_tracks(tracks: &[AudioTrack]) -> Vec<AudioTrack> {
         .into_iter()
         .map(|(_, track)| track)
         .map(|mut track| {
+            // Surround copies only come in the normal volume, so one that won on bitrate takes
+            // the stable-volume copy of the stereo track.
+            if track.other_volume.is_none() {
+                let other = tracks
+                    .iter()
+                    .flat_map(AudioTrack::copies)
+                    .filter(|copy| {
+                        copy.is_stable != track.is_stable
+                            && copy.label == track.label
+                            && language_key(copy) == language_key(&track)
+                            && container(copy) == container(&track)
+                    })
+                    .max_by_key(|copy| copy.bitrate.unwrap_or(0));
+                track.other_volume = other.map(|copy| {
+                    Box::new(AudioTrack {
+                        other_volume: None,
+                        ..copy.clone()
+                    })
+                });
+                track.name_other_volume();
+            }
             // Every surviving track carries a direct URL that googlevideo serves,
             // so all of them are offerable; `available` only ever marks a track the
             // player must refuse.
@@ -1391,7 +1444,7 @@ impl InnertubeClient {
     /// googlevideo walls the visitor, not the client: once it refused VISIONOS links, a fresh
     /// identity is served on them again, so the demotions go with the old identity (Flow for
     /// Android #921). Within the re-roll budget only; past it the ladder walks around the wall.
-    async fn renew_walled_identity(&self) {
+    pub(crate) async fn renew_walled_identity(&self) {
         if !gate_tracker::take_identity_walled() {
             return;
         }

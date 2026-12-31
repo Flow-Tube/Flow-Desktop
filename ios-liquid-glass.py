@@ -733,6 +733,8 @@ replace_optional(
     '            <WandSparkles size={16} />\n'
     '          </span>\n'
     '        )}\n'
+    '        {/* Turning it off here wouldn\'t reach the pop-out window, which does the recording then. */}\n'
+    '        <IncognitoPill surface="video" id={currentVideo.id} canTurnOff={!isPoppedOut} />\n'
     '      </div>\n'
     '\n'
     '      {badges.length > 0 && (\n',
@@ -741,6 +743,8 @@ replace_optional(
     '            <WandSparkles size={16} />\n'
     '          </span>\n'
     '        )}\n'
+    '        {/* Turning it off here wouldn\'t reach the pop-out window, which does the recording then. */}\n'
+    '        <IncognitoPill surface="video" id={currentVideo.id} canTurnOff={!isPoppedOut} />\n'
     '      </div>\n'
     '\n'
     '      {IS_ADAPTIVE_LAYOUT && (\n'

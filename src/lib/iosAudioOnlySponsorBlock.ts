@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import { getSponsorBlockSegments, type SponsorBlockSegment } from "./api/foss";
 import { recapSponsorSkip } from "./recap/recapQueue";
+import { isPrivatePlay } from "../store/usePrivatePlayStore";
 import { sponsorBlockActsOn } from "./sponsorBlockPerVideo";
 import { segmentAction } from "./sponsorBlockPolicy";
 import { useSettingsStore, type SponsorBlockCategory } from "../store/useSettingsStore";
@@ -45,11 +46,11 @@ export async function sendListeningSegments(loaded: SponsorBlockSegment[]): Prom
 }
 
 /** The native player skipped or muted this segment. */
-export function countListeningSegment(uuid: string, video: { channelName: string }): void {
+export function countListeningSegment(uuid: string, video: { videoId: string; channelName: string }): void {
   const segment = segments.find((candidate) => candidate.UUID === uuid);
   if (!segment || counted.has(uuid)) return;
   counted.add(uuid);
   const seconds = Math.max(0, segment.segment[1] - segment.segment[0]);
   void useSettingsStore.getState().incrementStats(segment.category as SponsorBlockCategory, seconds);
-  recapSponsorSkip(video, segment.category, seconds * 1000);
+  if (!isPrivatePlay("video", video.videoId)) recapSponsorSkip(video, segment.category, seconds * 1000);
 }

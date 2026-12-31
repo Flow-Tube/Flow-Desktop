@@ -9,18 +9,23 @@ import { refreshForSettingKeys, refreshSyncedCollections } from "./storeRefresh"
 import {
   DATA_CHANGED_EVENT,
   MUSIC_PLAY_EVENT,
+  OPEN_PROFILE_EVENT,
   OPEN_ROUTE_EVENT,
   PLAYBACK_CLAIMED_EVENT,
   type DataChangedPayload,
 } from "./windowEvents";
 import { openShellRoute } from "./useShellPages";
+import { openLaunchProfile, openRequestedProfile } from "./profiles/openProfile";
 import { useMusicPlayerStore } from "../store/useMusicPlayerStore";
+import { isPrivatePlay, startPlay } from "../store/usePrivatePlayStore";
 import type { SongItem } from "../types/music";
 
 interface MusicPlayPayload {
   queue: SongItem[];
   index: number;
   source: string | null;
+  /** Played incognito, which the main window has to be told. */
+  incognito: boolean;
 }
 
 /**
@@ -34,7 +39,7 @@ function forwardMusicToMainWindow(): () => void {
     const queue = state.unshuffledQueue ?? state.queue;
     const index = Math.max(0, queue.findIndex((song) => song.videoId === track.videoId));
     void focusMainWindow().catch(() => {});
-    void emitTo("main", MUSIC_PLAY_EVENT, { queue, index, source: state.queueSource } satisfies MusicPlayPayload).catch(() => {});
+    void emitTo("main", MUSIC_PLAY_EVENT, { queue, index, source: state.queueSource, incognito: isPrivatePlay("music", track.videoId ?? track.id) } satisfies MusicPlayPayload).catch(() => {});
     state.dismiss();
   });
 }
@@ -54,10 +59,14 @@ export function useCrossWindowSync(): void {
     if (IS_MAIN_WINDOW) {
       subscriptions.push(
         listen<MusicPlayPayload>(MUSIC_PLAY_EVENT, ({ payload }) => {
-          void useMusicPlayerStore.getState().playQueue(payload.queue, payload.index, payload.source);
+          startPlay("music", payload.incognito, () => {
+            void useMusicPlayerStore.getState().playQueue(payload.queue, payload.index, payload.source);
+          });
         }),
         listen<string>(OPEN_ROUTE_EVENT, ({ payload }) => openShellRoute(payload)),
+        listen<string>(OPEN_PROFILE_EVENT, ({ payload }) => void openRequestedProfile(payload)),
       );
+      void openLaunchProfile().catch((error) => console.warn("Failed to open the shortcut's profile", error));
     }
     const stopForwarding = IS_MAIN_WINDOW ? null : forwardMusicToMainWindow();
     setMediaSessionClaimListener(() => {

@@ -5,6 +5,7 @@ import { moveAfterId, orderByIds } from "../lib/listOrder";
 import { fisherYates } from "../lib/musicShuffle";
 import { appendUniqueVideos } from "../lib/playlistPages";
 import { queueWith, remoteControl } from "./useRemoteControlStore";
+import { notePlayReached, notePlayStarted } from "./usePrivatePlayStore";
 import { queueWithNext } from "../lib/videoQueueEdits";
 import { profileStorage } from "../lib/storage/profileStorage";
 import { startsVideosPaused } from "../lib/startPaused";
@@ -131,7 +132,10 @@ export interface PlayerState {
   duration: number;
   videoPlayerMode: VideoPlayerMode;
   videoPipIntent: VideoPipIntent | null;
+  /** The video layout that covers everything else, whether over the whole screen or only Flow's window. */
   isVideoFullscreen: boolean;
+  /** Whether that layout was asked for within the window. Read it through `videoFillsWindow`. */
+  isFillWindowMode: boolean;
   /** Playback handed over by the other window, consumed by whichever player
    * mounts next so a handoff resumes exactly where — and how — it left off.
    * Kept in memory rather than written to the saved-progress store, which Deep
@@ -144,6 +148,9 @@ export interface PlayerState {
    * playing out loud — the pop-out warming up behind a handoff. It silences the
    * media element without touching the user's mute or volume. */
   isHandoffSilent: boolean;
+  /** Stable volume picked in the player's menu, for that video only. Others follow the setting. */
+  stableVolumeChoice: { videoId: string; on: boolean } | null;
+  setStableVolumeChoice: (videoId: string, on: boolean) => void;
   watchPageCache: WatchPageCache | null;
   autoplayCandidates: VideoSummary[];
   /** The video the media element has actually begun rendering. Work that is not
@@ -231,6 +238,7 @@ export interface PlayerState {
   }) => void;
   dismissVideoPlayer: () => void;
   setIsVideoFullscreen: (fullscreen: boolean) => void;
+  setVideoFillsWindow: (fills: boolean) => void;
   setWatchPageCache: (videoId: string, cache: Partial<Omit<WatchPageCache, "videoId" | "updatedAt">>) => void;
   clearWatchPageCache: (videoId?: string) => void;
 
@@ -308,6 +316,18 @@ function leaveFor(
   };
 }
 
+/** The video covers Flow's window while the window itself stays as it was (#1143). */
+export const videoFillsWindow = (state: Pick<PlayerState, "isVideoFullscreen" | "isFillWindowMode">): boolean =>
+  state.isVideoFullscreen && state.isFillWindowMode;
+
+/** The video covers the whole screen, which takes the window fullscreen with it. */
+export const videoFillsScreen = (state: Pick<PlayerState, "isVideoFullscreen" | "isFillWindowMode">): boolean =>
+  state.isVideoFullscreen && !state.isFillWindowMode;
+
+/** Stable volume as picked for `videoId` in the player's menu, or null where the setting decides. */
+export const stableVolumeFor = (state: Pick<PlayerState, "stableVolumeChoice">, videoId: string | undefined): boolean | null =>
+  state.stableVolumeChoice?.videoId === videoId ? state.stableVolumeChoice?.on ?? null : null;
+
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentVideo: null,
   isPlaying: false,
@@ -330,9 +350,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   videoPlayerMode: "watch",
   videoPipIntent: null,
   isVideoFullscreen: false,
+  isFillWindowMode: false,
   pipHandoff: null,
   carriedPlaybackRate: null,
   isHandoffSilent: false,
+  stableVolumeChoice: null,
   watchPageCache: null,
   autoplayCandidates: [],
   playbackStartedVideoId: null,
@@ -442,6 +464,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         : Math.max(0, Math.min(startIndex, queue.length - 1));
     const nextVideo = safeIndex >= 0 ? queue[safeIndex] || null : null;
     const isNew = get().currentVideo?.id !== nextVideo?.id;
+    notePlayStarted("video", nextVideo?.id);
     set({
       queue,
       currentIndex: safeIndex,
@@ -880,6 +903,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ pipHandoff: { videoId, positionSeconds: safePosition, playing }, carriedPlaybackRate, ...opened });
   },
   setHandoffSilent: (isHandoffSilent) => set({ isHandoffSilent }),
+  setStableVolumeChoice: (videoId, on) => set({ stableVolumeChoice: { videoId, on } }),
   consumeCarriedPlaybackRate: () => {
     const carried = get().carriedPlaybackRate;
     if (!carried) return null;
@@ -923,7 +947,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set(patch);
   },
   dismissVideoPlayer: () => get().clearQueue(),
-  setIsVideoFullscreen: (isVideoFullscreen) => set({ isVideoFullscreen }),
+  setIsVideoFullscreen: (isVideoFullscreen) => set({ isVideoFullscreen, isFillWindowMode: false }),
+  setVideoFillsWindow: (fills) => set({ isVideoFullscreen: fills, isFillWindowMode: fills }),
   setWatchPageCache: (videoId, cache) => {
     const previous = get().watchPageCache;
     set({
@@ -988,3 +1013,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ subtitleStyle: style });
   },
 }));
+
+// Every way the player moves to another video, before anything can record it.
+usePlayerStore.subscribe((state, previous) => {
+  if (state.currentVideo?.id !== previous.currentVideo?.id) notePlayReached("video", state.currentVideo?.id);
+});

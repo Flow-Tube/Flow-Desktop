@@ -11,6 +11,7 @@ import { useMusicPlayerStore } from "../../../store/useMusicPlayerStore";
 import { isLocalMediaId } from "../../../lib/localMediaId";
 import { toggleSongLikeWithToast } from "../../../lib/songLikeToast";
 import type { SongItem } from "../../../types/music";
+import { IncognitoPill } from "../../common/IncognitoPill";
 import { HapticButton } from "../HapticButton";
 import { ArtistLinks } from "../ArtistLinks";
 import { MusicArtwork } from "../MusicArtwork";
@@ -107,11 +108,14 @@ export function NowPlayingColumn({ track, compact, artworkHidden, onOpenEqualize
             >
               {track.title}
             </h1>
-            <ArtistLinks
-              artists={track.artists}
-              onNavigate={closeOverlay}
-              className="mt-2 line-clamp-1 max-w-full text-start text-base text-chrome-neutral-300 lg:text-lg"
-            />
+            <div className="mt-2 flex items-center gap-2.5">
+              <ArtistLinks
+                artists={track.artists}
+                onNavigate={closeOverlay}
+                className="line-clamp-1 min-w-0 text-start text-base text-chrome-neutral-300 lg:text-lg"
+              />
+              <IncognitoPill surface="music" id={videoId} />
+            </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {!isLocalMediaId(videoId) && (

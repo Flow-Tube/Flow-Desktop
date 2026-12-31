@@ -3,7 +3,6 @@ import { create } from "zustand";
 
 import { addWatchRecord } from "../lib/api/db";
 import { getRelatedVideos, getVideoDetails } from "../lib/api/youtube";
-import { shouldRecordWatchHistory } from "../lib/deepFlow";
 import { provideAudioOnlyQueue } from "../lib/iosAudioOnlyQueue";
 import { clearListeningSegments, loadListeningSegments, sendListeningSegments } from "../lib/iosAudioOnlySponsorBlock";
 import { keepPictureInCar } from "../lib/iosCarPlayListening";
@@ -22,6 +21,7 @@ import { useAppSettingsStore } from "./useAppSettingsStore";
 import { cleanChannelId, useFeedActionsStore } from "./useFeedActionsStore";
 import { useMusicPlayerStore } from "./useMusicPlayerStore";
 import { usePlayerStore } from "./usePlayerStore";
+import { isPrivatePlay, notePlayReached, notePlayStarted, recordsPlay, startPlay } from "./usePrivatePlayStore";
 
 export interface ResolvedVideoTarget {
   videoId: string;
@@ -210,7 +210,7 @@ let steeredAt = 0;
 /** Keeps the place in the video, as the video player does, so either of them can go on from it. */
 function saveProgress(video: ResolvedVideoTarget, time: number, duration: number) {
   // A live stream has no length, and no place to go on from.
-  if (time <= 0 || duration <= 0 || !shouldRecordWatchHistory()) return;
+  if (time <= 0 || duration <= 0 || !recordsPlay("video", video.videoId)) return;
   lastProgressSaveAt = Date.now();
   if (!video.isShort) {
     saveLocalWatchProgress(video.videoId, time, duration);
@@ -258,6 +258,8 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
   const open = async (index: number, options: PlayOptions = {}, skipped = 0): Promise<void> => {
     const target = get().queue[index];
     if (!target) return;
+    // What follows a video played incognito is private as well.
+    notePlayReached("video", target.videoId);
     const mine = ++request;
     stopPolling();
     clearListeningSegments();
@@ -426,6 +428,7 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
 
     playQueueAudioOnly: (queue, index, options) => {
       saveCurrent();
+      notePlayStarted("video", queue[index]?.videoId);
       set({ queue });
       return open(index, options);
     },
@@ -440,7 +443,12 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
       else get().seek(0);
     },
 
-    playQueueItem: (index) => openFromControls(() => open(index)),
+    playQueueItem: (index) =>
+      openFromControls(() => {
+        // Picking another video is starting it, so it is recorded even after one played incognito.
+        if (index !== get().queueIndex) notePlayStarted("video", get().queue[index]?.videoId);
+        return open(index);
+      }),
 
     removeFromQueue: (videoId) => {
       const { queue, queueIndex } = get();
@@ -474,7 +482,7 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
       };
       // The floating player has nothing left to show; a video page keeps its paused player.
       if (player.videoPlayerMode === "pip") player.dismissVideoPlayer();
-      await get().playQueueAudioOnly(queue, index, options);
+      await startPlay("video", isPrivatePlay("video", current.id), () => get().playQueueAudioOnly(queue, index, options));
       return true;
     },
 
@@ -495,7 +503,7 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
         player.setIsPlaying(true);
         return;
       }
-      player.setQueue(queue.map(toVideoSummary), queueIndex);
+      startPlay("video", isPrivatePlay("video", video.videoId), () => player.setQueue(queue.map(toVideoSummary), queueIndex));
       player.setPipHandoff(video.videoId, time, true, rate);
       player.expandVideoPlayer();
       returnToWatchHandler?.(video.videoId);
@@ -597,8 +605,11 @@ export const useAudioOnlyVideoStore = create<AudioOnlyVideoStoreState>((set, get
       const { video, duration } = get();
       if (video) {
         saveProgress(video, duration, duration);
-        clearLocalWatchProgress(video.videoId);
-        noteWatchLaterFinished(video.videoId);
+        // Played incognito, the video keeps the place an earlier play left it at.
+        if (!isPrivatePlay("video", video.videoId)) {
+          clearLocalWatchProgress(video.videoId);
+          noteWatchLaterFinished(video.videoId);
+        }
       }
       set({ isPlaying: false, time: 0 });
       // "End of video" of the sleep timer was waiting for this.

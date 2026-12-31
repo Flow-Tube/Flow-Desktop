@@ -15,7 +15,7 @@ import { addWatchRecord } from "../../lib/api/db";
 import { isMusicVideo } from "../../lib/utils";
 import { SETTINGS } from "../../lib/settings/schema";
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
-import { shouldRecordWatchHistory } from "../../lib/deepFlow";
+import { isPrivatePlay, recordsPlay, useIsPrivatePlay } from "../../store/usePrivatePlayStore";
 import { advanceWithoutAutoDownload, noteOpenedVideoResolved } from "../../lib/autoDownload";
 import { noteWatchLaterFinished, noteWatchLaterProgress } from "../../lib/watchLaterCleanup";
 import { seekToTime } from "../../lib/playerSeek";
@@ -36,6 +36,9 @@ import { usePaidPromotion } from "../../lib/usePaidPromotion";
 import { useEndScreen } from "../../lib/useEndScreen";
 import { useAutoplayCountdown } from "../../lib/useAutoplayCountdown";
 import { usePlayerPoster } from "../../lib/usePlayerPoster";
+import { useThumbnailFrame } from "../../lib/thumbnailFrame";
+import { isYoutubeVideoId } from "../../lib/thumbnails";
+import { canShowFrame } from "../video/cardThumbnail";
 import { UpNextCard } from "../player/UpNextCard";
 import { isLocalMediaId } from "../../lib/localMediaId";
 import { isTitleTrailer, teachesYoutube } from "../../lib/titles/trailerOrigin";
@@ -119,11 +122,12 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
   const playbackSettled = usePlaybackSettled(currentVideo?.id);
   const isLocalFile = isLocalMediaId(currentVideo?.id);
   const category = useVideoCategory(currentVideo?.id, videoDetails?.category, playbackSettled && !isLocalFile);
+  const isPrivate = useIsPrivatePlay("video", currentVideo?.id);
   // As on Android, a library file teaches the video engine nothing, and neither does a trailer
-  // opened from Movies & TV.
+  // opened from Movies & TV or a video played incognito.
   const watchSubject = useMemo(
     () =>
-      currentVideo && teachesYoutube(currentVideo)
+      currentVideo && !isPrivate && teachesYoutube(currentVideo)
         ? {
             videoId: currentVideo.id,
             // A video opened from a link carries only its id until its details load.
@@ -138,6 +142,7 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
         : null,
     [
       currentVideo,
+      isPrivate,
       resolvedChannelId,
       videoDetails?.title,
       videoDetails?.channelName,
@@ -176,7 +181,7 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
       // A video only looked at, such as one opened paused, isn't watched: nothing is saved until it plays.
       if (usePlayerStore.getState().playbackStartedVideoId !== currentVideo.id) return;
       latestProgressRef.current = { videoId: currentVideo.id, time, duration: nextDuration };
-      if (!shouldRecordWatchHistory() || stream.isLive) return;
+      if (!recordsPlay("video", currentVideo.id) || stream.isLive) return;
 
       const now = Date.now();
       if (now - lastProgressPersistedAtRef.current < 5000) return;
@@ -233,7 +238,7 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
       const latest = latestProgressRef.current;
       const video = currentVideoRef.current;
       if (!latest || latest.videoId !== currentVideoId || !video || video.id !== currentVideoId) return;
-      if (!shouldRecordWatchHistory()) return;
+      if (!recordsPlay("video", video.id)) return;
       if (isLocalMediaId(video.id)) {
         useLocalMediaStore.getState().notePlayback(video.id, latest.time, latest.duration);
         return;
@@ -266,14 +271,17 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
       ? currentVideo
       : null;
   useEffect(() => {
-    if (resolvedVideo && !isTitleTrailer(resolvedVideo)) void noteOpenedVideoResolved(resolvedVideo);
+    if (resolvedVideo && !isTitleTrailer(resolvedVideo) && !isPrivatePlay("video", resolvedVideo.id)) void noteOpenedVideoResolved(resolvedVideo);
   }, [resolvedVideo]);
 
   const handleEnded = useCallback(() => {
     if (!currentVideo) return;
     endWatchSession();
-    clearLocalWatchProgress(currentVideo.id);
-    noteWatchLaterFinished(currentVideo.id);
+    // Played incognito, the video keeps the place an earlier play left it at.
+    if (!isPrivatePlay("video", currentVideo.id)) {
+      clearLocalWatchProgress(currentVideo.id);
+      noteWatchLaterFinished(currentVideo.id);
+    }
     if (repeatMode === "one") {
       seekToTime(0);
       setIsPlaying(true);
@@ -319,10 +327,12 @@ export function FlowPlayerCore({ videoId, videoDetails, onEnded }: FlowPlayerCor
   }, [cancelCountdown, playNext]);
 
   const title = (dearrowData?.title || currentVideo?.title) ?? "";
+  const pickedFrame = useThumbnailFrame();
   const poster = usePlayerPoster(
     currentVideo?.id,
     currentVideo?.thumbnailUrl || videoDetails?.thumbnailUrl,
     dearrowData?.thumbnailUrl,
+    currentVideo && isYoutubeVideoId(currentVideo.id) && canShowFrame(currentVideo) ? pickedFrame : null,
   );
 
   const errorInfo = useMemo(

@@ -410,9 +410,27 @@ async fn settle_extension(
     Ok(target)
 }
 
+/// Decides whether a failed audio remux can safely fall back to the raw downloaded stream.
+/// Cancelled downloads must always abort, and clip downloads must never silently save the
+/// full untrimmed track.
+fn handle_remux_audio_error(
+    error: String,
+    input: &Path,
+    cancelled: bool,
+    has_clip: bool,
+) -> Result<PathBuf, String> {
+    if cancelled {
+        return Err("Download cancelled".to_string());
+    }
+    if has_clip {
+        return Err(error);
+    }
+    Ok(input.to_path_buf())
+}
+
 /// Turns a downloaded AAC song into a progressive, tagged M4A and returns the file to
 /// finalize. A song whose length is wrong fails the download; a remux error keeps the
-/// original stream, which still plays.
+/// original stream only for non-clipped, non-cancelled downloads.
 async fn package_song(
     job: &DownloadJob,
     input: &Path,
@@ -443,8 +461,14 @@ async fn package_song(
     .map_err(|error| format!("Audio packaging stopped unexpectedly: {error}"))?;
     if let Err(error) = remuxed {
         let _ = tokio::fs::remove_file(&output).await;
+        let cancelled = job.control.cancelled.load(Ordering::Relaxed);
+        let fallback = handle_remux_audio_error(error.clone(), input, cancelled, clip.is_some())?;
         emitter.log(format!("Kept the song as it was downloaded: {error}"));
-        return Ok(input.to_path_buf());
+        return Ok(fallback);
+    }
+    if job.control.cancelled.load(Ordering::Relaxed) {
+        let _ = tokio::fs::remove_file(&output).await;
+        return Err("Download cancelled".to_string());
     }
     let checked = output.clone();
     let valid =
@@ -652,4 +676,42 @@ pub fn request_download_tags(request: &StartDownloadRequest) -> DownloadTags {
     }
     tags.lyrics = None;
     tags
+}
+
+#[cfg(test)]
+mod tests {
+    use super::handle_remux_audio_error;
+    use std::path::Path;
+
+    #[test]
+    fn remux_error_aborts_when_cancelled() {
+        let input = Path::new("/tmp/song.flowpart");
+        let err = handle_remux_audio_error("Download cancelled".into(), input, true, false)
+            .unwrap_err();
+        assert_eq!(err, "Download cancelled");
+        let err_clip =
+            handle_remux_audio_error("any error".into(), input, true, true).unwrap_err();
+        assert_eq!(err_clip, "Download cancelled");
+    }
+
+    #[test]
+    fn remux_error_propagates_for_clip_downloads() {
+        let input = Path::new("/tmp/clip.flowpart");
+        let err = handle_remux_audio_error(
+            "Clip start time is past the end of the track".into(),
+            input,
+            false,
+            true,
+        )
+        .unwrap_err();
+        assert_eq!(err, "Clip start time is past the end of the track");
+    }
+
+    #[test]
+    fn remux_error_keeps_raw_stream_for_full_non_cancelled_song() {
+        let input = Path::new("/tmp/song.flowpart");
+        let kept = handle_remux_audio_error("unsupported atom".into(), input, false, false)
+            .expect("full non-cancelled song should fall back to raw stream");
+        assert_eq!(kept, input);
+    }
 }

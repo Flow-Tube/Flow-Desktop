@@ -35,6 +35,12 @@ describe("cardMenuSections", () => {
     expect(ids(sections)[1]).toEqual(["card-play-next", "card-queue", "card-share"]);
   });
 
+  it("draws a symbol for listening and for playing incognito", () => {
+    const items = cardMenuSections([action("listen", "quick"), action("play-incognito", "library")]).flatMap((section) => section.items);
+
+    expect(items.map((item) => item.symbol)).toEqual(["headphones", "eyeglasses"]);
+  });
+
   it("offers every action exactly once", () => {
     const flat = cardMenuSections([...VIDEO, action("report-ai", "feed")]).flatMap((section) =>
       section.items.flatMap((item) => item.sections?.flatMap((inner) => inner.items) ?? [item]),

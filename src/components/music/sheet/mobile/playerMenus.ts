@@ -16,6 +16,7 @@ const SONG_COUNTS = [1, 2, 3, 5, 8, 10] as const;
 const SYMBOLS: Record<string, string> = {
   "start-radio": "dot.radiowaves.left.and.right",
   "watch-video": "play.rectangle",
+  "play-incognito": "eyeglasses",
   "view-artist": "music.mic",
   "view-album": "square.stack",
   "add-to-album": "plus",

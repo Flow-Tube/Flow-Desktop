@@ -13,8 +13,8 @@ from pathlib import Path
 
 PLACEHOLDER_RE = re.compile(r"\{[a-zA-Z0-9_]+\}|%[sd@]|%\d+\$[sd@]")
 MIGRATION_RE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
-# "Sie" and "Ihr" with a capital inside a sentence are the formal address.
-FORMAL_GERMAN_RE = re.compile(r"(?<=[a-zäöüß,] )(?:Sie|Ihr(?:e[nmrs]?)?)\b")
+# "Sie", "Ihnen" and "Ihr" with a capital inside a sentence are the formal address.
+FORMAL_GERMAN_RE = re.compile(r"(?<=[a-zäöüß,] )(?:Sie|Ihnen|Ihr(?:e[nmrs]?)?)\b")
 LOG_CALL_RE = re.compile(
     r"(console\.(?:log|info|warn|error|debug)\s*\(|"
     r"(?:tracing|log)::(?:trace|debug|info|warn|error)!\s*\(|"

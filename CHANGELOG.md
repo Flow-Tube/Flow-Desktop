@@ -7,6 +7,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Correct about 340 more wrong German texts from Flow Desktop, such as `Wohnung` for the flat equalizer preset, and draw symbols for **Audio only** and **Play incognito** in the native menus (#243).
 - Bring in Flow Desktop up to `a9bb22b2`: play a video or song **incognito** from its menu (also when only its sound plays), choose a frame of the video as its thumbnail under **Settings → Appearance → Cards**, carry on when YouTube refuses a song's link, and show long rows in right-to-left languages completely (#234).
 - Show the last hard-coded English texts in German too: the `Subs` and `Library` tabs, the playlist, album and saved Shorts pages, chapters, subtitles and SponsorBlock dialogs (#227).
 - Correct 160 wrong or formal German texts that came from Flow Desktop, such as `Sie werden unbeliebt sein` for a removed like (#239).

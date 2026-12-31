@@ -392,6 +392,15 @@ impl MusicService {
         )
         .await
     }
+    pub async fn artist_popular_songs(
+        &self,
+        browse_id: &str,
+        known: &[String],
+    ) -> AppResult<Vec<SongItem>> {
+        self.client
+            .music_artist_popular_songs(browse_id, known)
+            .await
+    }
     pub async fn playlist(
         &self,
         playlist_id: &str,

@@ -18,5 +18,6 @@ pub mod endpoints;
 pub mod parse;
 pub mod playback;
 pub mod playlist;
+mod popular;
 pub mod search;
 pub mod watch;

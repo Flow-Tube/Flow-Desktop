@@ -244,6 +244,19 @@ pub async fn get_music_artist_page(
         .map_err(ErrorResponse::from)
 }
 
+/// Up to 20 popular songs of an artist whose page listed `known_ids`.
+#[tauri::command]
+pub async fn get_music_artist_popular_songs(
+    browse_id: String,
+    known_ids: Vec<String>,
+    music: State<'_, MusicService>,
+) -> CmdResult<Vec<SongItem>> {
+    music
+        .artist_popular_songs(&browse_id, &known_ids)
+        .await
+        .map_err(ErrorResponse::from)
+}
+
 #[tauri::command]
 pub async fn get_music_playlist_page(
     playlist_id: String,

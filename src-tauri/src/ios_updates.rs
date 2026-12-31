@@ -109,8 +109,15 @@ fn parse_release(raw: &str) -> Option<ParsedRelease> {
 
 fn commit_matches(installed_commit: Option<&str>, target: Option<&str>, body: Option<&str>) -> bool {
     let Some(short) = installed_commit.map(str::trim).filter(|s| s.len() >= 7) else { return false };
-    target.is_some_and(|t| t.starts_with(short) || short.starts_with(t))
-        || body.is_some_and(|text| text.contains(&format!("({short})")))
+    let target_match = target
+        .map(str::trim)
+        .filter(|t| t.len() >= 7)
+        .is_some_and(|t| {
+            let short_lower = short.to_ascii_lowercase();
+            let target_lower = t.to_ascii_lowercase();
+            target_lower.starts_with(&short_lower) || short_lower.starts_with(&target_lower)
+        });
+    target_match || body.is_some_and(|text| text.contains(&format!("({short})")))
 }
 
 /// Returns true when `latest_tag` is newer than the installed Flow for iOS build.
@@ -287,6 +294,8 @@ mod tests {
         assert!(!is_newer_release("0.2.0", None, None, "v0.1.0-beta4-ios.20261228", None, None));
         assert!(!is_newer_release("0.1.0-beta4", None, Some("7369a87"), "v0.1.0-beta4-ios.20261228", Some("7369a87c12"), None));
         assert!(is_newer_release("0.1.0-beta4", None, Some("1111111"), "v0.1.0-beta4-ios.20261228", Some("7369a87c12"), None));
+        assert!(is_newer_release("0.1.0-beta4", Some("v0.1.0-beta4-ios.20261227"), Some("abcdef0"), "v0.1.0-beta4-ios.20261228", Some(""), None));
+        assert!(is_newer_release("0.1.0-beta4", Some("v0.1.0-beta4-ios.20261227"), Some("abcdef0"), "v0.1.0-beta4-ios.20261228", Some("abc"), None));
     }
 
     #[test]

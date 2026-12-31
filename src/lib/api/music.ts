@@ -335,6 +335,13 @@ export function getMusicArtistInsights(artistId: string | null, artistName: stri
   return invokeBackend<MusicArtistInsights | null>("get_music_artist_insights", { artistId, artistName });
 }
 
+/** The ids of those artists the user has played. */
+export function getListenedMusicArtists(artists: { id: string; title: string }[]): Promise<string[]> {
+  return invokeBackend<string[]>("get_listened_music_artists", {
+    artists: artists.map((artist) => [artist.id, artist.title]),
+  });
+}
+
 export function getMusicTasteProfile(): Promise<MusicTasteProfile> {
   return invokeBackend<MusicTasteProfile>("get_music_taste_profile");
 }

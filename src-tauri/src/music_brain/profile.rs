@@ -184,6 +184,24 @@ pub fn artist_insights(
     })
 }
 
+/// The artists among `candidates` (id, name) with a counted play, by id. Blocked ones are left out.
+pub fn listened_artists(brain: &MusicBrain, candidates: Vec<(String, String)>) -> Vec<String> {
+    candidates
+        .into_iter()
+        .filter(|(id, name)| {
+            let name_key = name.trim().to_lowercase();
+            let keys = [id.trim(), name_key.as_str()];
+            keys.iter().any(|key| {
+                brain
+                    .artist_affinity
+                    .get(*key)
+                    .is_some_and(|affinity| affinity.plays > 0)
+            }) && !keys.iter().any(|key| brain.is_artist_blocked(key))
+        })
+        .map(|(id, _)| id)
+        .collect()
+}
+
 pub fn taste_profile(brain: &MusicBrain, now_ms: u64) -> MusicTasteProfile {
     // artist_key -> display name (first non-empty wins).
     let mut names: HashMap<&str, &str> = HashMap::new();
@@ -374,6 +392,24 @@ mod tests {
                 .top_track_ids,
             vec!["twice"]
         );
+    }
+
+    #[test]
+    fn listened_artists_match_by_id_or_name_and_skip_blocked_ones() {
+        let mut brain = MusicBrain::default();
+        listen(&mut brain, "a", "UCa", "Artist A", 1_000);
+        listen(&mut brain, "b", "artist b", "Artist B", 2_000);
+        listen(&mut brain, "c", "UCc", "Artist C", 3_000);
+        brain.blocked_artists.insert("UCc".into());
+        let candidates = [
+            ("UCa", "A"),
+            ("UCb", "Artist B "),
+            ("UCc", "C"),
+            ("UCd", "D"),
+        ]
+        .map(|(id, name)| (id.to_string(), name.to_string()))
+        .to_vec();
+        assert_eq!(listened_artists(&brain, candidates), ["UCa", "UCb"]);
     }
 
     #[test]

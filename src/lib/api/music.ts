@@ -144,6 +144,11 @@ export function getMusicArtistPage(browseId: string, options: MusicPageOptions =
   return invokeBackend<ArtistPage>("get_music_artist_page", { browseId, preferCached: options.preferCached });
 }
 
+/** Up to 20 popular songs. `knownIds` are the ones the artist page listed, to recognise the right list. */
+export function getMusicArtistPopularSongs(browseId: string, knownIds: string[]): Promise<SongItem[]> {
+  return invokeBackend<SongItem[]>("get_music_artist_popular_songs", { browseId, knownIds });
+}
+
 export function getMusicPlaylistPage(
   playlistId: string,
   options: MusicPageOptions = {},

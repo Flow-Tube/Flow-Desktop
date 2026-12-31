@@ -322,6 +322,14 @@ pub const ANDROID_MUSIC: YouTubeClient = YouTubeClient {
     ..ANDROID
 };
 
+/// The Music app version that lists up to 20 popular songs on an artist page. The older
+/// one above answers that page with no songs, and this one is not tried for lyrics.
+pub const ANDROID_MUSIC_PAGES: YouTubeClient = YouTubeClient {
+    version: "9.51.51",
+    user_agent: "com.google.android.apps.youtube.music/9.51.51 (Linux; U; Android 14) gzip",
+    ..ANDROID_MUSIC
+};
+
 pub const ANDROID_CREATOR: YouTubeClient = YouTubeClient {
     name: "ANDROID_CREATOR",
     version: "25.03.101",

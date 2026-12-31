@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { AlertTriangle, Check, ExternalLink, Music2, Play, Plus, Share2 } from 'lucide-react';
 
@@ -21,6 +21,7 @@ import {
 } from '../../lib/useArtistPage';
 import { loadAlbumSongs } from '../../lib/useCollectionDownloads';
 import { useListenedArtists } from '../../lib/useListenedArtists';
+import { usePopularSongs } from '../../lib/popularSongs';
 import { usePublishTitle } from '../../lib/usePublishTitle';
 import { useMusicPlayerStore } from '../../store/useMusicPlayerStore';
 import { useSubscriptionStore } from '../../store/useSubscriptionStore';
@@ -39,6 +40,7 @@ import { useBackOnline } from '../../lib/useBackOnline';
 
 const videoIdOf = (track: SongItem) => track.videoId ?? track.id;
 
+const POPULAR_SONGS_SHOWN = 10;
 const HISTORY_SONGS_SHOWN = 6;
 
 function cx(...parts: Array<string | false | null | undefined>): string {
@@ -279,6 +281,9 @@ export default function ArtistPage() {
   const pageRef = useRef<HTMLDivElement>(null);
   const [aboutExpanded, setAboutExpanded] = useState(false);
   const insights = useArtistInsights(followId || null, data?.header.title);
+  const topSongs = usePopularSongs(data?.header, data?.topSongs);
+  const [allPopular, setAllPopular] = useState(false);
+  useEffect(() => setAllPopular(false), [artistId]);
   const listened = useListenedArtists(data?.related);
 
   if (loading && !data) return <ArtistSkeleton />;
@@ -302,7 +307,6 @@ export default function ArtistPage() {
 
   const {
     header,
-    topSongs,
     topSongsMore,
     albums,
     albumsMore,
@@ -436,7 +440,7 @@ export default function ArtistPage() {
               }
             />
             <div className="mt-4 grid gap-x-12 gap-y-2 lg:grid-cols-2">
-              {topSongs.slice(0, 10).map((song, index) => {
+              {topSongs.slice(0, allPopular ? undefined : POPULAR_SONGS_SHOWN).map((song, index) => {
                 const songId = videoIdOf(song);
                 const isCurrentSong = currentTrackId === songId;
 
@@ -457,6 +461,17 @@ export default function ArtistPage() {
                 );
               })}
             </div>
+            {topSongs.length > POPULAR_SONGS_SHOWN ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="mt-2 focus-visible:ring-2 focus-visible:ring-primary"
+                aria-expanded={allPopular}
+                onClick={() => setAllPopular((value) => !value)}
+              >
+                {getString(allPopular ? 'music_artist_read_less' : 'music_artist_show_more')}
+              </Button>
+            ) : null}
           </section>
         ) : null}
 

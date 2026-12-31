@@ -6,6 +6,7 @@ import { getString } from "../../lib/i18n/index";
 import { configurePrivacy, hapticTick, scheduleBedtime, setHapticsEnabled } from "../../lib/iosDevice";
 import { onDownloadNotificationTapped, syncDownloadNotificationConfig } from "../../lib/iosNotifications";
 import { onUpdateNotificationTapped, useIosUpdateStore } from "../../lib/iosUpdates";
+import { IosTutorialOverlay } from "./IosTutorialOverlay";
 import { SETTINGS } from "../../lib/settings/schema";
 import { useBoolPref, useNumberPref, usePreference } from "../../lib/usePreference";
 import { watchDailyLimit } from "../../lib/wellbeing/dailyLimit";
@@ -149,5 +150,5 @@ export function IosDeviceController() {
     };
   }, [navigate]);
 
-  return null;
+  return <IosTutorialOverlay />;
 }

@@ -6,6 +6,7 @@ import { PAGE_BAR_HEIGHT_VAR } from "../../lib/adaptive/miniPlayerCorner";
 import { canGoBack } from "../../lib/appHistory";
 import { getString, type StringKey } from "../../lib/i18n/index";
 import { openExternal } from "../../lib/openExternal";
+import { useTutorialStore } from "../../lib/iosTutorial";
 import { hasSettingRow, highlightSettingRow } from "../../lib/settings/highlightSettingRow";
 import { SETTINGS } from "../../lib/settings/schema";
 import type { SettingEntry, SettingsTab } from "../../lib/settings/settingsIndex";
@@ -64,7 +65,12 @@ function NavigationRow({ row }: { row: LinkRow }) {
   const open = () => {
     if ("page" in link) navigate("/settings", { state: { page: link.page } satisfies SettingsRouteState });
     else if ("path" in link) navigate(link.path);
-    else void openExternal(link.url);
+    else if ("action" in link) {
+      if (link.action === "restartTutorial") {
+        useTutorialStore.getState().start();
+        navigate("/");
+      }
+    } else void openExternal(link.url);
   };
   return (
     <SettingItem
@@ -408,7 +414,12 @@ export function IosSettings() {
     if (linked) {
       if ("page" in linked.link) navigate("/settings", { state: { page: linked.link.page } satisfies SettingsRouteState });
       else if ("path" in linked.link) navigate(linked.link.path);
-      else void openExternal(linked.link.url);
+      else if ("action" in linked.link) {
+        if (linked.link.action === "restartTutorial") {
+          useTutorialStore.getState().start();
+          navigate("/");
+        }
+      } else void openExternal(linked.link.url);
       return;
     }
     const chain = iosRevealChain(entry);

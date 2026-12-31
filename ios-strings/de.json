@@ -433,5 +433,21 @@
   "ios_subtitle_preview": "Beispieluntertitel",
   "ios_subtitle_reset": "Auf Standard zurücksetzen",
   "ios_chapters_panel_title": "In diesem Video",
-  "ios_chapter_looping": "Kapitel wird wiederholt: %s"
+  "ios_chapter_looping": "Kapitel wird wiederholt: %s",
+  "ios_tutorial_restart": "App-Tour",
+  "ios_tutorial_restart_summary": "Kurze Einführung in die wichtigsten Bereiche erneut starten",
+  "ios_tutorial_skip": "Überspringen",
+  "ios_tutorial_back": "Zurück",
+  "ios_tutorial_next": "Weiter",
+  "ios_tutorial_done": "Fertig",
+  "ios_tutorial_tabs_title": "Navigationsleiste",
+  "ios_tutorial_tabs_body": "Wechsle jederzeit zwischen Startseite, Musik, Abos und deiner Mediathek.",
+  "ios_tutorial_search_title": "Suche",
+  "ios_tutorial_search_body": "Finde hier schnell Videos, Kanäle, Playlists und Musik.",
+  "ios_tutorial_notifications_title": "Benachrichtigungen",
+  "ios_tutorial_notifications_body": "Schau dir neue Uploads deiner abonnierten Kanäle an und verwalte deine Hinweise.",
+  "ios_tutorial_settings_title": "Einstellungen",
+  "ios_tutorial_settings_body": "Passe Wiedergabe, Design und Downloads an oder starte diese Tour jederzeit neu.",
+  "ios_tutorial_profile_title": "Profil & Extras",
+  "ios_tutorial_profile_body": "Wechsle Profile, öffne deinen Geschmack oder richte Erweiterungen wie SponsorBlock ein."
 }

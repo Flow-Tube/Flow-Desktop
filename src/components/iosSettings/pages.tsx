@@ -6,6 +6,7 @@ import {
   Bug,
   Car,
   CirclePlay,
+  Compass,
   Download,
   Funnel,
   Gauge,
@@ -120,9 +121,9 @@ export type IosPageId =
   | "security"
   | "about";
 
-/** A row that opens a page here, another screen of the app, or a web page. */
+/** A row that opens a page here, another screen of the app, a web page, or an in-app action. */
 export interface LinkRow {
-  link: { page: IosPageId } | { path: string } | { url: string };
+  link: { page: IosPageId } | { path: string } | { url: string } | { action: "restartTutorial" };
   title: StringKey;
   summary?: StringKey;
   icon?: LucideIcon;
@@ -215,6 +216,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
         title: "settings_about",
         rows: [
           page("about", "ios_page_about", "ios_page_about_summary", Info),
+          { link: { action: "restartTutorial" }, title: "ios_tutorial_restart", summary: "ios_tutorial_restart_summary", icon: Compass },
           { link: { path: "/settings/diagnostics" }, title: "ios_page_diagnostics", summary: "ios_page_diagnostics_summary", icon: Bug },
           page("about", "settings_check_for_updates", "ios_updates_summary", RefreshCw),
           { link: { path: "/support" }, title: "ios_page_support", summary: "ios_page_support_summary", icon: HandHeart },

@@ -433,5 +433,21 @@
   "ios_subtitle_preview": "Preview Subtitle",
   "ios_subtitle_reset": "Reset to Default",
   "ios_chapters_panel_title": "In this video",
-  "ios_chapter_looping": "Looping chapter: %s"
+  "ios_chapter_looping": "Looping chapter: %s",
+  "ios_tutorial_restart": "App tour",
+  "ios_tutorial_restart_summary": "Replay the quick guide to Flow's controls",
+  "ios_tutorial_skip": "Skip",
+  "ios_tutorial_back": "Back",
+  "ios_tutorial_next": "Next",
+  "ios_tutorial_done": "Done",
+  "ios_tutorial_tabs_title": "Navigation bar",
+  "ios_tutorial_tabs_body": "Switch between Home, Music, Subscriptions, and your Library at any time.",
+  "ios_tutorial_search_title": "Search",
+  "ios_tutorial_search_body": "Find videos, channels, playlists, and music quickly from here.",
+  "ios_tutorial_notifications_title": "Notifications",
+  "ios_tutorial_notifications_body": "See new uploads from channels you follow and manage your alerts.",
+  "ios_tutorial_settings_title": "Settings",
+  "ios_tutorial_settings_body": "Customize playback, look, and downloads, or restart this tour anytime.",
+  "ios_tutorial_profile_title": "Profile & tools",
+  "ios_tutorial_profile_body": "Switch profiles, open Your taste, or configure extensions like SponsorBlock."
 }

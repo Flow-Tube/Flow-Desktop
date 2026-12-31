@@ -92,6 +92,7 @@ export const IOS_SETTINGS: SettingEntry[] = [
 
 /** Extra keywords for iOS Settings pages and navigation links (Sync devices, Backup, etc.). */
 const LINK_KEYWORDS: Partial<Record<StringKey, readonly string[]>> = {
+  ios_tutorial_restart: ["tutorial", "tour", "guide", "onboarding", "arrows", "help", "pfeile", "anleitung", "hilfe", "einführung"],
   ios_page_sync: ["sync", "devices", "pair", "pairing", "qr", "server", "group", "lan", "play on", "handoff", "linked"],
   ios_page_taste: ["taste", "recommendations", "algorithm", "flowneuro", "musicbrain", "recap", "interests"],
   ios_page_topics: ["topics", "interests", "blocked", "recommendations", "categories"],

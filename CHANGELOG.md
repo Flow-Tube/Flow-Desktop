@@ -10,6 +10,7 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 - Hand the Short's default or preferred audio track to the native iOS player on initial load so multi-track Shorts immediately play the language shown in the Shorts audio menu instead of defaulting to English (#248).
 - Start widget music playback (such as Daily Mix) straight in the native iOS player on a cold background launch, fall back when WebKit audio stays silent, and prevent paused tracks from restarting when a pending `play()` resolves (#249).
 - Keep toast notifications clear of the floating video player when it sits in a bottom corner so toasts no longer cover the PiP frame or its controls (#247).
+- Add a guided first-start app tour with arrows pointing to Flow's main controls (tabs, search, notifications, settings, profile) that can be skipped or restarted anytime from **Settings → About → App tour** (#250).
 
 ---
 

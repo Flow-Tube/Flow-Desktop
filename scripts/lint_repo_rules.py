@@ -13,6 +13,8 @@ from pathlib import Path
 
 PLACEHOLDER_RE = re.compile(r"\{[a-zA-Z0-9_]+\}|%[sd@]|%\d+\$[sd@]")
 MIGRATION_RE = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
+# "Sie" and "Ihr" with a capital inside a sentence are the formal address.
+FORMAL_GERMAN_RE = re.compile(r"(?<=[a-zäöüß,] )(?:Sie|Ihr(?:e[nmrs]?)?)\b")
 LOG_CALL_RE = re.compile(
     r"(console\.(?:log|info|warn|error|debug)\s*\(|"
     r"(?:tracing|log)::(?:trace|debug|info|warn|error)!\s*\(|"
@@ -87,6 +89,8 @@ def check_german_complete(root: Path) -> list[str]:
         en = json.loads((locale_dir / "strings.json").read_text(encoding="utf-8"))
         de = json.loads((locale_dir / "locales" / "de.json").read_text(encoding="utf-8"))
         shared = json.loads((root / "ios-strings" / "de-shared.json").read_text(encoding="utf-8"))
+        fixes = json.loads((root / "ios-strings" / "de-fixes.json").read_text(encoding="utf-8"))
+        ios = json.loads((root / "ios-strings" / "de.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         return [f"i18n: failed to parse the shared strings: {exc}"]
 
@@ -98,13 +102,21 @@ def check_german_complete(root: Path) -> list[str]:
         f"ios-strings/de-shared.json: '{key}' is not in src/lib/i18n/strings.json"
         for key in sorted(set(shared) - set(en))
     ]
-    for key in sorted(set(shared) & set(en)):
-        en_ph = sorted(PLACEHOLDER_RE.findall(en[key]))
-        de_ph = sorted(PLACEHOLDER_RE.findall(shared[key]))
-        if en_ph != de_ph:
-            violations.append(
-                f"ios-strings/de-shared.json: placeholder mismatch for '{key}' (en={en_ph}, de={de_ph})"
-            )
+    violations += [
+        f"ios-strings/de-fixes.json: '{key}' corrects nothing in src/lib/i18n/locales/de.json"
+        for key in sorted(set(fixes) - set(de))
+    ]
+    for name, texts in (("de-shared.json", shared), ("de-fixes.json", fixes)):
+        for key in sorted(set(texts) & set(en)):
+            en_ph = sorted(PLACEHOLDER_RE.findall(en[key]))
+            de_ph = sorted(PLACEHOLDER_RE.findall(texts[key]))
+            if en_ph != de_ph:
+                violations.append(
+                    f"ios-strings/{name}: placeholder mismatch for '{key}' (en={en_ph}, de={de_ph})"
+                )
+    for key, text in sorted({**shared, **de, **fixes, **ios}.items()):
+        if FORMAL_GERMAN_RE.search(text):
+            violations.append(f"German text '{key}' says Sie instead of du, correct it in ios-strings: {text}")
     return violations
 
 

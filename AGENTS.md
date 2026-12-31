@@ -10,7 +10,7 @@ Flow for iOS is a standalone **Hard Fork** of `Flow-Tube/Flow-Desktop` (original
 - `src-tauri/src/` — Rust backend; iOS-specific modules live in `ios_*.rs` and `ios_glass/`.
 - `src-tauri/ios/` — Objective-C and Swift bridges (`FlowPlayback`, `FlowPlayerGlass`, `FlowMenusGlass`, `FlowDevice`, `FlowCamera`, `FlowBonjour`, `FlowCarPlayBridge`, `FlowAppIntents`, and `widget/`).
 - `ios-*.py` & `scripts/ios_apply_port.sh` — build-time exact-text patch pipeline that wires iOS behavior into shared Flow Desktop source files. Edit the matching `ios-*.py` script instead of patching shared code in an incompatible way.
-- `ios-strings/` — iOS-only English (`en.json`) and German (`de.json`, `de-shared.json`) localization strings.
+- `ios-strings/` — iOS-only English (`en.json`) and German (`de.json`, `de-shared.json`, and `de-fixes.json`, which corrects upstream's own German) localization strings.
 - `scripts/ios_local_build.sh` — macOS build script for `device` (unsigned `out/Flow-iOS.ipa`) and `simulator` (`Flow.app`).
 - `scripts/upstream_watch.py` — daily watcher that opens/updates review issues when `Enumave/FlowiOS` or `Flow-Tube/Flow-Desktop` gain new commits.
 

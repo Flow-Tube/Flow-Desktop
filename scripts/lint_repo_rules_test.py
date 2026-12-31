@@ -24,6 +24,7 @@ class LintRepoRulesTest(unittest.TestCase):
         write_file(root, "ios-strings/en.json", json.dumps({"hello": "Hello {0}"}))
         write_file(root, "ios-strings/de.json", json.dumps({"hello": "Hallo {0}"}))
         write_file(root, "ios-strings/de-shared.json", json.dumps({"ok": "OK"}))
+        write_file(root, "ios-strings/de-fixes.json", json.dumps({}))
         write_file(root, "src/lib/i18n/strings.json", json.dumps({"ok": "OK", "count": "%d videos"}))
         write_file(root, "src/lib/i18n/locales/de.json", json.dumps({"count": "%d Videos"}))
         write_file(
@@ -84,6 +85,22 @@ class LintRepoRulesTest(unittest.TestCase):
             self.assertIn("no German text for 'new_text'", errs[0])
             self.assertIn("'gone' is not in", errs[1])
             self.assertIn("placeholder mismatch for 'named'", errs[2])
+
+    def test_german_rule_detects_formal_address_and_useless_corrections(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            self._make_clean_repo(root)
+            write_file(root, "src/lib/i18n/strings.json", json.dumps({"ok": "OK", "count": "%d", "why": "Why"}))
+            write_file(
+                root,
+                "src/lib/i18n/locales/de.json",
+                json.dumps({"count": "%d", "why": "Warum Sie das sehen"}),
+            )
+            self.assertIn("'why' says Sie", lint_repo_rules.check_german_complete(root)[0])
+            write_file(root, "ios-strings/de-fixes.json", json.dumps({"why": "Warum du das siehst"}))
+            self.assertEqual(lint_repo_rules.check_german_complete(root), [])
+            write_file(root, "ios-strings/de-fixes.json", json.dumps({"why": "Warum du das siehst", "gone": "Weg"}))
+            self.assertIn("'gone' corrects nothing", lint_repo_rules.check_german_complete(root)[0])
 
     def test_swift_rule_detects_unique_keys_with_values(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

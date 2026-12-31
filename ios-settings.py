@@ -55,9 +55,8 @@ DE_WORDS = [
     (r"\b([Dd]iesen) Computer\b", "dieses Gerät"),
     (r"\b([Dd]einen) Computer\b", "dein Gerät"),
     (r"\b([Dd]ieses|[Dd]eines) Computers\b", r"\1 Geräts"),
-    # Machine translations that say something else: "waste", "keep on playing" and "was played".
+    # Machine translations that say something else: "waste" and "was played".
     (r'(_decline": )"Abfall"', r'\1"Ablehnen"'),
-    (r'("(?:play_on_title|settings_button_play_on)": )"Spielen Sie weiter"', r'\1"Wiedergeben auf"'),
     (r': "Wiedergegeben"', ': "Abspielen"'),
 ]
 
@@ -91,6 +90,21 @@ def fill_strings(source, target):
 
 
 fill_strings("ios-strings/de-shared.json", "src/lib/i18n/locales/de.json")
+
+
+def correct_strings(source, target):
+    """Texts whose translation from the desktop is wrong, or says "Sie" where the app says "du"."""
+    with open(source, encoding="utf-8") as f:
+        ours = json.load(f)
+    with open(target, encoding="utf-8") as f:
+        theirs = json.load(f)
+    with open(target, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({**theirs, **ours}, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    print(f"corrected {target} from {source}")
+
+
+correct_strings("ios-strings/de-fixes.json", "src/lib/i18n/locales/de.json")
 
 # 2. The settings only iOS has: (constant, key, area, default, allowed values or None for a switch, scope).
 QUALITIES = "QUALITY_VALUES"

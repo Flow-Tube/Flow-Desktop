@@ -93,6 +93,7 @@ export interface ArtistPageData {
   header: ArtistHeader;
   about: string | null;
   aboutLinks: ArtistAboutLink[];
+  totalViews: number | null;
   shuffle: MusicWatchTarget | null;
   radio: MusicWatchTarget | null;
   topSongs: SongItem[];
@@ -138,6 +139,7 @@ export function segmentArtistPage(page: ArtistPage): ArtistPageData {
         url: sanitizeArtistAboutUrl(link.url),
       }))
       .filter((link) => link.label.length > 0 && link.url.length > 0),
+    totalViews: page.totalViews ?? null,
     shuffle: page.shuffle ?? null,
     radio: page.radio ?? null,
     topSongs: [],

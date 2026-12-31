@@ -97,7 +97,17 @@ pub fn parse_artist_page(browse_id: &str, res: &Value) -> ArtistPage {
         subscriber_count_text,
         monthly_listener_count,
         is_subscribed: false,
+        total_views: total_views(res),
     }
+}
+
+/// The About section's "39,498,524,306 views", whatever the language groups the digits with.
+fn total_views(res: &Value) -> Option<u64> {
+    let text = shelves::section_list_contents(res)
+        .iter()
+        .find_map(|section| runs_text(&section["musicDescriptionShelfRenderer"]["subheader"]))?;
+    let digits: String = text.chars().filter(char::is_ascii_digit).collect();
+    digits.parse().ok().filter(|views| *views > 0)
 }
 
 fn watch_target(button: &Value) -> Option<MusicWatchTarget> {
@@ -499,6 +509,23 @@ mod tests {
                 ArtistSectionKind::Other,
             ]
         );
+    }
+
+    #[test]
+    fn total_views_are_read_in_any_language() {
+        for text in [
+            "39,498 views",
+            "39.498\u{a0}Aufrufe",
+            "\u{8996}\u{8074}\u{56de}\u{6570} 39,498 \u{56de}",
+        ] {
+            let page = json!({ "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [{ "tabRenderer": {
+                "content": { "sectionListRenderer": { "contents": [
+                    { "musicDescriptionShelfRenderer": { "subheader": { "runs": [{ "text": text }] } } }
+                ] } }
+            } }] } } });
+            assert_eq!(total_views(&page), Some(39_498), "{text}");
+        }
+        assert_eq!(total_views(&json!({})), None);
     }
 
     fn songs_shelf(extra: &Value) -> Value {

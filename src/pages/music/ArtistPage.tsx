@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, Check, ExternalLink, Music2, Play, Plus, Share2 } from 'lucide-react';
+import { AlertTriangle, Check, Music2, Play, Plus, Share2 } from 'lucide-react';
 
 import { Button, type ButtonProps } from '../../components/ui/Button';
 import { ShelfActionButton } from '../../components/ui/ShelfActionButton';
@@ -9,13 +9,13 @@ import { AlbumTrackRow } from '../../components/music/AlbumTrackRow';
 import { ArtistAiNotice } from '../../components/music/ArtistAiNotice';
 import { ArtistSkeleton } from '../../components/music/ArtistSkeleton';
 import { MusicItemCard } from '../../components/music/MusicItemCard';
+import { ArtistAbout } from '../../components/music/ArtistAbout';
 import { ArtistAboutSummary } from '../../components/music/ArtistAboutSummary';
 import { LatestReleaseCard } from '../../components/music/LatestReleaseCard';
 import { MusicShelf } from '../../components/music/MusicShelf';
 import { artistListeningLine, useArtistInsights } from '../../lib/useArtistInsights';
 import {
   artistHeaderStats,
-  formatArtistAboutLinkLabel,
   useArtistPage,
   type ArtistMoreEndpoint,
 } from '../../lib/useArtistPage';
@@ -32,7 +32,6 @@ import { useProxiedImageUrl } from '../../lib/useProxiedImageUrl';
 import type { AlbumItem, MusicWatchTarget, SongItem } from '../../types/music';
 import { artistMixQueue } from '../../lib/artistMix';
 import { prefersReducedMotion } from '../../lib/motion';
-import { openExternal } from '../../lib/openExternal';
 import { shuffled } from '../../lib/musicRecall';
 import { shareLink } from '../../lib/clipboard';
 import { youtubeMusicArtistUrl } from '../../lib/youtubeUrl';
@@ -279,7 +278,6 @@ export default function ArtistPage() {
   const followId = (data?.header.id || artistId || '').replace('channel:', '');
   const following = useSubscriptionStore((state) => state.subscriptions.some((channel) => channel.id === followId));
   const pageRef = useRef<HTMLDivElement>(null);
-  const [aboutExpanded, setAboutExpanded] = useState(false);
   const insights = useArtistInsights(followId || null, data?.header.title);
   const topSongs = usePopularSongs(data?.header, data?.topSongs);
   const [allPopular, setAllPopular] = useState(false);
@@ -321,12 +319,12 @@ export default function ArtistPage() {
     featuredOn,
     about,
     aboutLinks,
+    totalViews,
     shuffle,
     radio,
   } = data;
   const stats = artistHeaderStats(header.subscriberCountText, header.monthlyListenerCount);
   const currentTrackId = currentTrack ? videoIdOf(currentTrack) : null;
-  const aboutExpandable = Boolean(about && about.length > 240);
 
   const startPlayback = (shuffle: boolean) => {
     if (!topSongs.length) return;
@@ -594,72 +592,14 @@ export default function ArtistPage() {
           )}
         />
 
-        {about ? (
-          <section data-artist-section="about" className="pb-12">
-            <SectionTitle title={getString('music_artist_about')} />
-            <div
-              onClick={() => {
-                if (!aboutExpandable) return;
-                if (typeof window !== 'undefined' && window.getSelection()?.toString()) return;
-                setAboutExpanded((value) => !value);
-              }}
-              className={cx(
-                'group mt-3 w-full min-w-0 rounded-2xl bg-surface-container-low p-5 text-start transition-colors duration-200 ease-out sm:p-6 md:p-8',
-                aboutExpandable && 'cursor-pointer hover:bg-surface-container',
-              )}
-            >
-              <div className="relative min-w-0">
-                <p
-                  dir="auto"
-                  className={cx(
-                    'whitespace-pre-line break-words [overflow-wrap:anywhere] text-sm leading-relaxed text-chrome-neutral-300 sm:text-base',
-                    !aboutExpanded && aboutExpandable && 'line-clamp-4',
-                  )}
-                >
-                  {about}
-                </p>
-                {!aboutExpanded && aboutExpandable ? (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-[var(--color-surface-container-low)] via-[var(--color-surface-container-low)]/90 to-transparent transition-colors duration-200 ease-out group-hover:from-[var(--color-surface-container)] group-hover:via-[var(--color-surface-container)]/90"
-                  />
-                ) : null}
-              </div>
-              {aboutExpandable ? (
-                <button
-                  type="button"
-                  aria-expanded={aboutExpanded}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setAboutExpanded((value) => !value);
-                  }}
-                  className="mt-4 inline-flex items-center rounded-md text-sm font-bold text-chrome-neutral-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
-                >
-                  {aboutExpanded
-                    ? getString('music_artist_read_less')
-                    : getString('music_artist_read_more')}
-                </button>
-              ) : null}
-            </div>
-            {aboutLinks.length > 0 ? (
-              <div className="mt-3 flex flex-wrap gap-2">
-                {aboutLinks.map((link) => (
-                  <Button
-                    key={link.url}
-                    variant="tonal"
-                    size="sm"
-                    title={link.url}
-                    onClick={() => void openExternal(link.url)}
-                    className="max-w-full min-w-0 justify-start"
-                  >
-                    <ExternalLink className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{formatArtistAboutLinkLabel(link)}</span>
-                  </Button>
-                ))}
-              </div>
-            ) : null}
-          </section>
-        ) : null}
+        <ArtistAbout
+          key={header.id}
+          id={followId}
+          name={header.title}
+          about={about}
+          aboutLinks={aboutLinks}
+          totalViews={totalViews}
+        />
       </main>
     </div>
   );

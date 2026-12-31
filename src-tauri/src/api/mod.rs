@@ -5,5 +5,6 @@ pub mod innertube;
 pub mod ip_family;
 pub mod lyrics_http;
 pub mod lyrics_romanize;
+pub mod musicbrainz;
 pub mod original_title;
 pub mod ryd;

@@ -188,6 +188,26 @@ pub fn similar_track_pairs(body: &Value) -> Vec<SimilarTrack> {
         .unwrap_or_default()
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct ArtistCounts {
+    pub listeners: Option<u64>,
+    pub scrobbles: Option<u64>,
+}
+
+/// The figures of an `artist.getInfo` reply, which writes its numbers as text.
+fn artist_counts(body: &Value) -> ArtistCounts {
+    let count = |name: &str| {
+        body.pointer(&format!("/artist/stats/{name}"))
+            .and_then(Value::as_str)
+            .and_then(|count| count.parse().ok())
+            .filter(|count| *count > 0)
+    };
+    ArtistCounts {
+        listeners: count("listeners"),
+        scrobbles: count("playcount"),
+    }
+}
+
 fn error_code(body: &Value) -> Option<i64> {
     body.get("error").and_then(Value::as_i64)
 }
@@ -299,6 +319,21 @@ impl Client {
         Ok(similar_track_pairs(&body))
     }
 
+    /// How many listeners and plays Last.fm has counted for an artist.
+    pub async fn artist_counts(&self, artist: &str, keys: &Keys) -> Result<ArtistCounts, String> {
+        let body = self
+            .get(
+                &[
+                    ("method", "artist.getInfo"),
+                    ("artist", artist),
+                    ("autocorrect", "1"),
+                ],
+                keys,
+            )
+            .await?;
+        Ok(artist_counts(&body))
+    }
+
     async fn get(&self, query: &[(&str, &str)], keys: &Keys) -> Result<Value, String> {
         let auth = [("api_key", keys.api_key.as_str()), ("format", "json")];
         let url = reqwest::Url::parse_with_params(self.base_url, query.iter().chain(&auth))
@@ -365,6 +400,15 @@ mod tests {
                 title: "One".into()
             }]
         );
+    }
+
+    #[test]
+    fn artist_counts_read_the_text_numbers() {
+        let body = json!({"artist": {"stats": {"listeners": "5000000", "playcount": "0"}}});
+        let counts = artist_counts(&body);
+        assert_eq!(counts.listeners, Some(5_000_000));
+        assert_eq!(counts.scrobbles, None);
+        assert_eq!(artist_counts(&json!({})), ArtistCounts::default());
     }
 
     #[test]

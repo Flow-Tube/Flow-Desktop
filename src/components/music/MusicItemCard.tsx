@@ -8,7 +8,7 @@ import {
   loadAlbumSongs,
   useCollectionDownloadState,
 } from '../../lib/useCollectionDownloads';
-import { avatarSize, upgradeAvatarUrl, upgradeMusicImageUrl } from '../../lib/thumbnails';
+import { avatarSize, isUnavailableYoutubeThumbnail, thumbnailVideoId, upgradeAvatarUrl, upgradeMusicImageUrl, youtubeHqDefaultUrl } from '../../lib/thumbnails';
 import { imageSizeStep } from '../../lib/thumbnailTiers';
 import { extractDominantColorFromImage, useDominantColor } from '../../lib/useDominantColor';
 import { ColorWash, COLOR_WASH_HOST } from '../ui/ColorWash';
@@ -218,7 +218,10 @@ function Artwork({
     ? upgradeAvatarUrl(src, drawnPx ? avatarSize(drawnPx) : undefined)
     : upgradeMusicImageUrl(src, drawnPx ? imageSizeStep(drawnPx) : undefined);
   const imageSrc = useProxiedImageUrl(upgradedSrc);
-  const { src: displaySrc, onError } = useImageFallback([imageSrc]);
+  // YouTube answers with a grey picture when a video has none at the size asked for; every video has this one.
+  const videoId = thumbnailVideoId(upgradedSrc);
+  const smallerSrc = videoId ? youtubeHqDefaultUrl(videoId) : undefined;
+  const { src: displaySrc, onError } = useImageFallback([imageSrc, useProxiedImageUrl(smallerSrc)]);
   if (!displaySrc) {
     return (
       <div
@@ -239,7 +242,10 @@ function Artwork({
       src={displaySrc}
       alt={alt}
       loading="lazy"
-      onLoad={(event) => onLoad?.(event.currentTarget)}
+      onLoad={(event) => {
+        if (isUnavailableYoutubeThumbnail(event.currentTarget)) onError();
+        else onLoad?.(event.currentTarget);
+      }}
       onError={onError}
       className={cx('object-cover', rounded, className)}
     />

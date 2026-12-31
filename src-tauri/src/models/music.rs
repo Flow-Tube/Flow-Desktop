@@ -169,6 +169,31 @@ pub struct ArtistPage {
     pub subscriber_count_text: Option<String>,
     pub monthly_listener_count: Option<String>,
     pub is_subscribed: bool,
+    /// Every view of the artist's music, from the About section.
+    #[serde(default)]
+    pub total_views: Option<u64>,
+}
+
+/// What `MusicBrainz` and Last.fm know about an artist.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistFacts {
+    /// A person was born where a group was formed.
+    pub is_person: bool,
+    pub place: Option<String>,
+    /// As `MusicBrainz` writes it: a full date, a month or only a year.
+    pub begin_date: Option<String>,
+    pub genres: Vec<String>,
+    pub links: Vec<ArtistFactsLink>,
+    pub listeners: Option<u64>,
+    pub scrobbles: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ArtistFactsLink {
+    pub url: String,
+    pub official_site: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

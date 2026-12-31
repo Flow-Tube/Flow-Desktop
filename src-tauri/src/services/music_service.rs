@@ -11,17 +11,19 @@ use sqlx::SqlitePool;
 
 use crate::api::innertube::InnertubeClient;
 use crate::api::innertube::music::client::record_public_cache_hit;
+use crate::api::musicbrainz;
 use crate::db::music_content;
 use crate::errors::AppResult;
 use crate::models::music::{
-    AlbumItem, ArtistPage, ChartsPage, ExplorePage, MoodAndGenreGroup, MoodAndGenreItem, SongItem,
-    YTItem,
+    AlbumItem, ArtistFacts, ArtistPage, ChartsPage, ExplorePage, MoodAndGenreGroup,
+    MoodAndGenreItem, SongItem, YTItem,
 };
 use crate::models::music_pages::{
     AlbumPage, MoodGenrePage, MusicHomePage, MusicPlaylistPage, MusicSearchResponse,
     MusicSearchSuggestions, QueuePage, RelatedPage, RelatedShelfType, SearchSummaryPage,
 };
 use crate::models::music_stream::{MusicAudioQuality, MusicCodec, MusicStreamInfo};
+use crate::scrobble::audioscrobbler::{Client, Keys, LASTFM_URL};
 
 const PAGE_MAX_AGE_SECONDS: i64 = 7 * 24 * 60 * 60;
 const ALBUM_MAX_AGE_SECONDS: i64 = 30 * 24 * 60 * 60;
@@ -400,6 +402,36 @@ impl MusicService {
         self.client
             .music_artist_popular_songs(browse_id, known)
             .await
+    }
+    /// What `MusicBrainz` and Last.fm know about the artist. Either can fail on its own, so this
+    /// fails only when neither answered. Last.fm is asked with the build's own key, because
+    /// reading the listener's would open the keychain just to look at a page.
+    pub async fn artist_facts(channel_id: &str, name: &str) -> AppResult<ArtistFacts> {
+        let keys = Keys::bundled_last_fm();
+        let last_fm = async {
+            if !keys.is_usable() {
+                return None;
+            }
+            Client::new(LASTFM_URL)
+                .artist_counts(name, &keys)
+                .await
+                .inspect_err(|error| tracing::debug!(%error, "Last.fm artist figures failed"))
+                .ok()
+        };
+        let (facts, counts) = tokio::join!(musicbrainz::artist_facts(channel_id, name), last_fm);
+        let mut facts = match (facts, &counts) {
+            (Ok(facts), _) => facts.unwrap_or_default(),
+            (Err(error), None) => return Err(error),
+            (Err(error), Some(_)) => {
+                tracing::debug!(%error, "MusicBrainz artist facts failed");
+                ArtistFacts::default()
+            }
+        };
+        if let Some(counts) = counts {
+            facts.listeners = counts.listeners;
+            facts.scrobbles = counts.scrobbles;
+        }
+        Ok(facts)
     }
     pub async fn playlist(
         &self,

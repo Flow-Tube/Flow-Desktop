@@ -18,7 +18,7 @@ use crate::commands::music_brain::graph_taste;
 use crate::db::{music_content, music_home};
 use crate::errors::{AppError, ErrorResponse};
 use crate::models::music::{
-    AlbumItem, ArtistItem, ArtistPage, ChartsPage, ExplorePage, MoodAndGenreGroup,
+    AlbumItem, ArtistFacts, ArtistItem, ArtistPage, ChartsPage, ExplorePage, MoodAndGenreGroup,
     MoodAndGenreItem, SongItem,
 };
 use crate::models::music_pages::{
@@ -253,6 +253,15 @@ pub async fn get_music_artist_popular_songs(
 ) -> CmdResult<Vec<SongItem>> {
     music
         .artist_popular_songs(&browse_id, &known_ids)
+        .await
+        .map_err(ErrorResponse::from)
+}
+
+/// Where an artist is from, their genres, links and Last.fm figures.
+#[tauri::command]
+pub async fn get_music_artist_facts(channel_id: String, name: String) -> CmdResult<ArtistFacts> {
+    let name = search_query(&name, MAX_MUSIC_SEARCH_CHARS).map_err(ErrorResponse::from)?;
+    MusicService::artist_facts(channel_id.trim(), &name)
         .await
         .map_err(ErrorResponse::from)
 }

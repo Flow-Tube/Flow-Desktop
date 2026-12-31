@@ -83,6 +83,8 @@ jobs:
         if: steps.filter.outputs.run == 'true'
         run: |
           mkdir -p dist
+          # With the port, so that the ios_*.rs files that tests can compile are compiled too.
+          scripts/ios_apply_port.sh > port.log 2>&1 || { tail -n 30 port.log; exit 1; }
+          python3 scripts/ios_host_tests.py
           cd src-tauri
-          cargo check --lib --tests
           cargo test --lib

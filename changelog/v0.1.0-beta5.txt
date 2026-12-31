@@ -147,7 +147,7 @@ MUSIC
 - Revert in the equalizer also works on a Custom curve, in Graphic and Parametric, taking it back to flat. Undo brings the curve back (#1084).
 - Auto preamp now measures the top of narrow equalizer boosts, so imported presets with sharp filters get the headroom they need.
 - Show all on an artist's Popular songs also finds the full list when YouTube Music links it only from the section's title or button.
-- Artist pages also show the latest release in its cover's colors, a short About that takes you down to the full one, live performances, the artist's own playlists, and which similar artists are already in your rotation (#1223).
+- Artist pages list up to 20 popular songs and also show the latest release in its cover's colors, a short About that takes you down to the full one, live performances, the artist's own playlists, and which similar artists are already in your rotation (#1223).
 - The artist's name and the Follow button at the top of an artist page are readable in light themes.
 - Songs, music videos and artists show their plays, views and audience in more places, and the Streams column on albums is filled in every language. Song lists that came without lengths, such as artist pages and Quick picks, now show them.
 

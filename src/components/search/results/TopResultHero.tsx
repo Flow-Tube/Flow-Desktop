@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { Loader2, Play, Radio, Search as SearchIcon, Shuffle } from 'lucide-react';
+import { Check, Loader2, Play, Plus, Radio, Search as SearchIcon, Share2, Shuffle } from 'lucide-react';
 import { Button } from '../../ui/Button';
+import { shareArtist, useArtistFollow } from '../../../lib/artistActions';
+import type { ArtistStart } from '../../../lib/artistTopResultMix';
 import { getString } from '../../../lib/i18n/index';
 import { upgradeAvatarUrl, upgradeMusicImageUrl } from '../../../lib/thumbnails';
 import { useProxiedImageUrl } from '../../../lib/useProxiedImageUrl';
@@ -8,23 +10,34 @@ import { useOriginalTitle } from '../../../lib/useOriginalTitle';
 import { formatTime } from '../../../lib/musicFormat';
 import { joinIsolated } from '../../../lib/direction';
 import type { TopResult } from '../../../lib/useCombinedSearch';
+import type { ArtistItem } from '../../../types/music';
 import type { VideoSummary } from '../../../types/video';
 import { cx } from './ResultParts';
 import type { ResultActions } from './useResultActions';
+
+const FOCUS_RING = 'focus-visible:ring-2 focus-visible:ring-primary';
 
 function artistsText(artists?: { name: string }[] | null): string {
   if (!artists?.length) return '';
   return artists.map((a) => a.name).filter(Boolean).join(', ');
 }
 
-/** Shuffle or Radio, which fetch the artist's queue first and show it while they do. */
-function MixButton({ kind, onStart }: { kind: 'shuffle' | 'radio'; onStart: () => Promise<void> }) {
+const START = {
+  play: { icon: Play, label: 'music_play', variant: 'primary' },
+  shuffle: { icon: Shuffle, label: 'music_shuffle', variant: 'tonal' },
+  radio: { icon: Radio, label: 'music_radio', variant: 'tonal' },
+} as const;
+
+/** Play, Shuffle or Radio, which fetch the artist's queue first and show it while they do. */
+function StartButton({ kind, onStart }: { kind: ArtistStart; onStart: () => Promise<void> }) {
   const [busy, setBusy] = useState(false);
-  const Icon = busy ? Loader2 : kind === 'shuffle' ? Shuffle : Radio;
+  const { icon, label, variant } = START[kind];
+  const Icon = busy ? Loader2 : icon;
   return (
     <Button
-      variant={kind === 'shuffle' ? 'primary' : 'tonal'}
+      variant={variant}
       size="sm"
+      className={FOCUS_RING}
       disabled={busy}
       onClick={(event) => {
         event.stopPropagation();
@@ -32,9 +45,65 @@ function MixButton({ kind, onStart }: { kind: 'shuffle' | 'radio'; onStart: () =
         void onStart().finally(() => setBusy(false));
       }}
     >
-      <Icon className={cx('h-4 w-4', busy && 'animate-spin')} aria-hidden="true" />
-      {getString(kind === 'shuffle' ? 'music_shuffle' : 'music_radio')}
+      <Icon
+        className={cx('h-4 w-4', busy && 'animate-spin')}
+        fill={kind === 'play' && !busy ? 'currentColor' : 'none'}
+        aria-hidden="true"
+      />
+      {getString(label)}
     </Button>
+  );
+}
+
+/** What an artist's header offers, on their search result. */
+function ArtistButtons({ artist, actions, onOpen }: { artist: ArtistItem; actions: ResultActions; onOpen: () => void }) {
+  const ref = { id: artist.channelId || artist.id, title: artist.title, thumbnail: artist.thumbnail };
+  const { following, toggle } = useArtistFollow(ref);
+  const FollowIcon = following ? Check : Plus;
+  const share = getString('music_share');
+  return (
+    <>
+      {(['play', 'shuffle', 'radio'] as const).map((kind) => (
+        <StartButton key={kind} kind={kind} onStart={() => actions.startArtistMix(artist, kind)} />
+      ))}
+      <Button
+        variant="tonal"
+        size="sm"
+        className={FOCUS_RING}
+        aria-pressed={following}
+        onClick={(event) => {
+          event.stopPropagation();
+          toggle();
+        }}
+      >
+        <FollowIcon className="h-4 w-4" aria-hidden="true" />
+        {getString(following ? 'search_following' : 'search_follow')}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        className={FOCUS_RING}
+        onClick={(event) => {
+          event.stopPropagation();
+          onOpen();
+        }}
+      >
+        {getString('search_action_open_artist')}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        className={cx('w-8 px-0', FOCUS_RING)}
+        aria-label={share}
+        title={share}
+        onClick={(event) => {
+          event.stopPropagation();
+          void shareArtist(ref);
+        }}
+      >
+        <Share2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+      </Button>
+    </>
   );
 }
 
@@ -108,20 +177,7 @@ export function TopResultHero({
       buttons = artist.isProfile ? (
         primary(getString('search_action_view_channel'), open)
       ) : (
-        <>
-          <MixButton kind="shuffle" onStart={() => actions.startArtistMix(artist, 'shuffle')} />
-          <MixButton kind="radio" onStart={() => actions.startArtistMix(artist, 'radio')} />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={(event) => {
-              event.stopPropagation();
-              open();
-            }}
-          >
-            {getString('search_action_open_artist')}
-          </Button>
-        </>
+        <ArtistButtons artist={artist} actions={actions} onOpen={open} />
       );
       break;
     }

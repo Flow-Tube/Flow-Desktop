@@ -43,6 +43,7 @@ import { TitlesPlaybackSettingsGroup } from "../settings/TitlesPlaybackSettingsG
 import { TitlesSettingsGroup } from "../settings/TitlesSettingsGroup";
 import { WatchTimeCard } from "../settings/WatchTimeCard";
 import { MusicHomeSettings } from "../settings/music/MusicHomeSettings";
+import { ArtistFactsSetting } from "../settings/music/ArtistFactsSetting";
 import { AboutTab } from "../settings/tabs/AboutTab";
 import { AppearanceTab } from "../settings/tabs/AppearanceTab";
 import { CacheGroup } from "../settings/tabs/CacheGroup";
@@ -602,7 +603,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
   },
   integrations: {
     title: "extensions_integrations",
-    sources: [ExtensionsPage, IntegrationRows],
+    sources: [ExtensionsPage, IntegrationRows, ArtistFactsSetting],
     cards: [
       {
         title: "extensions_sponsor_block",
@@ -610,7 +611,7 @@ export const IOS_PAGES: Record<IosPageId, IosPage> = {
       },
       {
         title: "ios_section_scrobbling",
-        rows: [page("scrobbling", "ios_page_scrobbling", "ios_page_scrobbling_summary")],
+        rows: [page("scrobbling", "ios_page_scrobbling", "ios_page_scrobbling_summary"), "settings_music_artist_facts"],
       },
       {
         title: "extensions_de_arrow",

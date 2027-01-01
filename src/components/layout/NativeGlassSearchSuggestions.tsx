@@ -5,6 +5,7 @@ import { DeepFlowSearchToggle } from "../search/DeepFlowSearchToggle";
 import { SearchSuggestionsPanel } from "../search/SearchSuggestionsPanel";
 import { resolveChannelId } from "../../lib/api/youtube";
 import { clearSearchHistoryAfterAsking } from "../../lib/clearSearchHistory";
+import { useLinkPreview } from "../../lib/linkPreview";
 import { dismissNativeKeyboard, NATIVE_KEYBOARD_HEIGHT_VAR, readCssPxVar } from "../../lib/nativeGlass";
 import { buildSuggestionColumns, isUnsupportedLink, titleSideRows, type SuggestionRow } from "../../lib/searchSuggestions";
 import { personPath, titlePath } from "../../lib/titles/paths";
@@ -187,6 +188,9 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
     return { main: built.main, side: titleSideRows(titleSuggestions.titles, titleSuggestions.people) };
   }, [query, history, suggestions, musicItems, isHiddenSong, ai, allHistory, titlesScope, titleSuggestions]);
 
+  const firstRow = columns.main[0];
+  const linkPreview = useLinkPreview(firstRow?.kind === "link" ? firstRow.parsed : null, suggestionsEnabled && !titlesScope);
+
   const hasRows = columns.main.length > 0 || columns.side.length > 0 || isUnsupportedLink(query);
 
   const runTextSearch = (text: string, searchFilters?: SearchFilterState) => {
@@ -298,6 +302,7 @@ export function NativeGlassSearchSuggestions({ query, onFill, onClose }: NativeG
             onFill={onFill}
             onRemoveHistory={removeSearch}
             onClearHistory={() => void clearSearchHistoryAfterAsking(titlesScope ? "titles" : "youtube")}
+            linkPreview={linkPreview}
             unsupportedLink={isUnsupportedLink(query)}
           />
         </div>

@@ -7,6 +7,8 @@ Add a short one-liner with the issue or PR number (`#n`) under `Unreleased` in t
 
 ## [Unreleased]
 
+- Sync Flow Desktop through `3dfa9ec3`: paste YouTube links in Search for a live preview, open a channel's Videos or About tab from video descriptions, play/follow/share artists from Search top results, show up to 20 popular songs, latest release, song durations, play/audience counts, and MusicBrainz/Last.fm artist facts on artist pages (#259).
+
 ---
 
 ## [0.1.0-beta4-ios.20261231.2] — 2026-12-31

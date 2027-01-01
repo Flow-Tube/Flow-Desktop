@@ -5,6 +5,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { getString } from "../../lib/i18n/index";
 import { FOLLOWED_ROW } from "../../lib/player/useFollowRow";
 import { sortableRowStyle } from "../../lib/sortableList";
+import { useLocalCover } from "../../lib/localMedia/useLocalCover";
 import { useProxyImageSrc } from "../../lib/useImageProxy";
 import { useOriginalTitle } from "../../lib/useOriginalTitle";
 import { usePlayerStore } from "../../store/usePlayerStore";
@@ -61,6 +62,9 @@ export function QueueRow({ video, index, number, isCurrent, playingStyle, isManu
   const style = { ...playingStyle, ...sortableRowStyle(transform, transition) };
   const titleRef = useRef<HTMLButtonElement>(null);
   const title = useOriginalTitle(video.id, titleRef) || video.title;
+  const thumbnailRef = useRef<HTMLButtonElement>(null);
+  const localCover = useLocalCover(video.id, thumbnailRef, true);
+  const thumbnailUrl = video.thumbnailUrl || localCover;
 
   return (
     <div
@@ -96,12 +100,13 @@ export function QueueRow({ video, index, number, isCurrent, playingStyle, isManu
       <button
         type="button"
         onClick={() => onPlay(index)}
+        ref={thumbnailRef}
         className="relative aspect-video w-24 shrink-0 overflow-hidden rounded-xl bg-surface-container-highest"
         aria-label={getString("queue_play_item", title)}
       >
-        {video.thumbnailUrl ? (
+        {thumbnailUrl ? (
           <img
-            src={toSrc(video.thumbnailUrl)}
+            src={toSrc(thumbnailUrl)}
             alt=""
             className="h-full w-full object-cover"
             loading="lazy"

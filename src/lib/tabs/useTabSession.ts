@@ -117,6 +117,7 @@ export function useTabSession(): boolean {
             const position = readSavedWatchProgress(parked.videoId) || parked.positionSeconds;
             player.setQueue(parked.queue, parked.currentIndex, parked.playlistContext);
             player.setPipHandoff(parked.videoId, position, false);
+            if (parked.unstarted) usePlayerStore.setState({ startPausedVideoId: parked.videoId });
             restored.unpark(front.id);
             restored.setPlayerTab(front.id);
           }

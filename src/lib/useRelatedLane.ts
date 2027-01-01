@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getMoreRelatedVideos, getRelatedVideos } from "./api/youtube";
 import { appendRelated } from "./relatedLane";
-import { usePlayerStore } from "../store/usePlayerStore";
+import { findWatchPage, usePlayerStore } from "../store/usePlayerStore";
 import type { RelatedContentItem } from "../types/video";
 
 export interface RelatedLane {
@@ -26,8 +26,7 @@ export function useRelatedLane(videoId: string | undefined, shown: boolean, fetc
 
   useEffect(() => {
     videoRef.current = videoId;
-    const cache = usePlayerStore.getState().watchPageCache;
-    const cached = cache?.videoId === videoId ? cache : null;
+    const cached = findWatchPage(usePlayerStore.getState().watchPages, videoId);
     setItems(cached?.relatedVideos ?? []);
     setContinuation(cached?.relatedContinuation ?? null);
     setLoadingMore(false);
@@ -36,8 +35,7 @@ export function useRelatedLane(videoId: string | undefined, shown: boolean, fetc
 
   useEffect(() => {
     if (!videoId || !shown || !fetchEnabled) return;
-    const cache = usePlayerStore.getState().watchPageCache;
-    if (cache?.videoId === videoId && cache.relatedVideos.length > 0) {
+    if (findWatchPage(usePlayerStore.getState().watchPages, videoId)?.relatedVideos.length) {
       setLoading(false);
       return;
     }

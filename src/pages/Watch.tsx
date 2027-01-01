@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from "react";
 import { NavigationType, useParams, useNavigate } from "react-router-dom";
-import { usePlayerStore } from "../store/usePlayerStore";
+import { findWatchPage, usePlayerStore } from "../store/usePlayerStore";
 import { isLocalMediaId } from "../lib/localMediaId";
 import { LocalWatchMetadata } from "../components/localMedia/LocalWatchMetadata";
 import { useFeedHiddenFilter } from "../store/useFeedActionsStore";
@@ -144,13 +144,18 @@ export function Watch() {
       try {
         await loadSettings();
         const settings = useSettingsStore.getState();
+        const { watchPages, setWatchPageCache } = usePlayerStore.getState();
+        const known = findWatchPage(watchPages, videoId);
+        const loadDearrow = () => (known?.dearrow !== undefined ? known.dearrow : getDeArrowOverride(videoId).catch(() => undefined));
+        const loadRyd = () => (known?.ryd !== undefined ? known.ryd : getReturnYouTubeDislike(videoId).catch(() => undefined));
         const [dearrow, ryd] = await Promise.all([
-          settings.dearrowEnabled ? getDeArrowOverride(videoId).catch(() => null) : Promise.resolve(null),
-          settings.rytdEnabled ? getReturnYouTubeDislike(videoId).catch(() => null) : Promise.resolve(null),
+          settings.dearrowEnabled ? loadDearrow() : undefined,
+          settings.rytdEnabled ? loadRyd() : undefined,
         ]);
         if (cancelled) return;
-        setDearrowData(dearrow);
-        setRydData(ryd);
+        setDearrowData(dearrow ?? null);
+        setRydData(ryd ?? null);
+        setWatchPageCache(videoId, { dearrow, ryd });
       } catch (e) {
         console.warn("Failed FOSS metadata loading process", e);
       }

@@ -43,7 +43,7 @@ describe("GlobalVideoPlayer mini player buttons", () => {
       isVideoFullscreen: false,
       isVideoFullscreenTransitioning: false,
       isTheaterMode: false,
-      watchPageCache: null,
+      watchPages: [],
       isPlayerChromeShown: true,
     });
   });
@@ -105,7 +105,7 @@ describe("GlobalVideoPlayer beside the top bar", () => {
       videoPlayerMode: "watch",
       isVideoFullscreen: false,
       isTheaterMode: false,
-      watchPageCache: null,
+      watchPages: [],
       isPlayerBelowTopbar: false,
     });
   });

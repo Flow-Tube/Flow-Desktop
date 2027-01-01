@@ -6,7 +6,7 @@ import { useMiniPlayerDrag } from "../../lib/useMiniPlayerDrag";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAppSettingsStore } from "../../store/useAppSettingsStore";
-import { usePlayerStore } from "../../store/usePlayerStore";
+import { findWatchPage, usePlayerStore } from "../../store/usePlayerStore";
 import { SETTINGS } from "../../lib/settings/schema";
 import { FlowPlayerCore } from "./FlowPlayerCore";
 import { decideRouteChangePlayerAction, watchVideoIdFromPath } from "../../lib/watchRouteSync";
@@ -53,7 +53,7 @@ export function GlobalVideoPlayer() {
   const isVideoFullscreenTransitioning = usePlayerStore((s) => s.isVideoFullscreenTransitioning);
   const isTheaterMode = usePlayerStore((s) => s.isTheaterMode);
   const setFullscreenPanel = usePlayerStore((s) => s.setFullscreenPanel);
-  const watchPageCache = usePlayerStore((s) => s.watchPageCache);
+  const cachedDetails = usePlayerStore((s) => findWatchPage(s.watchPages, s.currentVideo?.id)?.videoDetails ?? null);
   const enterVideoPip = usePlayerStore((s) => s.enterVideoPip);
   const expandVideoPlayer = usePlayerStore((s) => s.expandVideoPlayer);
   const dismissVideoPlayer = usePlayerStore((s) => s.dismissVideoPlayer);
@@ -92,10 +92,6 @@ export function GlobalVideoPlayer() {
   // The pop-out window owns playback in this mode, so this window renders no
   // media element — two decoding the same video would double audio and CPU.
   const isPoppedOut = videoPlayerMode === "window";
-  const cachedDetails =
-    currentVideo && watchPageCache?.videoId === currentVideo.id
-      ? watchPageCache.videoDetails
-      : null;
 
   useEffect(() => {
     const previousVideoId = previousVideoIdRef.current;

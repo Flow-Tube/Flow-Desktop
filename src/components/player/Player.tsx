@@ -74,6 +74,7 @@ import { useHoldToSpeed } from "../../lib/useHoldToSpeed";
 import { useKeyHoldSpeed } from "../../lib/useKeyHoldSpeed";
 import { isPopOutWindow } from "../../lib/api/pip";
 import { PlayerGestureOverlay } from "./gesture/overlay";
+import { ResumePoster } from "./ResumePoster";
 import { StartPausedCover } from "./StartPausedCover";
 import { EndScreenOverlay } from "./EndScreenOverlay";
 import { PlayerSubtitles } from "./PlayerSubtitles";
@@ -818,6 +819,10 @@ export const Player: React.FC<PlayerProps> = ({
   // Opened with Start videos paused: the thumbnail and a Play button cover it until play is pressed.
   const startsPaused = usePlayerStore(
     (state) => state.startPausedVideoId !== null && state.startPausedVideoId === state.currentVideo?.id,
+  );
+  // Back in its tab, or restored with it: paused partway, with nothing drawn yet.
+  const returnsPaused = usePlayerStore(
+    (state) => !state.isPlaying && state.currentVideo !== null && state.playbackStartedVideoId !== state.currentVideo.id,
   );
   const effectivePoster = hasStartedPlayback || resumeTime > 0 || isSourceSwitching ? undefined : poster || undefined;
   const logPlayerEvent = useCallback((event: string, payload: Record<string, unknown> = {}) => {
@@ -3238,6 +3243,9 @@ export const Player: React.FC<PlayerProps> = ({
         />
       )}
 
+      {returnsPaused && !startsPaused && poster && (
+        <ResumePoster key={currentVideoId} poster={poster} videoRef={videoRef} sourceReady={sourceIsCurrent} />
+      )}
       {startsPaused && <StartPausedCover poster={poster} compact={isPipMode} onPlay={togglePlay} />}
 
       {endScreen && !isPipMode && !showsSpherical && !startsPaused && !zoom.zoomed && !isLoading && !error && !errorInfo && (

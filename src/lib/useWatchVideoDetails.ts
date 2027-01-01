@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { getVideoDetails } from "./api/youtube";
-import { usePlayerStore } from "../store/usePlayerStore";
+import { findWatchPage, usePlayerStore } from "../store/usePlayerStore";
 import { downloadRecordToVideoDetails } from "./useDownloads";
 import type { DownloadRecord } from "./api/downloads";
 import type { VideoDetails } from "../types/video";
@@ -34,9 +34,8 @@ export function useWatchVideoDetails(
       usePlayerStore.getState().setWatchPageCache(videoId, { videoDetails: details });
       return;
     }
-    const cache = usePlayerStore.getState().watchPageCache;
-    const cached = cache && cache.videoId === videoId ? cache.videoDetails : null;
-    setResult(cached ?? null);
+    const cached = findWatchPage(usePlayerStore.getState().watchPages, videoId)?.videoDetails ?? null;
+    setResult(cached);
     if (!videoId || !enabled || cached) return;
     let cancelled = false;
     void requestDetails(videoId).then((details) => {

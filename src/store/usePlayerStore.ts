@@ -44,8 +44,19 @@ export interface WatchPageCache {
   relatedVideos: RelatedContentItem[];
   /** The token for the related lane's next page. */
   relatedContinuation: string | null;
-  updatedAt: number;
+  /** What DeArrow and Return YouTube Dislike answered. Missing means not asked, or failed. */
+  dearrow?: DeArrowOverride | null;
+  ryd?: RydData | null;
+  /** When it was first loaded. Returning to it doesn't make it newer. */
+  loadedAt: number;
 }
+
+/** Enough for the video tabs people switch between; the oldest page goes first. */
+export const WATCH_PAGES_LIMIT = 12;
+const WATCH_PAGE_MAX_AGE_MS = 30 * 60_000;
+
+export const findWatchPage = (pages: WatchPageCache[], videoId: string | null | undefined) =>
+  pages.find((page) => page.videoId === videoId) ?? null;
 
 export interface SubtitleStyle {
   /** Percent of YouTube's default caption size, which scales with the player. */
@@ -151,7 +162,8 @@ export interface PlayerState {
   /** Stable volume picked in the player's menu, for that video only. Others follow the setting. */
   stableVolumeChoice: { videoId: string; on: boolean } | null;
   setStableVolumeChoice: (videoId: string, on: boolean) => void;
-  watchPageCache: WatchPageCache | null;
+  /** Watch pages already loaded, newest first, so returning to a tab doesn't load its page again. */
+  watchPages: WatchPageCache[];
   autoplayCandidates: VideoSummary[];
   /** The video the media element has actually begun rendering. Work that is not
    * playback — related content, channel info, comments — waits on this so it
@@ -239,8 +251,7 @@ export interface PlayerState {
   dismissVideoPlayer: () => void;
   setIsVideoFullscreen: (fullscreen: boolean) => void;
   setVideoFillsWindow: (fills: boolean) => void;
-  setWatchPageCache: (videoId: string, cache: Partial<Omit<WatchPageCache, "videoId" | "updatedAt">>) => void;
-  clearWatchPageCache: (videoId?: string) => void;
+  setWatchPageCache: (videoId: string, cache: Partial<Omit<WatchPageCache, "videoId" | "loadedAt">>) => void;
 
   setIsTheaterMode: (isTheaterMode: boolean) => void;
   setVideoFit: (videoFit: VideoFit) => void;
@@ -294,6 +305,18 @@ function openPlayingUnlessPaused(state: Pick<PlayerState, "startPausedVideoId" |
   const paused = videoId !== null
     && (state.startPausedVideoId === videoId || (videoId !== state.currentVideo?.id && startsVideosPaused()));
   return { isPlaying: videoId !== null && !paused, startPausedVideoId: paused ? videoId : null };
+}
+
+/**
+ * What moving to `videoId` does to the page data: the last video's titles and counts never show on
+ * the next one, and a page loaded lately is picked up again. Live pages go stale, so they aren't kept.
+ */
+function pageDataFor(state: Pick<PlayerState, "currentVideo" | "watchPages">, videoId: string | null) {
+  if (videoId === (state.currentVideo?.id ?? null)) return {};
+  const oldest = Date.now() - WATCH_PAGE_MAX_AGE_MS;
+  const watchPages = state.watchPages.filter((page) => page.loadedAt > oldest && !page.videoDetails?.isLive);
+  const page = findWatchPage(watchPages, videoId);
+  return { watchPages, dearrowData: page?.dearrow ?? null, rydData: page?.ryd ?? null };
 }
 
 /**
@@ -355,7 +378,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   carriedPlaybackRate: null,
   isHandoffSilent: false,
   stableVolumeChoice: null,
-  watchPageCache: null,
+  watchPages: [],
   autoplayCandidates: [],
   playbackStartedVideoId: null,
   startPausedVideoId: null,
@@ -387,7 +410,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       isQueuePanelOpen: false,
       fullscreenPanel: null,
       ...(isNew ? { isLiveChatOpen: true } : {}),
-      ...(isNew ? { videoPlayerMode: "watch", videoPipIntent: null, watchPageCache: null } : {}),
+      ...(isNew ? { videoPlayerMode: "watch", videoPipIntent: null } : {}),
+      ...pageDataFor(get(), video?.id ?? null),
       ...(isNew ? { autoplayCandidates: [] } : {}),
       ...(isNew ? { currentTime: 0, duration: video?.durationSeconds ?? 0 } : {}),
       ...(isNew ? { playbackStartedVideoId: null, queueAdvanceVideoId: null } : {}),
@@ -479,7 +503,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       videoPipIntent: null,
       isChaptersPanelOpen: false,
       isQueuePanelOpen: Boolean(playlistContext) || queue.length > 1,
-      ...(isNew ? { watchPageCache: null } : {}),
+      ...pageDataFor(get(), nextVideo?.id ?? null),
       ...(isNew ? { autoplayCandidates: [] } : {}),
       currentTime: 0,
       duration: nextVideo?.durationSeconds ?? 0,
@@ -616,6 +640,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       queue: newQueue,
       currentIndex: newIndex,
       currentVideo: newQueue[newIndex] || null,
+      ...pageDataFor(get(), newQueue[newIndex]?.id ?? null),
       manualQueueIds: nextManual,
     });
   },
@@ -677,7 +702,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       ...openPlayingUnlessPaused(get(), item.id),
       currentTime: 0,
       duration: item.durationSeconds ?? 0,
-      watchPageCache: null,
+      ...pageDataFor(get(), item.id),
       autoplayCandidates: [],
       playbackStartedVideoId: null,
     });
@@ -751,6 +776,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
           currentVideo: prevItem,
           queueAdvanceVideoId: prevItem.id,
           ...openPlayingUnlessPaused(get(), prevItem.id),
+          ...pageDataFor(get(), prevItem.id),
           currentTime: 0,
           duration: prevItem.durationSeconds ?? 0,
           playbackStartedVideoId: null,
@@ -766,6 +792,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
           currentVideo: lastItem,
           queueAdvanceVideoId: lastItem.id,
           ...openPlayingUnlessPaused(get(), lastItem.id),
+          ...pageDataFor(get(), lastItem.id),
           currentTime: 0,
           duration: lastItem.durationSeconds ?? 0,
           playbackStartedVideoId: null,
@@ -839,7 +866,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
 
   setPlayMode: (playMode) => set({ playMode }),
 
-  clearQueue: () => set({
+  clearQueue: () => set((state) => ({
     queue: [],
     // The player's loop lasts until the player closes, as on Android.
     repeatMode: "none",
@@ -859,7 +886,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     pipHandoff: null,
   carriedPlaybackRate: null,
     isHandoffSilent: false,
-    watchPageCache: null,
+    watchPages: state.watchPages.filter((page) => page.videoId !== state.currentVideo?.id),
+    dearrowData: null,
+    rydData: null,
     autoplayCandidates: [],
     playbackStartedVideoId: null,
     startPausedVideoId: null,
@@ -867,7 +896,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     isQueuePanelOpen: false,
     fullscreenPanel: null,
     isLiveChatOpen: true,
-  }),
+  })),
   
   // The player and the watch page both write every tick. An unchanged value must not
   // wake every subscriber of the store.
@@ -934,7 +963,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       patch.currentVideo = video;
       patch.duration = video.durationSeconds ?? 0;
       patch.startPausedVideoId = null;
-      patch.watchPageCache = null;
+      Object.assign(patch, pageDataFor(get(), video.id));
       patch.autoplayCandidates = [];
       patch.playbackStartedVideoId = null;
       patch.currentTime = 0;
@@ -949,29 +978,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   dismissVideoPlayer: () => get().clearQueue(),
   setIsVideoFullscreen: (isVideoFullscreen) => set({ isVideoFullscreen, isFillWindowMode: false }),
   setVideoFillsWindow: (fills) => set({ isVideoFullscreen: fills, isFillWindowMode: fills }),
-  setWatchPageCache: (videoId, cache) => {
-    const previous = get().watchPageCache;
-    set({
-      watchPageCache: {
-        videoId,
-        videoDetails: cache.videoDetails ?? (previous?.videoId === videoId ? previous.videoDetails : null),
-        relatedVideos: cache.relatedVideos ?? (previous?.videoId === videoId ? previous.relatedVideos : []),
-        relatedContinuation:
-          cache.relatedContinuation !== undefined
-            ? cache.relatedContinuation
-            : previous?.videoId === videoId
-              ? previous.relatedContinuation
-              : null,
-        updatedAt: Date.now(),
-      },
-    });
-  },
-  clearWatchPageCache: (videoId) => {
-    const previous = get().watchPageCache;
-    if (!previous) return;
-    if (videoId && previous.videoId !== videoId) return;
-    set({ watchPageCache: null });
-  },
+  setWatchPageCache: (videoId, cache) => set(({ watchPages }) => {
+    const page: WatchPageCache = {
+      ...(findWatchPage(watchPages, videoId)
+        ?? { videoId, videoDetails: null, relatedVideos: [], relatedContinuation: null, loadedAt: Date.now() }),
+      ...cache,
+    };
+    return { watchPages: [page, ...watchPages.filter((other) => other.videoId !== videoId)].slice(0, WATCH_PAGES_LIMIT) };
+  }),
 
   setVideoFit: (videoFit) => set({ videoFit }),
   setIsTheaterMode: (isTheaterMode) => {

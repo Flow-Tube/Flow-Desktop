@@ -733,7 +733,7 @@ mod tests {
         let pool = pool().await;
         let mut backup = RecapBackup::default();
         for i in 0..40 {
-            let key = format!("20{i:02}-01");
+            let key = format!("{}-01", 1950 + i);
             backup.video.months.insert(key, VideoMonth::default());
         }
         restore(&pool, &backup, now()).await.unwrap();
@@ -742,6 +742,6 @@ mod tests {
             .unwrap();
         let video = read_months::<VideoMonth>(&pool, true).await.unwrap();
         assert_eq!(video.len(), MONTHS_MAX);
-        assert_eq!(video[0].0, "2005-01");
+        assert_eq!(video[0].0, "1955-01");
     }
 }

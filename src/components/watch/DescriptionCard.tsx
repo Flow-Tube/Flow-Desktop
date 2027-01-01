@@ -14,7 +14,7 @@ import { DescriptionBody } from "./DescriptionBody";
 import { DescriptionExtras } from "./DescriptionExtras";
 import { DescriptionSummary } from "./DescriptionSummary";
 import { DescriptionTags } from "./DescriptionTags";
-import { linkifyPlain, sameWording } from "../../lib/richText";
+import { expandTruncatedLinks, linkifyPlain, sameWording } from "../../lib/richText";
 import { useOriginalTitlesEnabled } from "../../lib/useOriginalTitle";
 import type { DescriptionCardProps } from "./types";
 
@@ -68,11 +68,12 @@ export function DescriptionCard({ currentVideo, videoData, collapsible = true }:
   const originalTitles = useOriginalTitlesEnabled();
   const rich = videoData?.descriptionRich;
   // YouTube's formatted description, with its short link text, site icons and chips, as Flow for
-  // Android shows it. It can be a translation, so Original titles keeps the player's own text when
-  // the words around the links differ.
+  // Android shows it. Long links arrive shortened, so restore their full addresses for display and
+  // copying. It can be a translation, so Original titles keeps the player's own text when the words
+  // around the links differ.
   const value = useMemo(() => {
     const plain = videoData?.description || "";
-    return rich && (!originalTitles || sameWording(rich, plain)) ? rich : linkifyPlain(plain);
+    return rich && (!originalTitles || sameWording(rich, plain)) ? expandTruncatedLinks(rich) : linkifyPlain(plain);
   }, [originalTitles, rich, videoData?.description]);
   const description = value.text;
   const viewCount = videoData?.viewCountText || currentVideo.viewCountText || null;

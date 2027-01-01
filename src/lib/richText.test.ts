@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { linkifyPlain, markFound, richSegments, sameWording, sliceRich } from "./richText";
+import { expandTruncatedLinks, linkifyPlain, markFound, richSegments, sameWording, sliceRich } from "./richText";
 import type { RichText as RichTextValue } from "../types/video";
 
 describe("linkifyPlain", () => {
@@ -180,5 +180,64 @@ describe("sameWording", () => {
 
   it("matches a description with no links", () => {
     expect(sameWording(formatted("Just words.", []), "Just words.")).toBe(true);
+  });
+});
+
+describe("expandTruncatedLinks", () => {
+  it("restores a link YouTube shortened with an ellipsis and moves the runs after it", () => {
+    const short = "https://calendly.com/marcosander/coac...";
+    const full = "https://calendly.com/marcosander/coaching-session";
+    const text = `Book ${short} and see https://example.com later`;
+    const start = text.indexOf(short);
+    const second = text.indexOf("https://example.com");
+    const rich: RichTextValue = {
+      text,
+      spans: [
+        { start, length: short.length, target: { kind: "url", url: full } },
+        { start: second, length: "https://example.com".length, target: { kind: "url", url: "https://example.com" } },
+      ],
+      emojis: [{ start: second, length: 0, imageUrl: "https://e/site.png", label: "" }],
+      styles: [{ start: 0, length: text.length, bold: true, italic: false, strikethrough: false }],
+      highlights: [{ start, length: short.length }],
+    };
+
+    const expanded = expandTruncatedLinks(rich);
+    const secondStart = 5 + full.length + " and see ".length;
+
+    expect(expanded.text).toBe(`Book ${full} and see https://example.com later`);
+    expect(expanded.spans).toEqual([
+      { start: 5, length: full.length, target: { kind: "url", url: full } },
+      { start: secondStart, length: "https://example.com".length, target: { kind: "url", url: "https://example.com" } },
+    ]);
+    expect(expanded.emojis).toEqual([{ start: secondStart, length: 0, imageUrl: "https://e/site.png", label: "" }]);
+    expect(expanded.styles).toEqual([{ start: 0, length: expanded.text.length, bold: true, italic: false, strikethrough: false }]);
+    expect(expanded.highlights).toEqual([{ start: 5, length: full.length }]);
+  });
+
+  it("restores a link shortened with a single ellipsis character", () => {
+    const short = "https://example.com/a…";
+    const full = "https://example.com/articles/1";
+    const expanded = expandTruncatedLinks({
+      text: `Read ${short}`,
+      spans: [{ start: 5, length: short.length, target: { kind: "url", url: full } }],
+      emojis: [],
+    });
+    expect(expanded.text).toBe(`Read ${full}`);
+    expect(expanded.spans).toEqual([{ start: 5, length: full.length, target: { kind: "url", url: full } }]);
+  });
+
+  it("leaves ordinary links, non-link ellipses, and mismatched targets alone", () => {
+    const text = "A title... https://example.com https://youtu.be/abc... https://other.test/x...";
+    const rich: RichTextValue = {
+      text,
+      spans: [
+        { start: text.indexOf("title..."), length: "title...".length, target: { kind: "channel", channelId: "UC1" } },
+        { start: text.indexOf("https://example.com"), length: "https://example.com".length, target: { kind: "url", url: "https://example.com" } },
+        { start: text.indexOf("https://youtu.be/abc..."), length: "https://youtu.be/abc...".length, target: { kind: "url", url: "https://vimeo.com/123" } },
+        { start: text.indexOf("https://other.test/x..."), length: "https://other.test/x...".length, target: { kind: "url", url: "https://other.test/xyz" } },
+      ],
+      emojis: [],
+    };
+    expect(expandTruncatedLinks(rich)).toBe(rich);
   });
 });

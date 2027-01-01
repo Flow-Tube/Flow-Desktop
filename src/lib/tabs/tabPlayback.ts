@@ -16,7 +16,7 @@ function tabWatchId(tab: TabHistory | undefined): string | null {
   return tab ? watchVideoIdFromPath(currentEntry(tab).pathname) : null;
 }
 
-export function playerSnapshot(player: Pick<PlayerState, "currentVideo" | "currentTime" | "queue" | "currentIndex" | "playlistContext">): ParkedVideo | null {
+export function playerSnapshot(player: Pick<PlayerState, "currentVideo" | "currentTime" | "queue" | "currentIndex" | "playlistContext" | "startPausedVideoId">): ParkedVideo | null {
   if (!player.currentVideo) return null;
   return {
     videoId: player.currentVideo.id,
@@ -24,6 +24,7 @@ export function playerSnapshot(player: Pick<PlayerState, "currentVideo" | "curre
     queue: player.queue.length > 0 ? player.queue : [player.currentVideo],
     currentIndex: player.queue.length > 0 ? Math.max(0, player.currentIndex) : 0,
     playlistContext: player.playlistContext,
+    ...(player.startPausedVideoId === player.currentVideo.id ? { unstarted: true } : {}),
   };
 }
 
@@ -32,6 +33,8 @@ function resume(video: ParkedVideo): void {
   startPlay("video", isPrivatePlay("video", video.videoId), () =>
     player.setQueue(video.queue, video.currentIndex, video.playlistContext),
   );
+  // Never played, it opens paused again with its thumbnail and Play button; a handoff would clear those.
+  if (video.unstarted && usePlayerStore.getState().startPausedVideoId === video.videoId) return;
   // A tab coming back is one more way of reaching its video, so Start videos paused holds here too.
   player.setPipHandoff(video.videoId, video.positionSeconds, !startsVideosPaused());
 }

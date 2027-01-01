@@ -95,6 +95,27 @@ describe("tab playback", () => {
     }
   });
 
+  it("brings a video that was never played back as it opened, and keeps the mark while it is parked", async () => {
+    useAppSettingsStore.setState({ values: { [SETTINGS.START_VIDEOS_PAUSED]: "true" } });
+    try {
+      playFromCard("p");
+      await flush();
+      switchToTab("b");
+      playFromCard("n");
+      await flush();
+      expect(tabs().parked.a).toMatchObject({ videoId: "p", unstarted: true });
+
+      switchToTab("a");
+      expect(usePlayerStore.getState()).toMatchObject({ isPlaying: false, startPausedVideoId: "p", pipHandoff: null });
+
+      usePlayerStore.getState().setIsPlaying(true);
+      switchToTab("b");
+      expect(tabs().parked.a).not.toHaveProperty("unstarted");
+    } finally {
+      useAppSettingsStore.setState({ values: {} });
+    }
+  });
+
   it("moves the owner tab's page along when its queue advances in the mini player", async () => {
     usePlayerStore.getState().setQueue([video("p"), video("q")], 0);
     tabs().push("/watch/p");

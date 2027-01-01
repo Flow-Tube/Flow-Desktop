@@ -31,6 +31,8 @@ export interface ParkedVideo {
   queue: VideoSummary[];
   currentIndex: number;
   playlistContext: PlaylistContext | null;
+  /** Opened with Start videos paused and never played, so it comes back as it opened. */
+  unstarted?: boolean;
 }
 
 /** A tab's title, tied to the page it was read from so a stale one is never shown. */

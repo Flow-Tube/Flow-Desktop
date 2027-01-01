@@ -18,6 +18,7 @@ function Harness({ enabled, videoId = "video" }: { enabled: boolean; videoId?: s
 beforeEach(() => {
   vi.mocked(getVideoDetails).mockReset();
   usePlayerStore.getState().clearQueue();
+  usePlayerStore.setState({ watchPages: [] });
   root = createRoot(document.createElement("div"));
 });
 afterEach(async () => { await act(async () => root.unmount()); });
@@ -49,6 +50,6 @@ describe("watch metadata priority", () => {
     await act(async () => root.render(createElement(Harness, { enabled: false, videoId: "next" })));
     await act(async () => resolve({ id: "video", title: "Old", channelName: "Channel" }));
     expect(latest).toBeNull();
-    expect(usePlayerStore.getState().watchPageCache).toBeNull();
+    expect(usePlayerStore.getState().watchPages).toEqual([]);
   });
 });
